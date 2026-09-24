@@ -4,7 +4,7 @@ export type MvpDate = Readonly<{ year: number; month: number }>;
 export type Terrain = 'land' | 'water';
 export type City = Readonly<{
   id: string; name: string; state: 'Jingzhou' | 'Yangzhou'; x: number; y: number;
-  ownerFactionId: string; fort: number; supply: number; population: number; governance: number;
+  ownerFactionId: string; fort: number; supply: number; population: number; governance: number; commerce: number; agriculture: number;
 }>;
 export type Road = Readonly<{ id: string; from: string; to: string; terrain: Terrain; distance: number; pass?: boolean }>;
 export type MvpMap = Readonly<{ cities: readonly City[]; roads: readonly Road[]; rivers: readonly string[] }>;
@@ -12,23 +12,34 @@ export type Faction = Readonly<{
   id: string; name: string; legitimacy: number; external: boolean;
   resources: Readonly<{ gold: number; food: number; manpower: number }>;
 }>;
+export type UnitType = 'infantry' | 'cavalry' | 'archer' | 'navy';
 export type Army = Readonly<{
   id: string; factionId: string; cityId: string; kind: 'land' | 'navy'; strength: number;
-  morale: number; food: number; supply: number; siege: number;
+  morale: number; food: number; supply: number; siege: number; unitType: UnitType; training: number;
 }>;
-export type Person = Readonly<{ id: string; name: string; factionId: string; role: string; loyalty: number }>;
+export type Person = Readonly<{ id: string; name: string; factionId: string; role: string; loyalty: number; politics: number; leadership: number; intellect: number; might: number; cityId?: string }>;
 export type War = Readonly<{ a: string; b: string; scoreA: number; scoreB: number }>;
 export type DiplomaticRelation = Readonly<{ from: string; to: string; kind: 'alliance' | 'truce' }>;
 export type MvpEvent = Readonly<{ id: string; title: string; choice: 'historical' | 'alternate' }>;
 export type ExternalPower = Readonly<{
   id: string; name: string; external: true; pressure: number; stance: 'neutral' | 'hostile' | 'truce';
 }>;
+export type Relation = Readonly<{ a: string; b: string; value: number }>;
 export type MvpCommand =
   | Readonly<{ type: 'advance-month' }>
   | Readonly<{ type: 'move-army'; armyId: string; toCityId: string }>
-  | Readonly<{ type: 'recruit'; factionId: string; cityId: string; amount: number }>
-  | Readonly<{ type: 'govern'; factionId: string; cityId: string; amount: number }>
+  | Readonly<{ type: 'move-officer'; factionId: string; officerId: string; toCityId: string }>
+  | Readonly<{ type: 'recruit'; factionId: string; cityId: string; amount: number; unitType?: 'infantry' | 'cavalry' | 'archer'; officerId?: string }>
+  | Readonly<{ type: 'govern'; factionId: string; cityId: string; amount: number; officerId?: string }>
+  | Readonly<{ type: 'develop'; factionId: string; cityId: string; amount: number; officerId?: string }>
+  | Readonly<{ type: 'cultivate'; factionId: string; cityId: string; amount: number; officerId?: string }>
+  | Readonly<{ type: 'build-fort'; factionId: string; cityId: string }>
+  | Readonly<{ type: 'levy'; factionId: string; cityId: string; officerId?: string }>
+  | Readonly<{ type: 'train'; factionId: string; armyId: string; amount: number; officerId?: string }>
+  | Readonly<{ type: 'resupply'; factionId: string; armyId: string; amount: number }>
   | Readonly<{ type: 'diplomacy'; factionId: string; targetFactionId: string; action: 'alliance' | 'truce' }>
+  | Readonly<{ type: 'aid'; factionId: string; targetFactionId: string; resource: 'gold' | 'food'; amount: number }>
+  | Readonly<{ type: 'marriage'; factionId: string; targetFactionId: string }>
   | Readonly<{ type: 'declare-war'; factionId: string; targetFactionId: string }>
   | Readonly<{ type: 'battle'; attackerArmyId: string; defenderArmyId: string }>
   | Readonly<{ type: 'siege'; armyId: string; cityId: string }>
@@ -40,11 +51,21 @@ export type MvpState = Readonly<{
   persons: readonly Person[]; wars: readonly War[]; diplomacy: readonly DiplomaticRelation[];
   events: readonly MvpEvent[]; log: readonly string[]; flags: Readonly<Record<string, boolean>>;
   externalPowers: readonly ExternalPower[];
+  relations: readonly Relation[];
   provenance: readonly string[];
 }>;
 
 const BASE_GOVERNANCE = 50;
 const GOVERNANCE_GOLD_COST = 2;
+const DEVELOP_GOLD_COST = 3;
+const CULTIVATE_GOLD_COST = 2;
+const BUILD_FORT_GOLD_COST = 40;
+const FORT_MAX = 5;
+const TRAIN_GOLD_COST = 2;
+const MARRIAGE_GOLD_COST = 40;
+const ALLIANCE_RELATION_MIN = 55;
+const RELATION_DEFAULT = 50;
+const RELATION_MAX = 100;
 const PRESSURE_PER_MONTH = 2;
 const PRESSURE_MAX = 100;
 const PRESSURE_EVENT_THRESHOLD = 50;
@@ -52,7 +73,7 @@ const TRIBUTE_GOLD_COST = 30;
 const TRIBUTE_PRESSURE_RELIEF = 20;
 const FRONTIER_CITY_ID = 'xinye';
 
-const cityData: readonly Omit<City, 'ownerFactionId'>[] = [
+const cityData: readonly Omit<City, 'ownerFactionId' | 'commerce' | 'agriculture'>[] = [
   { id: 'xiangyang', name: '襄阳', state: 'Jingzhou', x: 18, y: 20, fort: 3, supply: 20, population: 80, governance: BASE_GOVERNANCE },
   { id: 'jiangling', name: '江陵', state: 'Jingzhou', x: 25, y: 38, fort: 2, supply: 18, population: 60, governance: BASE_GOVERNANCE },
   { id: 'jiangxia', name: '江夏', state: 'Jingzhou', x: 38, y: 30, fort: 2, supply: 16, population: 55, governance: BASE_GOVERNANCE },
@@ -91,26 +112,63 @@ function invalidSave(message: string): never { throw new Error(`Invalid MVP save
 function faction(state: MvpState, id: string) { const value = state.factions.find((item) => item.id === id); if (!value) fail(`faction "${id}" does not exist`); return value; }
 function city(state: MvpState, id: string) { const value = state.cities.find((item) => item.id === id); if (!value) fail(`city "${id}" does not exist`); return value; }
 function army(state: MvpState, id: string) { const value = state.armies.find((item) => item.id === id); if (!value) fail(`army "${id}" does not exist`); return value; }
+function officerFactor(state: MvpState, factionId: string, officerId: string | undefined, ability: 'politics' | 'leadership' | 'intellect' | 'might'): number {
+  if (officerId === undefined) return 1;
+  const person = state.persons.find((item) => item.id === officerId);
+  if (!person) fail(`officer "${officerId}" does not exist`);
+  if (person.factionId !== factionId) fail('officer does not belong to faction');
+  return person[ability] / 50;
+}
 function clamp(value: number, min = 0, max = Number.MAX_SAFE_INTEGER) { return Math.max(min, Math.min(max, Number.isFinite(value) ? value : min)); }
 function oppositeRoad(state: MvpState, from: string, to: string) { return state.map.roads.find((road) => (road.from === from && road.to === to) || (road.from === to && road.to === from)); }
 function withCities(state: MvpState, cities: readonly City[]): MvpState { return { ...state, cities, map: { ...state.map, cities } }; }
+function relationValue(state: MvpState, a: string, b: string): number {
+  const found = state.relations.find((item) => (item.a === a && item.b === b) || (item.a === b && item.b === a));
+  return found ? found.value : RELATION_DEFAULT;
+}
+function withRelation(state: MvpState, a: string, b: string, delta: number, absolute?: number): MvpState {
+  const current = relationValue(state, a, b);
+  const value = clamp(absolute !== undefined ? absolute : current + delta, 0, RELATION_MAX);
+  const others = state.relations.filter((item) => !((item.a === a && item.b === b) || (item.a === b && item.b === a)));
+  return { ...state, relations: [...others, { a, b, value }] };
+}
+function unitCounter(attacker: UnitType, defender: UnitType): number {
+  if (attacker === 'navy' || defender === 'navy') return 1;
+  const beats: Record<'infantry' | 'cavalry' | 'archer', UnitType> = { cavalry: 'archer', archer: 'infantry', infantry: 'cavalry' };
+  if (beats[attacker] === defender) return 1.15;
+  if (beats[defender] === attacker) return 0.87;
+  return 1;
+}
 
 export function createMvpState(seed: number): MvpState {
   const normalized = normalizeSeed(seed);
   const factions: Faction[] = [
     ['liu-biao', '刘表', 72], ['yuan-shu', '袁术', 45], ['sun-ce', '孙策', 58], ['liu-yao', '刘繇', 62], ['wang-lang', '王朗', 54]
   ].map(([id, name, legitimacy]) => ({ id: String(id), name: String(name), legitimacy: Number(legitimacy), external: false, resources: { gold: 100, food: 100, manpower: 80 } }));
-  const cities = cityData.map((item) => ({ ...item, ownerFactionId: initialOwners[item.id] }));
+  const cities = cityData.map((item) => ({ ...item, ownerFactionId: initialOwners[item.id], commerce: BASE_GOVERNANCE, agriculture: BASE_GOVERNANCE }));
   const armies: Army[] = [
-    { id: 'liu-biao-army', factionId: 'liu-biao', cityId: 'xiangyang', kind: 'land', strength: 100, morale: 80, food: 30, supply: 100, siege: 0 },
-    { id: 'yuan-shu-army', factionId: 'yuan-shu', cityId: 'shouchun', kind: 'land', strength: 90, morale: 75, food: 30, supply: 100, siege: 0 },
-    { id: 'sun-ce-navy', factionId: 'sun-ce', cityId: 'lujiang', kind: 'navy', strength: 70, morale: 85, food: 25, supply: 100, siege: 0 }
+    { id: 'liu-biao-army', factionId: 'liu-biao', cityId: 'xiangyang', kind: 'land', strength: 100, morale: 80, food: 30, supply: 100, siege: 0, unitType: 'infantry', training: 50 },
+    { id: 'yuan-shu-army', factionId: 'yuan-shu', cityId: 'shouchun', kind: 'land', strength: 90, morale: 75, food: 30, supply: 100, siege: 0, unitType: 'infantry', training: 50 },
+    { id: 'sun-ce-navy', factionId: 'sun-ce', cityId: 'lujiang', kind: 'navy', strength: 70, morale: 85, food: 25, supply: 100, siege: 0, unitType: 'navy', training: 50 }
   ];
   return { version: 2, seed: normalized, rngState: normalized, date: { year: 196, month: 1 }, map: { cities, roads, rivers: ['汉水', '长江', '淮河'] }, factions, cities, armies, persons: [
-    { id: 'liu-biao-person', name: '刘表', factionId: 'liu-biao', role: 'ruler', loyalty: 90 },
-    { id: 'sun-ce-person', name: '孙策', factionId: 'sun-ce', role: 'ruler', loyalty: 88 }
+    { id: 'liu-biao-person', name: '刘表', factionId: 'liu-biao', role: 'ruler', loyalty: 90, politics: 78, leadership: 55, intellect: 68, might: 60, cityId: 'xiangyang' },
+    { id: 'kuai-yue', name: '蒯越', factionId: 'liu-biao', role: 'advisor', loyalty: 80, politics: 88, leadership: 60, intellect: 84, might: 45, cityId: 'xiangyang' },
+    { id: 'cai-mao', name: '蔡瑁', factionId: 'liu-biao', role: 'general', loyalty: 76, politics: 68, leadership: 74, intellect: 58, might: 70, cityId: 'xiangyang' },
+    { id: 'zhang-yun', name: '张允', factionId: 'liu-biao', role: 'general', loyalty: 74, politics: 52, leadership: 70, intellect: 48, might: 68, cityId: 'xiangyang' },
+    { id: 'yi-ji', name: '伊籍', factionId: 'liu-biao', role: 'advisor', loyalty: 84, politics: 82, leadership: 42, intellect: 78, might: 38, cityId: 'xiangyang' },
+    { id: 'wang-can', name: '王粲', factionId: 'liu-biao', role: 'advisor', loyalty: 80, politics: 86, leadership: 35, intellect: 91, might: 30, cityId: 'xiangyang' },
+    { id: 'sima-hui', name: '司马徽', factionId: 'liu-biao', role: 'advisor', loyalty: 88, politics: 90, leadership: 30, intellect: 94, might: 25, cityId: 'xiangyang' },
+    { id: 'ma-liang', name: '马良', factionId: 'liu-biao', role: 'advisor', loyalty: 86, politics: 84, leadership: 38, intellect: 88, might: 32, cityId: 'xiangyang' },
+    { id: 'ma-su', name: '马谡', factionId: 'liu-biao', role: 'advisor', loyalty: 72, politics: 70, leadership: 54, intellect: 76, might: 40, cityId: 'xiangyang' },
+    { id: 'xiang-lang', name: '向朗', factionId: 'liu-biao', role: 'advisor', loyalty: 82, politics: 76, leadership: 45, intellect: 72, might: 35, cityId: 'xiangyang' },
+    { id: 'huang-zhong', name: '黄忠', factionId: 'liu-biao', role: 'general', loyalty: 78, politics: 42, leadership: 88, intellect: 62, might: 93, cityId: 'changsha' },
+    { id: 'wen-pin', name: '文聘', factionId: 'liu-biao', role: 'general', loyalty: 82, politics: 55, leadership: 82, intellect: 66, might: 82, cityId: 'jiangxia' },
+    { id: 'sun-ce-person', name: '孙策', factionId: 'sun-ce', role: 'ruler', loyalty: 88, politics: 62, leadership: 92, intellect: 66, might: 92, cityId: 'lujiang' },
+    { id: 'zhou-yu', name: '周瑜', factionId: 'sun-ce', role: 'advisor', loyalty: 90, politics: 82, leadership: 92, intellect: 96, might: 71, cityId: 'lujiang' },
+    { id: 'ji-ling', name: '纪灵', factionId: 'yuan-shu', role: 'general', loyalty: 70, politics: 40, leadership: 80, intellect: 52, might: 85, cityId: 'shouchun' }
   ], wars: [], diplomacy: [], events: [], log: ['196年1月：荆州与扬州场景开始。'], flags: {},
-  externalPowers: [{ id: 'cao-cao', name: '曹操', external: true, pressure: 10, stance: 'neutral' }], provenance };
+  externalPowers: [{ id: 'cao-cao', name: '曹操', external: true, pressure: 10, stance: 'neutral' }], relations: [], provenance };
 }
 
 export function getLegalMoves(state: MvpState, armyId: string) {
@@ -165,7 +223,7 @@ function applyLiuBeiTransition(state: MvpState): MvpState {
   }
   return {
     ...state,
-    persons: [...state.persons, { id: 'liu-bei', name: '刘备', factionId: 'liu-biao', role: 'general', loyalty: 60 }],
+    persons: [...state.persons, { id: 'liu-bei', name: '刘备', factionId: 'liu-biao', role: 'general', loyalty: 60, politics: 74, leadership: 76, intellect: 74, might: 73, cityId: FRONTIER_CITY_ID }],
     factions: state.factions.map((item) => item.id === 'liu-biao' ? { ...item, legitimacy: clamp(item.legitimacy + 3) } : item),
     events: [...state.events, { id: 'liu-bei-jingzhou', title: '刘备入荆州', choice: 'historical' }],
     log: [...state.log, `Event: 刘备入荆州，驻${frontier.name}，刘表名分上升。`]
@@ -187,7 +245,7 @@ function applySunCeSuccession(state: MvpState): MvpState {
   }
   return {
     ...state,
-    persons: [...state.persons.filter((item) => item.id !== 'sun-ce-person'), { id: 'sun-quan-person', name: '孙权', factionId: 'sun-ce', role: 'ruler', loyalty: 85 }],
+    persons: [...state.persons.filter((item) => item.id !== 'sun-ce-person'), { id: 'sun-quan-person', name: '孙权', factionId: 'sun-ce', role: 'ruler', loyalty: 85, politics: 82, leadership: 78, intellect: 79, might: 66, cityId: 'lujiang' }],
     factions: state.factions.map((item) => item.id === 'sun-ce' ? { ...item, name: '孙权（江东）', legitimacy: clamp(item.legitimacy - 2) } : item),
     events: [...state.events, { id: 'sun-ce-succession', title: '孙权继位', choice: 'historical' }],
     log: [...state.log, 'Event: 孙策身故，孙权继领江东。']
@@ -200,8 +258,8 @@ function advanceMonth(state: MvpState): MvpState {
   let next: MvpState = { ...state, date, rngState: nextRandom(state.rngState).state };
   const factions = next.factions.map((item) => {
     const owned = next.cities.filter((candidate) => candidate.ownerFactionId === item.id);
-    const gold = owned.reduce((sum, candidate) => sum + Math.floor(8 * candidate.governance / BASE_GOVERNANCE), 0);
-    const food = owned.reduce((sum, candidate) => sum + Math.floor(10 * candidate.governance / BASE_GOVERNANCE), 0);
+    const gold = owned.reduce((sum, candidate) => sum + Math.floor(8 * candidate.governance / BASE_GOVERNANCE * candidate.commerce / BASE_GOVERNANCE), 0);
+    const food = owned.reduce((sum, candidate) => sum + Math.floor(10 * candidate.governance / BASE_GOVERNANCE * candidate.agriculture / BASE_GOVERNANCE), 0);
     const manpower = owned.reduce((sum, candidate) => sum + Math.floor(5 * candidate.governance / BASE_GOVERNANCE), 0);
     return { ...item, resources: { gold: clamp(item.resources.gold + gold), food: clamp(item.resources.food + food), manpower: clamp(item.resources.manpower + manpower) } };
   });
@@ -231,13 +289,20 @@ export function resolveBattle(state: MvpState, attackerArmyId: string, defenderA
   if (!state.wars.some((war) => (war.a === attacker.factionId && war.b === defender.factionId) || (war.b === attacker.factionId && war.a === defender.factionId))) fail('factions are not at war');
   const road = oppositeRoad(state, attacker.cityId, defender.cityId);
   if (!road) fail('armies are not in an adjacent battle location');
-  const attackPower = attacker.strength * attacker.morale * (attacker.supply / 100);
-  const defensePower = defender.strength * defender.morale * (defender.supply / 100) * 1.1;
+  const attackPower = attacker.strength * attacker.morale * (attacker.supply / 100) * (attacker.training / 50) * unitCounter(attacker.unitType, defender.unitType);
+  const defensePower = defender.strength * defender.morale * (defender.supply / 100) * (defender.training / 50) * 1.1;
   const attackerWins = attackPower >= defensePower;
   const winner = attackerWins ? attacker : defender; const loser = attackerWins ? defender : attacker;
   const survivors = { ...winner, strength: clamp(winner.strength - Math.ceil(loser.strength * 0.15)), morale: clamp(winner.morale + 4) };
-  const retreatCity = state.map.roads.find((item) => item.from === loser.cityId || item.to === loser.cityId);
-  const retreatTo = retreatCity ? (retreatCity.from === loser.cityId ? retreatCity.to : retreatCity.from) : loser.cityId;
+  const retreatRoad = state.map.roads.find((item) => {
+    if (item.from !== loser.cityId && item.to !== loser.cityId) return false;
+    const dest = item.from === loser.cityId ? item.to : item.from;
+    if (dest === winner.cityId) return false;
+    if (loser.kind === 'land' && item.terrain === 'water') return false;
+    if (loser.kind === 'navy' && item.terrain === 'land') return false;
+    return true;
+  });
+  const retreatTo = retreatRoad ? (retreatRoad.from === loser.cityId ? retreatRoad.to : retreatRoad.from) : loser.cityId;
   const defeated = { ...loser, cityId: retreatTo, strength: clamp(Math.floor(loser.strength * 0.55)), morale: clamp(loser.morale - 20), supply: clamp(loser.supply - 15) };
   const armies = state.armies.map((item) => item.id === winner.id ? survivors : item.id === loser.id ? defeated : item);
   const wars = state.wars.map((war) => (war.a === attacker.factionId && war.b === defender.factionId) || (war.b === attacker.factionId && war.a === defender.factionId) ? { ...war, scoreA: war.scoreA + (attackerWins ? 12 : 0), scoreB: war.scoreB + (attackerWins ? 0 : 12) } : war);
@@ -252,35 +317,141 @@ export function applyMvpCommand(state: MvpState, command: MvpCommand): MvpState 
     const cost = move.distance * 4; if (unit.food < cost) fail('army lacks food for movement');
     return { ...state, armies: state.armies.map((item) => item.id === unit.id ? { ...item, cityId: command.toCityId, food: item.food - cost, supply: clamp(item.supply - move.distance * 2, 0, 100) } : item), log: [...state.log, `${unit.id} moved to ${command.toCityId}.`] };
   }
+  if (command.type === 'move-officer') {
+    const owner = faction(state, command.factionId);
+    const target = city(state, command.toCityId);
+    const person = state.persons.find((item) => item.id === command.officerId);
+    if (!person) fail(`officer "${command.officerId}" does not exist`);
+    if (person.factionId !== owner.id) fail('officer does not belong to faction');
+    if (person.cityId === undefined) fail('officer has no current city');
+    if (target.ownerFactionId !== owner.id) fail('officer destination is not owned by faction');
+    if (person.cityId === target.id) fail('officer is already in the destination city');
+    return { ...state, persons: state.persons.map((item) => item.id === person.id ? { ...item, cityId: target.id } : item), log: [...state.log, `${person.name} 调任至${target.name}。`] };
+  }
   if (command.type === 'recruit') {
     const owner = faction(state, command.factionId); const target = city(state, command.cityId);
     if (target.ownerFactionId !== owner.id) fail('city is not owned by faction');
     if (!Number.isInteger(command.amount) || command.amount <= 0) fail('recruitment amount must be a positive integer');
+    const unitType = command.unitType ?? 'infantry';
+    if (unitType !== 'infantry' && unitType !== 'cavalry' && unitType !== 'archer') fail('recruit unit type must be infantry, cavalry, or archer');
+    const morale = clamp(60 + Math.floor((officerFactor(state, owner.id, command.officerId, 'politics') - 1) * 10), 0, 100);
     const capacity = getRecruitmentCapacity(state, target.id);
     if (command.amount > capacity) fail(`recruitment exceeds the city governance capacity of ${capacity}`);
     if (owner.resources.manpower < command.amount || owner.resources.gold < command.amount) fail('insufficient manpower or gold');
-    return { ...state, factions: state.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, manpower: item.resources.manpower - command.amount, gold: item.resources.gold - command.amount } } : item), armies: [...state.armies, { id: `${owner.id}-army-${state.armies.length}`, factionId: owner.id, cityId: target.id, kind: 'land', strength: command.amount, morale: 60, food: command.amount, supply: 100, siege: 0 }], log: [...state.log, `${owner.name} recruited ${command.amount}.`] };
+    return { ...state, factions: state.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, manpower: item.resources.manpower - command.amount, gold: item.resources.gold - command.amount } } : item), armies: [...state.armies, { id: `${owner.id}-army-${state.armies.length}`, factionId: owner.id, cityId: target.id, kind: 'land', strength: command.amount, morale, food: command.amount, supply: 100, siege: 0, unitType, training: 50 }], log: [...state.log, `${owner.name} recruited ${command.amount}.`] };
   }
   if (command.type === 'govern') {
     const owner = faction(state, command.factionId); const target = city(state, command.cityId);
     if (target.ownerFactionId !== owner.id) fail('city is not owned by faction');
     if (!Number.isInteger(command.amount) || command.amount <= 0) fail('governance amount must be a positive integer');
-    if (target.governance + command.amount > 100) fail('governance cannot exceed 100');
+    const gain = Math.max(1, Math.floor(command.amount * officerFactor(state, owner.id, command.officerId, 'politics')));
+    if (target.governance + gain > 100) fail('governance cannot exceed 100');
     const cost = command.amount * GOVERNANCE_GOLD_COST;
     if (owner.resources.gold < cost) fail(`insufficient gold: governance costs ${cost}`);
-    const governed = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, governance: item.governance + command.amount, supply: item.supply + command.amount } : item));
-    return { ...governed, factions: governed.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item), log: [...governed.log, `${target.name} governance raised to ${target.governance + command.amount}.`] };
+    const governed = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, governance: item.governance + gain, supply: item.supply + gain } : item));
+    return { ...governed, factions: governed.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item), log: [...governed.log, `${target.name} governance raised to ${target.governance + gain}.`] };
+  }
+  if (command.type === 'develop') {
+    const owner = faction(state, command.factionId); const target = city(state, command.cityId);
+    if (target.ownerFactionId !== owner.id) fail('city is not owned by faction');
+    if (!Number.isInteger(command.amount) || command.amount <= 0) fail('develop amount must be a positive integer');
+    const gain = Math.max(1, Math.floor(command.amount * officerFactor(state, owner.id, command.officerId, 'politics')));
+    if (target.commerce + gain > 100) fail('commerce cannot exceed 100');
+    const cost = command.amount * DEVELOP_GOLD_COST;
+    if (owner.resources.gold < cost) fail(`insufficient gold: develop costs ${cost}`);
+    const developed = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, commerce: item.commerce + gain } : item));
+    return { ...developed, factions: developed.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item), log: [...developed.log, `${target.name} 商业提升至 ${target.commerce + gain}。`] };
+  }
+  if (command.type === 'cultivate') {
+    const owner = faction(state, command.factionId); const target = city(state, command.cityId);
+    if (target.ownerFactionId !== owner.id) fail('city is not owned by faction');
+    if (!Number.isInteger(command.amount) || command.amount <= 0) fail('cultivate amount must be a positive integer');
+    const gain = Math.max(1, Math.floor(command.amount * officerFactor(state, owner.id, command.officerId, 'politics')));
+    if (target.agriculture + gain > 100) fail('agriculture cannot exceed 100');
+    const cost = command.amount * CULTIVATE_GOLD_COST;
+    if (owner.resources.gold < cost) fail(`insufficient gold: cultivate costs ${cost}`);
+    const cultivated = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, agriculture: item.agriculture + gain } : item));
+    return { ...cultivated, factions: cultivated.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item), log: [...cultivated.log, `${target.name} 农业提升至 ${target.agriculture + gain}。`] };
+  }
+  if (command.type === 'build-fort') {
+    const owner = faction(state, command.factionId); const target = city(state, command.cityId);
+    if (target.ownerFactionId !== owner.id) fail('city is not owned by faction');
+    if (target.fort >= FORT_MAX) fail(`fort cannot exceed ${FORT_MAX}`);
+    const cost = (target.fort + 1) * BUILD_FORT_GOLD_COST;
+    if (owner.resources.gold < cost) fail(`insufficient gold: fort costs ${cost}`);
+    const built = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, fort: item.fort + 1 } : item));
+    return { ...built, factions: built.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item), log: [...built.log, `${target.name} 城防提升至 ${target.fort + 1}。`] };
+  }
+  if (command.type === 'levy') {
+    const owner = faction(state, command.factionId); const target = city(state, command.cityId);
+    if (target.ownerFactionId !== owner.id) fail('city is not owned by faction');
+    if (target.population <= 0) fail('city has no population to levy');
+    const gain = Math.max(1, Math.floor(target.population / 2 * officerFactor(state, owner.id, command.officerId, 'politics')));
+    const loss = Math.floor(target.population / 10);
+    const levied = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, population: clamp(item.population - loss) } : item));
+    return { ...levied, factions: levied.factions.map((item) => item.id === owner.id ? { ...item, legitimacy: clamp(item.legitimacy - 1), resources: { ...item.resources, gold: item.resources.gold + gain } } : item), log: [...levied.log, `${target.name} 征税获得 ${gain} 黄金，民心受损。`] };
+  }
+  if (command.type === 'train') {
+    const owner = faction(state, command.factionId); const unit = army(state, command.armyId);
+    if (unit.factionId !== owner.id) fail('army is not owned by faction');
+    if (!Number.isInteger(command.amount) || command.amount <= 0) fail('train amount must be a positive integer');
+    const gain = Math.max(1, Math.floor(command.amount * officerFactor(state, owner.id, command.officerId, 'leadership')));
+    if (unit.training + gain > 100) fail('training cannot exceed 100');
+    const goldCost = command.amount * TRAIN_GOLD_COST; const foodCost = command.amount;
+    if (owner.resources.gold < goldCost || owner.resources.food < foodCost) fail('insufficient gold or food to train');
+    return { ...state, factions: state.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, gold: item.resources.gold - goldCost, food: item.resources.food - foodCost } } : item), armies: state.armies.map((item) => item.id === unit.id ? { ...item, training: item.training + gain, morale: clamp(item.morale + Math.floor(gain / 2), 0, 100) } : item), log: [...state.log, `${unit.id} 训练提升至 ${unit.training + gain}。`] };
+  }
+  if (command.type === 'resupply') {
+    const owner = faction(state, command.factionId); const unit = army(state, command.armyId);
+    if (unit.factionId !== owner.id) fail('army is not owned by faction');
+    const location = city(state, unit.cityId);
+    if (location.ownerFactionId !== owner.id) fail('resupply requires the army to be in a friendly city');
+    if (!Number.isInteger(command.amount) || command.amount <= 0) fail('resupply amount must be a positive integer');
+    if (owner.resources.food < command.amount) fail('insufficient food to resupply');
+    return { ...state, factions: state.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, food: item.resources.food - command.amount } } : item), armies: state.armies.map((item) => item.id === unit.id ? { ...item, food: item.food + command.amount } : item), log: [...state.log, `${unit.id} 补给粮草 ${command.amount}。`] };
   }
   if (command.type === 'diplomacy') {
     const source = faction(state, command.factionId); const target = faction(state, command.targetFactionId);
     if (source.id === target.id) fail('cannot negotiate with self');
     if ((source.legitimacy < 50 || target.legitimacy < 60) && command.action === 'alliance') fail('insufficient legitimacy for alliance');
+    if (command.action === 'alliance' && relationValue(state, source.id, target.id) < ALLIANCE_RELATION_MIN) fail('insufficient relations for alliance');
     if (state.wars.some((war) => (war.a === source.id && war.b === target.id) || (war.b === source.id && war.a === target.id))) fail('factions are already at war');
-    return { ...state, diplomacy: [...state.diplomacy, { from: source.id, to: target.id, kind: command.action }], log: [...state.log, `${source.name} and ${target.name}: ${command.action} accepted.`] };
+    if (state.diplomacy.some((relation) => relation.kind === command.action && ((relation.from === source.id && relation.to === target.id) || (relation.from === target.id && relation.to === source.id)))) fail(`${command.action} already exists between these factions`);
+    const accepted = { ...state, diplomacy: [...state.diplomacy, { from: source.id, to: target.id, kind: command.action }], log: [...state.log, `${source.name} and ${target.name}: ${command.action} accepted.`] };
+    return withRelation(accepted, source.id, target.id, command.action === 'alliance' ? 10 : 5);
+  }
+  if (command.type === 'aid') {
+    const source = faction(state, command.factionId); const target = faction(state, command.targetFactionId);
+    if (source.id === target.id) fail('cannot aid self');
+    if (target.external) fail('cannot aid an external power');
+    if (command.resource !== 'gold' && command.resource !== 'food') fail('aid resource must be gold or food');
+    if (!Number.isInteger(command.amount) || command.amount <= 0) fail('aid amount must be a positive integer');
+    if (source.resources[command.resource] < command.amount) fail(`insufficient ${command.resource} to aid`);
+    const factions = state.factions.map((item) => {
+      if (item.id === source.id) return { ...item, resources: { ...item.resources, [command.resource]: item.resources[command.resource] - command.amount } };
+      if (item.id === target.id) return { ...item, resources: { ...item.resources, [command.resource]: item.resources[command.resource] + command.amount } };
+      return item;
+    });
+    const gained = Math.max(1, Math.floor(command.amount / 10));
+    return withRelation({ ...state, factions, log: [...state.log, `${source.name} 援助 ${target.name} ${command.amount} ${command.resource === 'gold' ? '黄金' : '粮草'}。`] }, source.id, target.id, gained);
+  }
+  if (command.type === 'marriage') {
+    const source = faction(state, command.factionId); const target = faction(state, command.targetFactionId);
+    if (source.id === target.id) fail('cannot marry self');
+    if (target.external) fail('cannot arrange marriage with an external power');
+    if (state.wars.some((war) => (war.a === source.id && war.b === target.id) || (war.b === source.id && war.a === target.id))) fail('cannot arrange marriage while at war');
+    const flagKey = ['marriage', source.id, target.id].sort().join('-');
+    if (state.flags[flagKey]) fail('a marriage alliance already exists between these factions');
+    if (source.resources.gold < MARRIAGE_GOLD_COST) fail(`insufficient gold: marriage costs ${MARRIAGE_GOLD_COST}`);
+    const married = { ...state, factions: state.factions.map((item) => item.id === source.id ? { ...item, resources: { ...item.resources, gold: item.resources.gold - MARRIAGE_GOLD_COST } } : item), flags: { ...state.flags, [flagKey]: true }, log: [...state.log, `${source.name} 与 ${target.name} 联姻，关系大幅改善。`] };
+    return withRelation(married, source.id, target.id, 20);
   }
   if (command.type === 'declare-war') {
-    faction(state, command.factionId); faction(state, command.targetFactionId); if (command.factionId === command.targetFactionId) fail('cannot declare war on self');
-    return { ...state, wars: [...state.wars, { a: command.factionId, b: command.targetFactionId, scoreA: 0, scoreB: 0 }], log: [...state.log, `War declared: ${command.factionId} vs ${command.targetFactionId}.`] };
+    const source = faction(state, command.factionId); const target = faction(state, command.targetFactionId); if (source.id === target.id) fail('cannot declare war on self');
+    if (state.wars.some((war) => (war.a === source.id && war.b === target.id) || (war.b === source.id && war.a === target.id))) fail('factions are already at war');
+    const diplomacy = state.diplomacy.filter((relation) => !((relation.from === source.id && relation.to === target.id) || (relation.from === target.id && relation.to === source.id)));
+    const declared = { ...state, wars: [...state.wars, { a: source.id, b: target.id, scoreA: 0, scoreB: 0 }], diplomacy, log: [...state.log, `War declared: ${source.id} vs ${target.id}.`] };
+    return withRelation(declared, source.id, target.id, 0, 10);
   }
   if (command.type === 'external-diplomacy') {
     const source = faction(state, command.factionId);
@@ -312,7 +483,8 @@ export function applyMvpCommand(state: MvpState, command: MvpCommand): MvpState 
   }
   const source = faction(state, command.factionId); const target = faction(state, command.targetFactionId);
   if (!state.wars.some((war) => (war.a === source.id && war.b === target.id) || (war.b === source.id && war.a === target.id))) fail('no war to end');
-  return { ...state, wars: state.wars.filter((war) => !((war.a === source.id && war.b === target.id) || (war.b === source.id && war.a === target.id))), diplomacy: [...state.diplomacy, { from: source.id, to: target.id, kind: 'truce' }], log: [...state.log, `Peace concluded between ${source.name} and ${target.name}.`] };
+  const concluded = { ...state, wars: state.wars.filter((war) => !((war.a === source.id && war.b === target.id) || (war.b === source.id && war.a === target.id))), diplomacy: [...state.diplomacy, { from: source.id, to: target.id, kind: 'truce' as const }], log: [...state.log, `Peace concluded between ${source.name} and ${target.name}.`] };
+  return withRelation(concluded, source.id, target.id, 10);
 }
 
 export function serializeMvpState(state: MvpState) { return JSON.stringify(state); }
@@ -354,6 +526,7 @@ export function deserializeMvpState(serialized: string): MvpState {
   const persons = requireArray(root.persons, 'persons');
   const wars = requireArray(root.wars, 'wars');
   const diplomacy = requireArray(root.diplomacy, 'diplomacy');
+  const relations = requireArray(root.relations, 'relations');
   requireArray(root.events, 'events');
   requireArray(root.log, 'log');
   requireArray(root.provenance, 'provenance');
@@ -415,6 +588,7 @@ export function deserializeMvpState(serialized: string): MvpState {
     if (!factionIds.has(factionId)) invalidSave(`army "${id}" references unknown faction "${factionId}"`);
     if (!cityIds.has(cityId)) invalidSave(`army "${id}" references unknown city "${cityId}"`);
     if (entity.kind !== 'land' && entity.kind !== 'navy') invalidSave(`army "${id}" must be land or navy`);
+    if (entity.unitType !== 'infantry' && entity.unitType !== 'cavalry' && entity.unitType !== 'archer' && entity.unitType !== 'navy') invalidSave(`army "${id}" unit type must be infantry, cavalry, archer, or navy`);
     assertFiniteNumbers(entity, `army "${id}"`);
   }
   for (const [index, item] of persons.entries()) {
@@ -422,6 +596,7 @@ export function deserializeMvpState(serialized: string): MvpState {
     const id = requireId(entity.id, `persons[${index}].id`);
     const factionId = requireId(entity.factionId, `persons[${index}].factionId`);
     if (!factionIds.has(factionId)) invalidSave(`person "${id}" references unknown faction "${factionId}"`);
+    if (entity.cityId !== undefined && !cityIds.has(requireId(entity.cityId, `persons[${index}].cityId`))) invalidSave(`person "${id}" references unknown city "${String(entity.cityId)}"`);
     assertFiniteNumbers(entity, `person "${id}"`);
   }
   for (const [index, item] of wars.entries()) {
@@ -439,6 +614,14 @@ export function deserializeMvpState(serialized: string): MvpState {
       if (!factionIds.has(value)) invalidSave(`diplomacy references unknown faction "${value}"`);
     }
     if (entity.kind !== 'alliance' && entity.kind !== 'truce') invalidSave(`diplomacy[${index}].kind must be alliance or truce`);
+  }
+  for (const [index, item] of relations.entries()) {
+    const entity = requireObject(item, `relations[${index}]`);
+    for (const key of ['a', 'b'] as const) {
+      const value = requireId(entity[key], `relations[${index}].${key}`);
+      if (!factionIds.has(value)) invalidSave(`relations references unknown faction "${value}"`);
+    }
+    if (typeof entity.value !== 'number' || !Number.isFinite(entity.value) || entity.value < 0 || entity.value > 100) invalidSave(`relations[${index}].value must be between 0 and 100`);
   }
 
   return root as unknown as MvpState;

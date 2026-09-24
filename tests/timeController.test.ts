@@ -33,7 +33,7 @@ test('advances only on fixed steps after resume', () => {
 });
 
 test('keeps simulation results deterministic across speeds', () => {
-  const run = (speed: 1 | 4, deltaMs: number) => {
+  const run = (speed: 1 | 3, deltaMs: number) => {
     let state = createInitialState(196);
     const controller = new FixedStepController({
       stepMs: 250,
@@ -49,8 +49,8 @@ test('keeps simulation results deterministic across speeds', () => {
   };
 
   const oneX = run(1, 1000);
-  const fourX = run(4, 250);
+  const threeX = run(3, 1000 / 3);
 
-  assert.deepEqual(oneX, fourX);
+  assert.deepEqual(oneX, threeX);
   assert.equal(oneX.clock.stepCount, 4);
 });

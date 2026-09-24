@@ -1,4 +1,4 @@
-export type SimulationSpeed = 1 | 4;
+export type SimulationSpeed = 1 | 2 | 3;
 
 type FixedStepControllerOptions = {
   readonly stepMs: number;

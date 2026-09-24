@@ -34,6 +34,11 @@ function assertFiniteNonNegativeState(state: MvpState) {
   visit(state, 'state');
 }
 
+function relationBetween(state: MvpState, a: string, b: string): number {
+  const found = state.relations.find((item) => (item.a === a && item.b === b) || (item.a === b && item.b === a));
+  return found ? found.value : 50;
+}
+
 test('historical 196 start validates the bounded factions and map', () => {
   const state = createMvpState(7);
   assert.deepEqual(state.date, { year: 196, month: 1 });
@@ -42,6 +47,24 @@ test('historical 196 start validates the bounded factions and map', () => {
   assert.ok(state.provenance.length > 0);
   assert.ok(state.map.cities.length >= 10);
   assert.ok(state.map.roads.every((road) => state.map.cities.some((city) => city.id === road.from) && state.map.cities.some((city) => city.id === road.to)));
+});
+
+test('starts Liu Biao with a full officer roster in Xiangyang', () => {
+  const state = createMvpState(7);
+  const xiangyangOfficers = state.persons.filter((person) => person.factionId === 'liu-biao' && person.cityId === 'xiangyang');
+
+  assert.ok(xiangyangOfficers.length >= 10);
+  assert.ok(xiangyangOfficers.some((person) => person.name === '蔡瑁'));
+  assert.ok(xiangyangOfficers.some((person) => person.name === '马良'));
+});
+
+test('moves a Liu Biao officer between friendly cities', () => {
+  const state = createMvpState(7);
+  const moved = applyMvpCommand(state, { type: 'move-officer', factionId: 'liu-biao', officerId: 'kuai-yue', toCityId: 'jiangling' });
+
+  assert.equal(moved.persons.find((person) => person.id === 'kuai-yue')?.cityId, 'jiangling');
+  assert.ok(moved.log.some((entry) => entry.includes('蒯越 调任至江陵')));
+  assert.throws(() => applyMvpCommand(state, { type: 'move-officer', factionId: 'liu-biao', officerId: 'kuai-yue', toCityId: 'shouchun' }), /not owned/);
 });
 
 test('movement enforces ownership, graph connectivity, land/water type, and supply', () => {
@@ -116,6 +139,102 @@ test('governance rejects invalid amounts, foreign cities, and out-of-range resul
   assert.throws(() => applyMvpCommand(state, { type: 'govern', factionId: 'liu-biao', cityId: 'xiangyang', amount: 0 }), /positive integer/);
   assert.throws(() => applyMvpCommand(state, { type: 'govern', factionId: 'liu-biao', cityId: 'xiangyang', amount: 2.5 }), /positive integer/);
   assert.throws(() => applyMvpCommand(state, { type: 'govern', factionId: 'liu-biao', cityId: 'xiangyang', amount: 999 }), /governance cannot exceed 100/);
+});
+
+test('develop and cultivate raise commerce/agriculture and their monthly income, with caps and ownership checks', () => {
+  const state = createMvpState(7);
+  const developed = applyMvpCommand(state, { type: 'develop', factionId: 'liu-biao', cityId: 'xiangyang', amount: 10 });
+  assert.equal(developed.cities.find((item) => item.id === 'xiangyang')!.commerce, 60);
+  const baseGold = applyMvpCommand(state, { type: 'advance-month' }).factions[0].resources.gold - state.factions[0].resources.gold;
+  const devGold = applyMvpCommand(developed, { type: 'advance-month' }).factions[0].resources.gold - developed.factions[0].resources.gold;
+  assert.ok(devGold > baseGold);
+
+  const cultivated = applyMvpCommand(state, { type: 'cultivate', factionId: 'liu-biao', cityId: 'xiangyang', amount: 10 });
+  assert.equal(cultivated.cities.find((item) => item.id === 'xiangyang')!.agriculture, 60);
+  const baseFood = applyMvpCommand(state, { type: 'advance-month' }).factions[0].resources.food - state.factions[0].resources.food;
+  const cultFood = applyMvpCommand(cultivated, { type: 'advance-month' }).factions[0].resources.food - cultivated.factions[0].resources.food;
+  assert.ok(cultFood > baseFood);
+
+  assert.throws(() => applyMvpCommand(state, { type: 'develop', factionId: 'liu-biao', cityId: 'shouchun', amount: 5 }), /not owned by faction/);
+  assert.throws(() => applyMvpCommand(state, { type: 'cultivate', factionId: 'liu-biao', cityId: 'xiangyang', amount: 999 }), /agriculture cannot exceed 100/);
+});
+
+test('build-fort raises defence up to the cap and levy trades population and legitimacy for gold', () => {
+  const base = createMvpState(7);
+  const state: MvpState = { ...base, factions: base.factions.map((item) => item.id === 'liu-biao' ? { ...item, resources: { ...item.resources, gold: 1000 } } : item) };
+  const built = applyMvpCommand(state, { type: 'build-fort', factionId: 'liu-biao', cityId: 'xiangyang' });
+  assert.equal(built.cities.find((item) => item.id === 'xiangyang')!.fort, 4);
+  const capped = applyMvpCommand(built, { type: 'build-fort', factionId: 'liu-biao', cityId: 'xiangyang' });
+  assert.throws(() => applyMvpCommand(capped, { type: 'build-fort', factionId: 'liu-biao', cityId: 'xiangyang' }), /fort cannot exceed/);
+
+  const city = state.cities.find((item) => item.id === 'xiangyang')!;
+  const levied = applyMvpCommand(state, { type: 'levy', factionId: 'liu-biao', cityId: 'xiangyang' });
+  assert.ok(levied.factions[0].resources.gold > state.factions[0].resources.gold);
+  assert.ok(levied.cities.find((item) => item.id === 'xiangyang')!.population < city.population);
+  assert.ok(levied.factions[0].legitimacy < state.factions[0].legitimacy);
+});
+
+test('train raises army training and battle power; resupply moves faction food into the army', () => {
+  const state = createMvpState(7);
+  const trained = applyMvpCommand(state, { type: 'train', factionId: 'liu-biao', armyId: 'liu-biao-army', amount: 20 });
+  assert.equal(trained.armies.find((item) => item.id === 'liu-biao-army')!.training, 70);
+  assert.ok(trained.factions[0].resources.gold < state.factions[0].resources.gold);
+  assert.throws(() => applyMvpCommand(state, { type: 'train', factionId: 'liu-biao', armyId: 'sun-ce-navy', amount: 5 }), /not owned by faction/);
+
+  const resupplied = applyMvpCommand(state, { type: 'resupply', factionId: 'liu-biao', armyId: 'liu-biao-army', amount: 10 });
+  assert.equal(resupplied.armies.find((item) => item.id === 'liu-biao-army')!.food, state.armies.find((item) => item.id === 'liu-biao-army')!.food + 10);
+  assert.equal(resupplied.factions[0].resources.food, state.factions[0].resources.food - 10);
+});
+
+test('assigning an officer scales internal and military output by ability, and validates ownership', () => {
+  const state = createMvpState(7);
+  const baseline = applyMvpCommand(state, { type: 'govern', factionId: 'liu-biao', cityId: 'xiangyang', amount: 5 });
+  const withOfficer = applyMvpCommand(state, { type: 'govern', factionId: 'liu-biao', cityId: 'xiangyang', amount: 5, officerId: 'kuai-yue' });
+  assert.equal(baseline.cities.find((item) => item.id === 'xiangyang')!.governance, 55);
+  assert.equal(withOfficer.cities.find((item) => item.id === 'xiangyang')!.governance, 50 + Math.floor(5 * 88 / 50));
+
+  const trained = applyMvpCommand(state, { type: 'train', factionId: 'liu-biao', armyId: 'liu-biao-army', amount: 10, officerId: 'huang-zhong' });
+  assert.equal(trained.armies.find((item) => item.id === 'liu-biao-army')!.training, 50 + Math.floor(10 * 88 / 50));
+
+  assert.throws(() => applyMvpCommand(state, { type: 'govern', factionId: 'liu-biao', cityId: 'xiangyang', amount: 5, officerId: 'zhou-yu' }), /does not belong to faction/);
+  assert.throws(() => applyMvpCommand(state, { type: 'govern', factionId: 'liu-biao', cityId: 'xiangyang', amount: 5, officerId: 'ghost' }), /does not exist/);
+});
+
+test('unit type counter changes the battle winner for otherwise identical armies', () => {
+  const base = createMvpState(7);
+  const stage = (attackerType: 'infantry' | 'cavalry', defenderType: 'infantry' | 'archer'): MvpState => ({
+    ...base,
+    wars: [{ a: 'liu-biao', b: 'yuan-shu', scoreA: 0, scoreB: 0 }],
+    armies: base.armies.map((item) => {
+      if (item.id === 'liu-biao-army') return { ...item, cityId: 'xinye', strength: 100, morale: 80, supply: 100, training: 50, unitType: attackerType };
+      if (item.id === 'yuan-shu-army') return { ...item, cityId: 'shouchun', strength: 100, morale: 80, supply: 100, training: 50, unitType: defenderType };
+      return item;
+    })
+  });
+  const countered = resolveBattle(stage('cavalry', 'archer'), 'liu-biao-army', 'yuan-shu-army');
+  assert.ok(countered.log.some((entry) => /liu-biao-army defeated yuan-shu-army/.test(entry)));
+  const disadvantaged = resolveBattle(stage('infantry', 'archer'), 'liu-biao-army', 'yuan-shu-army');
+  assert.ok(disadvantaged.log.some((entry) => /yuan-shu-army defeated liu-biao-army/.test(entry)));
+});
+
+test('aid and marriage raise relations, and alliance requires sufficient relations', () => {
+  const state = createMvpState(7);
+  assert.equal(relationBetween(state, 'liu-biao', 'yuan-shu'), 50);
+  assert.throws(() => applyMvpCommand(state, { type: 'diplomacy', factionId: 'liu-biao', targetFactionId: 'yuan-shu', action: 'alliance' }), /legitimacy|relations/);
+
+  const aided = applyMvpCommand(state, { type: 'aid', factionId: 'liu-biao', targetFactionId: 'yuan-shu', resource: 'gold', amount: 30 });
+  assert.equal(aided.factions.find((item) => item.id === 'yuan-shu')!.resources.gold, state.factions.find((item) => item.id === 'yuan-shu')!.resources.gold + 30);
+  assert.ok(relationBetween(aided, 'liu-biao', 'yuan-shu') > 50);
+
+  const married = applyMvpCommand(state, { type: 'marriage', factionId: 'liu-biao', targetFactionId: 'yuan-shu' });
+  assert.equal(relationBetween(married, 'liu-biao', 'yuan-shu'), 70);
+  assert.throws(() => applyMvpCommand(married, { type: 'marriage', factionId: 'liu-biao', targetFactionId: 'yuan-shu' }), /already exists/);
+
+  // liu-yao has enough legitimacy for an alliance; relations gate blocks it until marriage raises them.
+  assert.throws(() => applyMvpCommand(state, { type: 'diplomacy', factionId: 'liu-biao', targetFactionId: 'liu-yao', action: 'alliance' }), /insufficient relations/);
+  const betrothed = applyMvpCommand(state, { type: 'marriage', factionId: 'liu-biao', targetFactionId: 'liu-yao' });
+  const alliance = applyMvpCommand(betrothed, { type: 'diplomacy', factionId: 'liu-biao', targetFactionId: 'liu-yao', action: 'alliance' });
+  assert.ok(alliance.diplomacy.some((item) => item.kind === 'alliance' && item.from === 'liu-biao' && item.to === 'liu-yao'));
 });
 
 test('saves created after December 196 load and continue deterministically', () => {
@@ -252,6 +371,39 @@ test('battle retreat sends the loser to a connected city and awards war score be
   assert.equal(peace.wars.length, 0);
   assert.ok(peace.diplomacy.some((item) => item.kind === 'truce' && item.from === 'liu-biao' && item.to === 'yuan-shu'));
   assert.throws(() => applyMvpCommand(peace, { type: 'peace', factionId: 'liu-biao', targetFactionId: 'yuan-shu' }), /no war to end/);
+});
+
+test('declare-war rejects a duplicate war and drops an existing relation between the belligerents', () => {
+  const truced = applyMvpCommand(createMvpState(7), { type: 'diplomacy', factionId: 'liu-biao', targetFactionId: 'yuan-shu', action: 'truce' });
+  const warred = applyMvpCommand(truced, { type: 'declare-war', factionId: 'liu-biao', targetFactionId: 'yuan-shu' });
+  assert.equal(warred.wars.length, 1);
+  assert.equal(warred.diplomacy.some((item) => (item.from === 'liu-biao' && item.to === 'yuan-shu') || (item.from === 'yuan-shu' && item.to === 'liu-biao')), false);
+  assert.throws(() => applyMvpCommand(warred, { type: 'declare-war', factionId: 'yuan-shu', targetFactionId: 'liu-biao' }), /already at war/);
+});
+
+test('diplomacy rejects a duplicate relation of the same kind', () => {
+  const truced = applyMvpCommand(createMvpState(7), { type: 'diplomacy', factionId: 'liu-biao', targetFactionId: 'yuan-shu', action: 'truce' });
+  assert.throws(() => applyMvpCommand(truced, { type: 'diplomacy', factionId: 'yuan-shu', targetFactionId: 'liu-biao', action: 'truce' }), /already exists/);
+});
+
+test('battle retreat routes a navy loser to a terrain-valid, non-winner city', () => {
+  const base = createMvpState(7);
+  const staged: MvpState = {
+    ...base,
+    wars: [{ a: 'sun-ce', b: 'yuan-shu', scoreA: 0, scoreB: 0 }],
+    armies: base.armies.map((item) => {
+      if (item.id === 'sun-ce-navy') return { ...item, cityId: 'lujiang', strength: 10, morale: 30, supply: 50 };
+      if (item.id === 'yuan-shu-army') return { ...item, cityId: 'jianye', strength: 200, morale: 100, supply: 100 };
+      return item;
+    })
+  };
+  const battle = resolveBattle(staged, 'sun-ce-navy', 'yuan-shu-army');
+  const loser = battle.armies.find((item) => item.id === 'sun-ce-navy')!;
+  assert.equal(loser.cityId, 'jiangxia');
+  assert.notEqual(loser.cityId, 'jianye');
+  const road = battle.map.roads.find((item) => (item.from === 'lujiang' && item.to === loser.cityId) || (item.to === 'lujiang' && item.from === loser.cityId));
+  assert.ok(road, 'retreat destination must be connected by a road');
+  assert.equal(road!.terrain, 'water');
 });
 
 function advance(state: MvpState, months: number): MvpState {

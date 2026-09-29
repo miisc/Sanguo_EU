@@ -1,0 +1,74 @@
+- main [ref=e3]:
+  - generic [ref=e4]:
+    - generic "刘表势力状态" [ref=e5]:
+      - generic [ref=e6]:
+        - heading "三国志：刘表 196" [level=1] [ref=e7]
+        - generic [ref=e8]: 196年1月1日 · 四州战略地图
+      - generic [ref=e9]:
+        - generic [ref=e10]:
+          - term [ref=e11]: 势力
+          - definition [ref=e12]: 刘表
+        - generic [ref=e13]:
+          - term [ref=e14]: 金钱
+          - definition [ref=e15]: "1000"
+        - generic [ref=e16]:
+          - term [ref=e17]: 粮草
+          - definition [ref=e18]: "1500"
+        - generic [ref=e19]:
+          - term [ref=e20]: 官制
+          - definition [ref=e21]: "1"
+      - generic [ref=e22]:
+        - button "暂停" [ref=e23] [cursor=pointer]
+        - button "1×" [ref=e24] [cursor=pointer]
+        - button "2×" [ref=e25] [cursor=pointer]
+    - generic [ref=e26]:
+      - region "四州战略地图" [ref=e27]:
+        - img "道路与水路网络"
+        - button "襄阳" [ref=e28] [cursor=pointer]
+        - button "新野" [ref=e29] [cursor=pointer]
+        - button "宛城" [ref=e30] [cursor=pointer]
+        - button "江陵" [ref=e31] [cursor=pointer]
+        - button "江夏" [ref=e32] [cursor=pointer]
+        - button "长沙" [ref=e33] [cursor=pointer]
+        - button "武陵" [ref=e34] [cursor=pointer]
+        - button "许县" [ref=e35] [cursor=pointer]
+        - button "阳翟" [ref=e36] [cursor=pointer]
+        - button "汝阳" [ref=e37] [cursor=pointer]
+        - button "平舆" [ref=e38] [cursor=pointer]
+        - button "上蔡" [ref=e39] [cursor=pointer]
+        - button "新蔡" [ref=e40] [cursor=pointer]
+        - button "陈县" [ref=e41] [cursor=pointer]
+        - button "陈留" [ref=e42] [cursor=pointer]
+        - button "鄄城" [ref=e43] [cursor=pointer]
+        - button "定陶" [ref=e44] [cursor=pointer]
+        - button "濮阳" [ref=e45] [cursor=pointer]
+        - button "东阿" [ref=e46] [cursor=pointer]
+        - button "济北" [ref=e47] [cursor=pointer]
+        - button "邺" [ref=e48] [cursor=pointer]
+        - button "邯郸" [ref=e49] [cursor=pointer]
+        - button "巨鹿" [ref=e50] [cursor=pointer]
+        - button "南皮" [ref=e51] [cursor=pointer]
+        - button "平原" [ref=e52] [cursor=pointer]
+        - button "清河" [ref=e53] [cursor=pointer]
+        - button "黎阳" [ref=e54] [cursor=pointer]
+        - status [ref=e55]: 请选择城市，开始经营荆州。
+      - complementary "城市详情" [ref=e56]:
+        - heading "襄阳" [level=2] [ref=e57]
+        - paragraph [ref=e58]: 当前归属：刘表
+        - paragraph [ref=e59]: 城防：70
+        - paragraph [ref=e60]: 驻军：1000
+        - paragraph [ref=e61]: 人口：12000
+        - paragraph [ref=e62]: 月税收：96
+        - paragraph [ref=e63]: 粮草产量：秋季按控制土地结算
+        - paragraph [ref=e64]: 可征兵比例：0.0%
+        - button "征募 600 步军（襄阳）" [ref=e65] [cursor=pointer]
+        - heading "存档" [level=3] [ref=e66]
+        - generic [ref=e67]:
+          - button "保存槽位 1" [ref=e68] [cursor=pointer]
+          - button "读取槽位 1" [ref=e69] [cursor=pointer]
+        - generic [ref=e70]:
+          - button "保存槽位 2" [ref=e71] [cursor=pointer]
+          - button "读取槽位 2" [ref=e72] [cursor=pointer]
+        - generic [ref=e73]:
+          - button "保存槽位 3" [ref=e74] [cursor=pointer]
+          - button "读取槽位 3" [ref=e75] [cursor=pointer]

@@ -4,7 +4,7 @@ export type MvpDate = Readonly<{ year: number; month: number }>;
 export type Terrain = 'land' | 'water';
 export type City = Readonly<{
   id: string; name: string; state: 'Jingzhou' | 'Yangzhou'; x: number; y: number;
-  ownerFactionId: string; fort: number; supply: number; population: number; governance: number; commerce: number; agriculture: number;
+  ownerFactionId: string; fort: number; supply: number; population: number; governance: number; commerce: number; agriculture: number; occupationMonths: number;
 }>;
 export type Road = Readonly<{ id: string; from: string; to: string; terrain: Terrain; distance: number; pass?: boolean }>;
 export type MvpMap = Readonly<{ cities: readonly City[]; roads: readonly Road[]; rivers: readonly string[] }>;
@@ -54,6 +54,7 @@ export type MvpState = Readonly<{
   relations: readonly Relation[];
   provenance: readonly string[];
 }>;
+export type GameOutcome = 'playing' | 'victory' | 'defeat';
 
 const BASE_GOVERNANCE = 50;
 const GOVERNANCE_GOLD_COST = 2;
@@ -72,8 +73,11 @@ const PRESSURE_EVENT_THRESHOLD = 50;
 const TRIBUTE_GOLD_COST = 30;
 const TRIBUTE_PRESSURE_RELIEF = 20;
 const FRONTIER_CITY_ID = 'xinye';
+const PLAYER_FACTION_ID = 'liu-biao';
+const OCCUPATION_PENALTY_MONTHS = 3;
+const OCCUPATION_INCOME_FACTOR = 0.5;
 
-const cityData: readonly Omit<City, 'ownerFactionId' | 'commerce' | 'agriculture'>[] = [
+const cityData: readonly Omit<City, 'ownerFactionId' | 'commerce' | 'agriculture' | 'occupationMonths'>[] = [
   { id: 'xiangyang', name: '襄阳', state: 'Jingzhou', x: 18, y: 20, fort: 3, supply: 20, population: 80, governance: BASE_GOVERNANCE },
   { id: 'jiangling', name: '江陵', state: 'Jingzhou', x: 25, y: 38, fort: 2, supply: 18, population: 60, governance: BASE_GOVERNANCE },
   { id: 'jiangxia', name: '江夏', state: 'Jingzhou', x: 38, y: 30, fort: 2, supply: 16, population: 55, governance: BASE_GOVERNANCE },
@@ -132,6 +136,14 @@ function withRelation(state: MvpState, a: string, b: string, delta: number, abso
   const others = state.relations.filter((item) => !((item.a === a && item.b === b) || (item.a === b && item.b === a)));
   return { ...state, relations: [...others, { a, b, value }] };
 }
+export function getFactionStatus(state: MvpState, factionId: string): 'active' | 'eliminated' {
+  return state.cities.some((item) => item.ownerFactionId === factionId) ? 'active' : 'eliminated';
+}
+export function getGameOutcome(state: MvpState, playerFactionId = PLAYER_FACTION_ID): GameOutcome {
+  if (getFactionStatus(state, playerFactionId) === 'eliminated') return 'defeat';
+  const remaining = new Set(state.cities.map((item) => item.ownerFactionId));
+  return remaining.size === 1 && remaining.has(playerFactionId) ? 'victory' : 'playing';
+}
 function unitCounter(attacker: UnitType, defender: UnitType): number {
   if (attacker === 'navy' || defender === 'navy') return 1;
   const beats: Record<'infantry' | 'cavalry' | 'archer', UnitType> = { cavalry: 'archer', archer: 'infantry', infantry: 'cavalry' };
@@ -140,12 +152,21 @@ function unitCounter(attacker: UnitType, defender: UnitType): number {
   return 1;
 }
 
+export function getCityIncome(city: City): { gold: number; food: number; manpower: number } {
+  const occupationFactor = city.occupationMonths > 0 ? OCCUPATION_INCOME_FACTOR : 1;
+  return {
+    gold: Math.floor(8 * city.governance / BASE_GOVERNANCE * city.commerce / BASE_GOVERNANCE * occupationFactor),
+    food: Math.floor(10 * city.governance / BASE_GOVERNANCE * city.agriculture / BASE_GOVERNANCE * occupationFactor),
+    manpower: Math.floor(5 * city.governance / BASE_GOVERNANCE * occupationFactor)
+  };
+}
+
 export function createMvpState(seed: number): MvpState {
   const normalized = normalizeSeed(seed);
   const factions: Faction[] = [
     ['liu-biao', '刘表', 72], ['yuan-shu', '袁术', 45], ['sun-ce', '孙策', 58], ['liu-yao', '刘繇', 62], ['wang-lang', '王朗', 54]
   ].map(([id, name, legitimacy]) => ({ id: String(id), name: String(name), legitimacy: Number(legitimacy), external: false, resources: { gold: 100, food: 100, manpower: 80 } }));
-  const cities = cityData.map((item) => ({ ...item, ownerFactionId: initialOwners[item.id], commerce: BASE_GOVERNANCE, agriculture: BASE_GOVERNANCE }));
+  const cities = cityData.map((item) => ({ ...item, ownerFactionId: initialOwners[item.id], commerce: BASE_GOVERNANCE, agriculture: BASE_GOVERNANCE, occupationMonths: 0 }));
   const armies: Army[] = [
     { id: 'liu-biao-army', factionId: 'liu-biao', cityId: 'xiangyang', kind: 'land', strength: 100, morale: 80, food: 30, supply: 100, siege: 0, unitType: 'infantry', training: 50 },
     { id: 'yuan-shu-army', factionId: 'yuan-shu', cityId: 'shouchun', kind: 'land', strength: 90, morale: 75, food: 30, supply: 100, siege: 0, unitType: 'infantry', training: 50 },
@@ -252,15 +273,92 @@ function applySunCeSuccession(state: MvpState): MvpState {
   };
 }
 
+function isAtWar(state: MvpState, a: string, b: string): boolean {
+  return state.wars.some((war) => (war.a === a && war.b === b) || (war.a === b && war.b === a));
+}
+
+function findAiFrontier(state: MvpState, factionId: string): { fromCityId: string; targetCityId: string; targetFactionId: string } | undefined {
+  for (const owned of state.cities.filter((item) => item.ownerFactionId === factionId)) {
+    const road = state.map.roads.find((item) => item.from === owned.id || item.to === owned.id);
+    if (!road) continue;
+    const targetCityId = road.from === owned.id ? road.to : road.from;
+    const target = state.cities.find((item) => item.id === targetCityId);
+    if (target && target.ownerFactionId !== factionId) return { fromCityId: owned.id, targetCityId, targetFactionId: target.ownerFactionId };
+  }
+  return undefined;
+}
+
+function runAiEconomy(state: MvpState, factionId: string): MvpState {
+  const owned = state.cities.filter((item) => item.ownerFactionId === factionId);
+  const owner = faction(state, factionId);
+  const priority = owned.find((item) => item.governance < 70) ?? owned.find((item) => item.commerce < 70) ?? owned.find((item) => item.agriculture < 70);
+  let next = state;
+  if (priority && owner.resources.gold >= 10) {
+    if (priority.governance < 70) next = applyMvpCommand(next, { type: 'govern', factionId, cityId: priority.id, amount: 5 });
+    else if (priority.commerce < 70) next = applyMvpCommand(next, { type: 'develop', factionId, cityId: priority.id, amount: 5 });
+    else if (priority.agriculture < 70) next = applyMvpCommand(next, { type: 'cultivate', factionId, cityId: priority.id, amount: 5 });
+  }
+  const armyNeedingFood = next.armies.find((item) => item.factionId === factionId && item.food < 10);
+  if (armyNeedingFood && faction(next, factionId).resources.food >= 10) {
+    const location = next.cities.find((item) => item.id === armyNeedingFood.cityId);
+    if (location?.ownerFactionId === factionId) next = applyMvpCommand(next, { type: 'resupply', factionId, armyId: armyNeedingFood.id, amount: 10 });
+  }
+  return next;
+}
+
+function runAiDiplomacy(state: MvpState, factionId: string): MvpState {
+  const target = state.factions.find((item) => item.id !== factionId && !item.external && !isAtWar(state, factionId, item.id)
+    && !state.diplomacy.some((relation) => (relation.from === factionId && relation.to === item.id) || (relation.from === item.id && relation.to === factionId)));
+  if (!target) return state;
+  return applyMvpCommand(state, { type: 'diplomacy', factionId, targetFactionId: target.id, action: 'truce' });
+}
+
+function runAiTurns(state: MvpState): MvpState {
+  let next = state;
+  for (const computer of next.factions.filter((item) => item.id !== PLAYER_FACTION_ID && !item.external)) {
+    next = runAiEconomy(next, computer.id);
+    next = runAiDiplomacy(next, computer.id);
+    const frontier = findAiFrontier(next, computer.id);
+    if (!frontier) continue;
+    let attacker = next.armies.find((item) => item.factionId === computer.id && item.cityId === frontier.fromCityId);
+    if (!attacker && !next.armies.some((item) => item.factionId === computer.id)) {
+      const capacity = getRecruitmentCapacity(next, frontier.fromCityId);
+      const owner = faction(next, computer.id);
+      if (capacity >= 8 && owner.resources.gold >= 8 && owner.resources.manpower >= 8) {
+        next = applyMvpCommand(next, { type: 'recruit', factionId: computer.id, cityId: frontier.fromCityId, amount: 8 });
+        attacker = next.armies.find((item) => item.factionId === computer.id && item.cityId === frontier.fromCityId);
+      }
+    }
+    if (!isAtWar(next, computer.id, frontier.targetFactionId)) {
+      next = applyMvpCommand(next, { type: 'declare-war', factionId: computer.id, targetFactionId: frontier.targetFactionId });
+    }
+    if (!attacker) continue;
+    const defender = next.armies.find((item) => item.factionId === frontier.targetFactionId && item.cityId === frontier.targetCityId);
+    if (defender) {
+      next = resolveBattle(next, attacker.id, defender.id);
+      continue;
+    }
+    const move = getLegalMoves(next, attacker.id).find((item) => item.to === frontier.targetCityId);
+    if (!move) continue;
+    next = applyMvpCommand(next, { type: 'move-army', armyId: attacker.id, toCityId: frontier.targetCityId });
+    next = applyMvpCommand(next, { type: 'siege', armyId: attacker.id, cityId: frontier.targetCityId });
+  }
+  return next;
+}
+
 function advanceMonth(state: MvpState): MvpState {
   const month = state.date.month === 12 ? 1 : state.date.month + 1;
   const date = { year: state.date.year + (month === 1 ? 1 : 0), month };
   let next: MvpState = { ...state, date, rngState: nextRandom(state.rngState).state };
   const factions = next.factions.map((item) => {
     const owned = next.cities.filter((candidate) => candidate.ownerFactionId === item.id);
-    const gold = owned.reduce((sum, candidate) => sum + Math.floor(8 * candidate.governance / BASE_GOVERNANCE * candidate.commerce / BASE_GOVERNANCE), 0);
-    const food = owned.reduce((sum, candidate) => sum + Math.floor(10 * candidate.governance / BASE_GOVERNANCE * candidate.agriculture / BASE_GOVERNANCE), 0);
-    const manpower = owned.reduce((sum, candidate) => sum + Math.floor(5 * candidate.governance / BASE_GOVERNANCE), 0);
+    const income = owned.reduce((total, candidate) => {
+      const cityIncome = getCityIncome(candidate);
+      return { gold: total.gold + cityIncome.gold, food: total.food + cityIncome.food, manpower: total.manpower + cityIncome.manpower };
+    }, { gold: 0, food: 0, manpower: 0 });
+    const gold = income.gold;
+    const food = income.food;
+    const manpower = income.manpower;
     return { ...item, resources: { gold: clamp(item.resources.gold + gold), food: clamp(item.resources.food + food), manpower: clamp(item.resources.manpower + manpower) } };
   });
   const armies = next.armies.map((unit) => {
@@ -272,10 +370,12 @@ function advanceMonth(state: MvpState): MvpState {
     return food >= 0 ? { ...unit, food, supply: clamp(unit.supply + regen, 0, 100) } : { ...unit, food: 0, supply: clamp(unit.supply - 20, 0, 100), strength: clamp(unit.strength - 10), morale: clamp(unit.morale - 8) };
   });
   const externalPowers = next.externalPowers.map((power) => ({ ...power, pressure: clamp(Math.min(power.pressure + PRESSURE_PER_MONTH, PRESSURE_MAX), 0, PRESSURE_MAX) }));
-  next = { ...next, factions, armies, externalPowers };
+  const recoveredCities = next.cities.map((item) => item.occupationMonths > 0 ? { ...item, occupationMonths: item.occupationMonths - 1 } : item);
+  next = { ...next, factions, armies, externalPowers, cities: recoveredCities, map: { ...next.map, cities: recoveredCities } };
   next = applyExternalPressure(next);
   next = applyLiuBeiTransition(next);
   next = applySunCeSuccession(next);
+  next = runAiTurns(next);
   if (date.year === 196 && date.month === 2 && !next.flags['skip-jingzhou-tension']) {
     const choice = next.flags['alternate-jingzhou-tension'] ? 'alternate' : 'historical';
     next = { ...next, events: [...next.events, { id: 'jingzhou-tension', title: '荆州士族议论', choice }], log: [...next.log, `Event: 荆州士族议论`, choice === 'alternate' ? 'Alternate outcome: Jingzhou factions seek compromise.' : 'Historical outcome: Jingzhou legitimacy is tested.'] };
@@ -348,7 +448,7 @@ export function applyMvpCommand(state: MvpState, command: MvpCommand): MvpState 
     if (target.governance + gain > 100) fail('governance cannot exceed 100');
     const cost = command.amount * GOVERNANCE_GOLD_COST;
     if (owner.resources.gold < cost) fail(`insufficient gold: governance costs ${cost}`);
-    const governed = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, governance: item.governance + gain, supply: item.supply + gain } : item));
+    const governed = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, governance: item.governance + gain, supply: item.supply + gain, occupationMonths: Math.max(0, item.occupationMonths - gain) } : item));
     return { ...governed, factions: governed.factions.map((item) => item.id === owner.id ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item), log: [...governed.log, `${target.name} governance raised to ${target.governance + gain}.`] };
   }
   if (command.type === 'develop') {
@@ -476,14 +576,33 @@ export function applyMvpCommand(state: MvpState, command: MvpCommand): MvpState 
     if (unit.cityId !== target.id || unit.factionId === target.ownerFactionId) fail('siege requires an enemy city and army at its location');
     const siege = unit.siege + 1;
     if (siege >= target.fort * 2) {
-      const captured = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, ownerFactionId: unit.factionId } : item));
-      return { ...captured, armies: captured.armies.map((item) => item.id === unit.id ? { ...item, siege: 0, morale: clamp(item.morale - 2) } : item), log: [...captured.log, `${unit.id} captured ${target.name} after a siege.`] };
+      const captured = withCities(state, state.cities.map((item) => item.id === target.id ? { ...item, ownerFactionId: unit.factionId, occupationMonths: OCCUPATION_PENALTY_MONTHS, governance: Math.min(item.governance, 30) } : item));
+      const wars = captured.wars.map((war) => {
+        if (war.a === unit.factionId && war.b === target.ownerFactionId) return { ...war, scoreA: war.scoreA + 25 };
+        if (war.b === unit.factionId && war.a === target.ownerFactionId) return { ...war, scoreB: war.scoreB + 25 };
+        return war;
+      });
+      return { ...captured, wars, armies: captured.armies.map((item) => item.id === unit.id ? { ...item, siege: 0, morale: clamp(item.morale - 2) } : item), log: [...captured.log, `${unit.id} captured ${target.name} after a siege.`] };
     }
     return { ...state, armies: state.armies.map((item) => item.id === unit.id ? { ...item, siege, morale: clamp(item.morale - 2) } : item), log: [...state.log, `${unit.id} began siege of ${target.name}.`] };
   }
   const source = faction(state, command.factionId); const target = faction(state, command.targetFactionId);
   if (!state.wars.some((war) => (war.a === source.id && war.b === target.id) || (war.b === source.id && war.a === target.id))) fail('no war to end');
-  const concluded = { ...state, wars: state.wars.filter((war) => !((war.a === source.id && war.b === target.id) || (war.b === source.id && war.a === target.id))), diplomacy: [...state.diplomacy, { from: source.id, to: target.id, kind: 'truce' as const }], log: [...state.log, `Peace concluded between ${source.name} and ${target.name}.`] };
+  const war = state.wars.find((item) => (item.a === source.id && item.b === target.id) || (item.b === source.id && item.a === target.id))!;
+  const sourceScore = war.a === source.id ? war.scoreA : war.scoreB;
+  const targetScore = war.a === source.id ? war.scoreB : war.scoreA;
+  const reparations = Math.min(target.resources.gold, Math.max(0, Math.floor((sourceScore - targetScore) / 2)));
+  const concluded = {
+    ...state,
+    wars: state.wars.filter((item) => item !== war),
+    diplomacy: [...state.diplomacy, { from: source.id, to: target.id, kind: 'truce' as const }],
+    factions: state.factions.map((item) => item.id === source.id
+      ? { ...item, resources: { ...item.resources, gold: item.resources.gold + reparations } }
+      : item.id === target.id
+        ? { ...item, resources: { ...item.resources, gold: item.resources.gold - reparations } }
+        : item),
+    log: [...state.log, `Peace concluded between ${source.name} and ${target.name}.${reparations > 0 ? ` ${target.name} paid ${reparations} gold in reparations.` : ''}`]
+  };
   return withRelation(concluded, source.id, target.id, 10);
 }
 
@@ -553,6 +672,7 @@ export function deserializeMvpState(serialized: string): MvpState {
     const owner = requireId(entity.ownerFactionId, `cities[${index}].ownerFactionId`);
     if (!factionIds.has(owner)) invalidSave(`city "${id}" references unknown faction "${owner}"`);
     if (!Number.isInteger(entity.governance) || (entity.governance as number) < 0 || (entity.governance as number) > 100) invalidSave(`city "${id}" governance must be an integer from 0 to 100`);
+    if (entity.occupationMonths !== undefined && (!Number.isInteger(entity.occupationMonths) || (entity.occupationMonths as number) < 0)) invalidSave(`city "${id}" occupationMonths must be a non-negative integer`);
     assertFiniteNumbers(entity, `city "${id}"`);
   }
   for (const [index, item] of mapCities.entries()) {
@@ -624,7 +744,12 @@ export function deserializeMvpState(serialized: string): MvpState {
     if (typeof entity.value !== 'number' || !Number.isFinite(entity.value) || entity.value < 0 || entity.value > 100) invalidSave(`relations[${index}].value must be between 0 and 100`);
   }
 
-  return root as unknown as MvpState;
+  const normalizedCities = (cities as Record<string, unknown>[]).map((item) => ({ ...item, occupationMonths: typeof item.occupationMonths === 'number' ? item.occupationMonths : 0 })) as unknown as readonly City[];
+  const normalizedMapCities = (mapCities as Record<string, unknown>[]).map((item): City => {
+    const source = normalizedCities.find((cityItem) => cityItem.id === item.id);
+    return { ...item, occupationMonths: source?.occupationMonths ?? 0 } as unknown as City;
+  });
+  return { ...(root as unknown as MvpState), cities: normalizedCities, map: { ...(root.map as unknown as MvpMap), cities: normalizedMapCities } };
 }
 
 export { provenance };

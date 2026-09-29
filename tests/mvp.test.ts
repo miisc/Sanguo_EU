@@ -3,6 +3,9 @@ import {
   applyMvpCommand,
   createMvpState,
   deserializeMvpState,
+  getFactionStatus,
+  getGameOutcome,
+  getCityIncome,
   getLegalMoves,
   resolveBattle,
   serializeMvpState,
@@ -47,6 +50,19 @@ test('historical 196 start validates the bounded factions and map', () => {
   assert.ok(state.provenance.length > 0);
   assert.ok(state.map.cities.length >= 10);
   assert.ok(state.map.roads.every((road) => state.map.cities.some((city) => city.id === road.from) && state.map.cities.some((city) => city.id === road.to)));
+});
+
+test('non-player factions take deterministic strategic actions each month', () => {
+  const state = createMvpState(7);
+  const advanced = applyMvpCommand(state, { type: 'advance-month' });
+  const repeated = applyMvpCommand(createMvpState(7), { type: 'advance-month' });
+
+  assert.deepEqual(advanced, repeated);
+  assert.ok(advanced.wars.length > 0);
+  assert.ok(advanced.armies.length > state.armies.length);
+  assert.ok(advanced.log.some((entry) => entry.includes('War declared')));
+  assert.ok(advanced.log.some((entry) => entry.includes('moved to') || entry.includes('captured')));
+  assert.ok(advanced.log.some((entry) => entry.includes('governance') || entry.includes('accepted')));
 });
 
 test('starts Liu Biao with a full officer roster in Xiangyang', () => {
@@ -131,6 +147,15 @@ test('governance raises city governance and increases income, supply, and recrui
   const governedGain = applyMvpCommand(governed, { type: 'advance-month' }).factions[0].resources.gold - governed.factions[0].resources.gold;
   assert.ok(governedGain > baseGain);
   assert.ok(applyMvpCommand(governed, { type: 'advance-month' }).cities.every((item) => Number.isFinite(item.governance) && item.governance >= 0));
+});
+
+test('governance accelerates recovery of a recently captured city', () => {
+  const state = createMvpState(7);
+  const occupied: MvpState = { ...state, cities: state.cities.map((item) => item.id === 'xiangyang' ? { ...item, occupationMonths: 3 } : item), map: { ...state.map, cities: state.map.cities.map((item) => item.id === 'xiangyang' ? { ...item, occupationMonths: 3 } : item) } };
+  const governed = applyMvpCommand(occupied, { type: 'govern', factionId: 'liu-biao', cityId: 'xiangyang', amount: 2 });
+
+  assert.equal(governed.cities.find((item) => item.id === 'xiangyang')!.occupationMonths, 1);
+  assert.equal(governed.map.cities.find((item) => item.id === 'xiangyang')!.occupationMonths, 1);
 });
 
 test('governance rejects invalid amounts, foreign cities, and out-of-range results', () => {
@@ -249,6 +274,31 @@ test('saves created after December 196 load and continue deterministically', () 
   assert.throws(() => deserializeMvpState(JSON.stringify({ ...state, date: { year: 197, month: 13 } })), /date must be 196-01 or later/);
 });
 
+test('city income reflects occupation and recovers after the occupation period', () => {
+  const state = createMvpState(7);
+  const city = state.cities.find((item) => item.id === 'xiangyang')!;
+  const stableIncome = getCityIncome(city);
+  const occupiedIncome = getCityIncome({ ...city, occupationMonths: 2 });
+
+  assert.equal(occupiedIncome.gold, Math.floor(stableIncome.gold / 2));
+  assert.equal(occupiedIncome.food, Math.floor(stableIncome.food / 2));
+  assert.equal(occupiedIncome.manpower, Math.floor(stableIncome.manpower / 2));
+  assert.equal(getCityIncome({ ...city, occupationMonths: 0 }).gold, stableIncome.gold);
+});
+
+test('legacy saves without occupation fields load with stable cities', () => {
+  const state = createMvpState(7);
+  const legacy = {
+    ...state,
+    cities: state.cities.map(({ occupationMonths: _occupationMonths, ...item }) => item),
+    map: { ...state.map, cities: state.map.cities.map(({ occupationMonths: _occupationMonths, ...item }) => item) }
+  };
+  const restored = deserializeMvpState(JSON.stringify(legacy));
+
+  assert.ok(restored.cities.every((item) => item.occupationMonths === 0));
+  assert.ok(restored.map.cities.every((item) => item.occupationMonths === 0));
+});
+
 test('save validation reports explicit structural and reference errors', () => {
   const state = createMvpState(5);
   const save = (patch: Record<string, unknown>) => JSON.stringify({ ...state, ...patch });
@@ -337,7 +387,21 @@ test('siege accumulates and captures the city at the fort threshold', () => {
   const captured = applyMvpCommand(state, { type: 'siege', armyId: 'liu-biao-army', cityId: 'shouchun' });
   assert.equal(captured.cities.find((item) => item.id === 'shouchun')!.ownerFactionId, 'liu-biao');
   assert.equal(captured.map.cities.find((item) => item.id === 'shouchun')!.ownerFactionId, 'liu-biao');
+  assert.equal(captured.cities.find((item) => item.id === 'shouchun')!.occupationMonths, 3);
+  assert.equal(captured.cities.find((item) => item.id === 'shouchun')!.governance, 30);
+  assert.equal(captured.wars[0].scoreA, 25);
   assert.equal(captured.armies.find((item) => item.id === 'liu-biao-army')!.siege, 0);
+
+  const liuBiaoBefore = captured.factions.find((item) => item.id === 'liu-biao')!.resources;
+  const yuanShuBefore = captured.factions.find((item) => item.id === 'yuan-shu')!.resources;
+  const nextMonth = applyMvpCommand(captured, { type: 'advance-month' });
+  const liuBiaoAfter = nextMonth.factions.find((item) => item.id === 'liu-biao')!.resources;
+  const yuanShuAfter = nextMonth.factions.find((item) => item.id === 'yuan-shu')!.resources;
+  assert.ok(liuBiaoAfter.gold > liuBiaoBefore.gold);
+  assert.ok(liuBiaoAfter.food > liuBiaoBefore.food);
+  const stableShouchunIncome = getCityIncome({ ...captured.cities.find((item) => item.id === 'shouchun')!, governance: 50, occupationMonths: 0 });
+  assert.ok(yuanShuAfter.gold - yuanShuBefore.gold < stableShouchunIncome.gold + getCityIncome(captured.cities.find((item) => item.id === 'hefei')!).gold);
+  assert.equal(nextMonth.cities.find((item) => item.id === 'shouchun')!.occupationMonths, 2);
 });
 
 test('land armies cannot use water roads and navies cannot use land roads', () => {
@@ -370,7 +434,22 @@ test('battle retreat sends the loser to a connected city and awards war score be
   const peace = applyMvpCommand(battle, { type: 'peace', factionId: 'liu-biao', targetFactionId: 'yuan-shu' });
   assert.equal(peace.wars.length, 0);
   assert.ok(peace.diplomacy.some((item) => item.kind === 'truce' && item.from === 'liu-biao' && item.to === 'yuan-shu'));
+  assert.ok(peace.factions.find((item) => item.id === 'liu-biao')!.resources.gold >= battle.factions.find((item) => item.id === 'liu-biao')!.resources.gold);
   assert.throws(() => applyMvpCommand(peace, { type: 'peace', factionId: 'liu-biao', targetFactionId: 'yuan-shu' }), /no war to end/);
+});
+
+test('faction status and game outcome follow city ownership', () => {
+  const state = createMvpState(7);
+  assert.equal(getFactionStatus(state, 'yuan-shu'), 'active');
+  assert.equal(getGameOutcome(state), 'playing');
+
+  const defeated = { ...state, cities: state.cities.map((item) => item.ownerFactionId === 'yuan-shu' ? { ...item, ownerFactionId: 'liu-biao' } : item) };
+  assert.equal(getFactionStatus(defeated, 'yuan-shu'), 'eliminated');
+
+  const victorious = { ...state, cities: state.cities.map((item) => ({ ...item, ownerFactionId: 'liu-biao' })) };
+  assert.equal(getGameOutcome(victorious), 'victory');
+  const lost = { ...victorious, cities: victorious.cities.map((item) => ({ ...item, ownerFactionId: 'yuan-shu' })) };
+  assert.equal(getGameOutcome(lost), 'defeat');
 });
 
 test('declare-war rejects a duplicate war and drops an existing relation between the belligerents', () => {

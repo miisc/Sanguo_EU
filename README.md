@@ -4,8 +4,12 @@
 
 ## 文档入口
 
+- [196 年刘表 Demo 需求规格](docs/196-liubiao-demo-requirements.md)：本轮确认的权威需求、范围、规则与授权边界。
+- [196 年刘表 Demo 开发计划](docs/196-liubiao-demo-development-plan.md)：从当前 MVP 迁移到新 Demo 的分阶段任务、验收标准和代码差距。
 - [游戏设计基线](docs/game-design.md)：确定游戏定位、核心系统、与《欧陆风云4》的差异，以及第一版范围。
 - [AI Agent 开发计划](docs/ai-agent-development-plan.md)：将设计拆解为适合 AI agent 执行、验证和交接的开发阶段。
+
+前两份文档替代了旧基线中“荆州—扬州 12 节点”MVP 的范围定义。旧文档保留为已完成原型的历史记录。
 
 ## 当前阶段
 

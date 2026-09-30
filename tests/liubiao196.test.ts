@@ -14,7 +14,7 @@ test('Liubiao 196 scenario starts with the focused day-level Jingzhou map', () =
   assert.equal(state.cities.length, 7);
   assert.deepEqual(new Set(state.cities.map((city) => city.region)), new Set(['Jingzhou']));
   assert.equal(state.cities.find((city) => city.id === 'wancheng')?.ownerFactionId, 'zhang-xiu');
-  assert.equal(state.cities.find((city) => city.id === 'ye')?.ownerFactionId, 'yuan-shao');
+  assert.equal(state.cities.filter((city) => city.ownerFactionId === 'liu-biao').length, 6);
   assert.equal(state.court.capital, 'changan');
 });
 
@@ -25,7 +25,8 @@ test('daily advancement is deterministic and monthly taxation occurs at the mont
 
   assert.deepEqual(advanced, repeated);
   assert.deepEqual(advanced.date, { year: 196, month: 2, day: 1 });
-  assert.ok(advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold > state.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold);
+  assert.equal(advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold + 88);
+  assert.equal(advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food + 50);
 });
 
 test('appointment records an office and recruitment respects the five-percent safe threshold', () => {
@@ -43,24 +44,55 @@ test('appointment records an office and recruitment respects the five-percent sa
 test('new scenario saves and restores without changing state', () => {
   const state = createLiubiao196State(10);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
+  const oldVersion = JSON.parse(serializeLiubiao196State(state));
+  oldVersion.version = 3;
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(oldVersion)), /unsupported version/);
+  const brokenReference = JSON.parse(serializeLiubiao196State(state));
+  brokenReference.cities[0].ownerFactionId = 'missing-faction';
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(brokenReference)), /invalid state data/);
 });
 
 test('a supplied campaign travels by road, resolves automatically, and captures the target', () => {
-  const state = createLiubiao196State(11);
-  const recruited = applyLiubiao196Command(state, { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 900, cavalry: 0, officerId: 'liu-biao' });
-  const launched = applyLiubiao196Command(recruited, { type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng', commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 900, cavalry: 0, navy: 0, food: 900 });
+  let state = createLiubiao196State(11);
+  while (state.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold < 1200 || state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food < 2400) {
+    state = applyLiubiao196Command(state, { type: 'advance-day' });
+  }
+  const recruited = applyLiubiao196Command(state, { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 1200, cavalry: 0, officerId: 'liu-biao' });
+  const launched = applyLiubiao196Command(recruited, { type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng', commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1200, cavalry: 0, navy: 0, food: 1200 });
   const resolved = Array.from({ length: 3 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), launched);
 
   assert.equal(resolved.cities.find((city) => city.id === 'wancheng')?.ownerFactionId, 'liu-biao');
+  assert.equal(resolved.cities.find((city) => city.id === 'wancheng')?.movableGarrison, 1200);
   assert.ok(resolved.notifications.some((notification) => notification.kind === 'battle-complete' && notification.pause));
 });
 
-test('diplomatic proposals can be deferred for one month and then expire', () => {
-  const state = createLiubiao196State(12);
-  const proposed = applyLiubiao196Command(state, { type: 'propose-diplomacy', fromFactionId: 'cao-cao', toFactionId: 'liu-biao', action: 'alliance' });
-  const deferred = applyLiubiao196Command(proposed, { type: 'respond-diplomacy', proposalId: proposed.proposals[0].id, response: 'defer' });
-  const expired = Array.from({ length: 31 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), deferred);
+test('a failed campaign returns its troops without changing ownership', () => {
+  const state = createLiubiao196State(13);
+  const recruited = applyLiubiao196Command(state, { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 600, cavalry: 0, officerId: 'liu-biao' });
+  const launched = applyLiubiao196Command(recruited, { type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng', commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 600, cavalry: 0, navy: 0, food: 600 });
+  const resolved = Array.from({ length: 3 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), launched);
 
-  assert.equal(expired.proposals.length, 0);
-  assert.ok(expired.notifications.some((notification) => notification.kind === 'diplomacy' && notification.pause));
+  assert.equal(resolved.cities.find((city) => city.id === 'wancheng')?.ownerFactionId, 'zhang-xiu');
+  assert.equal(resolved.cities.find((city) => city.id === 'xiangyang')?.movableGarrison, 600);
+});
+
+test('player diplomacy proposals can be withdrawn or expire after 31 days', () => {
+  let state = createLiubiao196State(12);
+  state = applyLiubiao196Command(state, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu', action: 'alliance' });
+  const withdrawnId = state.proposals[0]!.id;
+  assert.deepEqual(state.proposals[0]!.createdDate, state.date);
+  assert.deepEqual(state.proposals[0]!.expiresDate, { year: 196, month: 2, day: 1 });
+  state = applyLiubiao196Command(state, { type: 'acknowledge-notification', notificationId: state.notifications[0]!.id });
+  state = applyLiubiao196Command(state, { type: 'withdraw-diplomacy', proposalId: withdrawnId });
+  assert.equal(state.proposals[0]!.status, 'withdrawn');
+
+  state = applyLiubiao196Command(state, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu', action: 'alliance' });
+  const expiringId = state.proposals[1]!.id;
+  state = applyLiubiao196Command(state, { type: 'acknowledge-notification', notificationId: state.notifications[0]!.id });
+  state = Array.from({ length: 30 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), state);
+  assert.equal(state.proposals.find((proposal) => proposal.id === expiringId)!.status, 'pending');
+  state = applyLiubiao196Command(state, { type: 'advance-day' });
+
+  assert.equal(state.proposals.find((proposal) => proposal.id === expiringId)!.status, 'expired');
+  assert.equal(state.proposals.find((proposal) => proposal.id === expiringId)!.daysRemaining, 0);
 });

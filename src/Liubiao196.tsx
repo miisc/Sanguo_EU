@@ -3,6 +3,7 @@ import {
   applyLiubiao196Command,
   createLiubiao196State,
   deserializeLiubiao196State,
+  getLiubiao196CityYields,
   liubiao196Roads,
   serializeLiubiao196State,
   type Liubiao196Command,
@@ -32,7 +33,6 @@ export default function Liubiao196() {
   const [mapPan, setMapPan] = useState({ x: 0, y: 0 });
   const [dragStart, setDragStart] = useState<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const [message, setMessage] = useState('请选择城市，开始经营荆州。');
-  const [dismissedNotifications, setDismissedNotifications] = useState<string[]>([]);
   const [campaignDraft, setCampaignDraft] = useState<{ fromCityId: string; commanderId: string; deputyId: string; infantry: number; cavalry: number; navy: number; food: number } | null>(null);
 
   const dispatch = (command: Liubiao196Command) => {
@@ -44,13 +44,17 @@ export default function Liubiao196() {
     }
   };
 
+  const hasBlockingNotification = state.notifications.some((notification) => notification.pause);
   useEffect(() => {
-    if (!running) return undefined;
-    const timer = window.setInterval(() => setState((current) => applyLiubiao196Command(current, { type: 'advance-day' })), 700 / speed);
+    if (!running || hasBlockingNotification) return undefined;
+    const timer = window.setInterval(() => setState((current) => current.notifications.some((notification) => notification.pause)
+      ? current
+      : applyLiubiao196Command(current, { type: 'advance-day' })), 700 / speed);
     return () => window.clearInterval(timer);
-  }, [running, speed]);
+  }, [running, speed, hasBlockingNotification]);
 
   const selectedCity = state.cities.find((city) => city.id === selectedCityId) ?? state.cities[0];
+  const selectedCityYields = getLiubiao196CityYields(selectedCity);
   const selectedOwner = state.factions.find((faction) => faction.id === selectedCity.ownerFactionId);
   const player = state.factions.find((faction) => faction.id === 'liu-biao')!;
   const selectedFaction = state.factions.find((faction) => faction.id === selectedFactionId) ?? player;
@@ -59,7 +63,7 @@ export default function Liubiao196() {
   const factionCities = state.cities.filter((city) => city.ownerFactionId === selectedFaction.id);
   const factionPersons = state.persons.filter((person) => person.factionId === selectedFaction.id);
   const factionArmies = state.armies.filter((army) => army.factionId === selectedFaction.id);
-  const visibleNotification = state.notifications.find((notification) => !dismissedNotifications.includes(notification.id));
+  const visibleNotification = state.notifications[0];
   const changeMapZoom = (delta: number) => setMapZoom((zoom) => Math.min(maxMapZoom, Math.max(minMapZoom, Math.round((zoom + delta) * 100) / 100)));
   const openCityPanel = (cityId: string) => { setSelectedCityId(cityId); setPanelMode('city'); };
   const openFactionPanel = (factionId = player.id) => { setSelectedFactionId(factionId); setPanelMode('faction'); };
@@ -88,6 +92,7 @@ export default function Liubiao196() {
       const saved = window.localStorage.getItem(storageKey(slot));
       if (!saved) { setMessage(`槽位 ${slot} 为空。`); return; }
       setState(deserializeLiubiao196State(saved));
+      setRunning(false);
       setMessage(`已读取槽位 ${slot}。`);
     } catch { setMessage('读取失败：存档无效。'); }
   };
@@ -194,8 +199,12 @@ export default function Liubiao196() {
               <ul className="outliner-list">{playerCities.map((city) => <li key={city.id}><button type="button" aria-pressed={selectedCity.id === city.id} onClick={() => openCityPanel(city.id)}><span>{city.name}</span><span>{(city.fixedGarrison + city.movableGarrison).toLocaleString()}</span></button></li>)}</ul>
             </details>
             <details className="outliner-group">
-              <summary>外交文书 <span>{state.proposals.length}</span></summary>
-              {state.proposals.length ? state.proposals.map((proposal) => <p className="outliner-entry" key={proposal.id}>{state.factions.find((faction) => faction.id === proposal.toFactionId)?.name} · {proposal.daysRemaining}日内答复</p>) : <p className="outliner-empty">暂无待处理文书</p>}
+              <summary>外交文书 <span>{state.proposals.filter((proposal) => proposal.status === 'pending').length}</span></summary>
+              {state.proposals.some((proposal) => proposal.status === 'pending') ? state.proposals.filter((proposal) => proposal.status === 'pending').map((proposal) => {
+                const targetName = state.factions.find((faction) => faction.id === proposal.toFactionId)?.name ?? proposal.toFactionId;
+                const actionName = proposal.action === 'peace' ? '求和' : proposal.action === 'alliance' ? '结盟' : '联姻';
+                return <p className="outliner-entry" key={proposal.id}>{targetName} · {actionName} · 待回应 {proposal.daysRemaining}日 <button type="button" aria-label={`撤回对${targetName}的${actionName}提议`} onClick={() => dispatch({ type: 'withdraw-diplomacy', proposalId: proposal.id })}>撤回</button></p>;
+              }) : <p className="outliner-empty">暂无待回应文书</p>}
             </details>
           </aside>
         </div>
@@ -213,7 +222,7 @@ export default function Liubiao196() {
               <div><dt>人口</dt><dd>{selectedCity.population.toLocaleString()}</dd></div>
               <div><dt>土地</dt><dd>{selectedCity.land}</dd></div>
             </dl>
-            <div className="city-province-yields"><span>预计税收 <strong>{Math.floor(selectedCity.population / 1000 * selectedCity.land)}</strong> 金 / 月</span><span>粮草产出 <strong>{Math.floor(selectedCity.population / 2000)}</strong> / 月</span></div>
+            <div className="city-province-yields"><span>预计税收 <strong>{selectedCityYields.gold}</strong> 金 / 月</span><span>粮草产出 <strong>{selectedCityYields.food}</strong> / 月</span></div>
             <details className="panel-group"><summary>驻守人物 <span>{selectedCityOfficers.length}</span></summary>
               {selectedCityOfficers.length ? <ul className="city-officer-list">{selectedCityOfficers.map((person) => <li key={person.id}><strong>{person.name}</strong><span>统 {person.leadership} · 政 {person.politics} · 忠 {person.loyalty}</span></li>)}</ul> : <p className="city-province-note">暂无驻守人物。</p>}
             </details>
@@ -245,7 +254,7 @@ export default function Liubiao196() {
                   const cavalry = Number(values.get('cavalry'));
                   const navy = Number(values.get('navy'));
                   const food = Number(values.get('food'));
-                  if (infantry + cavalry + navy === 0 || infantry + cavalry > selectedCity.movableGarrison || food < infantry + cavalry + navy) {
+                  if (infantry + cavalry + navy === 0 || infantry + cavalry + navy > selectedCity.movableGarrison || food < infantry + cavalry + navy) {
                     setMessage('出征兵力或粮草不足，请调整编组。');
                     return;
                   }
@@ -277,7 +286,10 @@ export default function Liubiao196() {
             </details>
           </div>}
         </section>}
-        {visibleNotification && <section className="command-modal" role="dialog" aria-modal="true" aria-label="事件通知"><div className="command-modal-body"><h2>{visibleNotification.title}</h2><button type="button" onClick={() => setDismissedNotifications((current) => [...current, visibleNotification.id])}>确认</button></div></section>}
+        {visibleNotification && <section className="command-modal" role="dialog" aria-modal="true" aria-label="事件通知"><div className="command-modal-body"><h2>{visibleNotification.title}</h2><button type="button" onClick={() => {
+          setRunning(false);
+          dispatch({ type: 'acknowledge-notification', notificationId: visibleNotification.id });
+        }}>确认</button></div></section>}
       </div>
     </main>
   );

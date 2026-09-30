@@ -27,6 +27,7 @@ export async function installDom() {
   globalObject.document = window.document;
   globalObject.HTMLElement = window.HTMLElement;
   globalObject.Node = window.Node;
+  globalObject.FormData = window.FormData;
   globalObject.MutationObserver = window.MutationObserver;
   globalObject.getComputedStyle = window.getComputedStyle.bind(window);
   globalObject.requestAnimationFrame = window.requestAnimationFrame

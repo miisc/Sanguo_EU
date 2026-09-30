@@ -50,12 +50,6 @@ const cities: readonly Omit<Liubiao196City, 'mobilizedPopulationPercent' | 'mova
   ['xiangyang', '襄阳', 'Jingzhou', 'liu-biao', 18, 56, 12000, 8, 70], ['xinye', '新野', 'Jingzhou', 'liu-biao', 24, 44, 7000, 5, 50],
   ['wancheng', '宛城', 'Jingzhou', 'zhang-xiu', 30, 35, 11000, 7, 70], ['jiangling', '江陵', 'Jingzhou', 'liu-biao', 22, 70, 9000, 7, 50],
   ['jiangxia', '江夏', 'Jingzhou', 'liu-biao', 35, 66, 8000, 6, 50], ['changsha', '长沙', 'Jingzhou', 'liu-biao', 29, 86, 8500, 7, 50], ['wuling', '武陵', 'Jingzhou', 'liu-biao', 15, 92, 6000, 5, 50],
-  ['xuchang', '许县', 'Yuzhou', 'local-xuchang', 50, 41, 10000, 7, 70], ['yangdi', '阳翟', 'Yuzhou', 'he-yi', 43, 46, 7000, 5, 50], ['ruyang', '汝阳', 'Yuzhou', 'local-ruyang', 51, 58, 6000, 5, 50],
-  ['pingyu', '平舆', 'Yuzhou', 'huang-shao', 57, 65, 6500, 5, 50], ['shangcai', '上蔡', 'Yuzhou', 'liu-pi', 54, 71, 6500, 5, 50], ['xincai', '新蔡', 'Yuzhou', 'he-man', 58, 76, 6000, 5, 50], ['chen', '陈县', 'Yuzhou', 'local-chen', 63, 52, 7000, 5, 50],
-  ['chenliu', '陈留', 'Yanzhou', 'cao-cao', 60, 30, 11000, 8, 70], ['juancheng', '鄄城', 'Yanzhou', 'cao-cao', 65, 20, 8000, 6, 50], ['dingtao', '定陶', 'Yanzhou', 'cao-cao', 70, 27, 7000, 5, 50],
-  ['puyang', '濮阳', 'Yanzhou', 'cao-cao', 72, 14, 9000, 7, 50], ['donge', '东阿', 'Yanzhou', 'cao-cao', 78, 22, 6500, 5, 50], ['jibei', '济北', 'Yanzhou', 'cao-cao', 82, 15, 6000, 5, 50],
-  ['ye', '邺', 'Jizhou', 'yuan-shao', 70, 5, 13000, 9, 70], ['handan', '邯郸', 'Jizhou', 'yuan-shao', 61, 6, 9000, 7, 50], ['julu', '巨鹿', 'Jizhou', 'yuan-shao', 57, 13, 7500, 6, 50],
-  ['nanpi', '南皮', 'Jizhou', 'yuan-shao', 86, 5, 7500, 6, 50], ['pingyuan', '平原', 'Jizhou', 'yuan-shao', 90, 14, 7000, 5, 50], ['qinghe', '清河', 'Jizhou', 'yuan-shao', 80, 10, 6000, 5, 50], ['liyang', '黎阳', 'Jizhou', 'yuan-shao', 75, 12, 6500, 5, 100]
 ].map(([id, name, region, ownerFactionId, x, y, population, land, fort]) => ({ id: String(id), name: String(name), region: region as Liubiao196Region, ownerFactionId: String(ownerFactionId), x: Number(x), y: Number(y), population: Number(population), land: Number(land), fort: Number(fort) }));
 
 const factions: readonly Omit<Liubiao196Faction, 'resources'>[] = [
@@ -66,9 +60,6 @@ const factions: readonly Omit<Liubiao196Faction, 'resources'>[] = [
 
 export const liubiao196Roads = [
   ['xiangyang', 'xinye', 1], ['xiangyang', 'wancheng', 3], ['xiangyang', 'jiangling', 2], ['xiangyang', 'jiangxia', 2], ['jiangling', 'changsha', 2], ['changsha', 'wuling', 2],
-  ['xinye', 'xuchang', 2], ['xuchang', 'yangdi', 1], ['yangdi', 'ruyang', 1], ['ruyang', 'pingyu', 1], ['pingyu', 'shangcai', 1], ['shangcai', 'xincai', 1], ['xuchang', 'chen', 2],
-  ['chen', 'chenliu', 2], ['chenliu', 'juancheng', 1], ['chenliu', 'dingtao', 1], ['juancheng', 'puyang', 1], ['puyang', 'donge', 1], ['donge', 'jibei', 1],
-  ['puyang', 'liyang', 1], ['liyang', 'ye', 1], ['ye', 'handan', 1], ['ye', 'julu', 1], ['ye', 'qinghe', 1], ['qinghe', 'nanpi', 1], ['nanpi', 'pingyuan', 1]
 ] as const;
 
 const persons: readonly Liubiao196Person[] = [

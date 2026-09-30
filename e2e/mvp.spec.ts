@@ -6,13 +6,14 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   await page.goto('/');
 
   await expect(page.getByRole('heading', { name: '三国志：刘表 196' })).toBeVisible();
-  await page.getByRole('button', { name: '征募 600 步军' }).first().click();
+  await page.locator('summary').filter({ hasText: '内政' }).click();
+  await page.getByRole('button', { name: '确认征兵' }).first().click();
+  await page.locator('summary').filter({ hasText: '军事' }).click();
+  await page.getByRole('button', { name: '编组并选择地图目标' }).click();
   await page.locator('.map-stage').getByRole('button', { name: '宛城' }).click();
-  await expect(page.locator('.province-owner')).toContainText('张绣');
-  await page.getByRole('button', { name: '出征 宛城' }).click();
   await page.getByRole('button', { name: '2×' }).click();
   await expect(page.getByRole('dialog', { name: '事件通知' })).toContainText('宛城已被刘表攻占。');
-  await page.getByRole('button', { name: '确认' }).click();
+  await page.getByRole('dialog', { name: '事件通知' }).getByRole('button', { name: '确认' }).click();
   await page.locator('.map-stage').getByRole('button', { name: '宛城' }).click();
   await expect(page.locator('.province-owner')).toContainText('刘表');
   expect(errors).toEqual([]);

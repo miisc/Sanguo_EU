@@ -137,7 +137,7 @@ export default function Liubiao196() {
             {campaignDraft && <button className="province-action" type="button" onClick={() => { setCampaignDraft(null); setMessage('已取消出征编组。'); }}>取消出征编组</button>}
           </nav>
 
-          <section className="map-stage" aria-label="四州战略地图" onWheel={(event) => { event.preventDefault(); changeMapZoom(event.deltaY < 0 ? mapZoomStep : -mapZoomStep); }} onPointerDown={(event) => {
+          <section className="map-stage" aria-label="荆州战略地图" onWheel={(event) => { event.preventDefault(); changeMapZoom(event.deltaY < 0 ? mapZoomStep : -mapZoomStep); }} onPointerDown={(event) => {
             const target = event.target as { closest?: (selector: string) => unknown };
             if (typeof target.closest === 'function' && target.closest('button')) return;
             if (typeof event.currentTarget.setPointerCapture === 'function') event.currentTarget.setPointerCapture(event.pointerId);
@@ -150,7 +150,7 @@ export default function Liubiao196() {
             setDragStart(null);
           }} onPointerCancel={() => setDragStart(null)}>
             <div className="map-world" style={{ transform: `translate(${mapPan.x}px, ${mapPan.y}px) scale(${mapZoom})` }}>
-              <svg className="atlas-map" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="四州势力地图">
+              <svg className="atlas-map" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="荆州势力地图">
                 <path className="atlas-river" d="M3 66 C18 63 22 71 34 68 S54 62 66 69 S83 78 98 72" />
                 <path className="atlas-river atlas-river-small" d="M36 14 C39 24 34 32 40 41 S45 54 39 64" />
                 <path className="atlas-river-glint" d="M3 66 C18 63 22 71 34 68 S54 62 66 69 S83 78 98 72" />
@@ -173,7 +173,7 @@ export default function Liubiao196() {
               <button type="button" aria-label="放大地图" disabled={mapZoom >= maxMapZoom} onClick={() => changeMapZoom(mapZoomStep)}>+</button>
               <button type="button" aria-label="重置地图缩放" onClick={() => { setMapZoom(1); setMapPan({ x: 0, y: 0 }); }}>重置</button>
             </div>
-            <div className="map-caption"><span>政治地图</span><span>建安元年 · 中原与荆州</span></div>
+            <div className="map-caption"><span>政治地图</span><span>建安元年 · 荆州</span></div>
             <div className="map-legend" aria-label="势力图例">
               <span><i style={{ backgroundColor: factionColor['liu-biao'] }} />刘表</span>
               <span><i style={{ backgroundColor: factionColor['cao-cao'] }} />曹操</span>

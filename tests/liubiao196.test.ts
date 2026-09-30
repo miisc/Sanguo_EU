@@ -7,12 +7,12 @@ import {
 } from '../src/simulation/liubiao196';
 import type { Liubiao196State } from '../src/simulation/liubiao196';
 
-test('Liubiao 196 scenario starts with the confirmed day-level four-state map', () => {
+test('Liubiao 196 scenario starts with the focused day-level Jingzhou map', () => {
   const state = createLiubiao196State(196);
 
   assert.deepEqual(state.date, { year: 196, month: 1, day: 1 });
-  assert.equal(state.cities.length, 27);
-  assert.deepEqual(new Set(state.cities.map((city) => city.region)), new Set(['Jingzhou', 'Yuzhou', 'Yanzhou', 'Jizhou']));
+  assert.equal(state.cities.length, 7);
+  assert.deepEqual(new Set(state.cities.map((city) => city.region)), new Set(['Jingzhou']));
   assert.equal(state.cities.find((city) => city.id === 'wancheng')?.ownerFactionId, 'zhang-xiu');
   assert.equal(state.cities.find((city) => city.id === 'ye')?.ownerFactionId, 'yuan-shao');
   assert.equal(state.court.capital, 'changan');

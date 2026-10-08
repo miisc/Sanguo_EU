@@ -12,6 +12,10 @@ test('renders the 196 Liu Biao desktop map and selected-city information', () =>
   fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
   const factionPanel = screen.getByRole('dialog', { name: '刘表势力详情' });
   assert.ok(within(factionPanel).getByText('势力概览'));
+  fireEvent.click(within(factionPanel).getByRole('button', { name: '城市' }));
+  const initialCityPanel = screen.getByRole('dialog', { name: '襄阳城市详情' });
+  fireEvent.click(within(initialCityPanel).getByRole('button', { name: '势力' }));
+  assert.ok(screen.getByRole('dialog', { name: '刘表势力详情' }));
   fireEvent.click(screen.getByRole('button', { name: '宛城' }));
   const cityPanel = screen.getByRole('dialog', { name: '宛城城市详情' });
   assert.ok(within(cityPanel).getByText('驻守人物'));
@@ -28,7 +32,9 @@ test('shows the internal, military, and diplomacy menus', () => {
   cleanup();
   render(<Liubiao196 />);
 
-  assert.ok(screen.getByRole('navigation', { name: '面板导航' }));
+  assert.equal(screen.queryByRole('navigation', { name: '面板导航' }), null);
+  assert.ok(screen.getByRole('complementary', { name: '荆州地图缩略图' }));
+  assert.ok(screen.getByRole('region', { name: '荆州战略地图' }));
   const cityPanel = screen.getByRole('dialog', { name: '襄阳城市详情' });
   assert.ok(within(cityPanel).getByText('内政'));
   assert.ok(within(cityPanel).getByText('军事'));

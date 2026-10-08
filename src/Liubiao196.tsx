@@ -127,21 +127,7 @@ export default function Liubiao196() {
           </div>
         </header>
 
-        <div className="hud-body liubiao196-body">
-          <nav className="command-nav" aria-label="面板导航">
-            <div className="city-command-identity" id="city-overview">
-              <div className="city-command-kicker">所选城市</div>
-              <div className="city-command-name">{selectedCity.name}</div>
-              <p><i style={{ backgroundColor: factionColor[selectedCity.ownerFactionId] }} />{selectedOwner?.name ?? selectedCity.ownerFactionId}</p>
-              <div className="city-command-stats"><span>守军 <strong>{(selectedCity.fixedGarrison + selectedCity.movableGarrison).toLocaleString()}</strong></span><span>城防 <strong>{selectedCity.fort}</strong></span></div>
-            </div>
-            <div className="city-command-entries" aria-label="面板入口">
-              <button type="button" className={`city-command-entry ${panelMode === 'city' ? 'is-active' : ''}`} onClick={() => openCityPanel(selectedCity.id)}><span className="city-command-icon" aria-hidden="true">⌂</span><span><strong>城市面板</strong><small>内政与军事</small></span></button>
-              <button type="button" className={`city-command-entry ${panelMode === 'faction' ? 'is-active' : ''}`} onClick={() => openFactionPanel()}><span className="city-command-icon" aria-hidden="true">◆</span><span><strong>势力面板</strong><small>势力与外交</small></span></button>
-            </div>
-            {campaignDraft && <button className="province-action" type="button" onClick={() => { setCampaignDraft(null); setMessage('已取消出征编组。'); }}>取消出征编组</button>}
-          </nav>
-
+        <div className={`hud-body liubiao196-body${panelMode ? ' has-object-panel' : ''}`}>
           <section className="map-stage" aria-label="荆州战略地图" onWheel={(event) => { event.preventDefault(); changeMapZoom(event.deltaY < 0 ? mapZoomStep : -mapZoomStep); }} onPointerDown={(event) => {
             const target = event.target as { closest?: (selector: string) => unknown };
             if (typeof target.closest === 'function' && target.closest('button')) return;
@@ -207,13 +193,29 @@ export default function Liubiao196() {
               }) : <p className="outliner-empty">暂无待回应文书</p>}
             </details>
           </aside>
-        </div>
-        {panelMode && <section key={`${panelMode}-${panelMode === 'city' ? selectedCity.id : selectedFaction.id}`} className="city-province-panel object-panel" role="dialog" aria-modal="false" aria-label={panelMode === 'city' ? `${selectedCity.name}城市详情` : `${selectedFaction.name}势力详情`}>
+          <aside className="map-inset" aria-label="荆州地图缩略图">
+            <div className="map-inset-heading"><span>荆州</span><span>建安元年</span></div>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="荆州城池分布">
+              <path className="map-inset-river" d="M3 66 C18 63 22 71 34 68 S54 62 66 69 S83 78 98 72" />
+              <path className="map-inset-river" d="M36 14 C39 24 34 32 40 41 S45 54 39 64" />
+              {liubiao196Roads.map(([from, to]) => {
+                const start = state.cities.find((city) => city.id === from)!;
+                const end = state.cities.find((city) => city.id === to)!;
+                return <line key={`${from}-${to}`} className="map-inset-road" x1={start.x} y1={start.y} x2={end.x} y2={end.y} />;
+              })}
+              {state.cities.map((city) => <circle key={city.id} className={city.id === selectedCity.id ? 'map-inset-city is-selected' : 'map-inset-city'} cx={city.x} cy={city.y} r={city.id === selectedCity.id ? 2.6 : 1.8} fill={factionColor[city.ownerFactionId]} />)}
+            </svg>
+          </aside>
+        {panelMode && <section key={`${panelMode}-${panelMode === 'city' ? selectedCity.id : selectedFaction.id}`} className={`city-province-panel object-panel ${panelMode === 'city' ? 'is-city-view' : 'is-country-view'}`} role="dialog" aria-modal="false" aria-label={panelMode === 'city' ? `${selectedCity.name}城市详情` : `${selectedFaction.name}势力详情`}>
           <header className="city-province-header">
             <div>
               {panelMode === 'city' ? <><div className="province-heading"><span>城市详情</span><span>{selectedCity.region === 'Jingzhou' ? '荆州' : selectedCity.region === 'Yuzhou' ? '豫州' : selectedCity.region === 'Yanzhou' ? '兖州' : '冀州'}</span></div><h2>{selectedCity.name}</h2><button className="province-owner province-owner-link" type="button" onClick={() => openFactionPanel(selectedCity.ownerFactionId)} title="查看所属势力"><i style={{ backgroundColor: factionColor[selectedCity.ownerFactionId] }} />{selectedOwner?.name ?? selectedCity.ownerFactionId}</button></> : <><div className="province-heading"><span>势力详情</span><span>汉末群雄</span></div><h2>{selectedFaction.name}</h2><p className="province-owner"><i style={{ backgroundColor: factionColor[selectedFaction.id] }} />{selectedFaction.doctrine === 'wangdao' ? '王道' : selectedFaction.doctrine === 'badao' ? '霸道' : selectedFaction.doctrine === 'wodao' ? '我道' : '地方势力'}</p></>}
             </div>
             <button className="city-province-close" type="button" aria-label={panelMode === 'city' ? '关闭城市详情' : '关闭势力详情'} onClick={() => setPanelMode(null)}>×</button>
+            <nav className="object-mode-switcher" aria-label="详情面板模式">
+              <button type="button" aria-pressed={panelMode === 'city'} className={panelMode === 'city' ? 'is-active' : ''} onClick={() => openCityPanel(selectedCity.id)}>城市</button>
+              <button type="button" aria-pressed={panelMode === 'faction'} className={panelMode === 'faction' ? 'is-active' : ''} onClick={() => openFactionPanel()}>势力</button>
+            </nav>
           </header>
           {panelMode === 'city' ? <div className="city-province-body">
             <dl className="province-ledger">
@@ -223,7 +225,7 @@ export default function Liubiao196() {
               <div><dt>土地</dt><dd>{selectedCity.land}</dd></div>
             </dl>
             <div className="city-province-yields"><span>预计税收 <strong>{selectedCityYields.gold}</strong> 金 / 月</span><span>粮草产出 <strong>{selectedCityYields.food}</strong> / 月</span></div>
-            <details className="panel-group"><summary>驻守人物 <span>{selectedCityOfficers.length}</span></summary>
+            <details className="panel-group" open><summary>驻守人物 <span>{selectedCityOfficers.length}</span></summary>
               {selectedCityOfficers.length ? <ul className="city-officer-list">{selectedCityOfficers.map((person) => <li key={person.id}><strong>{person.name}</strong><span>统 {person.leadership} · 政 {person.politics} · 忠 {person.loyalty}</span></li>)}</ul> : <p className="city-province-note">暂无驻守人物。</p>}
             </details>
             {selectedCity.ownerFactionId === player.id && <>
@@ -271,21 +273,20 @@ export default function Liubiao196() {
                   <button className="province-action" type="submit">编组并选择地图目标</button>
                 </form>}
                 {campaignDraft && <button className="province-action" type="button" onClick={() => setCampaignDraft(null)}>取消编组</button>}
-                <p className="city-province-note">训练尚未接入当前规则。</p>
               </details>
             </>}
           </div> : <div className="city-province-body faction-province-body">
             <div className="faction-panel-summary"><div><span>治下城池</span><strong>{factionCities.length}</strong></div><div><span>军队</span><strong>{factionArmies.length}</strong></div><div><span>人物</span><strong>{factionPersons.length}</strong></div></div>
-            <details className="panel-group"><summary>势力概览</summary><dl className="province-ledger"><div><dt>黄金</dt><dd>{selectedFaction.resources.gold.toLocaleString()}</dd></div><div><dt>粮草</dt><dd>{selectedFaction.resources.food.toLocaleString()}</dd></div>{selectedFaction.id === player.id && <div><dt>官制品级</dt><dd>{state.court.rank}</dd></div>}</dl></details>
-            <details className="panel-group"><summary>人物与官职 <span>{factionPersons.length}</span></summary><ul className="faction-person-list">{factionPersons.map((person) => <li key={person.id}><strong>{person.name}</strong><span>{state.cities.find((city) => city.id === person.cityId)?.name ?? '在野'} · 忠 {person.loyalty}</span></li>)}</ul></details>
+            <details className="panel-group" open><summary>势力概览</summary><dl className="province-ledger"><div><dt>黄金</dt><dd>{selectedFaction.resources.gold.toLocaleString()}</dd></div><div><dt>粮草</dt><dd>{selectedFaction.resources.food.toLocaleString()}</dd></div>{selectedFaction.id === player.id && <div><dt>官制品级</dt><dd>{state.court.rank}</dd></div>}</dl></details>
+            <details className="panel-group" open><summary>人物与官职 <span>{factionPersons.length}</span></summary><ul className="faction-person-list">{factionPersons.map((person) => <li key={person.id}><strong>{person.name}</strong><span>{state.cities.find((city) => city.id === person.cityId)?.name ?? '在野'} · 忠 {person.loyalty}</span></li>)}</ul></details>
             <details className="panel-group"><summary>外交 <span>{selectedFaction.id === player.id ? '选择势力' : selectedFaction.name}</span></summary>
               {selectedFaction.id === player.id ? <div className="panel-target-list">{state.factions.filter((faction) => faction.id !== player.id).map((faction) => <button type="button" key={faction.id} onClick={() => openFactionPanel(faction.id)}><i style={{ backgroundColor: factionColor[faction.id] }} />{faction.name}<span aria-hidden="true">›</span></button>)}</div> : <>
-                <p className="city-province-note">宣战尚未接入当前规则。</p>
                 {(['peace', 'alliance', 'marriage'] as const).map((action) => <button className="province-action" key={action} type="button" onClick={() => dispatch({ type: 'propose-diplomacy', fromFactionId: player.id, toFactionId: selectedFaction.id, action })}>{action === 'peace' ? '提出求和' : action === 'alliance' ? '提出结盟' : '提出联姻'}</button>)}
               </>}
             </details>
           </div>}
         </section>}
+        </div>
         {visibleNotification && <section className="command-modal" role="dialog" aria-modal="true" aria-label="事件通知"><div className="command-modal-body"><h2>{visibleNotification.title}</h2><button type="button" onClick={() => {
           setRunning(false);
           dispatch({ type: 'acknowledge-notification', notificationId: visibleNotification.id });

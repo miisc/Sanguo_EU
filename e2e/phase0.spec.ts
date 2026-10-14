@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 async function gameDay(page: import('@playwright/test').Page): Promise<number> {
-  const text = await page.locator('.calendar-readout strong').textContent();
+  const text = await page.locator('.game-date').textContent();
   const match = text?.match(/(\d+)年\s*(\d+)月\s*(\d+)日/);
   if (!match) throw new Error(`unexpected date: ${text}`);
   return Number(match[1]) * 372 + Number(match[2]) * 31 + Number(match[3]);

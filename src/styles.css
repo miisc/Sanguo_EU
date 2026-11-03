@@ -280,6 +280,22 @@ button {
   color: var(--silk-parchment); background: transparent; cursor: pointer; font-size: 1.25rem;
 }
 .command-modal-body { display: grid; gap: 12px; padding: 16px; }
+.action-dialog { width: min(680px, 100%); max-height: calc(100dvh - 40px); display: flex; flex-direction: column; }
+.action-dialog .command-modal-header { flex: 0 0 auto; }
+.action-dialog .command-modal-body { min-height: 0; overflow-y: auto; }
+.battle-result-modal { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.battle-result-modal h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.battle-report { display: grid; gap: 12px; min-width: 0; }
+.battle-report-date, .battle-report-note { margin: 0; color: var(--silk-muted); font-size: .78rem; }
+.battle-report-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.battle-report h3 { margin: 0 0 8px; font-size: .9rem; color: var(--bronze-gold-bright); }
+.battle-report dl { margin: 0; }
+.battle-report dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(190, 162, 96, .24); font-size: .78rem; }
+.battle-report dt { color: var(--silk-muted); }
+.battle-report dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 540px) {
+  .battle-report-sides { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
 .muster-order-modal { display: flex; flex-direction: column; width: min(820px, 100%); max-height: min(840px, calc(100vh - 40px)); }
 .muster-order-modal form { display: grid; flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
 .muster-order-modal .command-modal-header { flex: 0 0 auto; }
@@ -302,6 +318,13 @@ button {
   cursor: pointer;
 }
 .diplomacy-response-actions button:hover { border-color: var(--bronze-gold-bright); background: var(--cinnabar-deep); }
+.event-choice-list { display: grid; gap: 8px; }
+.event-choice-button {
+  display: grid; gap: 4px; padding: 9px 12px; border: 1px solid var(--bronze-gold); border-radius: 3px;
+  color: var(--silk-parchment); background: linear-gradient(180deg, #2a1a12, #1a1109); cursor: pointer; text-align: left;
+}
+.event-choice-button:hover { border-color: var(--bronze-gold-bright); background: var(--cinnabar-deep); }
+.event-choice-button span { color: var(--silk-muted); font-size: .82rem; }
 .command-field { display: grid; grid-template-columns: 100px minmax(0, 1fr); align-items: center; gap: 12px; color: var(--silk-muted); }
 .command-field select, .command-field input {
   width: 100%; min-width: 0; padding: 8px 10px;
@@ -594,6 +617,20 @@ button {
 .faction-person-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 3px; border-bottom: 1px solid rgba(174, 157, 119, .13); font-size: .68rem; }
 .faction-person-list strong { color: #e2cb8e; }
 .faction-person-list span { color: #a99e84; text-align: right; }
+.political-bloc-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.political-bloc-entry { padding: 7px 4px; border-bottom: 1px solid rgba(174, 157, 119, .16); }
+.political-bloc-heading { display: flex; justify-content: space-between; gap: 8px; color: #e2cb8e; font-size: .7rem; }
+.political-bloc-heading span, .political-bloc-entry p { color: #a99e84; font-size: .63rem; }
+.political-bloc-entry p { margin: 4px 0 6px; }
+.political-bloc-meter { height: 5px; overflow: hidden; background: rgba(8, 14, 18, .75); }
+.political-bloc-meter span { display: block; height: 100%; background: #8eac85; }
+.political-bloc-entry button { margin-top: 6px; padding: 3px 7px; border: 1px solid rgba(190, 162, 96, .36); background: rgba(11, 19, 24, .45); color: #e8dfca; font-size: .63rem; cursor: pointer; }
+.political-bloc-entry button:disabled { opacity: .45; cursor: not-allowed; }
+.heir-designation { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; padding: 5px; border-bottom: 1px solid rgba(174, 157, 119, .16); color: #a99e84; font-size: .65rem; }
+.heir-designation span { margin-right: auto; }
+.heir-designation button { padding: 3px 7px; border: 1px solid rgba(190, 162, 96, .36); background: rgba(11, 19, 24, .45); color: #e8dfca; font-size: .63rem; cursor: pointer; }
+.heir-designation button[aria-pressed="true"] { background: rgba(117, 88, 48, .34); color: #f0dfad; }
+.heir-designation button:disabled { opacity: .45; cursor: not-allowed; }
 .faction-panel-section .province-action { width: 100%; }
 .campaign-kicker { display: block; color: #c5b892; font-size: .65rem; }
 .liubiao196-shell .topbar-brand h1 { color: #f0e5ca; font-size: 1rem; }
@@ -674,8 +711,6 @@ button {
 .liubiao196-body .map-stage:active { cursor: grabbing; }
 .map-world { position: absolute; inset: 0; transform-origin: center; transition: transform .16s ease-out; }
 .liubiao196-body .atlas-map { position: absolute; inset: 0; width: 100%; height: 100%; }
-.atlas-territory-region { fill: var(--faction-color); fill-opacity: .34; stroke: none; }
-.atlas-faction-border { fill: none; stroke: rgba(54, 47, 34, .92); stroke-width: .85; vector-effect: non-scaling-stroke; }
 .atlas-map .atlas-river { fill: none; stroke: #276c85; stroke-width: 2; opacity: .98; vector-effect: non-scaling-stroke; }
 .atlas-map .atlas-river-small { stroke-width: 1.35; }
 .atlas-map .atlas-river-glint { fill: none; stroke: #acd0c7; stroke-width: .45; opacity: .9; vector-effect: non-scaling-stroke; }
@@ -764,6 +799,7 @@ button {
   font-weight: 800;
   text-shadow: 0 1px #241b14;
 }
+.campaign-army-marker.is-person-transfer .campaign-army-banner { border-radius: 50%; }
 .campaign-army-label {
   padding: 2px 5px;
   border: 1px solid rgba(75, 61, 39, .85);
@@ -788,7 +824,7 @@ button {
 }
 .map-caption { top: 12px; left: 12px; }
 .map-caption span:first-child { color: #6f3029; font-weight: 700; }
-.map-legend { right: auto; left: 12px; bottom: 12px; transform: none; flex-wrap: wrap; gap: 7px 11px; max-width: min(300px, 48vw); }
+.map-legend { right: auto; left: 12px; bottom: 12px; transform: none; flex-wrap: wrap; gap: 7px 11px; max-width: min(440px, 62vw); }
 .map-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .map-legend i, .province-owner i, .faction-swatch { display: inline-block; width: 9px; height: 9px; border: 1px solid rgba(36, 33, 26, .7); }
 .liubiao196-body .map-alert {
@@ -957,7 +993,15 @@ button {
 .muster-city-list { display: grid; gap: 4px; max-height: min(360px, 35vh); overflow-y: auto; padding: 6px; border: 1px solid rgba(190, 162, 96, .34); background: rgba(12, 20, 25, .35); }
 .muster-city-option { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 4px 8px; padding: 6px; border-bottom: 1px solid rgba(190, 162, 96, .18); color: var(--silk-muted); font-size: .76rem; }
 .muster-city-option input[type="checkbox"] { width: 15px; margin: 2px 0 0; accent-color: #d4bd7b; }
-.muster-city-option span:last-child { grid-column: 2; color: #d8c99f; text-align: left; white-space: normal; }
+.muster-city-slider { grid-column: 2; min-width: 0; }
+.muster-city-slider > label, .muster-slider-bounds { display: flex; justify-content: space-between; gap: 8px; }
+.muster-city-slider output { color: var(--silk-parchment); font-variant-numeric: tabular-nums; }
+.muster-city-slider input[type="range"] { display: block; width: 100%; min-width: 0; height: 24px; margin: 2px 0; accent-color: #d4bd7b; cursor: pointer; }
+.muster-city-slider input:disabled { opacity: .45; cursor: not-allowed; }
+.muster-slider-bounds { font-size: .66rem; }
+.muster-city-constraints { grid-column: 2; min-width: 0; }
+.muster-city-constraints strong { color: var(--silk-parchment); }
+.muster-city-option > span:last-child { grid-column: 2; color: #d8c99f; text-align: left; white-space: normal; }
 .panel-target-list { display: grid; gap: 2px; }
 .panel-target-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 5px; border: 0; background: transparent; color: #ddd4c0; cursor: pointer; font: inherit; font-size: .72rem; text-align: left; }
 .panel-target-list button:hover { background: #383126; color: #fff0d2; }

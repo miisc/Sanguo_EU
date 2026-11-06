@@ -2,14 +2,26 @@
 
 以 196 年刘表势力为背景的桌面浏览器历史策略游戏，地图覆盖九州 32 个战略城市节点。玩家可以经营城市、征兵、任命太守、沿道路出征、处理外交并应对历史局势。
 
-## 设计文档
+## 文档
 
-- [产品愿景](docs/01_vision.md)
-- [UI 设计](docs/03_ui.md)
-- [世界模型](docs/04_world.md)
-- [NPC 设计](docs/05_npc.md)
-- [事件设计](docs/06_event.md)
-- [系统架构](docs/07_architecture.md)
+文档分四层，权威顺序见 [文档地图](docs/README.md)：规则 > 内容 > 设计 > 实现。
+
+**规则 `docs/rules/`**（可判定、可验收，冲突时以此为准）
+
+- [00 计量尺度](docs/rules/00_scale.md) · [01 时间与结算](docs/rules/01_time.md) · [02 地图与领土](docs/rules/02_map.md) · [03 资源与经济](docs/rules/03_economy.md)
+- [04 军事与战斗](docs/rules/04_military.md) · [05 外交](docs/rules/05_diplomacy.md) · [06 NPC 行为](docs/rules/06_npc.md) · [07 事件触发](docs/rules/07_events.md)
+
+**内容 `docs/content/`**
+
+- [196 年开局世界](docs/content/01_world.md) · [历史事件](docs/content/02_events.md)
+
+**设计 `docs/design/`**
+
+- [产品形态](docs/design/01_vision.md) · [界面形态](docs/design/02_ui.md) · [NPC 形态](docs/design/03_npc.md)
+
+**实现 `docs/implementation/`**
+
+- [系统架构](docs/implementation/01_architecture.md)
 
 ## 当前功能
 

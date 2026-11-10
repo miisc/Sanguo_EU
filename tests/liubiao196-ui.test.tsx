@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import Liubiao196 from '../src/Liubiao196';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, serializeLiubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, getLiubiao196IntelligenceForObserver, serializeLiubiao196State } from '../src/simulation/liubiao196';
 
 test('renders the nine-province 196 Liu Biao map and selected-city information', () => {
   cleanup();
@@ -10,13 +10,28 @@ test('renders the nine-province 196 Liu Biao map and selected-city information',
 
   assert.ok(screen.getByRole('heading', { name: '三国志：刘表 196' }));
   assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
-  assert.equal(screen.queryByTestId('ambition-status'), null);
+  const ambitionStatus = screen.getByTestId('ambition-status');
+  assert.match(ambitionStatus.textContent ?? '', /据有一州/);
+  assert.match(ambitionStatus.textContent ?? '', /进度 \d+ \/ \d+/);
+  assert.match(ambitionStatus.textContent ?? '', /金钱 \+600/);
   assert.ok(screen.getByRole('img', { name: '天下九州战略地图' }));
-  assert.equal(container.querySelectorAll('.liubiao-city').length, 32);
+  const initialState = createLiubiao196State(196);
+  const intelligence = getLiubiao196IntelligenceForObserver(initialState, 'liu-biao');
+  const knownCityIds = new Set(intelligence.filter((entry) => entry.everObserved).map((entry) => entry.cityId));
+  assert.equal(container.querySelectorAll('.liubiao-city').length, initialState.cities.length);
+  assert.ok(knownCityIds.size < initialState.cities.length);
+  assert.equal(container.querySelectorAll('.atlas-river').length, 0);
   assert.equal(container.querySelectorAll('.atlas-province-label').length, 0);
   assert.equal(container.querySelectorAll('.atlas-province').length, 0);
-  assert.ok(screen.getByRole('button', { name: '建业' }));
+  const unknownCity = initialState.cities.find((city) => !knownCityIds.has(city.id));
+  assert.ok(unknownCity);
+  assert.ok(screen.getByRole('button', { name: unknownCity.name }));
+  fireEvent.click(screen.getByRole('button', { name: unknownCity.name }));
+  const unknownCityPanel = screen.getByRole('dialog', { name: `${unknownCity.name}城市详情` });
+  assert.match(unknownCityPanel.textContent ?? '', /归属与城市数值未知/);
+  assert.doesNotMatch(unknownCityPanel.textContent ?? '', /人口|守军|城防|土地/);
   assert.ok(screen.getByRole('button', { name: '襄阳' }));
+  fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
   fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
   const factionPanel = screen.getByRole('dialog', { name: '刘表势力详情' });
   assert.ok(within(factionPanel).getByText('势力概览'));
@@ -65,6 +80,53 @@ test('renders the two-column strategy layout without duplicate city navigation',
   cleanup();
 });
 
+test('shows stale city reports without exposing the current city state', () => {
+  cleanup();
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  try {
+    const initial = createLiubiao196State(196);
+    const outOfSight = {
+      ...initial,
+      cities: initial.cities.map((city) => city.ownerFactionId === 'liu-biao'
+        ? { ...city, ownerFactionId: 'cao-cao', population: city.id === 'xiangyang' ? city.population + 50000 : city.population }
+        : city)
+    };
+    const elapsed = Array.from({ length: 32 }).reduce<ReturnType<typeof createLiubiao196State>>(
+      (state) => applyLiubiao196Command(state, { type: 'advance-day' }), outOfSight
+    );
+    const saved = { ...elapsed, notifications: [] };
+    const report = saved.intelligenceReports.find((item) => item.observerFactionId === 'liu-biao' && item.cityId === 'xiangyang')!;
+    const currentPopulation = saved.cities.find((city) => city.id === 'xiangyang')!.population.toLocaleString();
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(saved));
+    render(<Liubiao196 />);
+
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档', { exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const cityPanel = screen.getByRole('dialog', { name: '襄阳城市详情' });
+
+    assert.match(cityPanel.textContent ?? '', /过期情报/);
+    assert.match(cityPanel.textContent ?? '', new RegExp(report.population.toLocaleString()));
+    assert.doesNotMatch(cityPanel.textContent ?? '', new RegExp(currentPopulation));
+    assert.equal(within(cityPanel).queryByText('驻守人物'), null);
+  } finally {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  }
+});
+
 test('does not expose out-of-scope succession and political-bloc controls', () => {
   cleanup();
   render(<Liubiao196 />);
@@ -74,6 +136,82 @@ test('does not expose out-of-scope succession and political-bloc controls', () =
   assert.equal(within(factionPanel).queryByRole('button', { name: '安抚 · 100 金' }), null);
   assert.equal(within(factionPanel).queryByText('朝中派系'), null);
   cleanup();
+});
+
+test('shows court seats and lets the ruler appoint and dismiss an officer', () => {
+  cleanup();
+  render(<Liubiao196 />);
+  fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+  const factionPanel = screen.getByRole('dialog', { name: '刘表势力详情' });
+  assert.ok(within(factionPanel).getByText('官职任免'));
+  const appointButton = within(factionPanel).getByRole('button', { name: '任命主簿' });
+  const appointmentForm = appointButton.closest('form')!;
+  fireEvent.change(within(appointmentForm).getByRole('combobox', { name: '任命人选' }), { target: { value: 'kuai-yue' } });
+  fireEvent.click(appointButton);
+
+  assert.match(factionPanel.textContent ?? '', /蒯越.*主簿/);
+  assert.match(factionPanel.textContent ?? '', /A-ECO-001/);
+  assert.match(factionPanel.textContent ?? '', /"type":"recruit"/);
+  const clerkSeat = [...factionPanel.querySelectorAll('li')].find((item) => item.querySelector('strong')?.textContent === '主簿')!;
+  fireEvent.click(within(clerkSeat).getByRole('button', { name: '免职' }));
+  assert.match(clerkSeat.textContent ?? '', /空缺/);
+  cleanup();
+});
+
+test('allows the player character to marry an eligible person from the city panel', () => {
+  cleanup();
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  try {
+    const initial = createLiubiao196State(58);
+    const concubine = {
+      ...initial.persons.find((person) => person.id === 'cai-lady')!,
+      id: 'test-concubine', name: '测试人物', birthYear: 171, spouseId: null, concubineIds: [], politicalBlocId: null
+    };
+    const eligible = {
+      ...initial,
+      persons: [...initial.persons.map((person) => ['liu-biao', 'cai-lady'].includes(person.id) ? { ...person, spouseId: null }
+        : person.id === 'liu-cong' ? { ...person, birthYear: 185 } : person), concubine],
+      personRelations: [
+        { fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 },
+        { fromPersonId: 'test-concubine', toPersonId: 'liu-biao', favor: 60, trust: 50 }
+      ],
+      familyHistory: initial.familyHistory.map((relation) => ({ ...relation, endedDate: { year: 195, month: 12, day: 31 } }))
+    };
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(eligible));
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByText('存档'));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const cityPanel = screen.getByRole('dialog', { name: '襄阳城市详情' });
+    fireEvent.change(within(cityPanel).getByRole('combobox', { name: '正式婚配对象' }), { target: { value: 'cai-lady' } });
+    fireEvent.click(within(cityPanel).getByRole('button', { name: '确认婚配' }));
+
+    assert.equal(within(cityPanel).queryByRole('button', { name: '确认婚配' }), null);
+    fireEvent.click(within(cityPanel).getByRole('button', { name: '纳为妾室' }));
+    assert.ok(within(cityPanel).getByText(/妾室：测试人物/));
+    fireEvent.click(within(cityPanel).getByRole('button', { name: '收为养子女' }));
+    assert.ok(within(cityPanel).getByText('暂无符合条件的收养对象。'));
+    assert.ok(within(cityPanel).getByText('刘琮'));
+    assert.match(cityPanel.textContent ?? '', /养子女/);
+    fireEvent.change(within(cityPanel).getByRole('combobox', { name: '教育重点' }), { target: { value: 'strategy' } });
+    fireEvent.click(within(cityPanel).getByRole('button', { name: '设定重点' }));
+    assert.match(cityPanel.textContent ?? '', /谋略/);
+    assert.ok(within(cityPanel).getByText('收养', { exact: true }));
+  } finally {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  }
 });
 
 test('shows the internal, military, and diplomacy menus', () => {
@@ -90,7 +228,11 @@ test('shows the internal, military, and diplomacy menus', () => {
   fireEvent.click(within(cityPanel).getByText('军事'));
   const militaryDialog = screen.getByRole('dialog', { name: '襄阳军事' });
   assert.equal(militaryDialog.getAttribute('aria-modal'), 'true');
-  assert.ok(within(militaryDialog).getByText('当前没有可调动守军，请先在“内政”中征兵后再编组出征。'));
+  assert.ok(within(militaryDialog).getByText('当前没有可出征的可调守军。先征募守军，再返回此处编组。'));
+  fireEvent.click(within(militaryDialog).getByRole('button', { name: '前往内政征募' }));
+  const internalDialog = screen.getByRole('dialog', { name: '襄阳内政' });
+  assert.ok(within(internalDialog).getByRole('button', { name: '确认征兵' }));
+  fireEvent.click(within(internalDialog).getByRole('button', { name: '关闭襄阳内政' }));
   assert.equal(within(cityPanel).queryByRole('button', { name: '确认征兵' }), null);
   assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
   fireEvent.click(within(militaryDialog).getByRole('button', { name: '关闭襄阳军事' }));
@@ -110,10 +252,10 @@ test('shows the appointed governor without altering the fixed monthly city yield
   const cityPanel = screen.getByRole('dialog', { name: '江陵城市详情' });
   fireEvent.click(within(cityPanel).getByText('内政'));
   const appointmentForm = within(screen.getByRole('dialog', { name: '江陵内政' })).getByRole('button', { name: '确认任命' }).closest('form')!;
-  fireEvent.change(appointmentForm.querySelector('select[name="person"]')!, { target: { value: 'cai-mao' } });
+  fireEvent.change(appointmentForm.querySelector('select[name="person"]')!, { target: { value: 'wen-pin' } });
   fireEvent.click(within(appointmentForm).getByRole('button', { name: '确认任命' }));
 
-  assert.match(cityPanel.textContent ?? '', /蔡瑁 · 太守/);
+  assert.match(cityPanel.textContent ?? '', /文聘 · 太守/);
   assert.match(cityPanel.querySelector('.city-province-yields')?.textContent ?? '', /预计税收 16 金 \/ 月/);
   assert.doesNotMatch(cityPanel.querySelector('.city-province-yields')?.textContent ?? '', /治理加成/);
   cleanup();
@@ -281,7 +423,9 @@ test('provides time controls, recruitment, campaign targeting, and three save sl
   fireEvent.click(within(cityPanel).getByText('军事'));
   fireEvent.click(screen.getByRole('button', { name: '编组并选择地图目标' }));
   assert.equal(screen.queryByRole('dialog', { name: '襄阳军事' }), null);
-  fireEvent.click(screen.getByRole('button', { name: '宛城' }));
+  const wancheng = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
+  assert.match(wancheng.title, /3日行军 · 粮草至少 1800/);
+  fireEvent.click(wancheng);
   assert.ok(screen.getByRole('dialog', { name: '宛城城市详情' }));
   fireEvent.click(screen.getByText('存档', { exact: true }));
   assert.ok(screen.getByRole('button', { name: '保存槽位 1' }));

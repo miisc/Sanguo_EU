@@ -16,7 +16,9 @@
 - 动作 ID（`A-*`）：
 - 流程 ID（`F-*`）：
 
-> 以上 ID 必须能在 `docs/implementation/02_rule_map.md` 查到。缺失任一 ID，本任务不得开工。
+> 以上 ID 必须能在各自权威文件中查到。缺失任一 ID，本任务不得开工。
+
+ID 的权威定义位置分别为：规则 ID 在 `docs/implementation/02_rule_map.md`；交互 ID 在 `docs/design/02_ui.md`；动作 ID 在 `docs/design/04_actions.md`；流程 ID 在 `docs/design/05_flows.md`。本节填写的每个 ID MUST 在其权威文件中存在，并 MUST 与追踪表中的关联一致；新增或调整关联时先同步追踪表，MUST NOT 要求某个 ID 必须作为追踪表独立行出现。
 
 ## 2. 需求边界
 
@@ -49,6 +51,10 @@
   - `npm run test:e2e`（如任务涉及 UI 端到端）
 
 > 门禁规则：任一命令失败即任务未完成。实现中发现规则或内容缺口时，先补 `docs/` 再继续实现。
+
+执行时 MUST 先读取 `docs/README.md` §1–§2、§6 和本任务引用的规则、内容、设计及实现文档；可按 `docs/README.md` §1.1 推断的内容 MUST 直接按该流程落文档，不得回抛确认。只有 `docs/README.md` §1.2 所列阻断条件成立且无法裁定时才可暂停并说明阻断点。
+
+实现前 MUST 确认当前代码和测试基线；若门禁已有与本任务无关的失败，MUST 记录基线失败并保持改动范围，不得借机修复无关问题。实现后 MUST 按 §6 联动要求更新文档与追踪状态，并运行本节适用的全部门禁。
 
 ## 6. 完成定义（DoD）
 

@@ -3,7 +3,7 @@ import { additionalHistoricalEvents, randomEventCatalog, type EventEffect } from
 
 export type Liubiao196Date = Readonly<{ year: number; month: number; day: number }>;
 export type Liubiao196Region = 'Jizhou' | 'Qingzhou' | 'Yanzhou' | 'Yuzhou' | 'Xuzhou' | 'Yangzhou' | 'Jingzhou' | 'Yizhou' | 'Liangzhou';
-export type Liubiao196Office = 'none' | 'administrator';
+export type Liubiao196Office = 'none' | 'administrator' | 'strategist' | 'chief-of-staff' | 'principal-clerk' | 'regional-inspector' | 'regional-clerk' | 'staff-officer' | 'general';
 export type Liubiao196BlocId = 'cai-aligned' | 'liu-qi-aligned' | 'jingzhou-officials';
 export type Liubiao196City = Readonly<{
   id: string; name: string; region: Liubiao196Region; ownerFactionId: string;
@@ -12,15 +12,30 @@ export type Liubiao196City = Readonly<{
 }>;
 export type Liubiao196Faction = Readonly<{
   id: string; name: string; doctrine: 'wangdao' | 'badao' | 'wodao' | 'local';
+  rulerPersonId: string | null; designatedHeirPersonId: string | null;
   resources: Readonly<{ gold: number; food: number }>;
 }>;
 export type Liubiao196Person = Readonly<{
   id: string; name: string; factionId: string; cityId: string; office: Liubiao196Office;
+  sex: 'male' | 'female'; birthYear: number; deathYear: number | null; health: 'healthy' | 'ill' | 'severe';
+  reputation: number; spouseId: string | null; concubineIds: readonly string[];
+  fatherId: string | null; motherId: string | null; birthOrder: number | null;
+  adoptiveParentId: string | null; adoptionDate: Liubiao196Date | null;
+  lineage: 'none' | 'legitimate' | 'concubine'; educationFocus: 'civil' | 'martial' | 'strategy' | 'administration' | 'diplomacy' | null;
+  nextMemorySequence: number;
   leadership: number; might: number; intellect: number; politics: number; charisma: number; loyalty: number;
   status: 'alive' | 'deceased'; deathDate: Liubiao196Date | null; successorId: string | null;
   politicalBlocId: Liubiao196BlocId | null;
 }>;
 export type Liubiao196PersonRelation = Readonly<{ fromPersonId: string; toPersonId: string; favor: number; trust: number }>;
+export type Liubiao196FamilyRelation = Readonly<{ id: string; personAId: string; personBId: string; kind: 'spouse' | 'concubine' | 'adoption'; formedDate: Liubiao196Date | null; endedDate: Liubiao196Date | null }>;
+export type Liubiao196PersonActionCooldown = Readonly<{ actorPersonId: string; targetPersonId: string; action: 'visit' | 'recruit' | 'gift'; lastUsedDate: Liubiao196Date }>;
+export type Liubiao196PersonMemory = Readonly<{ id: string; observerPersonId: string; sequence: number; actorPersonId: string | null; targetPersonId: string | null; cityId: string | null; eventType: 'appointment' | 'visit' | 'gift' | 'recruitment' | 'aid' | 'proposal' | 'treaty' | 'break-treaty' | 'attack' | 'occupation' | 'capture' | 'release' | 'execution' | 'succession' | 'marriage' | 'adoption' | 'birth' | 'education' | 'death'; date: Liubiao196Date; source: 'witnessed' | 'visible' | 'public'; importance: 0 | 1 | 2 }>;
+export type Liubiao196IntelligenceReport = Readonly<{
+  observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: Liubiao196Date;
+  source: 'own-city' | 'adjacent-city' | 'person-location'; ownerFactionName: string;
+  population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number;
+}>;
 export type Liubiao196PoliticalBloc = Readonly<{
   id: Liubiao196BlocId; name: string; leaderPersonId: string; heirCandidateId: string; support: number;
 }>;
@@ -32,7 +47,7 @@ export type Liubiao196Army = Readonly<{
   infantry: number; cavalry: number; navy: number; food: number; morale: number;
 }>;
 export type Liubiao196Campaign = Readonly<{
-  id: string; factionId: string; fromCityId: string; targetCityId: string; commanderId: string; deputyId: string;
+  id: string; factionId: string; fromCityId: string; targetCityId: string; commanderId: string; deputyId: string | null;
   infantry: number; cavalry: number; navy: number; food: number; remainingDays: number;
 }>;
 export type Liubiao196Transfer = Readonly<{
@@ -50,7 +65,7 @@ export type Liubiao196Proposal = Readonly<{
 export type Liubiao196RecruitmentAllocation = Readonly<{ cityId: string; infantry: number; cavalry: number }>;
 export type Liubiao196BattleReport = Readonly<{
   date: Liubiao196Date; fromCityId: string; targetCityId: string;
-  attackerFactionId: string; defenderFactionId: string; commanderId: string; deputyId: string;
+  attackerFactionId: string; defenderFactionId: string; commanderId: string; deputyId: string | null;
   infantry: number; cavalry: number; navy: number; attackPower: number; defensePower: number;
   defenderFixedGarrison: number; defenderMovableGarrison: number; fort: number; won: boolean;
   casualties?: Readonly<{
@@ -59,9 +74,10 @@ export type Liubiao196BattleReport = Readonly<{
   }>;
 }>;
 export type Liubiao196Notification = Readonly<{
-  id: string; kind: 'battle-complete' | 'diplomacy' | 'event' | 'ambition-complete'; title: string; pause: boolean;
+  id: string; kind: 'battle-complete' | 'diplomacy' | 'event' | 'ambition-complete' | 'succession-choice' | 'person-event'; title: string; pause: boolean;
   battleReport?: Liubiao196BattleReport; eventDescription?: string;
   eventId?: string; eventCityId?: string;
+  personId?: string; candidatePersonIds?: readonly string[];
   eventChoices?: readonly Readonly<{ id: string; label: string; description: string }>[];
 }>;
 export type Liubiao196HistoricalEventRecord = Readonly<{
@@ -71,7 +87,18 @@ export type Liubiao196RandomEventRecord = Readonly<{
   id: string; cityId: string; date: Liubiao196Date; choiceId: string | null; status: 'pending' | 'resolved';
 }>;
 export type Liubiao196Ambition = Readonly<{
-  id: 'unify-jingzhou' | 'earn-merit'; title: '据有荆州' | '以功立名'; status: 'active' | 'completed'; completedDate: Liubiao196Date | null;
+  holderPersonId: string;
+  id: 'AMB-L-01' | 'AMB-L-02' | 'AMB-L-03' | 'AMB-L-04' | 'AMB-L-05';
+  title: string; generatedIdentity: 'ruler'; generatedDate: Liubiao196Date; chain: number;
+  targetRegion: Liubiao196Region | null; targetValue: number | null;
+  status: 'active' | 'completed' | 'failed'; completedDate: Liubiao196Date | null;
+}>;
+type Liubiao196LegacyAmbition = Readonly<{
+  id: 'unify-jingzhou' | 'earn-merit'; title: string; status: 'active' | 'completed'; completedDate: Liubiao196Date | null;
+}>;
+export type Liubiao196AmbitionRecord = Readonly<{
+  ambition: Liubiao196Ambition; status: 'completed' | 'failed'; resolvedDate: Liubiao196Date;
+  reward: Readonly<{ gold: number; food: number; reputation: number; favor: number }>;
 }>;
 export type Liubiao196Treaty = Readonly<{
   id: string; fromFactionId: string; toFactionId: string; kind: 'alliance' | 'peace' | 'marriage'; formedDate: Liubiao196Date;
@@ -81,21 +108,29 @@ export type Liubiao196HistoricalEvent = Readonly<{
   checkedDate: Liubiao196Date | null; endsDate: Liubiao196Date | null;
 }>;
 export type Liubiao196State = Readonly<{
-  version: 16; seed: number; rngState: number; date: Liubiao196Date; playerPersonId: string; rulerPersonId: string; designatedHeirPersonId: string; ambition: Liubiao196Ambition;
+  version: 19; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208'; playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
+  rulerAmbitions: readonly Liubiao196Ambition[]; ambitionHistory: readonly Liubiao196AmbitionRecord[];
   historicalEvent: Liubiao196HistoricalEvent;
   historicalEvents: readonly Liubiao196HistoricalEventRecord[]; randomEventHistory: readonly Liubiao196RandomEventRecord[];
   successionEvent: Liubiao196SuccessionEvent; politicalBlocs: readonly Liubiao196PoliticalBloc[];
   court: Readonly<{ capital: 'changan'; rank: number }>;
   factions: readonly Liubiao196Faction[]; cities: readonly Liubiao196City[];
-  persons: readonly Liubiao196Person[]; personRelations: readonly Liubiao196PersonRelation[]; armies: readonly Liubiao196Army[]; campaigns: readonly Liubiao196Campaign[]; transfers: readonly Liubiao196Transfer[]; personTransfers: readonly Liubiao196PersonTransfer[];
+  persons: readonly Liubiao196Person[]; personRelations: readonly Liubiao196PersonRelation[]; familyHistory: readonly Liubiao196FamilyRelation[]; personActionCooldowns: readonly Liubiao196PersonActionCooldown[]; personMemories: readonly Liubiao196PersonMemory[]; armies: readonly Liubiao196Army[]; campaigns: readonly Liubiao196Campaign[]; transfers: readonly Liubiao196Transfer[]; personTransfers: readonly Liubiao196PersonTransfer[];
+  intelligenceReports: readonly Liubiao196IntelligenceReport[];
   proposals: readonly Liubiao196Proposal[]; treaties: readonly Liubiao196Treaty[]; notifications: readonly Liubiao196Notification[];
   log: readonly string[];
+}>;
+export type Liubiao196AdviserRecommendation = Readonly<{
+  adviserPersonId: string; office: Exclude<Liubiao196Office, 'none'>; actionId: string | null;
+  command: Liubiao196Command | null; rationale: string; observedDate: Liubiao196Date; risk: 'low' | 'medium' | 'high';
 }>;
 export const liubiao196MaxMobilizedPopulationPercent = 20;
 const baseMonthlyPopulationGrowthPercent = 0.15;
 const maxLogEntries = 500;
 
 export function isLiubiao196PlayerNotification(state: Liubiao196State, notification: Liubiao196Notification): boolean {
+  if (notification.kind === 'succession-choice' || notification.kind === 'person-event') return notification.personId === state.playerPersonId;
+  if (notification.kind === 'ambition-complete') return notification.pause;
   if (notification.battleReport) {
     return notification.battleReport.attackerFactionId === 'liu-biao'
       || notification.battleReport.defenderFactionId === 'liu-biao';
@@ -112,8 +147,13 @@ export function isLiubiao196PlayerNotification(state: Liubiao196State, notificat
 export type Liubiao196Command =
   | Readonly<{ type: 'advance-day' }>
   | Readonly<{ type: 'select-player-character'; personId: string }>
+  | Readonly<{ type: 'choose-successor'; personId: string }>
+  | Readonly<{ type: 'marry-person'; targetPersonId: string }>
+  | Readonly<{ type: 'take-concubine'; targetPersonId: string }>
+  | Readonly<{ type: 'adopt-child'; targetPersonId: string }>
+  | Readonly<{ type: 'set-education-focus'; targetPersonId: string; focus: NonNullable<Liubiao196Person['educationFocus']> }>
   | Readonly<{ type: 'designate-heir'; personId: 'liu-qi' | 'liu-cong' }>
-  | Readonly<{ type: 'appoint'; factionId: string; personId: string; cityId: string; office: 'administrator' }>
+  | Readonly<{ type: 'appoint'; factionId: string; personId: string; cityId: string; office: Liubiao196Office }>
   | Readonly<{ type: 'move-person'; factionId: string; personId: string; targetCityId: string }>
   | Readonly<{ type: 'appease-bloc'; blocId: Liubiao196BlocId }>
   | Readonly<{ type: 'recruit'; factionId: string; cityId: string; infantry: number; cavalry: number; officerId: string }>
@@ -140,13 +180,24 @@ const cities: readonly Omit<Liubiao196City, 'mobilizedPopulationPercent' | 'mova
   ['wuwei', '武威', 'Liangzhou', 'han-sui', 12, 17, 9000, 7, 60], ['jincheng', '金城', 'Liangzhou', 'han-sui', 21, 27, 8000, 6, 55], ['tianshui', '天水', 'Liangzhou', 'ma-teng', 29, 38, 9000, 7, 60],
 ].map(([id, name, region, ownerFactionId, x, y, population, land, fort]) => ({ id: String(id), name: String(name), region: region as Liubiao196Region, ownerFactionId: String(ownerFactionId), x: Number(x), y: Number(y), population: Number(population), land: Number(land), fort: Number(fort) }));
 
-const factions: readonly Omit<Liubiao196Faction, 'resources'>[] = [
+const factions: readonly Omit<Liubiao196Faction, 'resources' | 'rulerPersonId' | 'designatedHeirPersonId'>[] = [
   ['liu-biao', '刘表', 'wangdao'], ['zhang-xiu', '张绣', 'badao'], ['huang-zu', '黄祖', 'local'], ['jingnan-gentry', '荆南豪强', 'local'], ['cao-cao', '曹操', 'badao'], ['yuan-shao', '袁绍', 'badao'], ['sun-quan', '孙权', 'wodao'],
   ['liu-bei', '刘备', 'wangdao'], ['yuan-shu', '袁术', 'badao'], ['kong-rong', '孔融', 'local'], ['qingzhou-turbans', '青州黄巾', 'badao'],
   ['lu-bu', '吕布', 'badao'], ['liu-yao', '刘繇', 'local'], ['ma-teng', '马腾', 'badao'], ['han-sui', '韩遂', 'badao'], ['liu-yan', '刘焉', 'local'], ['zhang-lu', '张鲁', 'local'],
   ['he-yi', '何仪', 'badao'], ['huang-shao', '黄邵', 'badao'], ['liu-pi', '刘辟', 'badao'], ['he-man', '何曼', 'badao'],
   ['local-xuchang', '许县地方势力', 'local'], ['local-ruyang', '汝阳地方势力', 'local'], ['local-chen', '陈县地方势力', 'local']
 ].map(([id, name, doctrine]) => ({ id, name, doctrine: doctrine as Liubiao196Faction['doctrine'] }));
+
+const initialRulers: Readonly<Record<string, string>> = {
+  'liu-biao': 'liu-biao', 'zhang-xiu': 'zhang-xiu', 'huang-zu': 'huang-zu', 'jingnan-gentry': 'jingnan-commander',
+  'cao-cao': 'cao-cao', 'yuan-shao': 'yuan-shao', 'sun-quan': 'sun-quan', 'liu-bei': 'liu-bei', 'yuan-shu': 'yuan-shu',
+  'kong-rong': 'kong-rong', 'qingzhou-turbans': 'qingzhou-commander', 'lu-bu': 'lu-bu', 'liu-yao': 'liu-yao',
+  'ma-teng': 'ma-teng', 'han-sui': 'han-sui', 'liu-yan': 'liu-yan', 'zhang-lu': 'zhang-lu'
+};
+const initialHeirs: Readonly<Record<string, string>> = { 'liu-biao': 'liu-qi' };
+const initialFamilyHistory: readonly Liubiao196FamilyRelation[] = [
+  { id: 'family-spouse-cai-lady-liu-biao', personAId: 'cai-lady', personBId: 'liu-biao', kind: 'spouse', formedDate: null, endedDate: null }
+];
 
 export const liubiao196Roads = [
   ['xiangyang', 'xinye', 1], ['xiangyang', 'wancheng', 3], ['xiangyang', 'jiangling', 2], ['xiangyang', 'jiangxia', 2], ['jiangling', 'changsha', 2], ['changsha', 'wuling', 2],
@@ -199,9 +250,24 @@ export function getLiubiao196FriendlyRoute(state: Liubiao196State, factionId: st
 
 export function getLiubiao196TransferFoodRequirement(state: Liubiao196State, troops: number, days: number) {
   const baseFood = Math.max(0, Math.ceil(troops * days));
-  return isJingzhouTensionActive(state) ? Math.ceil(baseFood * 1.1) : baseFood;
+  return isJingzhouTensionActive(state) ? baseFood + Math.ceil(baseFood / 10) : baseFood;
 }
 
+const personLifeData: Readonly<Record<string, Readonly<{ sex: 'male' | 'female'; birthYear: number; deathYear: number | null }>>> = {
+  'liu-biao': { sex: 'male', birthYear: 142, deathYear: 208 }, 'cai-mao': { sex: 'male', birthYear: 158, deathYear: null },
+  'kuai-yue': { sex: 'male', birthYear: 155, deathYear: 214 }, 'huang-zu': { sex: 'male', birthYear: 150, deathYear: 208 },
+  'wen-pin': { sex: 'male', birthYear: 165, deathYear: 226 }, 'cai-lady': { sex: 'female', birthYear: 165, deathYear: null },
+  'liu-qi': { sex: 'male', birthYear: 170, deathYear: 209 }, 'liu-cong': { sex: 'male', birthYear: 176, deathYear: null },
+  'zhang-xiu': { sex: 'male', birthYear: 165, deathYear: 207 }, 'jia-xu': { sex: 'male', birthYear: 147, deathYear: 223 },
+  'hu-che-er': { sex: 'male', birthYear: 170, deathYear: null }, 'jingnan-commander': { sex: 'male', birthYear: 155, deathYear: null },
+  'jingnan-officer': { sex: 'male', birthYear: 160, deathYear: null }, 'liu-bei': { sex: 'male', birthYear: 161, deathYear: 223 },
+  'cao-cao': { sex: 'male', birthYear: 155, deathYear: 220 }, 'yuan-shao': { sex: 'male', birthYear: 154, deathYear: 202 },
+  'sun-quan': { sex: 'male', birthYear: 182, deathYear: 252 }, 'yuan-shu': { sex: 'male', birthYear: 155, deathYear: 199 },
+  'kong-rong': { sex: 'male', birthYear: 153, deathYear: 208 }, 'lu-bu': { sex: 'male', birthYear: 161, deathYear: 199 },
+  'liu-yao': { sex: 'male', birthYear: 157, deathYear: 198 }, 'ma-teng': { sex: 'male', birthYear: 155, deathYear: 212 },
+  'han-sui': { sex: 'male', birthYear: 140, deathYear: 215 }, 'liu-yan': { sex: 'male', birthYear: 145, deathYear: null },
+  'zhang-lu': { sex: 'male', birthYear: 155, deathYear: 216 }, 'qingzhou-commander': { sex: 'male', birthYear: 160, deathYear: null }
+};
 const persons: readonly Liubiao196Person[] = [
   ['liu-biao', '刘表', 'liu-biao', 'xiangyang', 65, 55, 75, 80, 78, 85], ['cai-mao', '蔡瑁', 'liu-biao', 'xiangyang', 72, 70, 60, 65, 65, 72],
   ['kuai-yue', '蒯越', 'liu-biao', 'xiangyang', 55, 40, 88, 80, 75, 84], ['huang-zu', '黄祖', 'huang-zu', 'jiangxia', 68, 72, 52, 54, 50, 70], ['wen-pin', '文聘', 'liu-biao', 'jiangling', 80, 78, 68, 60, 55, 82],
@@ -217,8 +283,13 @@ const persons: readonly Liubiao196Person[] = [
   ['qingzhou-commander', '黄巾渠帅', 'qingzhou-turbans', 'linzi', 70, 75, 45, 38, 52, 72]
 ].map(([id, name, factionId, cityId, leadership, might, intellect, politics, charisma, loyalty]) => ({
   id: String(id), name: String(name), factionId: String(factionId), cityId: String(cityId), office: 'none' as const,
+  ...personLifeData[String(id)], health: 'healthy' as const,
+  reputation: Number(charisma) * 2 + (initialRulers[String(factionId)] === String(id) ? cities.filter((item) => item.ownerFactionId === String(factionId)).length * 20 : 0),
+  spouseId: id === 'liu-biao' ? 'cai-lady' : id === 'cai-lady' ? 'liu-biao' : null, concubineIds: [],
+  fatherId: null, motherId: null, birthOrder: null, adoptiveParentId: null, adoptionDate: null,
+  lineage: 'none' as const, educationFocus: null, nextMemorySequence: 1,
   leadership: Number(leadership), might: Number(might), intellect: Number(intellect), politics: Number(politics), charisma: Number(charisma), loyalty: Number(loyalty),
-  status: 'alive' as const, deathDate: id === 'liu-biao' ? { year: 208, month: 1, day: 1 } : null,
+  status: 'alive' as const, deathDate: null,
   successorId: id === 'liu-biao' ? 'liu-qi' : null,
   politicalBlocId: id === 'cai-mao' || id === 'cai-lady' || id === 'liu-cong' ? 'cai-aligned' as const
     : id === 'liu-qi' ? 'liu-qi-aligned' as const
@@ -228,6 +299,9 @@ const successionHeirs: Readonly<Record<string, Liubiao196Person>> = {
   'liu-qi': persons.find((item) => item.id === 'liu-qi')!,
   'liu-cong': {
     id: 'liu-cong', name: '刘琮', factionId: 'liu-biao', cityId: 'xiangyang', office: 'none',
+    ...personLifeData['liu-cong'], health: 'healthy', reputation: 130, spouseId: null, concubineIds: [],
+    fatherId: null, motherId: null, birthOrder: null, adoptiveParentId: null, adoptionDate: null,
+    lineage: 'none', educationFocus: null, nextMemorySequence: 1,
     leadership: 45, might: 42, intellect: 65, politics: 62, charisma: 65, loyalty: 75,
     status: 'alive', deathDate: null, successorId: null, politicalBlocId: 'cai-aligned'
   }
@@ -258,7 +332,41 @@ function adjustPersonRelation(
     ? relations.map((item) => item.fromPersonId === fromPersonId && item.toPersonId === toPersonId ? updated : item)
     : [...relations, updated];
 }
-function campaignAttack(troops: number, commander: Liubiao196Person) { return Math.floor(troops * (1 + commander.leadership / 100)); }
+export function getLiubiao196PersonAge(person: Pick<Liubiao196Person, 'birthYear'>, date: Liubiao196Date) {
+  return date.year - person.birthYear;
+}
+
+export function getLiubiao196EffectiveAttribute(person: Pick<Liubiao196Person, 'health'> & Record<'leadership' | 'might' | 'intellect' | 'politics', number>, attribute: 'leadership' | 'might' | 'intellect' | 'politics') {
+  const scale = person.health === 'ill' ? 0.8 : person.health === 'severe' ? 0.5 : 1;
+  return Math.floor(person[attribute] * scale);
+}
+
+export function getLiubiao196HealthOutcome(
+  person: Pick<Liubiao196Person, 'birthYear' | 'deathYear' | 'health'>,
+  date: Liubiao196Date,
+  roll: number
+): Readonly<{ health: Liubiao196Person['health']; dies: boolean }> {
+  if (!Number.isInteger(roll) || roll < 0 || roll >= 10000) throw new RangeError('health roll must be an integer from zero to 9999');
+  const age = getLiubiao196PersonAge(person, date);
+  const reachedDeathYear = person.deathYear !== null ? date.year >= person.deathYear : date.year >= person.birthYear + 65;
+  if (person.health === 'healthy') {
+    const incidence = reachedDeathYear ? 2000 : age < 40 ? 30 : age < 50 ? 60 : age < 60 ? 120 : age < 70 ? 250 : 500;
+    return { health: roll < incidence ? 'ill' : 'healthy', dies: false };
+  }
+  if (person.health === 'ill') {
+    const severeRate = reachedDeathYear ? 4000 : 1500;
+    if (roll < 3000) return { health: 'healthy', dies: false };
+    if (roll < 3000 + severeRate) return { health: 'severe', dies: false };
+    return { health: 'ill', dies: false };
+  }
+  const baseDeathRate = age < 50 ? 1000 : age < 60 ? 2000 : age < 70 ? 3000 : 4000;
+  const deathRate = reachedDeathYear ? Math.min(10000, baseDeathRate * 2) : baseDeathRate;
+  if (roll < deathRate) return { health: 'severe', dies: true };
+  if (roll < deathRate + 2000) return { health: 'ill', dies: false };
+  return { health: 'severe', dies: false };
+}
+
+function campaignAttack(troops: number, commander: Liubiao196Person) { return Math.floor(troops * (1 + getLiubiao196EffectiveAttribute(commander, 'leadership') / 100)); }
 function minimumWinningTroops(defense: number, commander: Liubiao196Person) {
   let troops = Math.max(1, Math.ceil(defense / (1 + commander.leadership / 100)));
   while (campaignAttack(troops, commander) < defense) troops += 1;
@@ -308,14 +416,318 @@ export function getLiubiao196CampaignFoodRequirement(
   targetCityId: string,
   troops: number
 ) {
-  void fromCityId;
-  void targetCityId;
-  const minimumFood = Math.max(0, Math.ceil(troops));
-  return isJingzhouTensionActive(state) ? Math.ceil(minimumFood * 1.1) : minimumFood;
+  const road = liubiao196Roads.find(([from, to]) => from === fromCityId && to === targetCityId || from === targetCityId && to === fromCityId);
+  if (!road) throw new Error('Campaign food requirement requires adjacent cities');
+  const minimumFood = Math.max(0, Math.ceil(troops * road[2]));
+  return isJingzhouTensionActive(state) ? minimumFood + Math.ceil(minimumFood / 10) : minimumFood;
 }
 
 export function getLiubiao196CityAutumnHarvest(city: Pick<Liubiao196City, 'population'>) {
   return Math.floor(city.population / 1000) * 2;
+}
+
+type RulerAmbitionCandidate = Readonly<{
+  id: Liubiao196Ambition['id']; title: string; weight: number;
+  targetRegion: Liubiao196Region | null; targetValue: number | null;
+}>;
+
+const rulerAmbitionDefinitions: readonly Readonly<{ id: Liubiao196Ambition['id']; title: string; weight: number }>[] = [
+  { id: 'AMB-L-01', title: '据有一州', weight: 4 },
+  { id: 'AMB-L-02', title: '开疆拓土', weight: 3 },
+  { id: 'AMB-L-03', title: '广积粮草', weight: 2 },
+  { id: 'AMB-L-04', title: '合纵连横', weight: 1 },
+  { id: 'AMB-L-05', title: '威震天下', weight: 2 }
+];
+
+function factionForPerson(state: Liubiao196State, personId: string) {
+  const holder = state.persons.find((item) => item.id === personId);
+  return holder ? state.factions.find((item) => item.id === holder.factionId) : undefined;
+}
+
+function getRulerCandidate(state: Liubiao196State, holderPersonId: string, id: Liubiao196Ambition['id']): RulerAmbitionCandidate | null {
+  const holder = state.persons.find((item) => item.id === holderPersonId);
+  const owner = factionForPerson(state, holderPersonId);
+  if (!holder || !owner) return null;
+  const ownedCities = state.cities.filter((item) => item.ownerFactionId === owner.id);
+  if (id === 'AMB-L-01') {
+    const regionCounts = new Map<Liubiao196Region, number>();
+    for (const city of state.cities) if (ownedCities.some((owned) => owned.id === city.id)) {
+      regionCounts.set(city.region, (regionCounts.get(city.region) ?? 0) + 1);
+    }
+    const incompleteRegions = [...regionCounts.entries()]
+      .filter(([region, count]) => count < state.cities.filter((city) => city.region === region).length)
+      .sort((first, second) => second[1] - first[1] || state.cities.findIndex((city) => city.region === first[0]) - state.cities.findIndex((city) => city.region === second[0]));
+    const region = incompleteRegions[0]?.[0];
+    if (!region) return null;
+    return { ...rulerAmbitionDefinitions[0]!, targetRegion: region, targetValue: null };
+  }
+  if (id === 'AMB-L-02') {
+    const previousTargets = state.ambitionHistory.filter((record) => record.ambition.holderPersonId === holderPersonId && record.ambition.id === id)
+      .map((record) => record.ambition.targetValue ?? 0);
+    return { ...rulerAmbitionDefinitions[1]!, targetRegion: null, targetValue: Math.max(ownedCities.length + 2, (previousTargets.at(-1) ?? 0) + 2) };
+  }
+  if (id === 'AMB-L-03') return { ...rulerAmbitionDefinitions[2]!, targetRegion: null, targetValue: owner.resources.food + 3000 };
+  if (id === 'AMB-L-04') {
+    const eligibleFaction = state.factions.some((other) => other.id !== owner.id && other.doctrine !== 'badao'
+      && !state.treaties.some((treaty) => treaty.kind === 'alliance'
+        && (treaty.fromFactionId === owner.id && treaty.toFactionId === other.id || treaty.fromFactionId === other.id && treaty.toFactionId === owner.id)));
+    if (!eligibleFaction) return null;
+    const alliances = state.treaties.filter((treaty) => treaty.kind === 'alliance' && (treaty.fromFactionId === owner.id || treaty.toFactionId === owner.id)).length;
+    return { ...rulerAmbitionDefinitions[3]!, targetRegion: null, targetValue: alliances + 1 };
+  }
+  if (id === 'AMB-L-05') {
+    if (holder.reputation >= 1000) return null;
+    return { ...rulerAmbitionDefinitions[4]!, targetRegion: null, targetValue: Math.min(1000, holder.reputation + 150) };
+  }
+  return null;
+}
+
+function rulerAmbitionIsComplete(state: Liubiao196State, ambition: Liubiao196Ambition) {
+  const holder = state.persons.find((item) => item.id === ambition.holderPersonId);
+  const owner = factionForPerson(state, ambition.holderPersonId);
+  if (!holder || !owner) return false;
+  if (ambition.id === 'AMB-L-01' && ambition.targetRegion) {
+    const regionCities = state.cities.filter((city) => city.region === ambition.targetRegion);
+    return regionCities.length > 0 && regionCities.every((city) => city.ownerFactionId === owner.id);
+  }
+  if (ambition.id === 'AMB-L-02') return state.cities.filter((city) => city.ownerFactionId === owner.id).length >= (ambition.targetValue ?? Number.MAX_SAFE_INTEGER);
+  if (ambition.id === 'AMB-L-03') return owner.resources.food >= (ambition.targetValue ?? Number.MAX_SAFE_INTEGER);
+  if (ambition.id === 'AMB-L-04') {
+    const alliances = state.treaties.filter((treaty) => treaty.kind === 'alliance' && (treaty.fromFactionId === owner.id || treaty.toFactionId === owner.id)).length;
+    return alliances >= (ambition.targetValue ?? Number.MAX_SAFE_INTEGER);
+  }
+  if (ambition.id === 'AMB-L-05') return holder.reputation >= (ambition.targetValue ?? Number.MAX_SAFE_INTEGER);
+  return false;
+}
+
+export function getLiubiao196AmbitionReward(id: Liubiao196Ambition['id']) {
+  switch (id) {
+    case 'AMB-L-01': return { gold: 600, food: 1200, reputation: 100, favor: 0 };
+    case 'AMB-L-02': return { gold: 400, food: 800, reputation: 50, favor: 0 };
+    case 'AMB-L-03': return { gold: 300, food: 0, reputation: 30, favor: 0 };
+    case 'AMB-L-04': return { gold: 300, food: 300, reputation: 40, favor: 0 };
+    case 'AMB-L-05': return { gold: 200, food: 400, reputation: 0, favor: 0 };
+  }
+}
+
+function generateRulerAmbition(
+  state: Liubiao196State, holderPersonId: string, chain: number, previousId: Liubiao196Ambition['id'] | null,
+  generatedDate: Liubiao196Date
+): Readonly<{ ambition: Liubiao196Ambition; rngState: number }> {
+  const candidates = rulerAmbitionDefinitions.flatMap((definition) => {
+    const candidate = getRulerCandidate(state, holderPersonId, definition.id);
+    return candidate && !rulerAmbitionIsComplete(state, { ...candidate, holderPersonId, generatedIdentity: 'ruler', generatedDate, chain, status: 'active', completedDate: null })
+      ? [candidate] : [];
+  });
+  let eligible = candidates.filter((candidate) => candidate.id !== previousId);
+  if (eligible.length === 0) eligible = candidates;
+  if (eligible.length === 0) {
+    const fallback = getRulerCandidate(state, holderPersonId, 'AMB-L-05');
+    if (fallback) eligible = [fallback];
+  }
+  const totalWeight = eligible.reduce((total, candidate) => total + candidate.weight, 0);
+  const [roll, rng] = randomInt(state.rngState, totalWeight);
+  let remaining = roll;
+  const selected = eligible.find((candidate) => {
+    remaining -= candidate.weight;
+    return remaining < 0;
+  });
+  if (!selected) throw new Error('Unable to generate an ambition from an empty candidate set');
+  return {
+    ambition: {
+      holderPersonId, id: selected.id, title: selected.title, generatedIdentity: 'ruler', generatedDate: { ...generatedDate }, chain,
+      targetRegion: selected.targetRegion, targetValue: selected.targetValue, status: 'active', completedDate: null
+    },
+    rngState: rng.state
+  };
+}
+
+function getHistoricalRulerAmbition(state: Liubiao196State, holderPersonId: string): RulerAmbitionCandidate | null {
+  const initial: Readonly<Record<string, Readonly<{ id: Liubiao196Ambition['id']; region?: Liubiao196Region; targetValue?: number }>>> = {
+    'cao-cao': { id: 'AMB-L-01', region: 'Yuzhou' },
+    'yuan-shao': { id: 'AMB-L-01', region: 'Qingzhou' },
+    'sun-quan': { id: 'AMB-L-01', region: 'Yangzhou' },
+    'liu-bei': { id: 'AMB-L-02', targetValue: 3 }
+  };
+  const historical = initial[holderPersonId];
+  if (!historical) return null;
+  const definition = rulerAmbitionDefinitions.find((item) => item.id === historical.id)!;
+  const targetRegion = historical.region ?? null;
+  const targetValue = historical.targetValue ?? null;
+  const candidate = { ...definition, targetRegion, targetValue };
+  return rulerAmbitionIsComplete(state, {
+    ...candidate, holderPersonId, generatedIdentity: 'ruler', generatedDate: state.date, chain: 1,
+    status: 'active', completedDate: null
+  }) ? null : candidate;
+}
+
+function ensureRulerAmbitions(state: Liubiao196State, useHistoricalAmbitions = false): Liubiao196State {
+  let next = {
+    ...state,
+    rulerAmbitions: state.rulerAmbitions.filter((ambition) => {
+      const owner = factionForPerson(state, ambition.holderPersonId);
+      return ambition.holderPersonId !== state.playerPersonId && owner?.rulerPersonId === ambition.holderPersonId;
+    })
+  };
+  const rulers = next.factions.map((owner) => owner.rulerPersonId)
+    .filter((personId): personId is string => personId !== null && personId !== state.playerPersonId
+      && next.persons.some((person) => person.id === personId && person.status === 'alive'))
+    .sort((first, second) => first.localeCompare(second));
+  for (const holderPersonId of rulers) {
+    if (next.rulerAmbitions.some((ambition) => ambition.holderPersonId === holderPersonId)) continue;
+    const history = next.ambitionHistory.filter((record) => record.ambition.holderPersonId === holderPersonId);
+    const chain = history.filter((record) => record.status === 'completed').length + 1;
+    const previousId = history.at(-1)?.ambition.id ?? null;
+    const historical = useHistoricalAmbitions ? getHistoricalRulerAmbition(next, holderPersonId) : null;
+    if (historical) {
+      next = { ...next, rulerAmbitions: [...next.rulerAmbitions, {
+        holderPersonId, id: historical.id, title: historical.title, generatedIdentity: 'ruler',
+        generatedDate: { ...next.date }, chain, targetRegion: historical.targetRegion, targetValue: historical.targetValue,
+        status: 'active', completedDate: null
+      }] };
+    } else {
+      const generated = generateRulerAmbition(next, holderPersonId, chain, previousId, next.date);
+      next = { ...next, rulerAmbitions: [...next.rulerAmbitions, generated.ambition], rngState: generated.rngState };
+    }
+  }
+  return next;
+}
+
+function initializeRulerAmbitions(state: Liubiao196State, useHistoricalAmbitions = false): Liubiao196State {
+  return ensureRulerAmbitions({ ...state, rulerAmbitions: [] }, useHistoricalAmbitions);
+}
+
+export function getLiubiao196AmbitionProgress(state: Liubiao196State, ambition: Liubiao196Ambition | Liubiao196LegacyAmbition) {
+  if (!('holderPersonId' in ambition)) return { current: 0, target: 0 };
+  const holder = state.persons.find((item) => item.id === ambition.holderPersonId);
+  const owner = factionForPerson(state, ambition.holderPersonId);
+  if (!holder || !owner) return { current: 0, target: ambition.targetValue ?? 0 };
+  if (ambition.id === 'AMB-L-01' && ambition.targetRegion) {
+    return {
+      current: state.cities.filter((city) => city.ownerFactionId === owner.id && city.region === ambition.targetRegion).length,
+      target: state.cities.filter((city) => city.region === ambition.targetRegion).length
+    };
+  }
+  if (ambition.id === 'AMB-L-02') return { current: state.cities.filter((city) => city.ownerFactionId === owner.id).length, target: ambition.targetValue ?? 0 };
+  if (ambition.id === 'AMB-L-03') return { current: owner.resources.food, target: ambition.targetValue ?? 0 };
+  if (ambition.id === 'AMB-L-04') return {
+    current: state.treaties.filter((treaty) => treaty.kind === 'alliance' && (treaty.fromFactionId === owner.id || treaty.toFactionId === owner.id)).length,
+    target: ambition.targetValue ?? 0
+  };
+  if (ambition.id === 'AMB-L-05') return { current: holder.reputation, target: ambition.targetValue ?? 0 };
+  return { current: 0, target: ambition.targetValue ?? 0 };
+}
+
+function settleDailyAmbitions(state: Liubiao196State): Liubiao196State {
+  const ordered = [state.ambition, ...state.rulerAmbitions]
+    .filter((ambition): ambition is Liubiao196Ambition => 'holderPersonId' in ambition)
+    .filter((ambition, index, ambitions) => ambitions.findIndex((entry) => entry.holderPersonId === ambition.holderPersonId) === index)
+    .sort((first, second) => first.holderPersonId === state.playerPersonId ? -1
+      : second.holderPersonId === state.playerPersonId ? 1 : first.holderPersonId.localeCompare(second.holderPersonId));
+  let next = state;
+  for (const ambition of ordered) {
+    const holder = next.persons.find((person) => person.id === ambition.holderPersonId);
+    if (!holder || holder.status !== 'alive') {
+      if (ambition.holderPersonId === next.playerPersonId && ambition.status === 'active') {
+        const terminated = { ...ambition, status: 'failed' as const, completedDate: null };
+        next = {
+          ...next, ambition: terminated,
+          ambitionHistory: [...next.ambitionHistory, {
+            ambition: terminated, status: 'failed', resolvedDate: { ...next.date },
+            reward: { gold: 0, food: 0, reputation: 0, favor: 0 }
+          }]
+        };
+      } else if (ambition.holderPersonId !== next.playerPersonId) {
+        next = { ...next, rulerAmbitions: next.rulerAmbitions.filter((item) => item.holderPersonId !== ambition.holderPersonId) };
+      }
+      continue;
+    }
+    const owner = factionForPerson(next, holder.id);
+    const isRuler = owner?.rulerPersonId === holder.id;
+    const completed = rulerAmbitionIsComplete(next, ambition);
+    const identityChanged = !isRuler;
+    if (!completed && !identityChanged) continue;
+
+    const reward = completed ? getLiubiao196AmbitionReward(ambition.id) : { gold: 0, food: 0, reputation: 0, favor: 0 };
+    const resolvedAmbition = { ...ambition, status: completed ? 'completed' as const : 'failed' as const, completedDate: completed ? { ...next.date } : null };
+    const historyRecord: Liubiao196AmbitionRecord = {
+      ambition: resolvedAmbition, status: completed ? 'completed' : 'failed', resolvedDate: { ...next.date },
+      reward: { gold: reward.gold, food: reward.food, reputation: reward.reputation, favor: reward.favor }
+    };
+    const awardsResources = completed && isRuler && owner;
+    next = {
+      ...next,
+      persons: next.persons.map((person) => person.id === holder.id
+        ? { ...person, reputation: Math.max(0, Math.min(1000, person.reputation + reward.reputation)) }
+        : person),
+      factions: awardsResources ? next.factions.map((faction) => faction.id === owner.id
+        ? { ...faction, resources: { gold: faction.resources.gold + reward.gold, food: faction.resources.food + reward.food } }
+        : faction) : next.factions,
+      personRelations: completed && reward.favor > 0 && owner?.rulerPersonId
+        ? adjustPersonRelation(next.personRelations, owner.rulerPersonId, holder.id, reward.favor, 0)
+        : next.personRelations,
+      ambitionHistory: [...next.ambitionHistory, historyRecord]
+    };
+
+    const chain = completed ? ambition.chain + 1 : ambition.chain;
+    const generated = isRuler ? generateRulerAmbition(next, holder.id, chain, ambition.id, next.date) : null;
+    if (generated) next = { ...next, rngState: generated.rngState };
+    if (holder.id === next.playerPersonId) {
+      const nextAmbition: Liubiao196Ambition | Liubiao196LegacyAmbition = generated?.ambition ?? {
+        id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null
+      };
+      next = { ...next, ambition: nextAmbition };
+      if (completed || identityChanged) {
+        const rewardText = [
+          reward.gold ? `金钱 +${reward.gold}` : '',
+          reward.food ? `粮草 +${reward.food}` : '',
+          reward.reputation ? `名望 +${reward.reputation}` : '',
+          reward.favor ? `君主好感 +${reward.favor}` : ''
+        ].filter(Boolean).join('、');
+        next = {
+          ...next,
+          notifications: [...next.notifications, {
+            id: `ambition-${holder.id}-${dateOrdinal(next.date)}-${next.ambitionHistory.length}`,
+            kind: 'ambition-complete',
+            title: completed
+              ? `${ambition.title}达成：${rewardText || '无奖励'}；新野望：${nextAmbition.title}`
+              : `${ambition.title}因身份改变而失效；新野望：${nextAmbition.title}`,
+            pause: true
+          }]
+        };
+      }
+    } else if (generated) {
+      next = {
+        ...next,
+        rulerAmbitions: [...next.rulerAmbitions.filter((item) => item.holderPersonId !== holder.id), generated.ambition]
+      };
+    } else {
+      next = { ...next, rulerAmbitions: next.rulerAmbitions.filter((item) => item.holderPersonId !== holder.id) };
+    }
+    if (holder.id !== next.playerPersonId) {
+      const rewardText = [
+        reward.gold ? `金钱 +${reward.gold}` : '',
+        reward.food ? `粮草 +${reward.food}` : '',
+        reward.reputation ? `名望 +${reward.reputation}` : ''
+      ].filter(Boolean).join('、');
+      next = {
+        ...next,
+        notifications: [...next.notifications, {
+          id: `ambition-${holder.id}-${dateOrdinal(next.date)}-${next.ambitionHistory.length}`,
+          kind: 'ambition-complete',
+          title: completed
+            ? `${holder.name}达成野望“${ambition.title}”：${rewardText || '无奖励'}。`
+            : `${holder.name}的野望“${ambition.title}”因身份改变而失效。`,
+          pause: false
+        }]
+      };
+    }
+    const logMessage = completed
+      ? `${holder.name}达成野望“${ambition.title}”。`
+      : `${holder.name}的野望“${ambition.title}”因身份改变而失效。`;
+    next = { ...next, log: [...next.log, logMessage] };
+  }
+  return ensureRulerAmbitions(next);
 }
 
 export function getLiubiao196CityPublicOrder(
@@ -355,9 +767,14 @@ export function planLiubiao196Recruitment(
 
 export function createLiubiao196State(seed: number): Liubiao196State {
   const normalized = normalizeSeed(seed);
-  return {
-    version: 16, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
-    ambition: { id: 'unify-jingzhou', title: '据有荆州', status: 'active', completedDate: null },
+  const initial: Liubiao196State = {
+    version: 19, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196', playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
+    ambition: {
+      holderPersonId: 'liu-biao', id: 'AMB-L-01', title: '据有一州', generatedIdentity: 'ruler',
+      generatedDate: { year: 196, month: 1, day: 1 }, chain: 1, targetRegion: 'Jingzhou',
+      targetValue: null, status: 'active', completedDate: null
+    },
+    rulerAmbitions: [], ambitionHistory: [],
     historicalEvent: { id: 'jingzhou-tension-196', status: 'unseen', checkedDate: null, endsDate: null },
     historicalEvents: additionalHistoricalEvents.map((event) => ({ id: event.id, status: 'unseen', checkedDate: null })),
     randomEventHistory: [],
@@ -366,14 +783,18 @@ export function createLiubiao196State(seed: number): Liubiao196State {
     court: { capital: 'changan', rank: 1 },
     factions: factions.map((item) => ({
       ...item,
+      rulerPersonId: initialRulers[item.id] ?? null,
+      designatedHeirPersonId: initialHeirs[item.id] ?? null,
       resources: item.id === 'liu-biao' ? { gold: 1200, food: 2400 }
         : item.id === 'zhang-xiu' ? { gold: 1000, food: 2600 }
           : item.id === 'huang-zu' || item.id === 'jingnan-gentry' ? { gold: 1000, food: 1800 }
           : { gold: 1000, food: 1500 }
     })),
     cities: cities.map((item) => ({ ...item, mobilizedPopulationPercent: 0, movableGarrison: 0, fixedGarrison: 300 })),
-    persons, personRelations: [], armies: [], campaigns: [], transfers: [], personTransfers: [], proposals: [], treaties: [], notifications: [], log: ['196年1月1日：刘表势力开始经营。']
+    persons: persons.map((item) => ({ ...item, concubineIds: [...item.concubineIds] })), personRelations: [], familyHistory: initialFamilyHistory.map((item) => ({ ...item })),
+    personActionCooldowns: [], personMemories: [], armies: [], campaigns: [], transfers: [], personTransfers: [], intelligenceReports: [], proposals: [], treaties: [], notifications: [], log: ['196年1月1日：刘表势力开始经营。']
   };
+  return refreshLiubiao196Intelligence(initializeRulerAmbitions(initial, true));
 }
 
 function allocateBattleLosses(counts: readonly number[], rate: number, preserveSurvivor: boolean) {
@@ -394,12 +815,20 @@ function allocateBattleLosses(counts: readonly number[], rate: number, preserveS
 function resolveCampaigns(state: Liubiao196State): Liubiao196State {
   const resolved = state.campaigns.filter((campaign) => campaign.remainingDays <= 0);
   if (resolved.length === 0) return state;
-  let next = { ...state, campaigns: state.campaigns.filter((campaign) => campaign.remainingDays > 0) };
+  let next: Liubiao196State = { ...state, campaigns: state.campaigns.filter((campaign) => campaign.remainingDays > 0) };
   for (const campaign of resolved) {
     const target = city(next, campaign.targetCityId);
     const commander = person(next, campaign.commanderId);
     const troops = campaign.infantry + campaign.cavalry + campaign.navy;
-    const attack = campaignAttack(troops, commander);
+    if (target.ownerFactionId === campaign.factionId) {
+      next = {
+        ...next,
+        cities: next.cities.map((item) => item.id === target.id ? { ...item, movableGarrison: item.movableGarrison + troops } : item),
+        log: [...next.log, `${commander.name}率军抵达${target.name}，直接入城。`]
+      };
+      continue;
+    }
+    const attack = commander.status === 'alive' ? campaignAttack(troops, commander) : troops;
     const defense = cityDefense(target);
     const won = attack >= defense;
     const combinedPower = Math.max(1, attack + defense);
@@ -429,7 +858,18 @@ function resolveCampaigns(state: Liubiao196State): Liubiao196State {
       casualties: { attackerInfantry, attackerCavalry, attackerNavy, defenderFixedGarrison, defenderMovableGarrison }
     };
     const pause = campaign.factionId === 'liu-biao' || target.ownerFactionId === 'liu-biao';
-    next = { ...next, cities, notifications: [...next.notifications, { id: `battle-${campaign.id}`, kind: 'battle-complete', title, pause, battleReport }], log: [...next.log, `${title} 进攻方战损${attackerLosses}人，守城方战损${defenderLosses}人。`] };
+    const battleState: Liubiao196State = {
+      ...next, cities, notifications: [...next.notifications, { id: `battle-${campaign.id}`, kind: 'battle-complete', title, pause, battleReport }],
+      log: [...next.log, `${title} 进攻方战损${attackerLosses}人，守城方战损${defenderLosses}人。`]
+    };
+    const defenderRulerId = faction(next, target.ownerFactionId).rulerPersonId;
+    let memoryState = recordPersonMemory(battleState, {
+      actorPersonId: commander.id, targetPersonId: defenderRulerId, cityId: target.id, eventType: 'attack'
+    });
+    if (won) memoryState = recordPersonMemory({ ...battleState, persons: memoryState.persons, personMemories: memoryState.personMemories }, {
+      actorPersonId: commander.id, targetPersonId: defenderRulerId, cityId: target.id, eventType: 'occupation'
+    });
+    next = { ...battleState, persons: memoryState.persons, personMemories: memoryState.personMemories };
   }
   return next;
 }
@@ -477,39 +917,353 @@ function isPersonInTransit(state: Liubiao196State, personId: string) {
   return state.personTransfers.some((transfer) => transfer.personId === personId);
 }
 
+type Liubiao196MemoryEvent = Readonly<{
+    actorPersonId: string | null; targetPersonId: string | null; cityId: string | null;
+    eventType: Liubiao196PersonMemory['eventType']; source?: 'public';
+  }>;
+
+function recordPersonMemories(state: Liubiao196State, events: readonly Liubiao196MemoryEvent[]) {
+  const memoryEvents = events.flatMap((event) => {
+    const cityNeighbors = new Set<string>(event.cityId
+      ? liubiao196Roads.flatMap(([first, second]) => first === event.cityId ? [second] : second === event.cityId ? [first] : [])
+      : []);
+    const importance = ['death', 'succession', 'capture', 'execution', 'occupation'].includes(event.eventType) ? 2
+      : ['appointment', 'visit', 'gift', 'recruitment', 'aid', 'proposal', 'treaty', 'break-treaty', 'marriage', 'adoption'].includes(event.eventType) ? 1
+        : 0;
+    return state.persons.flatMap((observer) => {
+      if (observer.status !== 'alive') return [];
+      if (event.source !== 'public' && observer.id !== event.actorPersonId && observer.id !== event.targetPersonId
+        && observer.cityId !== event.cityId && (event.cityId === null || !state.cities.some((ownedCity) => ownedCity.ownerFactionId === observer.factionId
+          && (ownedCity.id === event.cityId || cityNeighbors.has(ownedCity.id))))) return [];
+      const source: Liubiao196PersonMemory['source'] = event.source === 'public' ? 'public'
+        : observer.id === event.actorPersonId || observer.id === event.targetPersonId || event.cityId !== null && observer.cityId === event.cityId ? 'witnessed' : 'visible';
+      return [{ observerPersonId: observer.id, event, source, importance: importance as Liubiao196PersonMemory['importance'] }];
+    });
+  }).sort((first, second) => first.observerPersonId.localeCompare(second.observerPersonId)
+    || first.event.eventType.localeCompare(second.event.eventType)
+    || (first.event.actorPersonId ?? '').localeCompare(second.event.actorPersonId ?? '')
+    || (first.event.targetPersonId ?? '').localeCompare(second.event.targetPersonId ?? ''));
+  const sequenceByObserver = new Map(state.persons.map((person) => [person.id, person.nextMemorySequence]));
+  const memories = memoryEvents.map(({ observerPersonId, event, source, importance }): Liubiao196PersonMemory => {
+    const sequence = sequenceByObserver.get(observerPersonId)!;
+    sequenceByObserver.set(observerPersonId, sequence + 1);
+    return {
+      id: `memory-${observerPersonId}-${sequence}`, observerPersonId, sequence,
+      actorPersonId: event.actorPersonId, targetPersonId: event.targetPersonId,
+      cityId: event.cityId, eventType: event.eventType, date: state.date, source, importance
+    };
+  });
+  const memoryIdsToRemove = new Set<string>();
+  for (const observerPersonId of new Set(memoryEvents.map((memory) => memory.observerPersonId))) {
+    const observerMemories = [...state.personMemories, ...memories].filter((memory) => memory.observerPersonId === observerPersonId)
+      .sort((first, second) => first.importance - second.importance || dateOrdinal(first.date) - dateOrdinal(second.date) || first.id.localeCompare(second.id));
+    for (const memory of observerMemories.slice(0, Math.max(0, observerMemories.length - 100))) memoryIdsToRemove.add(memory.id);
+  }
+  return {
+    persons: state.persons.map((person) => sequenceByObserver.has(person.id)
+      ? { ...person, nextMemorySequence: sequenceByObserver.get(person.id)! } : person),
+    personMemories: [...state.personMemories, ...memories].filter((memory) => !memoryIdsToRemove.has(memory.id))
+  };
+}
+
+function recordPersonMemory(state: Liubiao196State, event: Liubiao196MemoryEvent) {
+  return recordPersonMemories(state, [event]);
+}
+
+export function getLiubiao196BirthOutcome(roll: number) {
+  return Number.isInteger(roll) && roll >= 0 && roll < 10000 && roll < 100;
+}
+
+export function settleLiubiao196MonthlyBirths(state: Liubiao196State): Liubiao196State {
+  if (state.date.day !== 1) return state;
+  let next = state;
+  const motherIds = state.persons.filter((item) => item.sex === 'female' && item.status === 'alive'
+    && getLiubiao196PersonAge(item, state.date) >= 18 && getLiubiao196PersonAge(item, state.date) <= 40
+    && item.health !== 'severe' && !isPersonInTransit(state, item.id))
+    .map((item) => item.id).sort((first, second) => first.localeCompare(second));
+  const relationAtBirth = (relations: readonly Liubiao196PersonRelation[], fromPersonId: string, toPersonId: string) => {
+    const existing = relations.find((item) => item.fromPersonId === fromPersonId && item.toPersonId === toPersonId);
+    if (existing) return relations;
+    const updated = { fromPersonId, toPersonId, favor: 80, trust: 80 };
+    return [...relations, updated];
+  };
+
+  for (const motherId of motherIds) {
+    const mother = next.persons.find((item) => item.id === motherId);
+    if (!mother || mother.status !== 'alive' || mother.health === 'severe') continue;
+    const partner = mother.spouseId
+      ? next.persons.find((item) => item.id === mother.spouseId)
+      : next.persons.filter((item) => item.concubineIds.includes(mother.id)).sort((first, second) => first.id.localeCompare(second.id))[0];
+    if (!partner || partner.sex !== 'male' || partner.status !== 'alive' || getLiubiao196PersonAge(partner, next.date) < 18
+      || partner.health === 'severe' || partner.factionId !== mother.factionId) continue;
+
+    const [fertilityRoll, afterFertility] = randomInt(next.rngState, 10000);
+    next = { ...next, rngState: afterFertility.state };
+    if (!getLiubiao196BirthOutcome(fertilityRoll)) continue;
+    const [sexRoll, afterSex] = randomInt(next.rngState, 10000);
+    next = { ...next, rngState: afterSex.state };
+    const birthOrder = next.persons.filter((item) => item.motherId === mother.id).length + 1;
+    const childId = `child-${mother.id}-${birthOrder}`;
+    if (next.persons.some((item) => item.id === childId)) {
+      next = { ...next, log: [...next.log, `出生失败：子女 ID ${childId} 已存在，未覆盖人物。`] };
+      continue;
+    }
+    const childSex = sexRoll < 5000 ? 'female' : 'male';
+    const child = {
+      id: childId, name: `${partner.name.slice(0, 1)}${childSex === 'female' ? '女' : '子'}${birthOrder}`,
+      factionId: partner.factionId, cityId: partner.cityId, office: 'none' as const,
+      sex: childSex, birthYear: next.date.year, deathYear: null, health: 'healthy' as const,
+      reputation: Math.floor((partner.charisma + mother.charisma) / 2) * 2, spouseId: null, concubineIds: [],
+      fatherId: partner.id, motherId: mother.id, birthOrder, adoptiveParentId: null, adoptionDate: null,
+      lineage: mother.spouseId === partner.id ? 'legitimate' as const : 'concubine' as const,
+      educationFocus: null, nextMemorySequence: 1,
+      leadership: Math.floor((partner.leadership + mother.leadership) / 2),
+      might: Math.floor((partner.might + mother.might) / 2),
+      intellect: Math.floor((partner.intellect + mother.intellect) / 2),
+      politics: Math.floor((partner.politics + mother.politics) / 2),
+      charisma: Math.floor((partner.charisma + mother.charisma) / 2), loyalty: 50,
+      status: 'alive' as const, deathDate: null, successorId: null, politicalBlocId: null
+    } satisfies Liubiao196Person;
+
+    let personRelations = next.personRelations;
+    const siblings = next.persons.filter((item) => item.fatherId === partner.id && item.motherId === mother.id)
+      .sort((first, second) => first.id.localeCompare(second.id));
+    const relatedPairs = [
+      [partner.id, mother.id], [mother.id, partner.id],
+      [child.id, partner.id], [partner.id, child.id], [child.id, mother.id], [mother.id, child.id],
+      ...siblings.flatMap((sibling) => [[child.id, sibling.id], [sibling.id, child.id]])
+    ];
+    for (const [fromPersonId, toPersonId] of relatedPairs) personRelations = relationAtBirth(personRelations, fromPersonId!, toPersonId!);
+
+    const memoryState = recordPersonMemory(next, {
+      actorPersonId: partner.id, targetPersonId: mother.id, cityId: partner.cityId, eventType: 'birth'
+    });
+    next = {
+      ...next,
+      persons: [...memoryState.persons, child], personRelations,
+      personMemories: memoryState.personMemories,
+      log: [...next.log, `${partner.name}与${mother.name}育有${child.name}。`]
+    };
+  }
+  return next;
+}
+
+export function getLiubiao196AdviserRecommendations(state: Liubiao196State, factionId: string): Liubiao196AdviserRecommendation[] {
+  if (state.playerPersonId !== state.rulerPersonId || state.rulerPersonId !== faction(state, factionId).rulerPersonId) return [];
+  const player = person(state, state.playerPersonId);
+  if (player.status !== 'alive' || getLiubiao196PersonAge(player, state.date) < 16 || player.health === 'severe' || isPersonInTransit(state, player.id)) return [];
+  const domainByOffice: Partial<Record<Liubiao196Office, 'governance' | 'military' | 'diplomacy'>> = {
+    administrator: 'governance', strategist: 'military', 'chief-of-staff': 'diplomacy',
+    'principal-clerk': 'governance', 'regional-inspector': 'governance', 'regional-clerk': 'governance',
+    'staff-officer': 'military', general: 'military'
+  };
+  const eligibleAdvisers = state.persons.filter((item): item is Liubiao196Person & Readonly<{ office: Exclude<Liubiao196Office, 'none'> }> =>
+    item.factionId === factionId && item.office !== 'none'
+    && item.status === 'alive' && item.health === 'healthy' && !isPersonInTransit(state, item.id)
+    && state.cities.some((ownedCity) => ownedCity.id === item.cityId && ownedCity.ownerFactionId === factionId)
+    && (item.office !== 'administrator' || state.cities.some((ownedCity) => ownedCity.id === item.cityId && ownedCity.ownerFactionId === factionId)))
+    .sort((first, second) => first.id.localeCompare(second.id));
+  return eligibleAdvisers.map((adviser) => {
+    const domain = domainByOffice[adviser.office];
+    if (!domain) return {
+      adviserPersonId: adviser.id, office: adviser.office, actionId: null, command: null,
+      rationale: '无可执行建议。', observedDate: state.date, risk: 'low'
+    };
+    const ownedCityIds = new Set(state.cities.filter((item) => item.ownerFactionId === factionId).map((item) => item.id));
+    const visibleCityIds = new Set(getLiubiao196VisibleCityIds(state, factionId));
+    const candidates: Array<Readonly<{ actionId: string; targetId: string; command: Liubiao196Command; rationale: string }>> = [];
+    const availablePersons = state.persons.filter((item) => item.factionId === factionId && item.status === 'alive'
+      && item.id !== faction(state, factionId).rulerPersonId && getLiubiao196PersonAge(item, state.date) >= 16
+      && item.health !== 'severe' && item.office === 'none' && !isPersonInTransit(state, item.id));
+
+    if (domain === 'governance') {
+      const owner = faction(state, factionId);
+      const recruitOfficer = player.factionId === factionId && player.status === 'alive' && player.health !== 'severe'
+        && getLiubiao196PersonAge(player, state.date) >= 16 && !isPersonInTransit(state, player.id);
+      if (recruitOfficer) {
+        for (const target of state.cities.filter((item) => item.ownerFactionId === factionId).sort((a, b) => a.id.localeCompare(b.id))) {
+          const capacity = Math.floor(target.population * (liubiao196MaxMobilizedPopulationPercent - target.mobilizedPopulationPercent) / 100 + 1e-8);
+          const recruits = Math.min(100, capacity, owner.resources.gold, owner.resources.food);
+          if (recruits <= 0) continue;
+          candidates.push({
+            actionId: 'A-ECO-001', targetId: target.id,
+            command: { type: 'recruit', factionId, cityId: target.id, infantry: recruits, cavalry: 0, officerId: player.id },
+            rationale: `己方城市${target.name}仍有动员容量，且库存足以完成该征募。`
+          });
+        }
+      }
+      for (const target of state.cities.filter((item) => item.ownerFactionId === factionId && visibleCityIds.has(item.id)
+        && !state.persons.some((official) => official.factionId === factionId && official.cityId === item.id && official.office === 'administrator'))
+        .sort((a, b) => a.id.localeCompare(b.id))) {
+        const governor = availablePersons.filter((item) => item.cityId === target.id)
+          .sort((first, second) => second.politics - first.politics || first.id.localeCompare(second.id))[0];
+        if (governor) candidates.push({
+          actionId: 'A-GOV-001', targetId: target.id,
+          command: { type: 'appoint', factionId, personId: governor.id, cityId: target.id, office: 'administrator' },
+          rationale: `${target.name}尚无太守；${governor.name}是该城符合任职条件的最高政治候选人。`
+        });
+      }
+      const vacantOffices: readonly Exclude<Liubiao196Office, 'none' | 'administrator'>[] = [
+        'strategist', 'chief-of-staff', 'principal-clerk', 'regional-inspector', 'regional-clerk', 'staff-officer', 'general'
+      ];
+      for (const office of vacantOffices) {
+        if (state.persons.some((item) => item.factionId === factionId && item.office === office)) continue;
+        const official = availablePersons.sort((first, second) => first.id.localeCompare(second.id))[0];
+        if (!official) continue;
+        candidates.push({
+          actionId: 'A-GOV-003', targetId: official.id,
+          command: { type: 'appoint', factionId, personId: official.id, cityId: official.cityId, office },
+          rationale: `本势力${office}席位空缺，${official.name}符合任命资格。`
+        });
+      }
+    }
+
+    if (domain === 'military') {
+      const officers = state.persons.filter((item) => item.factionId === factionId && item.status === 'alive'
+        && getLiubiao196PersonAge(item, state.date) >= 16 && item.health !== 'severe' && !isPersonInTransit(state, item.id))
+        .sort((first, second) => second.leadership - first.leadership || first.id.localeCompare(second.id));
+      const commander = officers[0];
+      if (commander) {
+        for (const source of state.cities.filter((item) => item.ownerFactionId === factionId && visibleCityIds.has(item.id) && item.movableGarrison > 0)) {
+          const targets = liubiao196Roads.flatMap(([first, second]) => {
+            const targetId = first === source.id ? second : second === source.id ? first : null;
+            if (!targetId || !visibleCityIds.has(targetId)) return [];
+            const target = state.cities.find((item) => item.id === targetId)!;
+            if (target.ownerFactionId === factionId || hasNonAggressionAgreement(state, factionId, target.ownerFactionId)
+              || state.campaigns.some((campaign) => campaign.factionId === factionId && campaign.targetCityId === target.id)) return [];
+            const troops = minimumWinningTroops(cityDefense(target), commander);
+            const food = getLiubiao196CampaignFoodRequirement(state, source.id, target.id, troops);
+            return troops <= source.movableGarrison && food <= faction(state, factionId).resources.food
+              ? [{ target, troops, food }] : [];
+          }).sort((first, second) => first.target.id.localeCompare(second.target.id));
+          for (const item of targets) candidates.push({
+            actionId: 'A-MIL-001', targetId: item.target.id,
+            command: {
+              type: 'launch-campaign', factionId, fromCityId: source.id, targetCityId: item.target.id,
+              commanderId: commander.id, deputyId: commander.id, infantry: item.troops, cavalry: 0, navy: 0, food: item.food
+            },
+            rationale: `${source.name}有足以出征的可调守军与粮草，${item.target.name}为当前可见的合法相邻目标。`
+          });
+        }
+      }
+      for (const source of state.cities.filter((item) => item.ownerFactionId === factionId && item.movableGarrison > 0)) {
+        for (const target of state.cities.filter((item) => item.ownerFactionId === factionId).sort((a, b) => a.id.localeCompare(b.id))) {
+          const route = getLiubiao196FriendlyRoute(state, factionId, source.id, target.id);
+          if (!route) continue;
+          const troops = Math.min(source.movableGarrison, 100);
+          const food = getLiubiao196TransferFoodRequirement(state, troops, route.days);
+          if (food > faction(state, factionId).resources.food) continue;
+          candidates.push({
+            actionId: 'A-MIL-002', targetId: target.id,
+            command: { type: 'move-garrison', factionId, fromCityId: source.id, targetCityId: target.id, troops, food },
+            rationale: `${source.name}有可调守军，且存在通往${target.name}的己方道路。`
+          });
+        }
+      }
+    }
+
+    if (domain === 'diplomacy') {
+      const visibleFactionIds = [...new Set(state.cities.filter((item) => visibleCityIds.has(item.id) && item.ownerFactionId !== factionId)
+        .map((item) => item.ownerFactionId))].sort((a, b) => a.localeCompare(b));
+      for (const targetFactionId of visibleFactionIds) {
+        const action = (['alliance', 'marriage', 'peace'] as const).find((kind) => !state.treaties.some((item) => item.kind === kind
+          && ((item.fromFactionId === factionId && item.toFactionId === targetFactionId) || (item.toFactionId === factionId && item.fromFactionId === targetFactionId)))
+          && !state.proposals.some((item) => item.status === 'pending' && item.fromFactionId === factionId && item.toFactionId === targetFactionId && item.action === kind));
+        if (!action) continue;
+        candidates.push({
+          actionId: 'A-DIP-001', targetId: targetFactionId,
+          command: { type: 'propose-diplomacy', fromFactionId: factionId, toFactionId: targetFactionId, action },
+          rationale: `${targetFactionId}位于当前可见城市，双方没有同类有效条约或待回应提议。`
+        });
+      }
+    }
+
+    candidates.sort((first, second) => first.actionId.localeCompare(second.actionId) || first.targetId.localeCompare(second.targetId));
+    const selected = candidates[0];
+    const insufficientInformation = !selected && domain !== 'governance' && visibleCityIds.size < state.cities.length;
+    return {
+      adviserPersonId: adviser.id, office: adviser.office, actionId: selected?.actionId ?? null,
+      command: selected?.command ?? null,
+      rationale: selected?.rationale ?? (insufficientInformation ? '情报不足：当前可见范围内没有已验证的合法行动，未观测城市可能改变判断。' : '无可执行建议。'),
+      observedDate: state.date, risk: insufficientInformation ? 'high' : 'low'
+    };
+  });
+}
+
 function resolvePersonDeaths(state: Liubiao196State): Liubiao196State {
   const deaths = state.persons.filter((item) => item.status === 'alive' && item.deathDate && dateOrdinal(item.deathDate) <= dateOrdinal(state.date));
   if (deaths.length === 0) return state;
   let next = state;
   for (const deceased of deaths) {
-    const successor = deceased.successorId ? successionHeirs[deceased.successorId] : undefined;
-    const succeedsToRuler = next.rulerPersonId === deceased.id && successor !== undefined;
-    const successorPerson = successor && next.persons.find((item) => item.id === successor.id) || successor;
-    const transferPlayer = next.playerPersonId === deceased.id && succeedsToRuler && successorPerson !== undefined;
-    const dissentingBlocs = succeedsToRuler && successorPerson
-      ? new Set(next.politicalBlocs.filter((bloc) => bloc.heirCandidateId !== successorPerson.id && bloc.support >= 60).map((bloc) => bloc.id))
-      : new Set<Liubiao196BlocId>();
+    const formerFaction = next.factions.find((item) => item.id === deceased.factionId);
+    const eligibleHeir = (candidate: Liubiao196Person | undefined) => candidate !== undefined
+      && candidate.id !== deceased.id && candidate.factionId === deceased.factionId && candidate.status === 'alive'
+      && getLiubiao196PersonAge(candidate, next.date) >= 16 && candidate.health !== 'severe';
+    const designatedHeir = next.persons.find((item) => item.id === formerFaction?.designatedHeirPersonId);
+    const biologicalChildren = next.persons.filter((item) => (item.fatherId === deceased.id || item.motherId === deceased.id) && eligibleHeir(item));
+    const oldestChild = (lineage: Liubiao196Person['lineage']) => biologicalChildren.filter((item) => item.lineage === lineage)
+      .sort((first, second) => first.birthYear - second.birthYear || first.id.localeCompare(second.id))[0];
+    const oldestAdopted = next.persons.filter((item) => item.adoptiveParentId === deceased.id && eligibleHeir(item))
+      .sort((first, second) => (first.adoptionDate ? dateOrdinal(first.adoptionDate) : 0) - (second.adoptionDate ? dateOrdinal(second.adoptionDate) : 0) || first.id.localeCompare(second.id))[0];
+    const fallbackHeir = next.persons.filter((item) => item.id !== deceased.id && item.factionId === deceased.factionId
+      && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe')
+      .sort((first, second) => (second.politics + second.charisma) - (first.politics + first.charisma) || first.id.localeCompare(second.id))[0];
+    const successorPerson = eligibleHeir(designatedHeir) ? designatedHeir
+      : oldestChild('legitimate') ?? oldestAdopted ?? oldestChild('concubine') ?? fallbackHeir;
+    const succeedsToRuler = formerFaction?.rulerPersonId === deceased.id;
+    const designatedSuccession = successorPerson?.id === formerFaction?.designatedHeirPersonId;
+    const remainingPersons = next.persons.map((item) => {
+      if (item.id === deceased.id) return { ...item, status: 'deceased' as const, deathDate: item.deathDate ?? next.date, office: 'none' as const };
+      if (succeedsToRuler && successorPerson && item.factionId === deceased.factionId && item.status === 'alive' && !designatedSuccession) {
+        return { ...item, loyalty: clamp(item.loyalty - 10, 0, 100) };
+      }
+      if (item.spouseId === deceased.id) return { ...item, spouseId: null };
+      if (item.concubineIds.includes(deceased.id)) return { ...item, concubineIds: item.concubineIds.filter((id) => id !== deceased.id) };
+      return item;
+    });
     const title = succeedsToRuler && successorPerson
       ? `${deceased.name}去世，${successorPerson.name}继位。`
       : `${deceased.name}去世。`;
+    const candidatePeople = remainingPersons.filter((item) => item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe');
+    const playerCandidates = next.playerPersonId === deceased.id
+      ? [
+        ...candidatePeople.filter((item) => item.factionId === deceased.factionId).sort((first, second) => Number(second.id === successorPerson?.id) - Number(first.id === successorPerson?.id) || first.id.localeCompare(second.id)),
+        ...candidatePeople.filter((item) => item.factionId !== deceased.factionId && getLiubiaoPersonRelation(next, item.id, deceased.id).favor >= 50).sort((first, second) => first.id.localeCompare(second.id)),
+        ...candidatePeople.filter((item) => item.factionId !== deceased.factionId && getLiubiaoPersonRelation(next, item.id, deceased.id).favor < 50).sort((first, second) => first.id.localeCompare(second.id))
+      ] : [];
+    const uniquePlayerCandidates = [...new Map(playerCandidates.map((item) => [item.id, item])).values()];
+    const familyHistory = next.familyHistory.map((record) => record.kind !== 'adoption'
+      && (record.personAId === deceased.id || record.personBId === deceased.id)
+      ? { ...record, endedDate: record.endedDate ?? (deceased.deathDate ?? next.date) }
+      : record);
+    const memoryEvents: Liubiao196MemoryEvent[] = [
+      { actorPersonId: deceased.id, targetPersonId: null, cityId: deceased.cityId, eventType: 'death' },
+      ...(succeedsToRuler && successorPerson
+        ? [{ actorPersonId: deceased.id, targetPersonId: successorPerson.id, cityId: deceased.cityId, eventType: 'succession' as const }]
+        : [])
+    ];
+    const memoryState = recordPersonMemories({ ...next, persons: remainingPersons }, memoryEvents);
+    const campaigns = next.campaigns.map((campaign) => campaign.commanderId === deceased.id && campaign.deputyId
+      ? { ...campaign, commanderId: campaign.deputyId, deputyId: null }
+      : campaign.deputyId === deceased.id ? { ...campaign, deputyId: null } : campaign);
+    const notifications = next.playerPersonId === deceased.id
+      ? [...next.notifications, { id: `successor-choice-${deceased.id}-${next.date.year}-${next.date.month}-${next.date.day}`, kind: 'succession-choice' as const, title: '请选择接替人物。', pause: true, personId: deceased.id, candidatePersonIds: uniquePlayerCandidates.map((item) => item.id) }]
+      : next.notifications;
     next = {
       ...next,
-      persons: [
-        ...next.persons.map((item) => item.id === deceased.id
-          ? { ...item, status: 'deceased' as const, office: 'none' as const }
-          : item.politicalBlocId && dissentingBlocs.has(item.politicalBlocId) && item.status === 'alive'
-            ? { ...item, loyalty: clamp(item.loyalty - 15, 0, 100) }
-            : item),
-        ...(successor && !next.persons.some((item) => item.id === successor.id) ? [successor] : [])
-      ],
+      persons: memoryState.persons,
+      personMemories: memoryState.personMemories,
+      familyHistory,
+      campaigns,
       personTransfers: next.personTransfers.filter((transfer) => transfer.personId !== deceased.id),
-      factions: succeedsToRuler && successorPerson
-        ? next.factions.map((item) => item.id === deceased.factionId ? { ...item, name: successorPerson.name } : item)
-        : next.factions,
-      rulerPersonId: succeedsToRuler && successorPerson ? successorPerson.id : next.rulerPersonId,
-      playerPersonId: transferPlayer && successorPerson ? successorPerson.id : next.playerPersonId,
-      designatedHeirPersonId: succeedsToRuler && successorPerson ? successorPerson.id : next.designatedHeirPersonId,
-      notifications: [...next.notifications, { id: `death-${deceased.id}`, kind: 'event', title, pause: deceased.factionId === 'liu-biao' }],
+      factions: next.factions.map((item) => {
+        if (item.id !== deceased.factionId) return item;
+        if (succeedsToRuler) return { ...item, name: successorPerson?.name ?? item.name, rulerPersonId: successorPerson?.id ?? null, designatedHeirPersonId: null };
+        return item.designatedHeirPersonId === deceased.id ? { ...item, designatedHeirPersonId: null } : item;
+      }),
+      rulerPersonId: succeedsToRuler ? successorPerson?.id ?? null : next.rulerPersonId,
+      designatedHeirPersonId: succeedsToRuler || next.designatedHeirPersonId === deceased.id ? null : next.designatedHeirPersonId,
+      notifications,
       log: [...next.log, title]
     };
   }
@@ -522,7 +1276,7 @@ function resolveNpcDiplomacy(state: Liubiao196State): Liubiao196State {
     && proposal.fromFactionId === 'liu-biao' && proposal.daysRemaining <= 24);
   for (const proposal of pending) {
     const recipient = faction(next, proposal.toFactionId);
-    if (!next.persons.some((item) => item.factionId === recipient.id && item.status === 'alive')) continue;
+    if (recipient.rulerPersonId === null || !next.persons.some((item) => item.id === recipient.rulerPersonId && item.status === 'alive')) continue;
     const campaignInvolvesBothFactions = next.campaigns.some((campaign) => {
       const defenderId = next.cities.find((item) => item.id === campaign.targetCityId)?.ownerFactionId;
       return campaign.factionId === proposal.fromFactionId && defenderId === recipient.id
@@ -540,7 +1294,7 @@ function resolveNpcDiplomacy(state: Liubiao196State): Liubiao196State {
       id: `treaty-${proposal.id}`, fromFactionId: proposal.fromFactionId, toFactionId: proposal.toFactionId,
       kind: proposal.action, formedDate: next.date
     }] : [];
-    next = {
+    const resolved: Liubiao196State = {
       ...next,
       proposals: next.proposals.map((item) => item.id === proposal.id ? { ...item, status } : item),
       treaties: [...next.treaties, ...treaty],
@@ -550,6 +1304,11 @@ function resolveNpcDiplomacy(state: Liubiao196State): Liubiao196State {
       }],
       log: [...next.log, `${recipient.name}${decision}了刘表提出的${actionName}请求。`]
     };
+    const memoryState = recordPersonMemory(resolved, {
+      actorPersonId: faction(next, proposal.fromFactionId).rulerPersonId,
+      targetPersonId: recipient.rulerPersonId, cityId: null, eventType: accepted ? 'treaty' : 'proposal'
+    });
+    next = { ...resolved, persons: memoryState.persons, personMemories: memoryState.personMemories };
   }
   return next;
 }
@@ -607,6 +1366,9 @@ function updateSuccessionPolitics(state: Liubiao196State): Liubiao196State {
     ...state,
     successionEvent: { id: 'cai-intervention-207', status: triggered ? 'triggered' : 'missed', checkedDate: state.date },
     designatedHeirPersonId: triggered ? 'liu-cong' : state.designatedHeirPersonId,
+    factions: triggered ? state.factions.map((currentFaction) => currentFaction.id === 'liu-biao'
+      ? { ...currentFaction, designatedHeirPersonId: 'liu-cong' }
+      : currentFaction) : state.factions,
     persons: state.persons.map((item) => {
       if (triggered && item.id === 'liu-biao') return { ...item, successorId: 'liu-cong' };
       if (triggered && item.id === 'liu-qi') return { ...item, loyalty: 0 };
@@ -640,7 +1402,8 @@ function updateAdditionalHistoricalEvents(state: Liubiao196State): Liubiao196Sta
         next = {
           ...next,
           cities: next.cities.map((item) => item.id === 'wancheng' ? { ...item, ownerFactionId: 'cao-cao' } : item),
-          persons: next.persons.map((item) => item.factionId === 'zhang-xiu' ? { ...item, factionId: 'cao-cao' } : item)
+          persons: next.persons.map((item) => item.factionId === 'zhang-xiu' ? { ...item, factionId: 'cao-cao' } : item),
+          factions: next.factions.map((item) => item.id === 'zhang-xiu' ? { ...item, rulerPersonId: null } : item)
         };
         result = '张绣率部归附曹操，宛城及张绣部众转入曹操势力。';
       }
@@ -656,7 +1419,8 @@ function updateAdditionalHistoricalEvents(state: Liubiao196State): Liubiao196Sta
           ...next,
           persons: next.persons.map((item) => item.factionId === arrivingFactionId
             ? { ...item, factionId: 'liu-biao', cityId: 'xinye' }
-            : item)
+            : item),
+          factions: next.factions.map((item) => item.id === arrivingFactionId ? { ...item, rulerPersonId: null } : item)
         };
         result = '刘备及其部众入驻新野，归附刘表。';
       }
@@ -675,7 +1439,8 @@ function updateAdditionalHistoricalEvents(state: Liubiao196State): Liubiao196Sta
           cities: next.cities.map((item) => item.id === 'jiangxia' ? { ...item, ownerFactionId: 'sun-quan' } : item),
           persons: next.persons.map((item) => item.id === 'huang-zu'
             ? { ...item, status: 'deceased', deathDate: eventDate, successorId: null, office: 'none' }
-            : item)
+            : item),
+          factions: next.factions.map((item) => item.id === 'huang-zu' ? { ...item, rulerPersonId: null } : item)
         };
         result = '孙权攻取江夏，黄祖战死，江夏归孙权势力。';
       }
@@ -684,7 +1449,8 @@ function updateAdditionalHistoricalEvents(state: Liubiao196State): Liubiao196Sta
         && next.cities.some((item) => item.id === campaign.targetCityId && item.ownerFactionId === 'liu-biao'));
       const source = next.cities.find((item) => item.id === 'wancheng');
       const target = next.cities.find((item) => item.id === 'xiangyang');
-      const officers = next.persons.filter((item) => item.factionId === 'cao-cao' && item.status === 'alive')
+      const officers = next.persons.filter((item) => item.factionId === 'cao-cao' && item.status === 'alive'
+        && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe')
         .sort((first, second) => second.leadership - first.leadership || first.id.localeCompare(second.id));
       triggered = existingCampaign;
       if (!triggered && source?.ownerFactionId === 'cao-cao' && target?.ownerFactionId === 'liu-biao' && officers.length > 0) {
@@ -775,6 +1541,64 @@ function rollMonthlyRandomEvent(state: Liubiao196State): Liubiao196State {
   };
 }
 
+function settleMonthlyPersonHealth(state: Liubiao196State): Liubiao196State {
+  let next = state;
+  const personIds = state.persons.filter((item) => item.status === 'alive').map((item) => item.id).sort((first, second) => first.localeCompare(second));
+  for (const personId of personIds) {
+    const currentPerson = next.persons.find((item) => item.id === personId);
+    if (!currentPerson || currentPerson.status !== 'alive') continue;
+    const [roll, afterRoll] = randomInt(next.rngState, 10000);
+    const outcome = getLiubiao196HealthOutcome(currentPerson, next.date, roll);
+    next = { ...next, rngState: afterRoll.state };
+    if (outcome.dies) {
+      next = {
+        ...next,
+        persons: next.persons.map((item) => item.id === personId ? { ...item, health: 'severe', deathDate: next.date } : item)
+      };
+      next = resolvePersonDeaths(next);
+      continue;
+    }
+    if (outcome.health === currentPerson.health) continue;
+    const healthLabel = outcome.health === 'healthy' ? '痊愈' : outcome.health === 'ill' ? '患病' : '转为重病';
+    const title = `${currentPerson.name}${healthLabel}。`;
+    const playerHealthNotice = currentPerson.id === next.playerPersonId && outcome.health === 'severe'
+      ? [{ id: `person-health-${currentPerson.id}-${next.date.year}-${next.date.month}`, kind: 'person-event' as const, title, pause: true, personId: currentPerson.id }]
+      : [];
+    next = {
+      ...next,
+      persons: next.persons.map((item) => item.id === personId ? { ...item, health: outcome.health } : item),
+      notifications: [...next.notifications, ...playerHealthNotice],
+      log: [...next.log, title]
+    };
+  }
+  return settleLiubiao196MonthlyBirths(next);
+}
+
+function advanceAnnualEducation(state: Liubiao196State): Liubiao196State {
+  if (state.date.month !== 1 || state.date.day !== 1) return state;
+  const personById = new Map(state.persons.map((item) => [item.id, item]));
+  return {
+    ...state,
+    persons: state.persons.map((child) => {
+      const age = getLiubiao196PersonAge(child, state.date);
+      if (child.status !== 'alive' || age < 7 || age > 15) return child;
+      const father = child.fatherId ? personById.get(child.fatherId) : undefined;
+      const mother = child.motherId ? personById.get(child.motherId) : undefined;
+      const focus = child.educationFocus ?? (father && mother
+        ? ([
+          { id: 'civil' as const, score: (father.politics + mother.politics) / 2 },
+          { id: 'martial' as const, score: (father.leadership + mother.leadership) / 2 },
+          { id: 'strategy' as const, score: (father.intellect + mother.intellect) / 2 },
+          { id: 'administration' as const, score: (father.loyalty + mother.loyalty) / 2 },
+          { id: 'diplomacy' as const, score: (father.charisma + mother.charisma) / 2 }
+        ].sort((first, second) => second.score - first.score || ['civil', 'martial', 'strategy', 'administration', 'diplomacy'].indexOf(first.id) - ['civil', 'martial', 'strategy', 'administration', 'diplomacy'].indexOf(second.id))[0]!.id)
+        : 'civil');
+      const attribute = focus === 'civil' ? 'politics' : focus === 'martial' ? 'leadership' : focus === 'strategy' ? 'intellect' : focus === 'administration' ? 'loyalty' : 'charisma';
+      return { ...child, educationFocus: focus, [attribute]: Math.min(100, child[attribute] + 1) };
+    })
+  };
+}
+
 function applyEventEffect(state: Liubiao196State, cityId: string, effect: EventEffect): Liubiao196State {
   const target = city(state, cityId);
   return {
@@ -802,13 +1626,14 @@ function reinforceNpcCampaignTargets(state: Liubiao196State): Liubiao196State {
     const target = city(next, campaign.targetCityId);
     const defenderId = target.ownerFactionId;
     if (defenderId === 'liu-biao' || defenderId === campaign.factionId) continue;
+    if (faction(next, defenderId).rulerPersonId === null) continue;
     const attacker = person(next, campaign.commanderId);
     const attack = campaignAttack(campaign.infantry + campaign.cavalry + campaign.navy, attacker);
     const requiredRecruits = Math.max(0, attack - cityDefense(target) + 1);
     if (requiredRecruits === 0) continue;
     const defender = faction(next, defenderId);
     const officer = next.persons
-      .filter((item) => item.factionId === defenderId && item.status === 'alive')
+      .filter((item) => item.factionId === defenderId && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe')
       .sort((first, second) => second.leadership - first.leadership || first.id.localeCompare(second.id))[0];
     if (!officer) continue;
     const remainingCapacity = Math.floor(target.population * (liubiao196MaxMobilizedPopulationPercent - target.mobilizedPopulationPercent) / 100 + 1e-8);
@@ -831,29 +1656,30 @@ function reinforceNpcCampaignTargets(state: Liubiao196State): Liubiao196State {
 function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
   let next = state;
   for (const currentFaction of next.factions) {
-    if (currentFaction.id === 'liu-biao') continue;
+    if (currentFaction.id === 'liu-biao' || currentFaction.rulerPersonId === null) continue;
     const officers = next.persons
-      .filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && !isPersonInTransit(next, item.id))
+      .filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16
+        && item.health !== 'severe' && !isPersonInTransit(next, item.id))
       .sort((first, second) => second.leadership - first.leadership || first.id.localeCompare(second.id));
     if (officers.length === 0) continue;
     const ownedCities = next.cities.filter((item) => item.ownerFactionId === currentFaction.id);
     const recruitmentPriority = (target: Liubiao196City) => {
-      const incomingCampaigns = next.campaigns.filter((campaign) => campaign.targetCityId === target.id && campaign.factionId !== currentFaction.id).length;
       const hostileNeighbors = liubiao196Roads.reduce((total, [first, second]) => {
         const neighborId = first === target.id ? second : second === target.id ? first : null;
         if (!neighborId) return total;
-        const neighborOwner = next.cities.find((item) => item.id === neighborId)?.ownerFactionId;
+        const observedOwnerName = next.intelligenceReports.find((report) =>
+          report.observerFactionId === currentFaction.id && report.cityId === neighborId)?.ownerFactionName;
+        const neighborOwner = next.factions.find((item) => item.name === observedOwnerName)?.id;
         return neighborOwner && neighborOwner !== currentFaction.id && !hasNonAggressionAgreement(next, currentFaction.id, neighborOwner)
           ? total + 1
           : total;
       }, 0);
-      return { incomingCampaigns, hostileNeighbors };
+      return { hostileNeighbors };
     };
     const recruitmentTargets = [...ownedCities].sort((first, second) => {
       const firstPriority = recruitmentPriority(first);
       const secondPriority = recruitmentPriority(second);
-      return secondPriority.incomingCampaigns - firstPriority.incomingCampaigns
-        || secondPriority.hostileNeighbors - firstPriority.hostileNeighbors
+      return secondPriority.hostileNeighbors - firstPriority.hostileNeighbors
         || first.id.localeCompare(second.id);
     });
     for (const target of recruitmentTargets) {
@@ -875,12 +1701,32 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
     }
     for (const target of ownedCities) {
       if (next.persons.some((item) => item.factionId === currentFaction.id && item.cityId === target.id && item.office === 'administrator')) continue;
-      const governor = next.persons.filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && item.office === 'none' && !isPersonInTransit(next, item.id))
+      const governor = next.persons.filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16
+        && item.id !== faction(next, currentFaction.id).rulerPersonId && item.health !== 'severe' && item.office === 'none' && !isPersonInTransit(next, item.id))
         .sort((first, second) => second.politics - first.politics || first.id.localeCompare(second.id))[0];
       if (!governor) continue;
       const previousLogLength = next.log.length;
       next = applyLiubiao196Command(next, { type: 'appoint', factionId: currentFaction.id, personId: governor.id, cityId: target.id, office: 'administrator' });
       next = { ...next, log: [...next.log.slice(0, previousLogLength), `【${currentFaction.name}】任命${governor.name}为${target.name}太守。`] };
+    }
+    const officeAssignments: readonly Readonly<{ office: Exclude<Liubiao196Office, 'none' | 'administrator'>; attribute: 'intellect' | 'politics' | 'leadership' }>[] = [
+      { office: 'strategist', attribute: 'intellect' }, { office: 'chief-of-staff', attribute: 'politics' },
+      { office: 'principal-clerk', attribute: 'politics' }, { office: 'regional-inspector', attribute: 'politics' },
+      { office: 'regional-clerk', attribute: 'politics' }, { office: 'staff-officer', attribute: 'intellect' },
+      { office: 'general', attribute: 'leadership' }
+    ];
+    for (const assignment of officeAssignments) {
+      if (next.persons.some((item) => item.factionId === currentFaction.id && item.office === assignment.office)) continue;
+      const official = next.persons.filter((item) => item.factionId === currentFaction.id && item.status === 'alive'
+        && item.id !== faction(next, currentFaction.id).rulerPersonId && getLiubiao196PersonAge(item, next.date) >= 16
+        && item.health !== 'severe' && item.office === 'none' && !isPersonInTransit(next, item.id))
+        .sort((first, second) => second[assignment.attribute] - first[assignment.attribute] || first.id.localeCompare(second.id))[0];
+      if (!official) continue;
+      const previousLogLength = next.log.length;
+      next = applyLiubiao196Command(next, {
+        type: 'appoint', factionId: currentFaction.id, personId: official.id, cityId: official.cityId, office: assignment.office
+      });
+      next = { ...next, log: [...next.log.slice(0, previousLogLength), `【${currentFaction.name}】任命${official.name}为${assignment.office}。`] };
     }
     for (const source of next.cities.filter((item) => item.ownerFactionId === currentFaction.id)) {
       const troops = source.movableGarrison;
@@ -914,6 +1760,7 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
 }
 
 function advanceDay(state: Liubiao196State): Liubiao196State {
+  if (state.notifications.some((notification) => isLiubiao196PlayerNotification(state, notification))) return state;
   const lastDay = daysInMonth(state.date.year, state.date.month);
   const newMonth = state.date.day === lastDay ? state.date.month === 12 ? 1 : state.date.month + 1 : state.date.month;
   const date = {
@@ -930,10 +1777,30 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
     personTransfers: state.personTransfers.map((transfer) => ({ ...transfer, remainingDays: transfer.remainingDays - 1 })),
     proposals: state.proposals.map((proposal) => proposal.status === 'pending' ? { ...proposal, daysRemaining: proposal.daysRemaining - 1 } : proposal)
   };
+  next = advanceAnnualEducation(next);
   next = reinforceNpcCampaignTargets(next);
   next = resolveCampaigns(next);
   next = resolveTransfers(next);
   next = resolvePersonTransfers(next);
+  if (date.month === 9 && date.day === 1) {
+    const harvestByFaction = next.cities.reduce<Record<string, number>>((totals, city) => {
+      totals[city.ownerFactionId] = (totals[city.ownerFactionId] ?? 0) + Math.floor(city.population / 1000) * 2;
+      return totals;
+    }, {});
+    next = {
+      ...next,
+      factions: next.factions.map((currentFaction) => ({
+        ...currentFaction,
+        resources: { ...currentFaction.resources, food: currentFaction.resources.food + (harvestByFaction[currentFaction.id] ?? 0) }
+      })),
+      log: [
+        ...next.log,
+        ...next.factions
+          .filter((currentFaction) => (harvestByFaction[currentFaction.id] ?? 0) > 0)
+          .map((currentFaction) => `${date.year}年9月：${currentFaction.name}秋收入库${harvestByFaction[currentFaction.id]}粮草。`)
+      ]
+    };
+  }
   next = updateJingzhouTension(next);
   next = updateAdditionalHistoricalEvents(next);
   next = resolveNpcDiplomacy(next);
@@ -943,7 +1810,7 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
     proposals: next.proposals.map((proposal) => proposal.status === 'pending' && proposal.daysRemaining <= 0 ? { ...proposal, daysRemaining: 0, status: 'expired' } : proposal),
     log: [...next.log, ...expired.map((proposal) => `外交提议${proposal.id}已过期。`)]
   };
-  if (date.day !== 1) return next;
+  if (date.day !== 1) return settleDailyAmbitions(next);
   const grownCities = next.cities.map((item) => ({
     ...item,
     population: item.population + Math.floor(item.population * getLiubiao196CityMonthlyPopulationGrowthRate(item, isJingzhouTensionActive(next)) / 100)
@@ -957,8 +1824,8 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
     return { ...current, resources: { gold: current.resources.gold + yields.gold, food: current.resources.food + yields.food } };
   });
   const settled = { ...next, cities: grownCities, factions: updatedFactions, log: [...next.log, `${date.year}年${date.month}月：月度税收、人口增长已结算。`] };
-  const npcSettled = runMonthlyNpcStrategy(settled);
-  return rollMonthlyRandomEvent(npcSettled);
+  const npcSettled = runMonthlyNpcStrategy(refreshLiubiao196Intelligence(settled));
+  return settleDailyAmbitions(settleMonthlyPersonHealth(rollMonthlyRandomEvent(npcSettled)));
 }
 
 function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196Command): Liubiao196State {
@@ -966,6 +1833,139 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   if (command.type === 'select-player-character') {
     void command;
     fail('selecting another player character is not part of the MVP');
+  }
+  if (command.type === 'choose-successor') {
+    const notice = state.notifications.find((item) => item.kind === 'succession-choice' && item.personId === state.playerPersonId);
+    if (!notice?.candidatePersonIds?.includes(command.personId)) fail('successor is not a valid candidate');
+    const successor = person(state, command.personId);
+    if (successor.status !== 'alive' || getLiubiao196PersonAge(successor, state.date) < 16 || successor.health === 'severe') fail('successor is not eligible');
+    const successorFaction = state.factions.find((item) => item.id === successor.factionId);
+    const successorRuler = successorFaction?.rulerPersonId ?? null;
+    const isRuler = successorRuler === successor.id;
+    const chain = state.ambitionHistory.filter((record) => record.ambition.holderPersonId === successor.id && record.status === 'completed').length + 1;
+    const historicalAmbition = isRuler ? getHistoricalRulerAmbition(state, successor.id) : null;
+    const generated = isRuler && !historicalAmbition
+      ? generateRulerAmbition(state, successor.id, chain, null, state.date)
+      : null;
+    const successorAmbition: Liubiao196Ambition | Liubiao196LegacyAmbition = historicalAmbition ? {
+      holderPersonId: successor.id, id: historicalAmbition.id, title: historicalAmbition.title, generatedIdentity: 'ruler',
+      generatedDate: { ...state.date }, chain, targetRegion: historicalAmbition.targetRegion, targetValue: historicalAmbition.targetValue,
+      status: 'active', completedDate: null
+    } : generated?.ambition ?? {
+      id: isRuler ? 'unify-jingzhou' : 'earn-merit',
+      title: isRuler ? '据有荆州' : '以功立名', status: 'active', completedDate: null
+    };
+    return {
+      ...state,
+      rngState: generated?.rngState ?? state.rngState,
+      playerPersonId: successor.id,
+      rulerPersonId: successorRuler,
+      designatedHeirPersonId: successorFaction?.designatedHeirPersonId ?? null,
+      ambition: successorAmbition,
+      rulerAmbitions: state.rulerAmbitions.filter((item) => item.holderPersonId !== successor.id),
+      notifications: state.notifications.filter((item) => item.id !== notice.id),
+      log: [...state.log, `玩家接替人物：${successor.name}。`]
+    };
+  }
+  if (command.type === 'marry-person') {
+    const actor = person(state, state.playerPersonId);
+    const target = person(state, command.targetPersonId);
+    if (actor.id === target.id || actor.status !== 'alive' || target.status !== 'alive'
+      || getLiubiao196PersonAge(actor, state.date) < 18 || getLiubiao196PersonAge(target, state.date) < 18
+      || actor.health === 'severe' || target.health === 'severe'
+      || actor.sex === target.sex || actor.factionId !== target.factionId || actor.cityId !== target.cityId
+      || actor.spouseId !== null || target.spouseId !== null
+      || isPersonInTransit(state, actor.id) || isPersonInTransit(state, target.id)
+      || getLiubiaoPersonRelation(state, target.id, actor.id).favor < 60) fail('marriage requirements are not met');
+    const [personAId, personBId] = [actor.id, target.id].sort((first, second) => first.localeCompare(second));
+    const relationId = `family-spouse-${personAId}-${personBId}-${state.date.year}-${state.date.month}-${state.date.day}`;
+    if (state.familyHistory.some((relation) => relation.id === relationId)) fail('family relation already exists for this date');
+    const memoryState = recordPersonMemory(state, {
+      actorPersonId: actor.id, targetPersonId: target.id, cityId: actor.cityId, eventType: 'marriage'
+    });
+    return {
+      ...state,
+      persons: memoryState.persons.map((item) => item.id === actor.id ? { ...item, spouseId: target.id }
+        : item.id === target.id ? { ...item, spouseId: actor.id } : item),
+      familyHistory: [...state.familyHistory, {
+        id: relationId, personAId, personBId, kind: 'spouse', formedDate: state.date, endedDate: null
+      }],
+      personMemories: memoryState.personMemories,
+      log: [...state.log, `${actor.name}与${target.name}结为夫妻。`]
+    };
+  }
+  if (command.type === 'take-concubine') {
+    const actor = person(state, state.playerPersonId);
+    const target = person(state, command.targetPersonId);
+    const spouse = actor.spouseId ? person(state, actor.spouseId) : null;
+    if (actor.id === target.id || actor.status !== 'alive' || target.status !== 'alive'
+      || getLiubiao196PersonAge(actor, state.date) < 18 || getLiubiao196PersonAge(target, state.date) < 18
+      || actor.sex !== 'male' || target.sex !== 'female' || actor.health === 'severe' || target.health === 'severe'
+      || !spouse || spouse.status !== 'alive' || actor.concubineIds.length >= 3
+      || actor.factionId !== target.factionId || actor.cityId !== target.cityId || target.spouseId !== null
+      || state.persons.some((item) => item.concubineIds.includes(target.id))
+      || isPersonInTransit(state, actor.id) || isPersonInTransit(state, target.id)
+      || getLiubiaoPersonRelation(state, target.id, actor.id).favor < 60) fail('concubine requirements are not met');
+    const [personAId, personBId] = [actor.id, target.id].sort((first, second) => first.localeCompare(second));
+    const relationId = `family-concubine-${personAId}-${personBId}-${state.date.year}-${state.date.month}-${state.date.day}`;
+    if (state.familyHistory.some((relation) => relation.id === relationId)) fail('family relation already exists for this date');
+    const memoryState = recordPersonMemory(state, {
+      actorPersonId: actor.id, targetPersonId: target.id, cityId: actor.cityId, eventType: 'marriage'
+    });
+    return {
+      ...state,
+      persons: memoryState.persons.map((item) => item.id === actor.id ? { ...item, concubineIds: [...item.concubineIds, target.id] } : item),
+      familyHistory: [...state.familyHistory, {
+        id: relationId, personAId, personBId, kind: 'concubine', formedDate: state.date, endedDate: null
+      }],
+      personMemories: memoryState.personMemories,
+      log: [...state.log, `${actor.name}纳${target.name}为妾。`]
+    };
+  }
+  if (command.type === 'adopt-child') {
+    const actor = person(state, state.playerPersonId);
+    const owner = faction(state, actor.factionId);
+    const target = person(state, command.targetPersonId);
+    if (actor.id !== owner.rulerPersonId || actor.status !== 'alive' || actor.health === 'severe' || isPersonInTransit(state, actor.id)
+      || target.status !== 'alive' || getLiubiao196PersonAge(target, state.date) < 1 || getLiubiao196PersonAge(target, state.date) >= 16
+      || target.factionId !== owner.id || target.adoptiveParentId !== null) fail('adoption requirements are not met');
+    const relationId = `family-adoption-${actor.id}-${target.id}-${state.date.year}-${state.date.month}-${state.date.day}`;
+    if (state.familyHistory.some((relation) => relation.id === relationId)) fail('family relation already exists for this date');
+    let relations = state.personRelations;
+    for (const [fromPersonId, toPersonId] of [[actor.id, target.id], [target.id, actor.id]]) {
+      const current = relations.find((item) => item.fromPersonId === fromPersonId && item.toPersonId === toPersonId);
+      relations = current
+        ? adjustPersonRelation(relations, fromPersonId, toPersonId, 20, 20)
+        : [...relations, { fromPersonId, toPersonId, favor: 80, trust: 80 }];
+    }
+    const memoryState = recordPersonMemory(state, {
+      actorPersonId: actor.id, targetPersonId: target.id, cityId: target.cityId, eventType: 'adoption'
+    });
+    return {
+      ...state,
+      persons: memoryState.persons.map((item) => item.id === target.id
+        ? { ...item, adoptiveParentId: actor.id, adoptionDate: state.date } : item),
+      personRelations: relations,
+      familyHistory: [...state.familyHistory, {
+        id: relationId, personAId: actor.id, personBId: target.id, kind: 'adoption', formedDate: state.date, endedDate: null
+      }],
+      personMemories: memoryState.personMemories,
+      log: [...state.log, `${actor.name}收养${target.name}为养子女。`]
+    };
+  }
+  if (command.type === 'set-education-focus') {
+    const actor = person(state, state.playerPersonId);
+    const owner = faction(state, actor.factionId);
+    const child = person(state, command.targetPersonId);
+    if (actor.id !== owner.rulerPersonId || actor.status !== 'alive' || actor.health === 'severe' || isPersonInTransit(state, actor.id)
+      || child.factionId !== owner.id || child.status !== 'alive' || getLiubiao196PersonAge(child, state.date) < 7
+      || getLiubiao196PersonAge(child, state.date) > 15
+      || !['civil', 'martial', 'strategy', 'administration', 'diplomacy'].includes(command.focus)) fail('education requirements are not met');
+    return {
+      ...state,
+      persons: state.persons.map((item) => item.id === child.id ? { ...item, educationFocus: command.focus } : item),
+      log: [...state.log, `${actor.name}为${child.name}设定教育重点。`]
+    };
   }
   if (command.type === 'designate-heir') {
     void command;
@@ -976,17 +1976,40 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     fail('political bloc actions are not part of the MVP');
   }
   if (command.type === 'appoint') {
-    const owner = faction(state, command.factionId); const target = city(state, command.cityId); const official = person(state, command.personId);
-    if (owner.id === 'liu-biao' && state.playerPersonId !== state.rulerPersonId) fail('only the ruler can appoint administrators');
+    const owner = faction(state, command.factionId); const official = person(state, command.personId);
+    if (owner.id === 'liu-biao' && state.playerPersonId !== state.rulerPersonId) fail('only the ruler can manage offices');
+    if (owner.rulerPersonId === null || official.factionId !== owner.id || official.id === owner.rulerPersonId) fail('office management requires a ruling faction and a non-ruler person');
+    if (command.office === 'none') {
+      if (official.office === 'none') fail('the person does not hold an office');
+      const updatedPersons = state.persons.map((item) => item.id === official.id ? { ...item, office: 'none' as const } : item);
+      const memoryState = recordPersonMemory({ ...state, persons: updatedPersons }, {
+        actorPersonId: owner.rulerPersonId, targetPersonId: official.id, cityId: official.cityId, eventType: 'appointment'
+      });
+      return {
+        ...state,
+        persons: memoryState.persons, personMemories: memoryState.personMemories,
+        log: [...state.log, `${official.name}被免去官职。`]
+      };
+    }
     if (official.status !== 'alive') fail('a deceased person cannot hold office');
+    if (getLiubiao196PersonAge(official, state.date) < 16 || official.health === 'severe') fail('the official is not eligible for office');
     if (isPersonInTransit(state, official.id)) fail('a person in transit cannot be appointed');
-    if (official.factionId !== owner.id || target.ownerFactionId !== owner.id) fail('appointment requires a friendly person and city');
+    const target = command.office === 'administrator' ? city(state, command.cityId) : null;
+    if (target && target.ownerFactionId !== owner.id) fail('appointment requires a friendly city');
+    if (target && owner.id === 'liu-biao' && official.cityId !== target.id) fail('the appointed person must already be in the target city');
+    if (official.office !== 'none' && !(official.office === 'administrator' && command.office === 'administrator' && official.cityId === target?.id)) fail('a person with another office cannot be appointed');
+    if (command.office === 'administrator' && !target) fail('a governor appointment requires a city');
+    const updatedPersons = state.persons.map((item) => item.id === official.id
+        ? { ...item, cityId: target && owner.id !== 'liu-biao' ? target.id : item.cityId, office: command.office }
+        : item.office === command.office && (command.office !== 'administrator' || item.cityId === target?.id) && item.factionId === owner.id
+          ? { ...item, office: 'none' as const } : item);
+    const memoryState = recordPersonMemory({ ...state, persons: updatedPersons }, {
+      actorPersonId: owner.rulerPersonId, targetPersonId: official.id, cityId: target?.id ?? official.cityId, eventType: 'appointment'
+    });
     return {
       ...state,
-      persons: state.persons.map((item) => item.id === official.id
-        ? { ...item, cityId: target.id, office: command.office }
-        : item.office === command.office && item.cityId === target.id ? { ...item, office: 'none' } : item),
-      log: [...state.log, `${official.name}任${target.name}太守。`]
+      persons: memoryState.persons, personMemories: memoryState.personMemories,
+      log: [...state.log, command.office === 'administrator' ? `${official.name}任${target!.name}太守。` : `${official.name}担任${command.office}。`]
     };
   }
   if (command.type === 'move-person') {
@@ -995,7 +2018,8 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     const source = city(state, traveler.cityId);
     const target = city(state, command.targetCityId);
     const route = getLiubiao196FriendlyRoute(state, owner.id, source.id, target.id);
-    if (traveler.status !== 'alive' || traveler.factionId !== owner.id || source.ownerFactionId !== owner.id || !route) fail('person movement requires a living friendly person and a friendly road route');
+    if (traveler.status !== 'alive' || getLiubiao196PersonAge(traveler, state.date) < 16 || traveler.health === 'severe'
+      || traveler.factionId !== owner.id || source.ownerFactionId !== owner.id || !route) fail('person movement requires an eligible living person and a friendly road route');
     if (isPersonInTransit(state, traveler.id)) fail('a person is already in transit');
     if (state.campaigns.some((campaign) => campaign.commanderId === traveler.id || campaign.deputyId === traveler.id)) fail('a campaign officer cannot be moved');
     const transfer: Liubiao196PersonTransfer = {
@@ -1017,7 +2041,9 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     if (!road || source.ownerFactionId !== owner.id || target.ownerFactionId === owner.id) fail('campaign requires an adjacent enemy city');
     if (hasNonAggressionAgreement(state, owner.id, target.ownerFactionId)) fail('campaign blocked by an active non-aggression agreement');
     if (owner.id === 'liu-biao' && state.playerPersonId !== state.rulerPersonId && (commander.id !== state.playerPersonId || commander.cityId !== source.id)) fail('the selected officer must lead a campaign from their assigned city');
-    if (commander.status !== 'alive' || deputy.status !== 'alive' || isPersonInTransit(state, commander.id) || isPersonInTransit(state, deputy.id)) fail('campaign commanders must be alive and present');
+    if (commander.status !== 'alive' || deputy.status !== 'alive' || getLiubiao196PersonAge(commander, state.date) < 16
+      || getLiubiao196PersonAge(deputy, state.date) < 16 || commander.health === 'severe' || deputy.health === 'severe'
+      || isPersonInTransit(state, commander.id) || isPersonInTransit(state, deputy.id)) fail('campaign commanders must be eligible, alive, and present');
     const minimumFood = getLiubiao196CampaignFoodRequirement(state, source.id, target.id, troops);
     if (commander.factionId !== owner.id || deputy.factionId !== owner.id || ![command.infantry, command.cavalry, command.navy, command.food].every(Number.isInteger) || command.infantry < 0 || command.cavalry < 0 || command.navy < 0 || command.food < 0 || troops <= 0 || source.movableGarrison < troops || command.food < minimumFood || owner.resources.food < command.food) fail('campaign composition is invalid');
     const campaign: Liubiao196Campaign = { id: `campaign-${state.log.length}`, factionId: owner.id, fromCityId: source.id, targetCityId: target.id, commanderId: commander.id, deputyId: deputy.id, infantry: command.infantry, cavalry: command.cavalry, navy: command.navy, food: command.food, remainingDays: road[2] };
@@ -1030,7 +2056,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     };
   }
   if (command.type === 'propose-diplomacy') {
-    const sender = faction(state, command.fromFactionId); faction(state, command.toFactionId);
+    const sender = faction(state, command.fromFactionId); const recipient = faction(state, command.toFactionId);
     if (sender.id !== 'liu-biao') fail('only the player faction can send diplomacy proposals');
     if (state.playerPersonId !== state.rulerPersonId) fail('only the ruler can send diplomacy proposals');
     if (command.fromFactionId === command.toFactionId) fail('cannot propose diplomacy to self');
@@ -1039,7 +2065,15 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     if (state.proposals.some((proposal) => proposal.status === 'pending' && proposal.fromFactionId === sender.id && proposal.toFactionId === command.toFactionId && proposal.action === command.action)) fail('an equivalent diplomacy proposal is already pending');
     const proposal: Liubiao196Proposal = { id: `proposal-${state.log.length}`, fromFactionId: sender.id, toFactionId: command.toFactionId, action: command.action, daysRemaining: 31, createdDate: state.date, expiresDate: addDays(state.date, 31), status: 'pending' };
     const actionName = command.action === 'peace' ? '求和' : command.action === 'alliance' ? '结盟' : '联姻';
-    return { ...state, proposals: [...state.proposals, proposal], notifications: [...state.notifications, { id: `diplomacy-${proposal.id}`, kind: 'diplomacy', title: `已向${faction(state, command.toFactionId).name}提出${actionName}请求。`, pause: true }], log: [...state.log, `外交提议：${proposal.id}`] };
+    const memoryState = recordPersonMemory(state, {
+      actorPersonId: sender.rulerPersonId, targetPersonId: recipient.rulerPersonId, cityId: null, eventType: 'proposal'
+    });
+    return {
+      ...state, persons: memoryState.persons, personMemories: memoryState.personMemories,
+      proposals: [...state.proposals, proposal],
+      notifications: [...state.notifications, { id: `diplomacy-${proposal.id}`, kind: 'diplomacy', title: `已向${recipient.name}提出${actionName}请求。`, pause: true }],
+      log: [...state.log, `外交提议：${proposal.id}`]
+    };
   }
   if (command.type === 'withdraw-diplomacy') {
     const proposal = state.proposals.find((item) => item.id === command.proposalId);
@@ -1054,6 +2088,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   if (command.type === 'acknowledge-notification') {
     const notification = state.notifications.find((item) => item.id === command.notificationId);
     if (!notification) fail('notification does not exist');
+    if (notification.kind === 'succession-choice') fail('a successor must be selected before the notice can be dismissed');
     if (notification.eventChoices) fail('a random event requires a choice before it can be acknowledged');
     return { ...state, notifications: state.notifications.filter((notification) => notification.id !== command.notificationId) };
   }
@@ -1135,7 +2170,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   }
   const owner = faction(state, command.factionId); const target = city(state, command.cityId); const officer = person(state, command.officerId);
   if (target.ownerFactionId !== owner.id || officer.factionId !== owner.id) fail('recruitment requires a friendly city and officer');
-  if (officer.status !== 'alive') fail('a deceased person cannot recruit');
+  if (officer.status !== 'alive' || getLiubiao196PersonAge(officer, state.date) < 16 || officer.health === 'severe') fail('the officer is not eligible to recruit');
   if (owner.id === 'liu-biao' && state.playerPersonId !== state.rulerPersonId && (officer.id !== state.playerPersonId || officer.cityId !== target.id)) fail('the selected officer can only recruit at their assigned city');
   if (!Number.isInteger(command.infantry) || !Number.isInteger(command.cavalry) || command.infantry < 0 || command.cavalry < 0) fail('recruitment numbers must be non-negative integers');
   const recruits = command.infantry + command.cavalry;
@@ -1156,7 +2191,8 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
 
 export function applyLiubiao196Command(state: Liubiao196State, command: Liubiao196Command): Liubiao196State {
   const next = applyLiubiao196CommandCore(state, command);
-  return next.log.length > maxLogEntries ? { ...next, log: next.log.slice(-maxLogEntries) } : next;
+  const logged = next.log.length > maxLogEntries ? { ...next, log: next.log.slice(-maxLogEntries) } : next;
+  return refreshLiubiao196Intelligence(logged);
 }
 
 export function serializeLiubiao196State(state: Liubiao196State): string { return JSON.stringify(state); }
@@ -1183,12 +2219,100 @@ function dateOrdinal(date: Liubiao196Date) {
   return ordinal + date.day;
 }
 
+function getObserverVisibleCityIds(state: Liubiao196State, observerFactionId: string | null, observerPersonId: string | null) {
+  const centers = observerFactionId
+    ? state.factions.some((faction) => faction.id === observerFactionId && faction.rulerPersonId
+      && state.persons.some((person) => person.id === faction.rulerPersonId && person.status === 'alive'))
+      ? state.cities.filter((item) => item.ownerFactionId === observerFactionId).map((item) => item.id)
+      : []
+    : observerPersonId
+      ? [state.persons.find((item) => item.id === observerPersonId && item.status === 'alive')?.cityId].filter((id): id is string => id !== undefined)
+      : [];
+  const centerIds = new Set(centers);
+  const visible = new Set(centerIds);
+  for (const [first, second] of liubiao196Roads) {
+    if (centerIds.has(first)) visible.add(second);
+    if (centerIds.has(second)) visible.add(first);
+  }
+  return visible;
+}
+
+export function getLiubiao196VisibleCityIds(state: Liubiao196State, observerFactionId: string | null, observerPersonId: string | null = null) {
+  return [...getObserverVisibleCityIds(state, observerFactionId, observerPersonId)].sort((first, second) => first.localeCompare(second));
+}
+
+export function getLiubiao196IntelligenceForObserver(
+  state: Liubiao196State,
+  observerFactionId: string | null,
+  observerPersonId: string | null = null
+) {
+  if ((observerFactionId === null) === (observerPersonId === null)) throw new Error('Exactly one intelligence observer must be specified');
+  const visibleCityIds = getObserverVisibleCityIds(state, observerFactionId, observerPersonId);
+  const byCityId = new Map(state.intelligenceReports
+    .filter((report) => report.observerFactionId === observerFactionId && report.observerPersonId === observerPersonId)
+    .map((report) => [report.cityId, report]));
+  return state.cities.map((city) => {
+    const report = byCityId.get(city.id);
+    if (!report) return { cityId: city.id, status: 'unknown' as const, report: null, everObserved: false };
+    const age = dateOrdinal(state.date) - dateOrdinal(report.observedDate);
+    const status = visibleCityIds.has(city.id) ? 'current'
+      : age <= 30 ? 'recent'
+        : age <= 90 ? 'expired'
+          : 'unknown';
+    return { cityId: city.id, status, report: status === 'unknown' ? null : report, everObserved: true };
+  });
+}
+
+function refreshLiubiao196Intelligence(state: Liubiao196State): Liubiao196State {
+  const factionIds = new Set(state.factions.map((item) => item.id));
+  const personIds = new Set(state.persons.map((item) => item.id));
+  const reports = new Map<string, Liubiao196IntelligenceReport>();
+  const reportKey = (factionId: string | null, personId: string | null, cityId: string) => `${factionId ?? ''}:${personId ?? ''}:${cityId}`;
+  for (const report of state.intelligenceReports) {
+    if ((!report.observerFactionId || factionIds.has(report.observerFactionId))
+      && (!report.observerPersonId || personIds.has(report.observerPersonId))) {
+      reports.set(reportKey(report.observerFactionId, report.observerPersonId, report.cityId), report);
+    }
+  }
+  const observe = (observerFactionId: string | null, observerPersonId: string | null) => {
+    const visibleCityIds = getObserverVisibleCityIds(state, observerFactionId, observerPersonId);
+    const centers = new Set(observerFactionId
+      ? state.cities.filter((item) => item.ownerFactionId === observerFactionId).map((item) => item.id)
+      : observerPersonId
+        ? [state.persons.find((item) => item.id === observerPersonId)?.cityId].filter((id): id is string => id !== undefined)
+        : []);
+    for (const target of state.cities) {
+      if (!visibleCityIds.has(target.id)) continue;
+      const owner = state.factions.find((item) => item.id === target.ownerFactionId);
+      if (!owner) continue;
+      const source = centers.has(target.id)
+        ? observerPersonId ? 'person-location' : 'own-city'
+        : 'adjacent-city';
+      reports.set(reportKey(observerFactionId, observerPersonId, target.id), {
+        observerFactionId, observerPersonId, cityId: target.id, observedDate: state.date, source,
+        ownerFactionName: owner.name, population: target.population, land: target.land, fort: target.fort,
+        fixedGarrison: target.fixedGarrison, movableGarrison: target.movableGarrison
+      });
+    }
+  };
+  for (const observer of state.factions) {
+    const ruler = state.persons.find((item) => item.id === observer.rulerPersonId && item.status === 'alive');
+    if (observer.rulerPersonId && ruler) observe(observer.id, null);
+  }
+  const player = state.persons.find((item) => item.id === state.playerPersonId && item.status === 'alive');
+  if (player && player.id !== state.rulerPersonId) observe(null, player.id);
+  return { ...state, intelligenceReports: [...reports.values()].sort((first, second) =>
+    (first.observerFactionId ?? first.observerPersonId ?? '').localeCompare(second.observerFactionId ?? second.observerPersonId ?? '')
+    || first.cityId.localeCompare(second.cityId)) };
+}
+
 export function deserializeLiubiao196State(serialized: string): Liubiao196State {
   let parsed: unknown;
   try { parsed = JSON.parse(serialized); } catch { throw new Error('Invalid Liubiao 196 save: invalid JSON'); }
-  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
+  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
   const saveVersion = Number(parsed.version);
-  parsed.version = 16;
+  parsed.version = 19;
+  if (saveVersion < 19) parsed.intelligenceReports = [];
   function invalid(): never { throw new Error('Invalid Liubiao 196 save: invalid state data'); }
   if (!isIntegerInRange(parsed.seed, 0, 0xffffffff) || !isIntegerInRange(parsed.rngState, 0, 0xffffffff)) invalid();
   if (!isValidDate(parsed.date)) invalid();
@@ -1206,7 +2330,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   const savedTreaties = saveVersion < 7 ? [] : parsed.treaties;
   const savedNotifications = parsed.notifications;
   const savedLog = parsed.log;
-  if (!Array.isArray(savedFactions) || !Array.isArray(savedCities) || !Array.isArray(savedPersons) || !Array.isArray(savedPersonRelations) || !Array.isArray(savedPoliticalBlocs) || !Array.isArray(savedArmies) || !Array.isArray(savedCampaigns) || !Array.isArray(savedTransfers) || !Array.isArray(savedPersonTransfers) || !Array.isArray(savedProposals) || !Array.isArray(savedTreaties) || !Array.isArray(savedNotifications) || !Array.isArray(savedLog)
+  if (!Array.isArray(savedFactions) || !Array.isArray(savedCities) || !Array.isArray(savedPersons) || !Array.isArray(savedPersonRelations) || !Array.isArray(savedPoliticalBlocs) || !Array.isArray(savedArmies) || !Array.isArray(savedCampaigns) || !Array.isArray(savedTransfers) || !Array.isArray(savedPersonTransfers) || !Array.isArray(savedProposals) || !Array.isArray(savedTreaties) || !Array.isArray(savedNotifications) || !Array.isArray(savedLog) || !Array.isArray(parsed.intelligenceReports)
     || !Array.isArray(savedFactions)) invalid();
   parsed.transfers = savedTransfers;
   parsed.personTransfers = savedPersonTransfers;
@@ -1231,7 +2355,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
           : ['kuai-yue', 'wen-pin'].includes(String(entry.id)) ? 'jingzhou-officials' : null;
       if (typeof entry.id === 'string') knownPersonIds.add(entry.id);
     }
-    for (const entry of persons) if (entry.politicalBlocId && !knownPersonIds.has(entry.id)) savedPersons.push(entry);
+    for (const entry of persons) if (entry.politicalBlocId && !knownPersonIds.has(entry.id)) savedPersons.push({ ...entry, concubineIds: [...entry.concubineIds] });
     const successionOpeningDate = { year: 207, month: 1, day: 1 };
     const eventAlreadyPassed = dateOrdinal(parsed.date as Liubiao196Date) >= dateOrdinal(successionOpeningDate);
     const savedLiuBiao = savedPersons.find((entry) => isRecord(entry) && entry.id === 'liu-biao');
@@ -1299,18 +2423,78 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
 
     const savedPersonIds = new Set(savedPersons.filter(isRecord).map((item) => item.id));
     for (const initialPerson of expandedWorld.persons) {
-      if (!savedPersonIds.has(initialPerson.id)) savedPersons.push(initialPerson);
+      if (!savedPersonIds.has(initialPerson.id)) savedPersons.push({ ...initialPerson, concubineIds: [...initialPerson.concubineIds] });
     }
+  }
+  if (saveVersion < 17) {
+    parsed.scenarioId = 's196';
+    parsed.familyHistory = initialFamilyHistory;
+    parsed.personActionCooldowns = [];
+    parsed.personMemories = [];
+    for (const savedFaction of savedFactions) {
+      if (!isRecord(savedFaction)) invalid();
+      savedFaction.rulerPersonId = savedFaction.id === 'liu-biao'
+        ? parsed.rulerPersonId
+        : initialRulers[String(savedFaction.id)] ?? null;
+      savedFaction.designatedHeirPersonId = savedFaction.id === 'liu-biao'
+        ? parsed.designatedHeirPersonId
+        : initialHeirs[String(savedFaction.id)] ?? null;
+    }
+    const cityCountByFaction = savedCities.reduce<Record<string, number>>((totals, savedCity) => {
+      if (!isRecord(savedCity) || typeof savedCity.ownerFactionId !== 'string') invalid();
+      totals[savedCity.ownerFactionId] = (totals[savedCity.ownerFactionId] ?? 0) + 1;
+      return totals;
+    }, {});
+    for (const savedPerson of savedPersons) {
+      if (!isRecord(savedPerson) || typeof savedPerson.id !== 'string') invalid();
+      const biography = personLifeData[savedPerson.id];
+      if (!biography) invalid();
+      savedPerson.sex = biography.sex;
+      savedPerson.birthYear = biography.birthYear;
+      savedPerson.deathYear = biography.deathYear;
+      savedPerson.health = 'healthy';
+      if (savedPerson.status === 'alive') savedPerson.deathDate = null;
+      savedPerson.reputation = Number(savedPerson.charisma) * 2
+        + (initialRulers[String(savedPerson.factionId)] === savedPerson.id ? (cityCountByFaction[String(savedPerson.factionId)] ?? 0) * 20 : 0);
+      savedPerson.spouseId = null;
+      savedPerson.concubineIds = [];
+      savedPerson.fatherId = null;
+      savedPerson.motherId = null;
+      savedPerson.birthOrder = null;
+      savedPerson.adoptiveParentId = null;
+      savedPerson.adoptionDate = null;
+      savedPerson.lineage = 'none';
+      savedPerson.educationFocus = null;
+      savedPerson.nextMemorySequence = 1;
+    }
+    const savedLiuBiao = savedPersons.find((entry) => isRecord(entry) && entry.id === 'liu-biao');
+    const savedCaiLady = savedPersons.find((entry) => isRecord(entry) && entry.id === 'cai-lady');
+    if (!isRecord(savedLiuBiao) || !isRecord(savedCaiLady)) invalid();
+    const marriageEndedDate = savedLiuBiao.status === 'deceased' ? savedLiuBiao.deathDate
+      : savedCaiLady.status === 'deceased' ? savedCaiLady.deathDate : null;
+    const marriageActive = savedLiuBiao.status === 'alive' && savedCaiLady.status === 'alive';
+    savedLiuBiao.spouseId = marriageActive ? 'cai-lady' : null;
+    savedCaiLady.spouseId = marriageActive ? 'liu-biao' : null;
+    parsed.familyHistory = [{ ...initialFamilyHistory[0]!, endedDate: marriageEndedDate }];
   }
   const savedHistoricalEvents = parsed.historicalEvents;
   const savedRandomEventHistory = parsed.randomEventHistory;
   if (!Array.isArray(savedHistoricalEvents) || !Array.isArray(savedRandomEventHistory)) invalid();
-  if (typeof parsed.playerPersonId !== 'string' || typeof parsed.rulerPersonId !== 'string' || typeof parsed.designatedHeirPersonId !== 'string') invalid();
+  const savedFamilyHistory = parsed.familyHistory;
+  const savedPersonActionCooldowns = parsed.personActionCooldowns;
+  const savedPersonMemories = parsed.personMemories;
+  const hasPendingSuccession = Array.isArray(parsed.notifications) && parsed.notifications.some((entry) => isRecord(entry) && entry.kind === 'succession-choice');
+  if (parsed.scenarioId !== 's196' || !Array.isArray(savedFamilyHistory)
+    || !Array.isArray(savedPersonActionCooldowns) || !Array.isArray(savedPersonMemories)) invalid();
+  if (typeof parsed.playerPersonId !== 'string' || parsed.rulerPersonId !== null && typeof parsed.rulerPersonId !== 'string'
+    || parsed.designatedHeirPersonId !== null && typeof parsed.designatedHeirPersonId !== 'string') invalid();
 
   const factionIds = new Set<string>();
   for (const entry of savedFactions) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || factionIds.has(entry.id) || typeof entry.name !== 'string') invalid();
     if (!['wangdao', 'badao', 'wodao', 'local'].includes(String(entry.doctrine)) || !isRecord(entry.resources)) invalid();
+    if (entry.rulerPersonId !== null && typeof entry.rulerPersonId !== 'string') invalid();
+    if (entry.designatedHeirPersonId !== null && typeof entry.designatedHeirPersonId !== 'string') invalid();
     if (!isIntegerInRange(entry.resources.gold, 0, Number.MAX_SAFE_INTEGER) || !isIntegerInRange(entry.resources.food, 0, Number.MAX_SAFE_INTEGER)) invalid();
     factionIds.add(entry.id);
   }
@@ -1337,13 +2521,32 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     };
   }
   if (!isRecord(parsed.ambition)) invalid();
-  const ambitionForPlayer = parsed.playerPersonId === parsed.rulerPersonId
-    ? parsed.ambition.id === 'unify-jingzhou' && parsed.ambition.title === '据有荆州'
-    : parsed.ambition.id === 'earn-merit' && parsed.ambition.title === '以功立名';
-  if (!ambitionForPlayer) invalid();
-  if (!['active', 'completed'].includes(String(parsed.ambition.status))) invalid();
-  if (parsed.ambition.status === 'active' && parsed.ambition.completedDate !== null) invalid();
-  if (parsed.ambition.status === 'completed' && (!isValidDate(parsed.ambition.completedDate) || dateOrdinal(parsed.ambition.completedDate) > dateOrdinal(parsed.date as Liubiao196Date))) invalid();
+  if (saveVersion < 18) {
+    if (!('holderPersonId' in parsed.ambition)) {
+      const ambitionForPlayer = parsed.playerPersonId === parsed.rulerPersonId
+        ? parsed.ambition.id === 'unify-jingzhou' && parsed.ambition.title === '据有荆州'
+        : parsed.ambition.id === 'earn-merit' && parsed.ambition.title === '以功立名';
+      if (!hasPendingSuccession && !ambitionForPlayer) invalid();
+      if (!['active', 'completed'].includes(String(parsed.ambition.status))) invalid();
+      if (parsed.ambition.status === 'active' && parsed.ambition.completedDate !== null) invalid();
+      if (parsed.ambition.status === 'completed' && (!isValidDate(parsed.ambition.completedDate) || dateOrdinal(parsed.ambition.completedDate) > dateOrdinal(parsed.date as Liubiao196Date))) invalid();
+    }
+  } else if ('holderPersonId' in parsed.ambition) {
+    if (typeof parsed.ambition.holderPersonId !== 'string' || parsed.ambition.holderPersonId !== parsed.playerPersonId
+      || !['AMB-L-01', 'AMB-L-02', 'AMB-L-03', 'AMB-L-04', 'AMB-L-05'].includes(String(parsed.ambition.id))
+      || typeof parsed.ambition.title !== 'string' || parsed.ambition.generatedIdentity !== 'ruler'
+      || !isValidDate(parsed.ambition.generatedDate) || !isIntegerInRange(parsed.ambition.chain, 1, Number.MAX_SAFE_INTEGER)
+      || parsed.ambition.targetRegion !== null && !['Jizhou', 'Qingzhou', 'Yanzhou', 'Yuzhou', 'Xuzhou', 'Yangzhou', 'Jingzhou', 'Yizhou', 'Liangzhou'].includes(String(parsed.ambition.targetRegion))
+      || parsed.ambition.targetValue !== null && !isIntegerInRange(parsed.ambition.targetValue, 1, Number.MAX_SAFE_INTEGER)
+      || parsed.ambition.id === 'AMB-L-01' && (!parsed.ambition.targetRegion || parsed.ambition.targetValue !== null)
+      || parsed.ambition.id !== 'AMB-L-01' && (parsed.ambition.targetRegion !== null || !isIntegerInRange(parsed.ambition.targetValue, 1, Number.MAX_SAFE_INTEGER))
+      || !['active', 'failed'].includes(String(parsed.ambition.status))
+      || parsed.ambition.status === 'failed' && !hasPendingSuccession) invalid();
+    if (parsed.ambition.status === 'active' && parsed.ambition.completedDate !== null
+      || parsed.ambition.status === 'completed' && !isValidDate(parsed.ambition.completedDate)
+      || parsed.ambition.status === 'failed' && parsed.ambition.completedDate !== null) invalid();
+  } else if (!hasPendingSuccession && (parsed.ambition.id !== 'earn-merit' || parsed.ambition.title !== '以功立名'
+    || parsed.playerPersonId === parsed.rulerPersonId || !['active', 'completed'].includes(String(parsed.ambition.status)))) invalid();
 
   if (saveVersion < 8) {
     const openingDate = { year: 196, month: 2, day: 1 };
@@ -1372,15 +2575,82 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   for (const entry of savedPersons) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || personIds.has(entry.id) || typeof entry.name !== 'string') invalid();
     if (typeof entry.factionId !== 'string' || !factionIds.has(entry.factionId) || typeof entry.cityId !== 'string' || !cityIds.has(entry.cityId)) invalid();
-    if (!['none', 'administrator'].includes(String(entry.office))) invalid();
+    if (!['none', 'administrator', 'strategist', 'chief-of-staff', 'principal-clerk', 'regional-inspector', 'regional-clerk', 'staff-officer', 'general'].includes(String(entry.office))) invalid();
+    if (!['male', 'female'].includes(String(entry.sex)) || !isIntegerInRange(entry.birthYear, 1, 9999)
+      || entry.deathYear !== null && !isIntegerInRange(entry.deathYear, Number(entry.birthYear), 9999)
+      || !['healthy', 'ill', 'severe'].includes(String(entry.health))) invalid();
+    if (!isIntegerInRange(entry.reputation, 0, 1000) || entry.spouseId !== null && typeof entry.spouseId !== 'string'
+      || !Array.isArray(entry.concubineIds) || entry.concubineIds.length > 3
+      || entry.concubineIds.some((id) => typeof id !== 'string')
+      || entry.fatherId !== null && typeof entry.fatherId !== 'string' || entry.motherId !== null && typeof entry.motherId !== 'string'
+      || entry.birthOrder !== null && !isIntegerInRange(entry.birthOrder, 1, Number.MAX_SAFE_INTEGER)
+      || entry.adoptiveParentId !== null && typeof entry.adoptiveParentId !== 'string'
+      || entry.adoptionDate !== null && !isValidDate(entry.adoptionDate)
+      || !['none', 'legitimate', 'concubine'].includes(String(entry.lineage))
+      || ![null, 'civil', 'martial', 'strategy', 'administration', 'diplomacy'].includes(entry.educationFocus as string | null)
+      || !isIntegerInRange(entry.nextMemorySequence, 1, Number.MAX_SAFE_INTEGER)) invalid();
     if (![entry.leadership, entry.might, entry.intellect, entry.politics, entry.charisma, entry.loyalty].every((value) => isIntegerInRange(value, 0, 100))) invalid();
     if (!['alive', 'deceased'].includes(String(entry.status)) || entry.deathDate !== null && !isValidDate(entry.deathDate)) invalid();
     if (entry.successorId !== null && typeof entry.successorId !== 'string') invalid();
     if (entry.politicalBlocId !== null && !['cai-aligned', 'liu-qi-aligned', 'jingzhou-officials'].includes(String(entry.politicalBlocId))) invalid();
     personIds.add(entry.id);
   }
-  if (!personIds.has(parsed.rulerPersonId) || !savedPersons.some((entry) => isRecord(entry) && entry.id === parsed.rulerPersonId && entry.status === 'alive')) invalid();
-  if (!personIds.has(parsed.playerPersonId) || !savedPersons.some((entry) => isRecord(entry) && entry.id === parsed.playerPersonId && entry.status === 'alive')) invalid();
+  if (parsed.rulerPersonId !== null && (!personIds.has(parsed.rulerPersonId) || !savedPersons.some((entry) => isRecord(entry) && entry.id === parsed.rulerPersonId && entry.status === 'alive'))) invalid();
+  if (!personIds.has(parsed.playerPersonId) || !hasPendingSuccession && !savedPersons.some((entry) => isRecord(entry) && entry.id === parsed.playerPersonId && entry.status === 'alive')) invalid();
+  for (const entry of savedFactions) {
+    if (!isRecord(entry) || entry.rulerPersonId === null) continue;
+    const ruler = savedPersons.find((candidate) => isRecord(candidate) && candidate.id === entry.rulerPersonId);
+    if (!isRecord(ruler) || ruler.factionId !== entry.id || ruler.status !== 'alive') invalid();
+  }
+  for (const entry of savedFactions) {
+    if (!isRecord(entry) || entry.designatedHeirPersonId === null) continue;
+    const heir = savedPersons.find((candidate) => isRecord(candidate) && candidate.id === entry.designatedHeirPersonId);
+    if (!isRecord(heir) || heir.factionId !== entry.id || heir.status !== 'alive' || getLiubiao196PersonAge(heir as unknown as Liubiao196Person, parsed.date as Liubiao196Date) < 16) invalid();
+  }
+  const familyRelationIds = new Set<string>();
+  for (const entry of savedFamilyHistory) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || familyRelationIds.has(entry.id)
+      || typeof entry.personAId !== 'string' || !personIds.has(entry.personAId)
+      || typeof entry.personBId !== 'string' || !personIds.has(entry.personBId)
+      || !['spouse', 'concubine', 'adoption'].includes(String(entry.kind))
+      || entry.formedDate !== null && !isValidDate(entry.formedDate)
+      || entry.endedDate !== null && !isValidDate(entry.endedDate)) invalid();
+    familyRelationIds.add(entry.id);
+  }
+  const cooldownKeys = new Set<string>();
+  for (const entry of savedPersonActionCooldowns) {
+    if (!isRecord(entry) || typeof entry.actorPersonId !== 'string' || !personIds.has(entry.actorPersonId)
+      || typeof entry.targetPersonId !== 'string' || !personIds.has(entry.targetPersonId)
+      || !['visit', 'recruit', 'gift'].includes(String(entry.action)) || !isValidDate(entry.lastUsedDate)
+      || dateOrdinal(entry.lastUsedDate) > dateOrdinal(parsed.date as Liubiao196Date)) invalid();
+    const key = `${entry.actorPersonId}:${entry.targetPersonId}:${entry.action}`;
+    if (cooldownKeys.has(key)) invalid();
+    cooldownKeys.add(key);
+  }
+  const memoryKeys = new Set<string>();
+  const memoryCounts = new Map<string, number>();
+  const memoryEventTypes = ['appointment', 'visit', 'gift', 'recruitment', 'aid', 'proposal', 'treaty', 'break-treaty',
+    'attack', 'occupation', 'capture', 'release', 'execution', 'succession', 'marriage', 'adoption', 'birth', 'education', 'death'];
+  for (const entry of savedPersonMemories) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || typeof entry.observerPersonId !== 'string'
+      || !personIds.has(entry.observerPersonId) || !isIntegerInRange(entry.sequence, 1, Number.MAX_SAFE_INTEGER)
+      || entry.id !== `memory-${entry.observerPersonId}-${entry.sequence}`
+      || entry.actorPersonId !== null && (typeof entry.actorPersonId !== 'string' || !personIds.has(entry.actorPersonId))
+      || entry.targetPersonId !== null && (typeof entry.targetPersonId !== 'string' || !personIds.has(entry.targetPersonId))
+      || entry.cityId !== null && (typeof entry.cityId !== 'string' || !cityIds.has(entry.cityId))
+      || !memoryEventTypes.includes(String(entry.eventType)) || !isValidDate(entry.date)
+      || dateOrdinal(entry.date) > dateOrdinal(parsed.date as Liubiao196Date)
+      || !['witnessed', 'visible', 'public'].includes(String(entry.source))
+      || !isIntegerInRange(entry.importance, 0, 2)) invalid();
+    const key = `${entry.observerPersonId}:${entry.sequence}`;
+    if (memoryKeys.has(key)) invalid();
+    memoryKeys.add(key);
+    memoryCounts.set(entry.observerPersonId, (memoryCounts.get(entry.observerPersonId) ?? 0) + 1);
+    const observer = savedPersons.find((candidate) => isRecord(candidate) && candidate.id === entry.observerPersonId);
+    if (!isRecord(observer) || !isIntegerInRange(observer.nextMemorySequence, 1, Number.MAX_SAFE_INTEGER)
+      || Number(observer.nextMemorySequence) <= Number(entry.sequence)) invalid();
+  }
+  if ([...memoryCounts.values()].some((count) => count > 100)) invalid();
   const relationPairs = new Set<string>();
   for (const entry of savedPersonRelations) {
     if (!isRecord(entry) || typeof entry.fromPersonId !== 'string' || !personIds.has(entry.fromPersonId)
@@ -1399,8 +2669,8 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     politicalBlocIds.add(String(entry.id));
   }
   if (politicalBlocIds.size !== initialPoliticalBlocs.length) invalid();
-  const designatedHeir = savedPersons.find((entry) => isRecord(entry) && entry.id === parsed.designatedHeirPersonId);
-  if (!isRecord(designatedHeir) || designatedHeir.status !== 'alive' || designatedHeir.factionId !== 'liu-biao') invalid();
+  const designatedHeir = parsed.designatedHeirPersonId === null ? null : savedPersons.find((entry) => isRecord(entry) && entry.id === parsed.designatedHeirPersonId);
+  if (parsed.designatedHeirPersonId !== null && (!isRecord(designatedHeir) || designatedHeir.status !== 'alive' || designatedHeir.factionId !== 'liu-biao')) invalid();
   if (!isRecord(parsed.successionEvent) || parsed.successionEvent.id !== 'cai-intervention-207'
     || !['unseen', 'triggered', 'missed'].includes(String(parsed.successionEvent.status))) invalid();
   if (parsed.successionEvent.status === 'unseen') {
@@ -1451,7 +2721,8 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   for (const entry of savedCampaigns) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || campaignIds.has(entry.id)) invalid();
     if (typeof entry.factionId !== 'string' || !factionIds.has(entry.factionId) || typeof entry.fromCityId !== 'string' || !cityIds.has(entry.fromCityId) || typeof entry.targetCityId !== 'string' || !cityIds.has(entry.targetCityId)) invalid();
-    if (typeof entry.commanderId !== 'string' || !personIds.has(entry.commanderId) || typeof entry.deputyId !== 'string' || !personIds.has(entry.deputyId)) invalid();
+    if (typeof entry.commanderId !== 'string' || !personIds.has(entry.commanderId)
+      || entry.deputyId !== null && (typeof entry.deputyId !== 'string' || !personIds.has(entry.deputyId))) invalid();
     if (![entry.infantry, entry.cavalry, entry.navy, entry.food].every((value) => isIntegerInRange(value, 0, Number.MAX_SAFE_INTEGER))) invalid();
     const road = liubiao196Roads.find(([from, to]) => from === entry.fromCityId && to === entry.targetCityId || from === entry.targetCityId && to === entry.fromCityId);
     if (!road || !isIntegerInRange(entry.remainingDays, 1, road[2])) invalid();
@@ -1537,7 +2808,11 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   const notificationIds = new Set<string>();
   for (const entry of savedNotifications) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || notificationIds.has(entry.id) || typeof entry.title !== 'string') invalid();
-    if (!['battle-complete', 'diplomacy', 'event', 'ambition-complete'].includes(String(entry.kind)) || typeof entry.pause !== 'boolean') invalid();
+    if (!['battle-complete', 'diplomacy', 'event', 'ambition-complete', 'succession-choice', 'person-event'].includes(String(entry.kind)) || typeof entry.pause !== 'boolean') invalid();
+    if (entry.personId !== undefined && (typeof entry.personId !== 'string' || !personIds.has(entry.personId))) invalid();
+    if (entry.candidatePersonIds !== undefined && (!Array.isArray(entry.candidatePersonIds)
+      || entry.candidatePersonIds.some((personId) => typeof personId !== 'string' || !personIds.has(personId)))) invalid();
+    if (entry.kind === 'succession-choice' && (!entry.pause || typeof entry.personId !== 'string' || !Array.isArray(entry.candidatePersonIds))) invalid();
     if (entry.eventDescription !== undefined && typeof entry.eventDescription !== 'string') invalid();
     if (entry.eventChoices !== undefined) {
       const definition = randomEventCatalog.find((item) => item.id === entry.eventId);
@@ -1564,9 +2839,8 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       for (const field of ['attackerFactionId', 'defenderFactionId']) {
         if (typeof report[field] !== 'string' || !factionIds.has(report[field] as string)) invalid();
       }
-      for (const field of ['commanderId', 'deputyId']) {
-        if (typeof report[field] !== 'string' || !personIds.has(report[field] as string)) invalid();
-      }
+      if (typeof report.commanderId !== 'string' || !personIds.has(report.commanderId)
+        || report.deputyId !== null && (typeof report.deputyId !== 'string' || !personIds.has(report.deputyId))) invalid();
       for (const field of ['infantry', 'cavalry', 'navy', 'defenderFixedGarrison', 'defenderMovableGarrison', 'fort']) {
         if (!isIntegerInRange(report[field], 0, Number.MAX_SAFE_INTEGER)) invalid();
       }
@@ -1592,6 +2866,181 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
         && entry.eventCityId === record.cityId && entry.eventChoices !== undefined)) invalid();
   }
   if (!savedLog.every((entry) => typeof entry === 'string')) invalid();
+
+  if (saveVersion < 18) {
+    const savedRulerAmbitions = Array.isArray(parsed.rulerAmbitions) ? parsed.rulerAmbitions : [];
+    let migrated = {
+      ...parsed,
+      version: 19,
+      rulerAmbitions: savedRulerAmbitions.filter((entry) => isRecord(entry) && typeof entry.holderPersonId === 'string'
+        && savedPersons.some((person) => isRecord(person) && person.id === entry.holderPersonId && person.status === 'alive')
+        && savedFactions.some((faction) => isRecord(faction) && faction.rulerPersonId === entry.holderPersonId)),
+      ambitionHistory: Array.isArray(parsed.ambitionHistory) ? parsed.ambitionHistory : []
+    } as unknown as Liubiao196State;
+    const savedAmbition = parsed.ambition;
+    if (isRecord(savedAmbition) && !('holderPersonId' in savedAmbition)
+      && parsed.playerPersonId === parsed.rulerPersonId && parsed.rulerPersonId !== null) {
+      const completedRecords: Liubiao196AmbitionRecord[] = [];
+      const completedCount = migrated.ambitionHistory.filter((record) => record.ambition.holderPersonId === parsed.playerPersonId && record.status === 'completed').length;
+      if (savedAmbition.id === 'unify-jingzhou' && savedAmbition.status === 'completed' && isValidDate(savedAmbition.completedDate)) {
+        const completedAmbition: Liubiao196Ambition = {
+          holderPersonId: String(parsed.playerPersonId), id: 'AMB-L-01', title: '据有一州', generatedIdentity: 'ruler',
+          generatedDate: { year: 196, month: 1, day: 1 }, chain: completedCount + 1,
+          targetRegion: 'Jingzhou', targetValue: null, status: 'completed', completedDate: savedAmbition.completedDate
+        };
+        completedRecords.push({
+          ambition: completedAmbition, status: 'completed', resolvedDate: savedAmbition.completedDate,
+          reward: { gold: 0, food: 0, reputation: 0, favor: 0 }
+        });
+      }
+      migrated = {
+        ...migrated,
+        ambitionHistory: [...migrated.ambitionHistory, ...completedRecords]
+      };
+      const chain = migrated.ambitionHistory.filter((record) => record.ambition.holderPersonId === parsed.playerPersonId && record.status === 'completed').length + 1;
+      const historical = dateOrdinal(migrated.date) === dateOrdinal({ year: 196, month: 1, day: 1 })
+        ? getHistoricalRulerAmbition(migrated, String(parsed.playerPersonId)) : null;
+      const savedGoalCompleted = savedAmbition.id === 'unify-jingzhou' && savedAmbition.status === 'completed';
+      const generated = savedAmbition.id === 'unify-jingzhou' && !savedGoalCompleted
+        ? null
+        : savedGoalCompleted || !historical
+        ? generateRulerAmbition(migrated, String(parsed.playerPersonId), chain, savedGoalCompleted ? 'AMB-L-01' : null, migrated.date)
+        : null;
+      migrated = {
+        ...migrated,
+        rngState: generated?.rngState ?? migrated.rngState,
+        ambition: savedAmbition.id === 'unify-jingzhou' && !savedGoalCompleted ? {
+          holderPersonId: String(parsed.playerPersonId), id: 'AMB-L-01', title: '据有一州', generatedIdentity: 'ruler',
+          generatedDate: { year: 196, month: 1, day: 1 }, chain, targetRegion: 'Jingzhou', targetValue: null,
+          status: 'active', completedDate: null
+        } : historical && !savedGoalCompleted ? {
+          holderPersonId: String(parsed.playerPersonId), id: historical.id, title: historical.title, generatedIdentity: 'ruler',
+          generatedDate: { ...migrated.date }, chain, targetRegion: historical.targetRegion, targetValue: historical.targetValue,
+          status: 'active', completedDate: null
+        } : generated?.ambition ?? {
+          holderPersonId: String(parsed.playerPersonId), id: 'AMB-L-01', title: '据有一州', generatedIdentity: 'ruler',
+          generatedDate: { ...migrated.date }, chain, targetRegion: 'Jingzhou', targetValue: null,
+          status: 'active', completedDate: null
+        }
+      };
+    } else if (isRecord(savedAmbition) && 'holderPersonId' in savedAmbition && savedAmbition.holderPersonId !== parsed.playerPersonId) {
+      if (parsed.playerPersonId === parsed.rulerPersonId && parsed.rulerPersonId !== null) {
+        const chain = migrated.ambitionHistory.filter((record) => record.ambition.holderPersonId === parsed.playerPersonId && record.status === 'completed').length + 1;
+        const historical = dateOrdinal(migrated.date) === dateOrdinal({ year: 196, month: 1, day: 1 })
+          ? getHistoricalRulerAmbition(migrated, String(parsed.playerPersonId)) : null;
+        const generated = historical ? null : generateRulerAmbition(migrated, String(parsed.playerPersonId), chain, null, migrated.date);
+        migrated = {
+          ...migrated,
+          rngState: generated?.rngState ?? migrated.rngState,
+          ambition: historical ? {
+            holderPersonId: String(parsed.playerPersonId), id: historical.id, title: historical.title, generatedIdentity: 'ruler',
+            generatedDate: { ...migrated.date }, chain, targetRegion: historical.targetRegion, targetValue: historical.targetValue,
+            status: 'active', completedDate: null
+          } : generated!.ambition
+        };
+      } else {
+        migrated = {
+          ...migrated,
+          ambition: { id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null }
+        };
+      }
+    }
+    migrated = ensureRulerAmbitions(migrated);
+    Object.assign(parsed, migrated);
+  }
+
+  if (!Array.isArray(parsed.rulerAmbitions) || !Array.isArray(parsed.ambitionHistory)) invalid();
+  const activeAmbitionHolders = new Set<string>();
+  const currentAmbitions = [
+    ...('holderPersonId' in (parsed.ambition as Record<string, unknown>) && parsed.ambition.status === 'active' ? [parsed.ambition] : []),
+    ...parsed.rulerAmbitions
+  ];
+  for (const entry of currentAmbitions) {
+    if (!isRecord(entry) || typeof entry.holderPersonId !== 'string' || activeAmbitionHolders.has(entry.holderPersonId)
+      || !personIds.has(entry.holderPersonId) || entry.generatedIdentity !== 'ruler'
+      || !['AMB-L-01', 'AMB-L-02', 'AMB-L-03', 'AMB-L-04', 'AMB-L-05'].includes(String(entry.id))
+      || typeof entry.title !== 'string' || !isValidDate(entry.generatedDate)
+      || dateOrdinal(entry.generatedDate) > dateOrdinal(parsed.date as Liubiao196Date)
+      || !isIntegerInRange(entry.chain, 1, Number.MAX_SAFE_INTEGER)
+      || entry.targetRegion !== null && !['Jizhou', 'Qingzhou', 'Yanzhou', 'Yuzhou', 'Xuzhou', 'Yangzhou', 'Jingzhou', 'Yizhou', 'Liangzhou'].includes(String(entry.targetRegion))
+      || entry.targetValue !== null && !isIntegerInRange(entry.targetValue, 1, Number.MAX_SAFE_INTEGER)
+      || entry.id === 'AMB-L-01' && (!entry.targetRegion || entry.targetValue !== null)
+      || entry.id !== 'AMB-L-01' && (entry.targetRegion !== null || !isIntegerInRange(entry.targetValue, 1, Number.MAX_SAFE_INTEGER))
+      || entry.status !== 'active' || entry.completedDate !== null) invalid();
+    const holder = savedPersons.find((person) => isRecord(person) && person.id === entry.holderPersonId);
+    if (!isRecord(holder) || holder.status !== 'alive') invalid();
+    if (entry.holderPersonId !== parsed.playerPersonId) {
+      const factionOwner = savedFactions.find((faction) => isRecord(faction) && faction.id === holder.factionId);
+      if (!isRecord(factionOwner) || factionOwner.rulerPersonId !== entry.holderPersonId) invalid();
+    } else if (parsed.rulerPersonId !== entry.holderPersonId) invalid();
+    activeAmbitionHolders.add(entry.holderPersonId);
+  }
+  if ('holderPersonId' in (parsed.ambition as Record<string, unknown>) && parsed.ambition.status === 'failed') {
+    const formerPlayer = savedPersons.find((entry) => isRecord(entry) && entry.id === parsed.playerPersonId);
+    if (!isRecord(formerPlayer) || formerPlayer.status !== 'deceased' || !hasPendingSuccession) invalid();
+  }
+  if (!('holderPersonId' in (parsed.ambition as Record<string, unknown>))) {
+    const legacy = parsed.ambition as Record<string, unknown>;
+    if (legacy.id !== 'earn-merit' || legacy.title !== '以功立名'
+      || !['active', 'completed'].includes(String(legacy.status)) || parsed.rulerPersonId === parsed.playerPersonId
+      || legacy.status === 'active' && legacy.completedDate !== null
+      || legacy.status === 'completed' && (!isValidDate(legacy.completedDate)
+        || dateOrdinal(legacy.completedDate) > dateOrdinal(parsed.date as Liubiao196Date))) invalid();
+  }
+  for (const savedFaction of savedFactions) {
+    if (!isRecord(savedFaction) || typeof savedFaction.rulerPersonId !== 'string' || savedFaction.rulerPersonId === parsed.playerPersonId) continue;
+    const ruler = savedPersons.find((entry) => isRecord(entry) && entry.id === savedFaction.rulerPersonId && entry.status === 'alive');
+    if (isRecord(ruler) && !activeAmbitionHolders.has(savedFaction.rulerPersonId)) invalid();
+  }
+  let previousResolutionDate = 0;
+  for (const entry of parsed.ambitionHistory) {
+    if (!isRecord(entry) || !isRecord(entry.ambition) || typeof entry.ambition.holderPersonId !== 'string'
+      || !personIds.has(entry.ambition.holderPersonId)
+      || !['completed', 'failed'].includes(String(entry.status)) || !isValidDate(entry.resolvedDate)
+      || dateOrdinal(entry.resolvedDate) > dateOrdinal(parsed.date as Liubiao196Date)
+      || !['AMB-L-01', 'AMB-L-02', 'AMB-L-03', 'AMB-L-04', 'AMB-L-05'].includes(String(entry.ambition.id))
+      || entry.ambition.generatedIdentity !== 'ruler' || !isValidDate(entry.ambition.generatedDate)
+      || dateOrdinal(entry.ambition.generatedDate) > dateOrdinal(entry.resolvedDate)
+      || !isIntegerInRange(entry.ambition.chain, 1, Number.MAX_SAFE_INTEGER)
+      || entry.ambition.id === 'AMB-L-01' && (!entry.ambition.targetRegion || entry.ambition.targetValue !== null)
+      || entry.ambition.id !== 'AMB-L-01' && (entry.ambition.targetRegion !== null || !isIntegerInRange(entry.ambition.targetValue, 1, Number.MAX_SAFE_INTEGER))
+      || entry.ambition.status !== entry.status
+      || entry.status === 'completed' && (!isValidDate(entry.ambition.completedDate)
+        || dateOrdinal(entry.ambition.completedDate) !== dateOrdinal(entry.resolvedDate))
+      || entry.status === 'failed' && entry.ambition.completedDate !== null
+      || !isRecord(entry.reward)
+      || !isIntegerInRange(entry.reward.gold, 0, Number.MAX_SAFE_INTEGER)
+      || !isIntegerInRange(entry.reward.food, 0, Number.MAX_SAFE_INTEGER)
+      || !isIntegerInRange(entry.reward.reputation, 0, 1000)
+      || !isIntegerInRange(entry.reward.favor, 0, 100)) invalid();
+    const resolved = dateOrdinal(entry.resolvedDate);
+    if (resolved < previousResolutionDate) invalid();
+    previousResolutionDate = resolved;
+  }
+
+  if (saveVersion < 19) {
+    parsed.intelligenceReports = refreshLiubiao196Intelligence(parsed as unknown as Liubiao196State).intelligenceReports;
+  }
+  const intelligenceKeys = new Set<string>();
+  const savedIntelligenceReports = parsed.intelligenceReports;
+  if (!Array.isArray(savedIntelligenceReports)) invalid();
+  for (const entry of savedIntelligenceReports) {
+    if (!isRecord(entry) || (entry.observerFactionId === null) === (entry.observerPersonId === null)
+      || entry.observerFactionId !== null && (typeof entry.observerFactionId !== 'string' || !factionIds.has(entry.observerFactionId))
+      || entry.observerPersonId !== null && (typeof entry.observerPersonId !== 'string' || !personIds.has(entry.observerPersonId))
+      || typeof entry.cityId !== 'string' || !cityIds.has(entry.cityId) || !isValidDate(entry.observedDate)
+      || dateOrdinal(entry.observedDate) > dateOrdinal(parsed.date as Liubiao196Date)
+      || !['own-city', 'adjacent-city', 'person-location'].includes(String(entry.source))
+      || typeof entry.ownerFactionName !== 'string'
+      || !isIntegerInRange(entry.population, 1, Number.MAX_SAFE_INTEGER)
+      || !isIntegerInRange(entry.land, 0, Number.MAX_SAFE_INTEGER)
+      || !isIntegerInRange(entry.fort, 0, 100)
+      || !isIntegerInRange(entry.fixedGarrison, 0, Number.MAX_SAFE_INTEGER)
+      || !isIntegerInRange(entry.movableGarrison, 0, Number.MAX_SAFE_INTEGER)) invalid();
+    const key = `${entry.observerFactionId ?? ''}:${entry.observerPersonId ?? ''}:${entry.cityId}`;
+    if (intelligenceKeys.has(key)) invalid();
+    intelligenceKeys.add(key);
+  }
 
   return parsed as unknown as Liubiao196State;
 }

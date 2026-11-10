@@ -5,17 +5,26 @@ import {
   createLiubiao196State,
   deserializeLiubiao196State,
   getLiubiao196CampaignFoodRequirement,
+  getLiubiao196AmbitionReward,
+  getLiubiao196AmbitionProgress,
+  getLiubiao196AdviserRecommendations,
+  getLiubiao196IntelligenceForObserver,
   getLiubiao196FriendlyRoute,
   getLiubiao196CityYields,
   getLiubiao196CityMonthlyPopulationGrowthRate,
   getLiubiao196CityPublicOrder,
+  getLiubiao196EffectiveAttribute,
+  getLiubiao196PersonAge,
   getLiubiao196TransferFoodRequirement,
+  getLiubiaoPersonRelation,
   isLiubiao196PlayerNotification,
   liubiao196Roads,
   liubiao196MaxMobilizedPopulationPercent,
   planLiubiao196Recruitment,
   serializeLiubiao196State,
   type Liubiao196Command,
+  type Liubiao196Office,
+  type Liubiao196PersonMemory,
   type Liubiao196Region,
   type Liubiao196State
 } from './simulation/liubiao196';
@@ -23,6 +32,26 @@ import {
 const seed = 196;
 const mvpPersonIds = new Set(['liu-biao', 'cai-mao', 'kuai-yue', 'huang-zu', 'wen-pin', 'zhang-xiu', 'jia-xu', 'hu-che-er', 'jingnan-commander', 'jingnan-officer',
   'liu-bei', 'cao-cao', 'yuan-shao', 'sun-quan', 'yuan-shu', 'kong-rong', 'lu-bu', 'liu-yao', 'ma-teng', 'han-sui', 'liu-yan', 'zhang-lu', 'qingzhou-commander']);
+const courtOffices: readonly Readonly<{ id: Exclude<Liubiao196Office, 'none' | 'administrator'>; label: string }>[] = [
+  { id: 'strategist', label: '军师' }, { id: 'chief-of-staff', label: '长史' }, { id: 'principal-clerk', label: '主簿' },
+  { id: 'regional-inspector', label: '别驾从事' }, { id: 'regional-clerk', label: '治中从事' },
+  { id: 'staff-officer', label: '参军' }, { id: 'general', label: '将军' }
+];
+const officeLabels: Record<Liubiao196Office, string> = {
+  none: '无官职', administrator: '太守', strategist: '军师', 'chief-of-staff': '长史',
+  'principal-clerk': '主簿', 'regional-inspector': '别驾从事', 'regional-clerk': '治中从事',
+  'staff-officer': '参军', general: '将军'
+};
+const educationFocuses: readonly Readonly<{ id: NonNullable<Liubiao196State['persons'][number]['educationFocus']>; label: string }>[] = [
+  { id: 'civil', label: '文治' }, { id: 'martial', label: '武略' }, { id: 'strategy', label: '谋略' },
+  { id: 'administration', label: '政务' }, { id: 'diplomacy', label: '外交' }
+];
+const memoryEventLabels: Record<Liubiao196PersonMemory['eventType'], string> = {
+  appointment: '任命', visit: '拜访', gift: '赠礼', recruitment: '登用', aid: '援助', proposal: '外交提议',
+  treaty: '条约生效', 'break-treaty': '断交', attack: '遭到攻击', occupation: '城市易主', capture: '被俘',
+  release: '获释', execution: '处斩', succession: '君主继承', marriage: '家庭关系', adoption: '收养',
+  birth: '出生', education: '教育', death: '人物死亡'
+};
 const factionColor: Record<string, string> = {
   'liu-biao': '#ad3d32', 'zhang-xiu': '#a66d2f', 'huang-zu': '#54788a', 'cao-cao': '#3e6f94', 'yuan-shao': '#76528c', 'sun-quan': '#836743',
   'jingnan-gentry': '#376f6c', 'he-yi': '#627b3d', 'huang-shao': '#9b8425', 'liu-pi': '#47715a', 'he-man': '#996341',
@@ -140,11 +169,49 @@ export default function Liubiao196() {
     return () => window.clearInterval(timer);
   }, [isRunning, speed]);
 
-  const selectedCity = state.cities.find((city) => city.id === selectedCityId) ?? state.cities[0];
+  const playerCharacter = state.persons.find((person) => person.id === state.playerPersonId)!;
+  const intelligenceObserverFactionId = playerCharacter?.id === state.rulerPersonId ? playerCharacter.factionId : null;
+  const intelligenceObserverPersonId = intelligenceObserverFactionId ? null : playerCharacter?.id ?? null;
+  const cityIntelligence = intelligenceObserverFactionId || intelligenceObserverPersonId
+    ? getLiubiao196IntelligenceForObserver(state, intelligenceObserverFactionId, intelligenceObserverPersonId)
+    : [];
+  const cityIntelligenceById = new Map(cityIntelligence.map((entry) => [entry.cityId, entry]));
+  const mapCityViews = state.cities.map((city) => {
+    const intelligence = cityIntelligenceById.get(city.id)
+      ?? { cityId: city.id, status: 'unknown' as const, report: null, everObserved: false };
+    const report = intelligence?.report;
+    const ownerFactionId = intelligence?.status === 'current' ? city.ownerFactionId
+      : report ? state.factions.find((faction) => faction.name === report.ownerFactionName)?.id ?? 'unknown'
+        : 'unknown';
+    return {
+      ...city,
+      ownerFactionId,
+      population: intelligence?.status === 'current' ? city.population : report?.population ?? 0,
+      land: intelligence?.status === 'current' ? city.land : report?.land ?? 0,
+      fort: intelligence?.status === 'current' ? city.fort : report?.fort ?? 0,
+      fixedGarrison: intelligence?.status === 'current' ? city.fixedGarrison : report?.fixedGarrison ?? 0,
+      movableGarrison: intelligence?.status === 'current' ? city.movableGarrison : report?.movableGarrison ?? 0,
+      mobilizedPopulationPercent: intelligence?.status === 'current' ? city.mobilizedPopulationPercent : 0,
+      intelligence
+    };
+  });
+  const knownCityViews = mapCityViews.filter((city) => city.intelligence?.everObserved);
+  const selectedCityView = mapCityViews.find((city) => city.id === selectedCityId) ?? mapCityViews[0];
+  const selectedCity = selectedCityView ?? {
+    ...state.cities[0]!, ownerFactionId: 'unknown', population: 0, land: 0, fort: 0, fixedGarrison: 0,
+    movableGarrison: 0, mobilizedPopulationPercent: 0, intelligence: null
+  };
+  const selectedCityCurrent = selectedCity.intelligence?.status === 'current';
+  const selectedCityReport = selectedCity.intelligence?.report ?? null;
+  const knownCityIds = new Set(knownCityViews.map((city) => city.id));
   const frontierTensionActive = state.historicalEvent.status === 'active';
   const selectedCityYields = getLiubiao196CityYields(selectedCity);
-  const selectedOwner = state.factions.find((faction) => faction.id === selectedCity.ownerFactionId);
+  const selectedOwner = selectedCityCurrent ? state.factions.find((faction) => faction.id === selectedCity.ownerFactionId) : undefined;
+  const selectedCityOwnerName = selectedCityCurrent ? selectedOwner?.name ?? selectedCity.ownerFactionId
+    : selectedCityReport?.ownerFactionName ?? '未知势力';
   const player = state.factions.find((faction) => faction.id === 'liu-biao')!;
+  const ambitionProgress = 'holderPersonId' in state.ambition ? getLiubiao196AmbitionProgress(state, state.ambition) : null;
+  const ambitionReward = 'holderPersonId' in state.ambition ? getLiubiao196AmbitionReward(state.ambition.id) : null;
   const selectedFaction = state.factions.find((faction) => faction.id === selectedFactionId) ?? player;
   const playerCities = state.cities.filter((city) => city.ownerFactionId === player.id);
   const musterIncludedCityIds = playerCities.filter((city) => !excludedMusterCityIds.includes(city.id)).map((city) => city.id);
@@ -174,11 +241,36 @@ export default function Liubiao196() {
   const musterCost = musterPlannedInfantry + musterPlannedCavalry * 3;
   const musterValid = musterPlannedInfantry + musterPlannedCavalry > 0 && musterCost <= player.resources.gold && musterCost <= player.resources.food;
   const travelingPersonIds = new Set(state.personTransfers.map((transfer) => transfer.personId));
-  const playerPersons = state.persons.filter((person) => person.factionId === player.id && person.status === 'alive' && mvpPersonIds.has(person.id) && !travelingPersonIds.has(person.id));
+  const marriageCandidates = state.persons.filter((person) => person.id !== playerCharacter.id && person.status === 'alive'
+    && getLiubiao196PersonAge(person, state.date) >= 18 && person.health !== 'severe' && person.sex !== playerCharacter.sex
+    && person.spouseId === null && person.factionId === playerCharacter.factionId && person.cityId === selectedCity.id
+    && selectedCity.id === playerCharacter.cityId && !travelingPersonIds.has(person.id)
+    && getLiubiaoPersonRelation(state, person.id, playerCharacter.id).favor >= 60);
+  const concubineCandidates = state.persons.filter((person) => person.id !== playerCharacter.id && person.status === 'alive'
+    && getLiubiao196PersonAge(person, state.date) >= 18 && person.sex === 'female' && person.health !== 'severe'
+    && person.spouseId === null && person.factionId === playerCharacter.factionId && person.cityId === selectedCity.id
+    && selectedCity.id === playerCharacter.cityId && !travelingPersonIds.has(person.id)
+    && !state.persons.some((owner) => owner.concubineIds.includes(person.id))
+    && getLiubiaoPersonRelation(state, person.id, playerCharacter.id).favor >= 60);
+  const adoptableChildren = state.persons.filter((person) => person.factionId === playerCharacter.factionId && person.status === 'alive'
+    && getLiubiao196PersonAge(person, state.date) >= 1 && getLiubiao196PersonAge(person, state.date) < 16
+    && person.adoptiveParentId === null);
+  const familyChildren = state.persons.filter((person) => person.fatherId === playerCharacter.id || person.motherId === playerCharacter.id
+    || person.adoptiveParentId === playerCharacter.id).sort((first, second) => first.id.localeCompare(second.id));
+  const recentPlayerMemories = state.personMemories.filter((memory) => memory.observerPersonId === playerCharacter.id).slice(-5).reverse();
+  const playerPersons = state.persons.filter((person) => person.factionId === player.id && person.status === 'alive' && getLiubiao196PersonAge(person, state.date) >= 16
+    && person.health !== 'severe' && mvpPersonIds.has(person.id) && !travelingPersonIds.has(person.id));
   const actionPersons = playerPersons;
-  const factionCities = state.cities.filter((city) => city.ownerFactionId === selectedFaction.id);
-  const factionPersons = state.persons.filter((person) => person.factionId === selectedFaction.id && mvpPersonIds.has(person.id));
-  const factionArmies = state.armies.filter((army) => army.factionId === selectedFaction.id);
+  const factionCities = selectedFaction.id === player.id
+    ? state.cities.filter((city) => city.ownerFactionId === selectedFaction.id)
+    : knownCityViews.filter((city) => city.intelligence.report?.ownerFactionName === selectedFaction.name);
+  const factionPersons = selectedFaction.id === player.id
+    ? state.persons.filter((person) => person.factionId === selectedFaction.id && mvpPersonIds.has(person.id))
+    : [];
+  const appointableFactionOfficers = factionPersons.filter((person) => person.status === 'alive' && person.id !== selectedFaction.rulerPersonId
+    && getLiubiao196PersonAge(person, state.date) >= 16 && person.health !== 'severe' && person.office === 'none' && !travelingPersonIds.has(person.id));
+  const adviserRecommendations = selectedFaction.id === player.id ? getLiubiao196AdviserRecommendations(state, selectedFaction.id) : [];
+  const factionArmies = selectedFaction.id === player.id ? state.armies.filter((army) => army.factionId === selectedFaction.id) : [];
   const battleReport = visibleNotification?.battleReport;
   const battleAttackerLosses = battleReport?.casualties ? battleReport.casualties.attackerInfantry + battleReport.casualties.attackerCavalry + battleReport.casualties.attackerNavy : 0;
   const battleDefenderLosses = battleReport?.casualties ? battleReport.casualties.defenderFixedGarrison + battleReport.casualties.defenderMovableGarrison : 0;
@@ -189,8 +281,9 @@ export default function Liubiao196() {
     setPanelMode('city');
   };
   const openFactionPanel = (factionId = player.id) => { setSelectedFactionId(factionId); setPanelMode('faction'); };
-  const selectedCityOfficers = state.persons.filter((person) => person.status === 'alive' && person.cityId === selectedCity.id && mvpPersonIds.has(person.id) && !travelingPersonIds.has(person.id));
+  const selectedCityOfficers = selectedCityCurrent ? state.persons.filter((person) => person.status === 'alive' && person.cityId === selectedCity.id && mvpPersonIds.has(person.id) && !travelingPersonIds.has(person.id)) : [];
   const movableCityOfficers = selectedCityOfficers.filter((person) => person.factionId === player.id);
+  const appointableCityOfficers = movableCityOfficers.filter((person) => person.office === 'none' || person.office === 'administrator');
   const personMoveDestinations = selectedCity.ownerFactionId === player.id ? state.cities.flatMap((city) => {
     const route = getLiubiao196FriendlyRoute(state, player.id, selectedCity.id, city.id);
     return route ? [{ city, route: route.cityIds, days: route.days }] : [];
@@ -203,8 +296,11 @@ export default function Liubiao196() {
   const projectedCityState = { ...selectedCity, mobilizedPopulationPercent: projectedMobilizedPopulationPercent };
   const recruitmentValid = recruitmentTotal > 0 && recruitmentTotal <= recruitmentCapacity
     && player.resources.gold >= recruitmentCost && player.resources.food >= recruitmentCost;
-  const territoryFactionIds = [...new Set(state.cities.map((city) => city.ownerFactionId))];
-  const campaignMarkers = state.campaigns.map((campaign) => {
+  const territoryFactionIds = [...new Set(knownCityViews.flatMap((city) => city.ownerFactionId === 'unknown' ? [] : [city.ownerFactionId]))];
+  const currentlyKnownFactionIds = new Set(knownCityViews
+    .filter((city) => city.intelligence.status === 'current')
+    .map((city) => city.ownerFactionId));
+  const campaignMarkers = state.campaigns.filter((campaign) => campaign.factionId === player.id).map((campaign) => {
     const origin = state.cities.find((city) => city.id === campaign.fromCityId)!;
     const target = state.cities.find((city) => city.id === campaign.targetCityId)!;
     const road = liubiao196Roads.find(([from, to]) => from === origin.id && to === target.id || from === target.id && to === origin.id)!;
@@ -223,7 +319,7 @@ export default function Liubiao196() {
       y: origin.y + (target.y - origin.y) * progress
     };
   });
-  const transferMarkers = state.transfers.map((transfer) => {
+  const transferMarkers = state.transfers.filter((transfer) => transfer.factionId === player.id).map((transfer) => {
     const route = transfer.route.map((cityId) => state.cities.find((city) => city.id === cityId)!);
     const routeDays = route.slice(1).reduce((total, target, index) => {
       const source = route[index]!;
@@ -249,7 +345,7 @@ export default function Liubiao196() {
     }
     return { ...transfer, route, x, y };
   });
-  const personTransferMarkers = state.personTransfers.map((transfer) => {
+  const personTransferMarkers = state.personTransfers.filter((transfer) => transfer.factionId === player.id).map((transfer) => {
     const route = transfer.route.map((cityId) => state.cities.find((city) => city.id === cityId)!);
     return { ...transfer, person: state.persons.find((person) => person.id === transfer.personId)!, route, ...getRouteMarkerPosition(route, transfer.remainingDays) };
   });
@@ -259,11 +355,20 @@ export default function Liubiao196() {
     if (!source || !road || target.ownerFactionId === player.id) return [];
     const troops = campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy;
     const minimumFood = getLiubiao196CampaignFoodRequirement(state, source.id, target.id, troops);
+    if (minimumFood > player.resources.food) return [];
     const commander = state.persons.find((person) => person.id === campaignDraft.commanderId);
     const attack = Math.floor(troops * (1 + (commander?.leadership ?? 0) / 100));
     const defense = target.fixedGarrison + target.movableGarrison + Math.floor(target.fixedGarrison * target.fort / 100);
     return [{ city: target, days: road[2], troops, minimumFood, attack, defense, expectedWin: attack >= defense }];
   }) : [];
+  const defaultCampaignFood = (sourceCityId: string, troops: number) => {
+    const minimumForLongestRoute = state.cities.reduce((maximum, target) => {
+      const adjacent = liubiao196Roads.some(([from, to]) => from === sourceCityId && to === target.id || to === sourceCityId && from === target.id);
+      if (!adjacent || target.ownerFactionId === player.id) return maximum;
+      return Math.max(maximum, getLiubiao196CampaignFoodRequirement(state, sourceCityId, target.id, troops));
+    }, 0);
+    return Math.min(player.resources.food, minimumForLongestRoute);
+  };
   const transferTargetPreviews = transferDraft ? state.cities.flatMap((target) => {
     const route = getLiubiao196FriendlyRoute(state, player.id, transferDraft.fromCityId, target.id);
     if (!route) return [];
@@ -291,9 +396,19 @@ export default function Liubiao196() {
       setMessage('请选择与出发城市相邻的敌方城市，或取消出征编组。');
       return;
     }
-    dispatch({ type: 'launch-campaign', factionId: player.id, ...campaignDraft, targetCityId: cityId });
-    setCampaignDraft(null);
-    selectCity(cityId);
+    if (!campaignTargetPreviews.some((preview) => preview.city.id === target.id)) {
+      setMessage('该出征路线所需粮草超出势力库存。');
+      return;
+    }
+    const minimumFood = getLiubiao196CampaignFoodRequirement(state, source.id, target.id, campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy);
+    if (campaignDraft.food < minimumFood) {
+      setMessage(`${target.name}至少需要${minimumFood.toLocaleString()}粮草，请取消编组并调整。`);
+      return;
+    }
+    if (dispatch({ type: 'launch-campaign', factionId: player.id, ...campaignDraft, targetCityId: cityId })) {
+      setCampaignDraft(null);
+      selectCity(cityId);
+    }
   };
 
   const save = (slot: number) => {
@@ -324,6 +439,20 @@ export default function Liubiao196() {
           <dl className="topbar-ledger stats">
             <div><dt>势力</dt><dd>{player.name}</dd></div><div><dt>黄金</dt><dd>{player.resources.gold.toLocaleString()}</dd></div>
             <div><dt>粮草</dt><dd>{player.resources.food.toLocaleString()}</dd></div><div><dt>郡县</dt><dd>{playerCities.length}</dd></div>
+            <div className={`ambition-status${state.ambition.status === 'completed' ? ' is-completed' : ''}`} data-testid="ambition-status">
+              <dt>野望</dt><dd>{state.ambition.title}</dd>
+              {ambitionProgress && <small>
+                进度 {ambitionProgress.current} / {ambitionProgress.target}
+                {'targetRegion' in state.ambition && state.ambition.targetRegion ? ` · ${provinceNames[state.ambition.targetRegion]}` : ''}
+              </small>}
+              {ambitionReward && <small>
+                奖励 {[
+                  ambitionReward.gold ? `金钱 +${ambitionReward.gold}` : '',
+                  ambitionReward.food ? `粮草 +${ambitionReward.food}` : '',
+                  ambitionReward.reputation ? `名望 +${ambitionReward.reputation}` : ''
+                ].filter(Boolean).join('、')}
+              </small>}
+            </div>
           </dl>
           <div className="topbar-tools">
             <details className="save-drop">
@@ -354,28 +483,37 @@ export default function Liubiao196() {
           }} onPointerCancel={() => setDragStart(null)}>
             <div className="map-world" style={{ transform: `translate(${mapPan.x}px, ${mapPan.y}px) scale(${mapZoom})` }}>
               <svg className="atlas-map" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="天下九州战略地图">
-                <path className="atlas-river" d="M9 29 C24 23 31 35 43 29 S63 25 77 30 S90 28 97 25" />
-                <path className="atlas-river atlas-river-small" d="M15 49 C27 45 34 52 42 57 S57 65 64 72 S79 78 91 84" />
-                <path className="atlas-river-glint" d="M9 29 C24 23 31 35 43 29 S63 25 77 30 S90 28 97 25" />
-                <path className="atlas-river-glint atlas-river-small-glint" d="M15 49 C27 45 34 52 42 57 S57 65 64 72 S79 78 91 84" />
+                {knownCityIds.size === state.cities.length && <>
+                  <path className="atlas-river" d="M9 29 C24 23 31 35 43 29 S63 25 77 30 S90 28 97 25" />
+                  <path className="atlas-river atlas-river-small" d="M15 49 C27 45 34 52 42 57 S57 65 64 72 S79 78 91 84" />
+                  <path className="atlas-river-glint" d="M9 29 C24 23 31 35 43 29 S63 25 77 30 S90 28 97 25" />
+                  <path className="atlas-river-glint atlas-river-small-glint" d="M15 49 C27 45 34 52 42 57 S57 65 64 72 S79 78 91 84" />
+                </>}
                 {liubiao196Roads.map(([from, to]) => {
+                  if (!knownCityIds.has(from) || !knownCityIds.has(to)) return null;
                   const start = state.cities.find((city) => city.id === from)!;
                   const end = state.cities.find((city) => city.id === to)!;
                   return <g key={`${from}-${to}`}><line className="atlas-road-halo" x1={start.x} y1={start.y} x2={end.x} y2={end.y} /><line className="atlas-road" x1={start.x} y1={start.y} x2={end.x} y2={end.y} /></g>;
                 })}
               </svg>
-              {state.cities.map((city) => {
+              {mapCityViews.map((city) => {
                 const targetPreview = campaignTargetPreviews.find((preview) => preview.city.id === city.id);
                 const transferTargetPreview = transferTargetPreviews.find((preview) => preview.city.id === city.id);
                 const unavailableDuringDraft = Boolean(campaignDraft && !targetPreview || transferDraft && !transferTargetPreview);
+                const ownerName = city.intelligence.status === 'current'
+                  ? state.factions.find((faction) => faction.id === city.ownerFactionId)?.name ?? city.ownerFactionId
+                  : city.intelligence.report?.ownerFactionName ?? '未知势力';
+                const observationDate = city.intelligence.report?.observedDate;
                 return <button
                 key={city.id} type="button" disabled={unavailableDuringDraft} className={`liubiao-city ${city.id === selectedCity.id ? 'is-selected' : ''}${targetPreview || transferTargetPreview ? ' is-campaign-target' : ''}`}
-                style={{ left: `${city.x}%`, top: `${city.y}%`, '--faction-color': factionColor[city.ownerFactionId] } as React.CSSProperties}
+                style={{ left: `${city.x}%`, top: `${city.y}%`, '--faction-color': factionColor[city.ownerFactionId] ?? '#70756f' } as React.CSSProperties}
                 aria-label={city.name} aria-pressed={city.id === selectedCity.id} title={transferDraft && transferTargetPreview
                   ? `${city.name} · 己方路线 ${transferTargetPreview.route.map((routeCityId) => state.cities.find((item) => item.id === routeCityId)?.name).join(' → ')} · ${transferTargetPreview.days}日 · 粮草 ${transferTargetPreview.minimumFood}`
                   : targetPreview
                   ? `${city.name} · ${targetPreview.days}日行军 · 粮草至少 ${targetPreview.minimumFood} · 我方战力 ${targetPreview.attack} / 敌方守军 ${targetPreview.defense} · ${targetPreview.expectedWin ? '按当前规则预计胜利' : '按当前规则预计失败'}`
-                  : `${city.name} · ${state.factions.find((faction) => faction.id === city.ownerFactionId)?.name ?? city.ownerFactionId}`}
+                  : city.intelligence.status === 'current'
+                    ? `${city.name} · ${ownerName}`
+                    : `${city.name} · ${ownerName} · ${city.intelligence.status === 'unknown' ? '情报数值未知' : `观测于${observationDate?.year}年${observationDate?.month}月${observationDate?.day}日 · ${city.intelligence.status === 'expired' ? '情报已过期，局势可能变化' : '近期情报'}`}`}
                 onClick={() => selectMapCity(city.id)}><span className="city-marker" aria-hidden="true" />{city.name}</button>;
               })}
               {campaignMarkers.map((army) => <div
@@ -422,7 +560,7 @@ export default function Liubiao196() {
             </> : campaignDraft ? <>
               <strong>{state.cities.find((city) => city.id === campaignDraft.fromCityId)?.name}出征编组</strong>
               <span>兵力 {(campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy).toLocaleString()} · 粮草 {campaignDraft.food.toLocaleString()}</span>
-              <span>可选目标：{campaignTargetPreviews.length ? campaignTargetPreviews.map((preview) => `${preview.city.name}（${preview.days}日，最低粮草 ${preview.minimumFood}，战力 ${preview.attack}/${preview.defense}，${preview.expectedWin ? '预计胜利' : '预计失败'}）`).join('、') : '无相邻敌城'}</span>
+              <span>可选目标：{campaignTargetPreviews.length ? campaignTargetPreviews.map((preview) => `${preview.city.name}（${preview.days}日，最低粮草 ${preview.minimumFood}，战力 ${preview.attack}/${preview.defense}，${preview.expectedWin ? '预计胜利' : '预计失败'}）`).join('、') : '无相邻且粮草充足的敌城'}</span>
               <button type="button" onClick={() => { setCampaignDraft(null); setMessage('已取消出征编组。'); }}>取消出征</button>
             </> : message}</p>
           </section>
@@ -430,7 +568,9 @@ export default function Liubiao196() {
           {panelMode && <section key={`${panelMode}-${panelMode === 'city' ? selectedCity.id : selectedFaction.id}`} className={`city-province-panel object-panel ${panelMode === 'city' ? 'is-city-view' : 'is-country-view'}`} role="dialog" aria-modal="false" aria-label={panelMode === 'city' ? `${selectedCity.name}城市详情` : `${selectedFaction.name}势力详情`}>
             <header className="city-province-header">
               <div>
-                {panelMode === 'city' ? <><div className="province-heading"><span>城市详情</span><span>{provinceNames[selectedCity.region]}</span></div><h2>{selectedCity.name}</h2><button className="province-owner province-owner-link" type="button" onClick={() => openFactionPanel(selectedCity.ownerFactionId)} title="查看所属势力"><i style={{ backgroundColor: factionColor[selectedCity.ownerFactionId] }} />{selectedOwner?.name ?? selectedCity.ownerFactionId}</button></> : <><div className="province-heading"><span>势力详情</span><span>汉末群雄</span></div><h2>{selectedFaction.name}</h2><p className="province-owner"><i style={{ backgroundColor: factionColor[selectedFaction.id] }} />{selectedFaction.doctrine === 'wangdao' ? '王道' : selectedFaction.doctrine === 'badao' ? '霸道' : selectedFaction.doctrine === 'wodao' ? '我道' : '地方势力'}</p></>}
+                {panelMode === 'city' ? <><div className="province-heading"><span>城市详情</span><span>{provinceNames[selectedCity.region]}</span></div><h2>{selectedCity.name}</h2>{selectedCityCurrent
+                  ? <button className="province-owner province-owner-link" type="button" onClick={() => openFactionPanel(selectedCity.ownerFactionId)} title="查看所属势力"><i style={{ backgroundColor: factionColor[selectedCity.ownerFactionId] ?? '#70756f' }} />{selectedCityOwnerName}</button>
+                  : <p className="province-owner"><i style={{ backgroundColor: factionColor[selectedCity.ownerFactionId] ?? '#70756f' }} />{selectedCityOwnerName}</p>}</> : <><div className="province-heading"><span>势力详情</span><span>汉末群雄</span></div><h2>{selectedFaction.name}</h2><p className="province-owner"><i style={{ backgroundColor: factionColor[selectedFaction.id] }} />{selectedFaction.doctrine === 'wangdao' ? '王道' : selectedFaction.doctrine === 'badao' ? '霸道' : selectedFaction.doctrine === 'wodao' ? '我道' : '地方势力'}</p></>}
               </div>
               <button className="city-province-close" type="button" aria-label={panelMode === 'city' ? '关闭城市详情' : '关闭势力详情'} onClick={() => setPanelMode(null)}>×</button>
               <nav className="object-mode-switcher" aria-label="详情面板模式">
@@ -439,6 +579,8 @@ export default function Liubiao196() {
               </nav>
             </header>
             {panelMode === 'city' ? <div className="city-province-body">
+              {selectedCityCurrent ? <>
+              {selectedCityReport && <p className="city-province-note">情报来源：{selectedCityReport.source === 'own-city' ? '己方城市' : selectedCityReport.source === 'person-location' ? '人物所在城市' : '相邻城市'} · 观测于{selectedCityReport.observedDate.year}年{selectedCityReport.observedDate.month}月{selectedCityReport.observedDate.day}日</p>}
               <dl className="province-ledger">
                 <div><dt>守军</dt><dd>{(selectedCity.fixedGarrison + selectedCity.movableGarrison).toLocaleString()}</dd></div>
                 <div><dt>城防</dt><dd>{selectedCity.fort}</dd></div>
@@ -450,8 +592,65 @@ export default function Liubiao196() {
               <div className="city-province-yields"><span>预计税收 <strong>{selectedCityYields.gold}</strong> 金 / 月</span><span>粮草产出 <strong>{selectedCityYields.food}</strong> / 月</span>
               </div>
               <details className="panel-group" open><summary>驻守人物 <span>{selectedCityOfficers.length}</span></summary>
-                {selectedCityOfficers.length ? <ul className="city-officer-list">{selectedCityOfficers.map((person) => <li key={person.id}><strong>{person.name}{person.office === 'administrator' ? ' · 太守' : ''}</strong><span>统 {person.leadership} · 政 {person.politics} · 忠 {person.loyalty}</span></li>)}</ul> : <p className="city-province-note">暂无驻守人物。</p>}
+                {selectedCityOfficers.length ? <ul className="city-officer-list">{selectedCityOfficers.map((person) => <li key={person.id}><strong>{person.name}{person.office === 'administrator' ? ' · 太守' : ''}</strong><span>{getLiubiao196PersonAge(person, state.date)}岁 · {person.health === 'healthy' ? '健康' : person.health === 'ill' ? '患病' : '重病'} · 统 {getLiubiao196EffectiveAttribute(person, 'leadership')} · 政 {getLiubiao196EffectiveAttribute(person, 'politics')} · 忠 {person.loyalty}</span></li>)}</ul> : <p className="city-province-note">暂无驻守人物。</p>}
               </details>
+              {selectedCity.id === playerCharacter.cityId && <details className="panel-group" open>
+                <summary>人物详情与家庭</summary>
+                <p className="city-province-note">{playerCharacter.name} · {getLiubiao196PersonAge(playerCharacter, state.date)}岁 · {playerCharacter.health === 'healthy' ? '健康' : playerCharacter.health === 'ill' ? '患病' : '重病'}{playerCharacter.spouseId ? ` · 配偶 ${state.persons.find((person) => person.id === playerCharacter.spouseId)?.name ?? playerCharacter.spouseId}` : ' · 未婚'}</p>
+                <p className="city-province-note">子女：{familyChildren.length}</p>
+                {familyChildren.length > 0 && <ul className="faction-person-list">{familyChildren.map((child) => <li key={child.id}>
+                  <strong>{child.name}</strong>
+                  <span>{getLiubiao196PersonAge(child, state.date)}岁 · {child.sex === 'female' ? '女' : '男'} · {child.health === 'healthy' ? '健康' : child.health === 'ill' ? '患病' : '重病'} · {child.lineage === 'legitimate' ? '嫡出' : child.lineage === 'concubine' ? '庶出' : '无'}{child.adoptiveParentId === playerCharacter.id ? ' · 养子女' : ''}{child.educationFocus ? ` · ${educationFocuses.find((focus) => focus.id === child.educationFocus)?.label}` : ''}</span>
+                  {playerCharacter.id === state.rulerPersonId && child.factionId === playerCharacter.factionId && child.status === 'alive'
+                    && getLiubiao196PersonAge(child, state.date) >= 7 && getLiubiao196PersonAge(child, state.date) <= 15 && <form className="panel-form" key={child.educationFocus ?? 'unset'} onSubmit={(event) => {
+                      event.preventDefault();
+                      dispatch({ type: 'set-education-focus', targetPersonId: child.id,
+                        focus: String(new FormData(event.currentTarget).get('educationFocus')) as NonNullable<typeof child.educationFocus> });
+                    }}>
+                    <label>教育重点 <select name="educationFocus" defaultValue={child.educationFocus ?? ''}>
+                      <option value="" disabled>未设定</option>
+                      {educationFocuses.map((focus) => <option key={focus.id} value={focus.id}>{focus.label}</option>)}
+                    </select></label>
+                    <button className="province-action" type="submit">设定重点</button>
+                  </form>}
+                </li>)}</ul>}
+                {playerCharacter.status === 'alive' && playerCharacter.health !== 'severe' && getLiubiao196PersonAge(playerCharacter, state.date) >= 18
+                  && playerCharacter.spouseId === null && (marriageCandidates.length > 0 ? <form className="panel-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    const targetPersonId = String(new FormData(event.currentTarget).get('marriageTarget'));
+                    dispatch({ type: 'marry-person', targetPersonId });
+                  }}>
+                    <label>正式婚配对象 <select name="marriageTarget">{marriageCandidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {getLiubiao196PersonAge(person, state.date)}岁</option>)}</select></label>
+                    <button className="province-action" type="submit">确认婚配</button>
+                  </form> : <p className="city-province-note">暂无符合条件的婚配对象。</p>)}
+                <p className="city-province-note">妾室：{playerCharacter.concubineIds.map((id) => state.persons.find((person) => person.id === id)?.name ?? id).join('、') || '无'}</p>
+                <details className="panel-group"><summary>已知记忆 <span>{recentPlayerMemories.length}</span></summary>
+                  {recentPlayerMemories.length > 0 ? <ul className="faction-person-list">{recentPlayerMemories.map((memory) => {
+                    const actors = [memory.actorPersonId, memory.targetPersonId].filter((id): id is string => id !== null)
+                      .map((id) => state.persons.find((person) => person.id === id)?.name ?? id);
+                    return <li key={memory.id}><strong>{memoryEventLabels[memory.eventType]}</strong>
+                      <span>{memory.date.year}-{String(memory.date.month).padStart(2, '0')}-{String(memory.date.day).padStart(2, '0')} · {actors.join(' / ') || '公开事件'} · {memory.source === 'witnessed' ? '亲历' : memory.source === 'visible' ? '视野' : '公开'}</span>
+                    </li>;
+                  })}</ul> : <p className="city-province-note">暂无已知记忆。</p>}
+                </details>
+                {playerCharacter.status === 'alive' && playerCharacter.health !== 'severe' && getLiubiao196PersonAge(playerCharacter, state.date) >= 18
+                  && playerCharacter.sex === 'male' && playerCharacter.spouseId !== null && playerCharacter.concubineIds.length < 3
+                  && (concubineCandidates.length > 0 ? <form className="panel-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    dispatch({ type: 'take-concubine', targetPersonId: String(new FormData(event.currentTarget).get('concubineTarget')) });
+                  }}>
+                    <label>纳妾对象 <select name="concubineTarget">{concubineCandidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {getLiubiao196PersonAge(person, state.date)}岁</option>)}</select></label>
+                    <button className="province-action" type="submit">纳为妾室</button>
+                  </form> : <p className="city-province-note">暂无符合条件的纳妾对象。</p>)}
+                {playerCharacter.id === state.rulerPersonId && playerCharacter.status === 'alive' && playerCharacter.health !== 'severe'
+                  && !travelingPersonIds.has(playerCharacter.id) && (adoptableChildren.length > 0 ? <form className="panel-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    dispatch({ type: 'adopt-child', targetPersonId: String(new FormData(event.currentTarget).get('adoptionTarget')) });
+                  }}>
+                    <label>收养对象 <select name="adoptionTarget">{adoptableChildren.map((person) => <option key={person.id} value={person.id}>{person.name} · {getLiubiao196PersonAge(person, state.date)}岁</option>)}</select></label>
+                    <button className="province-action" type="submit">收为养子女</button>
+                  </form> : <p className="city-province-note">暂无符合条件的收养对象。</p>)}
+              </details>}
               {selectedCity.ownerFactionId === player.id && <>
                 <button className="province-action" type="button" onClick={() => setActionModal('internal')}>内政</button>
                 <button className="province-action" type="button" onClick={() => setActionModal('military')}>军事</button>
@@ -472,13 +671,13 @@ export default function Liubiao196() {
                     <label>执行人物 <select name="officer">{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
                     <button className="province-action" type="submit" disabled={!recruitmentValid}>确认征兵</button>
                   </form>
-                  <form className="panel-form" onSubmit={(event) => {
+                  {appointableCityOfficers.length > 0 ? <form className="panel-form" onSubmit={(event) => {
                     event.preventDefault();
                     dispatch({ type: 'appoint', factionId: player.id, cityId: selectedCity.id, personId: String(new FormData(event.currentTarget).get('person')), office: 'administrator' });
                   }}>
-                    <strong>任命太守</strong><label>人物 <select name="person">{playerPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+                    <strong>任命太守</strong><label>人物 <select name="person">{appointableCityOfficers.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
                     <button className="province-action" type="submit">确认任命</button>
-                  </form>
+                  </form> : <p className="city-province-note">本城没有可任命的本方人物。</p>}
                   {movableCityOfficers.length > 0 && personMoveDestinations.length > 0 && <form className="panel-form" onSubmit={(event) => {
                     event.preventDefault();
                     const values = new FormData(event.currentTarget);
@@ -525,8 +724,8 @@ export default function Liubiao196() {
                     const navy = Number(values.get('navy'));
                     const food = Number(values.get('food'));
                     const troops = infantry + cavalry + navy;
-                    const minimumFood = getLiubiao196CampaignFoodRequirement(state, selectedCity.id, selectedCity.id, troops);
-                    if (troops === 0 || troops > selectedCity.movableGarrison || food < minimumFood) {
+                    if (!Number.isInteger(food) || food < 1 || food > player.resources.food
+                      || troops === 0 || troops > selectedCity.movableGarrison) {
                       setMessage('出征兵力或粮草不足，请调整编组。');
                       return;
                     }
@@ -535,28 +734,87 @@ export default function Liubiao196() {
                     setActionModal(null);
                     setMessage(`已从${selectedCity.name}编组，请在地图上选择相邻敌方城市。`);
                   }}>
-                    <strong>出征 · 可调守军 {selectedCity.movableGarrison.toLocaleString()} · 粮草按 1 计 / 人</strong>
+                    <strong>出征 · 可调守军 {selectedCity.movableGarrison.toLocaleString()} · 粮草按目标路线计算</strong>
                     <label>主将 <select name="commander">{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
                     <label>副将 <select name="deputy" defaultValue={actionPersons[1]?.id ?? actionPersons[0].id}>{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
                     <label>步军 <input name="infantry" type="number" min="0" max={selectedCity.movableGarrison} step="1" defaultValue={Math.min(600, selectedCity.movableGarrison)} required /></label>
                     <label>马军 <input name="cavalry" type="number" min="0" max={selectedCity.movableGarrison} step="1" defaultValue="0" required /></label>
                     <label>水军 <input name="navy" type="number" min="0" step="1" defaultValue="0" required /></label>
-                    <label>粮草 <input name="food" type="number" min="1" step="1" defaultValue={Math.min(getLiubiao196CampaignFoodRequirement(state, selectedCity.id, selectedCity.id, Math.min(600, selectedCity.movableGarrison)), player.resources.food)} required /></label>
+                    <label>粮草 <input name="food" type="number" min="1" max={player.resources.food} step="1" defaultValue={defaultCampaignFood(selectedCity.id, Math.min(600, selectedCity.movableGarrison))} required /></label>
                     <button className="province-action" type="submit">编组并选择地图目标</button>
-                  </form> : <p className="city-province-note" role="status">{selectedCity.movableGarrison <= 0 ? '当前没有可调动守军，请先在“内政”中征兵后再编组出征。' : '没有可用武将，暂时无法编组出征。'}</p>}
+                  </form> : <section className="panel-form" aria-label="出征">
+                    <strong>出征</strong>
+                    {selectedCity.movableGarrison <= 0 ? <>
+                      <p className="city-province-note" role="status">当前没有可出征的可调守军。先征募守军，再返回此处编组。</p>
+                      <button className="province-action" type="button" onClick={() => setActionModal('internal')}>前往内政征募</button>
+                    </> : <p className="city-province-note" role="status">没有可用武将，暂时无法编组出征。</p>}
+                  </section>}
                   {campaignDraft && <button className="province-action" type="button" onClick={() => setCampaignDraft(null)}>取消编组</button>}
                   {transferDraft && <button className="province-action" type="button" onClick={() => setTransferDraft(null)}>取消调动</button>}
                   <p className="command-modal-status" role="status">{message}</p>
                 </ActionDialog>}
               </>}
               <button className="province-action" type="button" onClick={() => { setSelectedFactionId(selectedCity.ownerFactionId); setActionModal('diplomacy'); }}>外交</button>
+                </> : <section className="intelligence-report" aria-label="城市情报">
+                  <h3>{selectedCityReport ? selectedCity.intelligence.status === 'expired' ? '过期情报' : '近期情报'
+                    : selectedCity.intelligence.everObserved ? '情报未知' : '尚未获得情报'}</h3>
+                  {selectedCityReport ? <>
+                    <p>来源：{selectedCityReport.source === 'own-city' ? '己方城市' : selectedCityReport.source === 'person-location' ? '人物所在城市' : '相邻城市'} · 观测于{selectedCityReport.observedDate.year}年{selectedCityReport.observedDate.month}月{selectedCityReport.observedDate.day}日</p>
+                    {selectedCity.intelligence.status === 'expired' && <p role="status">报告已过期，城市局势可能已经变化。</p>}
+                    <dl className="province-ledger">
+                      <div><dt>观测归属</dt><dd>{selectedCityReport.ownerFactionName}</dd></div>
+                      <div><dt>观测守军</dt><dd>{(selectedCityReport.fixedGarrison + selectedCityReport.movableGarrison).toLocaleString()}</dd></div>
+                      <div><dt>观测城防</dt><dd>{selectedCityReport.fort}</dd></div>
+                      <div><dt>观测人口</dt><dd>{selectedCityReport.population.toLocaleString()}</dd></div>
+                      <div><dt>观测土地</dt><dd>{selectedCityReport.land}</dd></div>
+                    </dl>
+                  </> : <p role="status">{selectedCity.intelligence.everObserved
+                    ? '最近一次报告已超过 90 日，城市数值未知。'
+                    : '该城市尚未被观测，归属与城市数值未知。'}</p>}
+                </section>}
             </div> : <div className="city-province-body faction-province-body">
-              <div className="faction-panel-summary"><div><span>治下城池</span><strong>{factionCities.length}</strong></div><div><span>军队</span><strong>{factionArmies.length}</strong></div><div><span>人物</span><strong>{factionPersons.length}</strong></div></div>
+              <div className="faction-panel-summary"><div><span>{selectedFaction.id === player.id ? '治下城池' : '已知城池'}</span><strong>{factionCities.length}</strong></div><div><span>军队</span><strong>{selectedFaction.id === player.id ? factionArmies.length : '未知'}</strong></div><div><span>人物</span><strong>{selectedFaction.id === player.id ? factionPersons.length : '未知'}</strong></div></div>
               {selectedFaction.id === player.id && <button className="province-action muster-order-open" type="button" onClick={() => setIsMusterModalOpen(true)}>
                 颁布全境征兵令 <span>按城分配 · 动员上限 {liubiao196MaxMobilizedPopulationPercent}%</span>
               </button>}
-              <details className="panel-group" open><summary>势力概览</summary><dl className="province-ledger"><div><dt>黄金</dt><dd>{selectedFaction.resources.gold.toLocaleString()}</dd></div><div><dt>粮草</dt><dd>{selectedFaction.resources.food.toLocaleString()}</dd></div>{selectedFaction.id === player.id && <div><dt>官制品级</dt><dd>{state.court.rank}</dd></div>}</dl></details>
-              <details className="panel-group" open><summary>人物与官职 <span>{factionPersons.length}</span></summary><ul className="faction-person-list">{factionPersons.map((person) => <li key={person.id}><strong>{person.name}</strong><span>{state.cities.find((city) => city.id === person.cityId)?.name ?? '在野'}{person.office === 'administrator' ? ' · 太守' : ''}</span></li>)}</ul></details>
+              {selectedFaction.id === player.id
+                ? <details className="panel-group" open><summary>势力概览</summary><dl className="province-ledger"><div><dt>黄金</dt><dd>{selectedFaction.resources.gold.toLocaleString()}</dd></div><div><dt>粮草</dt><dd>{selectedFaction.resources.food.toLocaleString()}</dd></div><div><dt>官制品级</dt><dd>{state.court.rank}</dd></div></dl></details>
+                : <p className="city-province-note">该势力的资源与人物详情尚无情报。</p>}
+              {selectedFaction.id === player.id && <details className="panel-group" open><summary>人物与官职 <span>{factionPersons.length}</span></summary><ul className="faction-person-list">{factionPersons.map((person) => <li key={person.id}><strong>{person.name}</strong><span>{state.cities.find((city) => city.id === person.cityId)?.name ?? '在野'} · {officeLabels[person.office]} · {getLiubiao196PersonAge(person, state.date)}岁 · {person.health === 'healthy' ? '健康' : person.health === 'ill' ? '患病' : '重病'}{person.spouseId ? ` · 配偶 ${state.persons.find((relative) => relative.id === person.spouseId)?.name ?? person.spouseId}` : ''}</span></li>)}</ul></details>}
+              {selectedFaction.id === player.id && state.playerPersonId === selectedFaction.rulerPersonId && <details className="panel-group" open>
+                <summary>官职任免</summary>
+                <ul className="faction-person-list">{courtOffices.map((office) => {
+                  const official = factionPersons.find((person) => person.office === office.id);
+                  return <li key={office.id}>
+                    <strong>{office.label}</strong><span>{official?.name ?? '空缺'} · {official ? state.cities.find((city) => city.id === official.cityId)?.name : '待任命'}</span>
+                    {official && <button className="province-action" type="button" onClick={() => dispatch({
+                      type: 'appoint', factionId: selectedFaction.id, personId: official.id, cityId: official.cityId, office: 'none'
+                    })}>免职</button>}
+                    {appointableFactionOfficers.length > 0 && <form className="panel-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      const personId = String(new FormData(event.currentTarget).get('person'));
+                      const candidate = appointableFactionOfficers.find((person) => person.id === personId);
+                      if (candidate) dispatch({ type: 'appoint', factionId: selectedFaction.id, personId, cityId: candidate.cityId, office: office.id });
+                    }}>
+                      <label>任命人选 <select name="person">{appointableFactionOfficers.map((person) => <option key={person.id} value={person.id}>{person.name} · {state.cities.find((city) => city.id === person.cityId)?.name}</option>)}</select></label>
+                      <button className="province-action" type="submit">任命{office.label}</button>
+                    </form>}
+                  </li>;
+                })}</ul>
+              </details>}
+              {selectedFaction.id === player.id && state.playerPersonId === selectedFaction.rulerPersonId && <details className="panel-group" open>
+                <summary>顾问建议 <span>{adviserRecommendations.length}</span></summary>
+                {adviserRecommendations.length > 0 ? <ul className="faction-person-list">{adviserRecommendations.map((recommendation) => {
+                  const adviser = factionPersons.find((person) => person.id === recommendation.adviserPersonId)!;
+                  const date = recommendation.observedDate;
+                  return <li key={recommendation.adviserPersonId}>
+                    <strong>{adviser.name} · {officeLabels[recommendation.office]}</strong>
+                    <span>{recommendation.actionId ?? '无可执行建议'} · 风险{recommendation.risk === 'low' ? '低' : recommendation.risk === 'medium' ? '中' : '高'} · 观测 {date.year}-{String(date.month).padStart(2, '0')}-{String(date.day).padStart(2, '0')}</span>
+                    <span>{recommendation.rationale}</span>
+                    {recommendation.command && <code>{JSON.stringify(recommendation.command)}</code>}
+                  </li>;
+                })}</ul> : <p className="city-province-note">暂无可用顾问。</p>}
+              </details>}
               <button className="province-action" type="button" onClick={() => setActionModal('diplomacy')}>外交</button>
             </div>}
           </section>
@@ -612,7 +870,7 @@ export default function Liubiao196() {
           </div>
         </footer>
         {actionModal === 'diplomacy' && <ActionDialog title={`${selectedFaction.name}外交`} onClose={() => setActionModal(null)}>
-          {selectedFaction.id === player.id ? <div className="panel-target-list">{state.factions.filter((faction) => faction.id !== player.id && state.cities.some((city) => city.ownerFactionId === faction.id)).map((faction) => <button type="button" key={faction.id} onClick={() => setSelectedFactionId(faction.id)}><i style={{ backgroundColor: factionColor[faction.id] }} />{faction.name}<span aria-hidden="true">›</span></button>)}</div> : <>
+          {selectedFaction.id === player.id ? <div className="panel-target-list">{state.factions.filter((faction) => faction.id !== player.id && currentlyKnownFactionIds.has(faction.id)).map((faction) => <button type="button" key={faction.id} onClick={() => setSelectedFactionId(faction.id)}><i style={{ backgroundColor: factionColor[faction.id] }} />{faction.name}<span aria-hidden="true">›</span></button>)}</div> : <>
             <button className="province-action" type="button" onClick={() => setSelectedFactionId(player.id)}>选择其他势力</button>
             {(['peace', 'alliance', 'marriage'] as const).map((action) => <button className="province-action" key={action} type="button" onClick={() => {
               if (dispatch({ type: 'propose-diplomacy', fromFactionId: player.id, toFactionId: selectedFaction.id, action })) setActionModal(null);
@@ -746,6 +1004,17 @@ export default function Liubiao196() {
               }}>
                 <strong>{choice.label}</strong><span>{choice.description}</span>
               </button>)}</div>
+            : visibleNotification.kind === 'succession-choice'
+              ? <div className="event-choice-list">{(visibleNotification.candidatePersonIds ?? []).map((candidateId) => {
+                const candidate = state.persons.find((person) => person.id === candidateId);
+                if (!candidate) return null;
+                const candidateFaction = state.factions.find((faction) => faction.id === candidate.factionId);
+                return <button className="event-choice-button" key={candidate.id} type="button" onClick={() => {
+                  dispatch({ type: 'choose-successor', personId: candidate.id });
+                }}>
+                  <strong>{candidate.name}</strong><span>{candidateFaction?.name ?? '在野'} · {state.cities.find((city) => city.id === candidate.cityId)?.name ?? candidate.cityId} · {getLiubiao196PersonAge(candidate, state.date)}岁 · {candidate.health === 'healthy' ? '健康' : candidate.health === 'ill' ? '患病' : '重病'}</span>
+                </button>;
+              })}</div>
             : <button type="button" onClick={() => {
               dispatch({ type: 'acknowledge-notification', notificationId: visibleNotification.id });
             }}>确认</button>}

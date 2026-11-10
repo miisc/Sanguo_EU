@@ -107,18 +107,18 @@
 |---|---|---|
 | rules | `00_scale.md` | 全系统共用的数量单位、百分数换算、取整、资源归属 |
 | rules | `01_time.md` | 日历、每日与月初结算顺序、暂停、确定性 |
-| rules | `02_map.md` | 城市节点、道路连接、通行与路线判定 |
+| rules | `02_map.md` | 城市节点、道路连接、通行路线、视野与情报时效 |
 | rules | `03_economy.md` | 人口、钱粮、治安与民生、秋收、征募、行军粮草、城市工程、安抚赈济与临时征税 |
 | rules | `04_military.md` | 出征结算、战力与训练度、防御、伤亡、占领与撤离、撤军、俘虏处置、训练守军 |
 | rules | `05_diplomacy.md` | 提议期限、回应时点、接受条件、条约效力、停战协议、赠礼、劝降与并入、借兵、断交 |
-| rules | `06_npc.md` | 非玩家势力的征募、训练与民生、任命、出征节奏，以及玩家任命太守 |
+| rules | `06_npc.md` | NPC 决策、征募、训练、官职任命与建议、人物记忆，以及玩家任命官职 |
 | rules | `07_events.md` | 历史与随机事件的检查、抽取、暂停、效果钳制 |
-| rules | `08_character.md` | 年龄、寿限、健康、疾病、死亡处理、君主继承与玩家接替 |
+| rules | `08_character.md` | 年龄、健康、疾病、家庭婚配、生育、教育、死亡处理、君主继承与玩家接替 |
 | rules | `09_ambition.md` | 野望持有者、生成、达成、奖励、失效与终止 |
-| rules | `10_identity.md` | 开局选择、身份判定与权限、名望、个人行动、登用与赠礼、起兵与自立 |
-| content | `01_world.md` | 196 年开局的城、势力、人物与初始数值，人物生卒年与剧本补充人物 |
+| rules | `10_identity.md` | 开局选择、身份判定与权限、名望、个人行动、登用与赠礼、起兵与自立；不含密谋行动 |
+| content | `01_world.md` | 196 年开局的城、势力、人物与初始数值，人物生卒年、性别、家庭关系与剧本补充人物 |
 | content | `02_events.md` | 历史事件清单、条件文案与固定结果 |
-| content | `03_scenarios.md` | `s196` / `s200` / `s208` 三个剧本的城市归属、势力、人物与指定继承人 |
+| content | `03_scenarios.md` | `s196` / `s200` / `s208` 三个剧本的城市归属、势力、人物、指定继承人与开局状态覆盖 |
 | content | `04_ambitions.md` | 野望类型、目标参数、奖励、权重与历史初始野望 |
 | design | `01_vision.md` | 产品形态、玩家身份、体验支柱、形态边界、体验轮廓与参照 |
 | design | `02_ui.md` | 信息架构、面板布局与交互形态 |
@@ -129,6 +129,21 @@
 | implementation | `02_rule_map.md` | 规则条目 ↔ 交互/动作/流程 ↔ 代码入口 ↔ 测试入口 ↔ 状态追踪 |
 | implementation | `03_data_contract.md` | 状态字段类型与范围、不变量、加载校验、版本迁移契约 |
 | tasks | `00_task_template.md` | 工单模板：规则/交互/动作/流程 ID、门禁命令、DoD |
+| tasks | `01_autumn_harvest.md` | 已完成任务记录：9 月秋收结算 |
+| tasks | `02_npc_office_appointments.md` | NPC 七类官职任免实现任务 |
+| tasks | `03_npc_adviser_suggestions.md` | 官员只读顾问建议实现任务 |
+| tasks | `04_family_marriage.md` | 人物正式婚配实现任务 |
+| tasks | `05_family_concubine_adoption.md` | 纳妾与收养实现任务 |
+| tasks | `06_childbirth.md` | 月初生育与子女创建实现任务 |
+| tasks | `07_child_education.md` | 子女教育重点设定实现任务 |
+| tasks | `08_deceased_campaign_commander.md` | 疾病死亡主将在途出征结算任务 |
+| tasks | `09_rulerless_factions.md` | 无君主势力 NPC 行动边界任务 |
+| tasks | `10_npc_event_memories.md` | 任命、外交、死亡与继承记忆任务 |
+| tasks | `11_battle_memories.md` | 战斗与占领记忆任务 |
+| tasks | `12_ruler_ambition_chain.md` | s196 君主野望链与每日判定实现任务 |
+| tasks | `13_campaign_march_food.md` | 按道路行军天数结算出征粮草任务 |
+| tasks | `14_friendly_campaign_arrival.md` | 出征抵达己方目标城时直接入城任务 |
+| tasks | `15_city_intelligence_fog.md` | 城市情报记录、视野与过期报告实现任务 |
 
 ## 4. 写作约定
 
@@ -137,7 +152,7 @@
 - 每条规则 MUST 有明确的输入、公式或判定条件；无法判定的措辞 MUST NOT 进入规则层。
 - 规则把某个主题交给其他层时 MUST 写明具体文件，MUST NOT 只写"另见其他文档"。
 - 引用 MUST 使用相对 `docs/` 的路径全名，例如 `rules/03_economy.md`、`content/02_events.md`；只写编号 MUST 视为无效引用。
-- 规则层的验收用例 MUST 以 `content/01_world.md` 的开局数据为输入；用例中出现的势力名、城市名与日期仅作举例，MUST NOT 在规则层定义场景内容。
+- 规则层涉及历史场景实体、数值或日期的验收用例 MUST 以 `content/01_world.md` 或对应剧本内容为输入；涉及规则生成实体（例如运行中出生的子女）的边界用例 MUST 使用规则明确生成的合成状态，MUST NOT 将测试用人物伪装成历史场景内容。规则用例 MUST NOT 在 `rules/` 定义新的场景内容。
 - 场景清单（城市、州归属、道路、事件清单）MUST 只在 `content/` 出现一次；`rules/` MUST 引用具体文件与小节，MUST NOT 复制表格。
 - 新增或修改文档后 MUST 通读一次，检查文档内部矛盾、跨文档冲突、与代码不符、验收歧义。
 - 规则与实现不一致时，MUST 以规则为准并记录差异；MUST NOT 用实现覆盖规则。

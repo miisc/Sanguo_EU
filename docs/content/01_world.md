@@ -326,6 +326,62 @@
 
 本节人物的所属势力与驻地由所在剧本的人物表决定，本文不重复列出；其身份按 `rules/10_identity.md` §1 由状态即时推导。
 
+[状态: 已确认][来源: 三国志人物史实与本项目场景设定][依据: 39 名人物的性别作为婚配资格判定数据，开局人物表与剧本补充人物均覆盖]
+
+## 3.9 人物性别
+
+本表覆盖 §3.5 的 32 名人物与 §3.8 的 7 名补充人物；婚配与生育判定见 `rules/08_character.md` §9–§10。
+
+| 人物 ID | 性别 |
+|---|---|
+| `cao-cao` | 男 |
+| `han-sui` | 男 |
+| `huang-zu` | 男 |
+| `jingnan-officer` | 男 |
+| `jingnan-commander` | 男 |
+| `kong-rong` | 男 |
+| `liu-bei` | 男 |
+| `cai-lady` | 女 |
+| `cai-mao` | 男 |
+| `kuai-yue` | 男 |
+| `liu-biao` | 男 |
+| `liu-cong` | 男 |
+| `liu-qi` | 男 |
+| `wen-pin` | 男 |
+| `liu-yan` | 男 |
+| `liu-yao` | 男 |
+| `lu-bu` | 男 |
+| `ma-teng` | 男 |
+| `qingzhou-commander` | 男 |
+| `sun-quan` | 男 |
+| `yuan-shao` | 男 |
+| `yuan-shu` | 男 |
+| `zhang-lu` | 男 |
+| `hu-che-er` | 男 |
+| `jia-xu` | 男 |
+| `zhang-xiu` | 男 |
+| `li-jue` | 男 |
+| `zhang-yang` | 男 |
+| `zhang-yan` | 男 |
+| `gong-sun-zan` | 男 |
+| `gong-sun-du` | 男 |
+| `shi-xie` | 男 |
+| `sun-ce` | 男 |
+| `zhou-yu` | 男 |
+| `guan-yu` | 男 |
+| `zhang-fei` | 男 |
+| `liu-zhang` | 男 |
+| `ma-chao` | 男 |
+| `gong-sun-kang` | 男 |
+
+## 3.10 196 年开局家庭关系
+
+下表为 `s196` 开局时已确认的婚姻关系；未列出的家庭关系不推定为存在。婚配状态规则见 `rules/08_character.md` §9。
+
+| 配偶 A | 配偶 B | 关系 |
+|---|---|---|
+| `liu-biao` | `cai-lady` | 正式婚姻 |
+
 ## 4. 州郡体系
 
 ### 4.1 十三州口径

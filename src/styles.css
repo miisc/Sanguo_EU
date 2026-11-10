@@ -650,6 +650,8 @@ button {
 .liubiao196-shell .topbar-ledger dd { color: #f0dfad; font-size: .9rem; }
 .liubiao196-shell .topbar-ledger .ambition-status dt { color: #e3c989; }
 .liubiao196-shell .topbar-ledger .ambition-status dd { color: #f4e5bc; }
+.liubiao196-shell .topbar-ledger .ambition-status { min-width: 180px; }
+.liubiao196-shell .topbar-ledger .ambition-status small { color: #c9bc9c; font-size: .6rem; white-space: nowrap; }
 .liubiao196-shell .topbar-ledger .ambition-status.is-completed { border-color: #c4a45c; background: linear-gradient(180deg, rgba(86, 65, 31, .78), rgba(49, 42, 28, .74)); }
 .liubiao196-shell .topbar-tools { gap: 4px; }
 .calendar-readout {

@@ -240,6 +240,15 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   await page.goto('/');
 
   await expect(page.getByRole('heading', { name: '三国志：刘表 196' })).toBeVisible();
+  const initial = createLiubiao196State(196);
+  const funded = serializeLiubiao196State({
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === 'liu-biao'
+      ? { ...faction, resources: { ...faction.resources, food: 6000 } } : faction)
+  });
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), funded);
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
   await page.getByRole('button', { name: '暂停' }).click();
   await expect(page.locator('.atlas-province')).toHaveCount(0);
   await expect(page.locator('.atlas-province-label')).toHaveCount(0);
@@ -262,7 +271,7 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   await page.getByRole('button', { name: '军事', exact: true }).click();
   const campaignForm = page.locator('.panel-form').filter({ hasText: '出征 · 可调守军' });
   await campaignForm.locator('input[name="infantry"]').fill('1200');
-  await campaignForm.locator('input[name="food"]').fill('1200');
+  await campaignForm.locator('input[name="food"]').fill('3600');
   await page.getByRole('button', { name: '编组并选择地图目标' }).click();
   const targetMap = page.locator('.map-stage');
   const wancheng = targetMap.getByRole('button', { name: '宛城' });

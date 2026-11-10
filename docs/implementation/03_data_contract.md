@@ -12,18 +12,21 @@
 
 ## 1. 顶层状态契约
 
-字段名与类型以 `Liubiao196State` 为准；集合字段均为只读数组，元素按 `id` 唯一。
+字段名与类型以 `Liubiao196State` 为准；集合字段均为只读数组，元素按 `id` 或本契约指定的领域复合键唯一。
 
 | 字段 | 类型 | 必填 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `version` | `16` | 是 | 当前格式版本；读档接受 4–16 并迁移为 16 | `rules/01_time.md` §8 |
+| `version` | `19` | 是 | 当前格式版本；读档接受 4–19 并迁移为 19 | `rules/01_time.md` §8 |
 | `seed` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `rngState` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `date` | `{ year, month, day }` | 是 | 公历合法日期 | `rules/01_time.md` §2 |
+| `scenarioId` | `'s196' \| 's200' \| 's208'` | 是 | 当前新局固定为 `s196`；加载校验仅接受 `s196` | `content/03_scenarios.md` |
 | `playerPersonId` | `string` | 是 | 必须存在于 `persons` | `content/01_world.md` §0 |
-| `rulerPersonId` | `string` | 是 | 必须存在于 `persons` | `content/02_events.md` §1.1 |
-| `designatedHeirPersonId` | `string` | 是 | 必须存在于 `persons` | `content/02_events.md` §1.1 |
-| `ambition` | `Ambition` | 是 | 见 §2.7 | 无（见 `implementation/01_architecture.md` §6.1） |
+| `rulerPersonId` | `string \| null` | 是 | 非空时必须存在于 `persons` | `content/02_events.md` §1.1 |
+| `designatedHeirPersonId` | `string \| null` | 是 | 非空时必须存在于 `persons` | `content/02_events.md` §1.1 |
+| `ambition` | `Ambition \| LegacyAmbition` | 是 | 玩家当前野望；见 §2.7 | `rules/09_ambition.md` |
+| `rulerAmbitions` | `Ambition[]` | 是 | 每名存活 NPC 君主恰有一条进行中野望；玩家君主不重复出现在此数组 | `rules/09_ambition.md` §1 |
+| `ambitionHistory` | `AmbitionRecord[]` | 是 | 完成与失效记录按解决日期顺序保留 | `rules/09_ambition.md` §2–§3 |
 | `historicalEvent` | `HistoricalEvent` | 是 | 荆州局势状态 | `rules/07_events.md` §2 |
 | `historicalEvents` | `HistoricalEventRecord[]` | 是 | 每条历史事件恰一条记录 | `rules/07_events.md` §2 |
 | `randomEventHistory` | `RandomEventRecord[]` | 是 | 至多一条 `pending` | `rules/07_events.md` §3–§4 |
@@ -34,13 +37,16 @@
 | `cities` | `City[]` | 是 | 至少 1 座城市 | `content/01_world.md` §3.3 |
 | `persons` | `Person[]` | 是 | 至少 1 名人物 | `content/01_world.md` §3.5 |
 | `personRelations` | `PersonRelation[]` | 是 | 双方人物必须存在 | 无 |
+| `familyHistory` | `FamilyRelationRecord[]` | 是 | 婚姻、妾室、收养的起止日期与双方人物 ID；记录不可覆盖 | `rules/08_character.md` §9 |
+| `personMemories` | `PersonMemory[]` | 是 | 每名观察者最多 100 条；观察者、可选人物/城市引用、事件类型、日期、来源、重要度和序号均经加载校验 | `rules/06_npc.md` §9 |
 | `armies` | `Army[]` | 是 | 可空 | `rules/04_military.md` |
 | `campaigns` | `Campaign[]` | 是 | 在途出征，可空 | `rules/04_military.md` |
 | `transfers` | `Transfer[]` | 是 | 在途调兵，可空 | `rules/02_map.md` §4 |
 | `personTransfers` | `PersonTransfer[]` | 是 | 在途人物调动，可空 | `rules/02_map.md` §4 |
 | `proposals` | `Proposal[]` | 是 | 外交提议，可空 | `rules/05_diplomacy.md` |
 | `treaties` | `Treaty[]` | 是 | 条约，可空 | `rules/05_diplomacy.md` |
-| `notifications` | `Notification[]` | 是 | `kind` 取 `battle-complete` / `diplomacy` / `event` / `ambition-complete` | `rules/01_time.md` §7 |
+| `intelligenceReports` | `IntelligenceReport[]` | 是 | 每个观察者/城市组合至多一条最新观测；详细结构见 §2.9 | `rules/02_map.md` §7 |
+| `notifications` | `Notification[]` | 是 | `kind` 取 `'battle-complete' \| 'diplomacy' \| 'event' \| 'ambition-complete' \| 'successor-choice' \| 'captivity' \| 'severe-illness'`；通知是否阻断以 `rules/01_time.md` §7 为准 | `rules/01_time.md` §7 |
 | `log` | `string[]` | 是 | 最多 500 条，按时间顺序 | `implementation/01_architecture.md` §3.1 |
 
 ## 2. 实体契约
@@ -77,14 +83,25 @@
 |---|---|---|
 | `id` | `string` | 唯一 |
 | `name` | `string` | 非空 |
+| `sex` | `'male' \| 'female'` | 与 `content/01_world.md` §3.9 一致；运行中不变 |
 | `factionId` | `string` | 必须存在于 `factions` |
 | `cityId` | `string` | 必须存在于 `cities` |
-| `office` | `'none' \| 'administrator'` | `administrator` 即太守 |
+| `office` | `'none' \| 'administrator' \| 'strategist' \| 'chief-of-staff' \| 'principal-clerk' \| 'regional-inspector' \| 'regional-clerk' \| 'staff-officer' \| 'general'` | `administrator` 即太守；同一人物至多一职 |
 | `leadership` / `might` / `intellect` / `politics` / `charisma` / `loyalty` | `number` | 整数，`0..100` |
+| `reputation` | `number` | 整数，`0..1000`；开局按 `rules/10_identity.md` §4 初始化，规则行动变化尚未接入 |
 | `status` | `'alive' \| 'deceased'` | 必填 |
 | `deathDate` | 日期 \| `null` | 合法日期或空 |
 | `successorId` | `string \| null` | 非空时必须存在于 `persons` |
 | `politicalBlocId` | 派系枚举 \| `null` | 非空时必须存在于 `politicalBlocs` |
+| `spouseId` | `string \| null` | 当前在世正妻/丈夫；双方互相引用；配偶死亡时清空，历史见 `familyHistory` |
+| `concubineIds` | `string[]` | 当前妾室 ID；至多 3 个，目标均为女性且关系唯一；目标死亡时移除，历史见 `familyHistory` |
+| `fatherId` / `motherId` | `string \| null` | 子女的生父、生母；非空时必须存在于 `persons` |
+| `birthOrder` | `number \| null` | 子女在同一母亲名下的出生序号，正整数；非子女为空 |
+| `adoptiveParentId` | `string \| null` | 养父母人物 ID；非空时须与子女同属一势力 |
+| `adoptionDate` | 日期 \| `null` | 收养日期；`adoptiveParentId` 非空时必填 |
+| `lineage` | `'none' \| 'legitimate' \| 'concubine'` | 非子女人物为 `none`；子女按出生时母亲关系设置 |
+| `educationFocus` | `'civil' \| 'martial' \| 'strategy' \| 'administration' \| 'diplomacy' \| null` | 年龄 7–15 岁时必填；其余年龄为空 |
+| `nextMemorySequence` | `number` | 正整数；每人下一个可分配的 NPC 记忆序号，初值为 1，裁剪记忆时不重置 |
 
 ### 2.4 Campaign
 
@@ -102,7 +119,8 @@
 
 | 字段 | 类型 | 约束 |
 |---|---|---|
-| `Proposal.action` / `Treaty.kind` | `'peace' \| 'alliance' \| 'marriage'` | 仅三种，对应求和 / 结盟 / 联姻 |
+| `Proposal.action` | `'peace' \| 'alliance' \| 'marriage' \| 'truce' \| 'submission' \| 'aid'` | 六种提议类型，对应求和 / 结盟 / 联姻 / 停战 / 劝降 / 借兵 |
+| `Treaty.kind` | `'peace' \| 'alliance' \| 'marriage'` | 仅三种永久条约；停战另存为有期限协议，劝降与借兵不生成条约 |
 | `fromFactionId` / `toFactionId` | `string` | 均存在于 `factions` 且不相同 |
 | `Proposal.daysRemaining` | `number` | 整数，`0..31` |
 | `Proposal.createdDate` / `Proposal.expiresDate` | 日期 | 合法日期 |
@@ -123,38 +141,48 @@
 
 | 字段 | 类型 | 约束 |
 |---|---|---|
-| `id` | `'unify-jingzhou' \| 'earn-merit' \| 'expand-territory'` | 枚举值限定 |
-| `title` | `string` | 非空 |
-| `status` | `'active' \| 'completed'` | 提交后的状态恒为 `active`（达成即被下一条替换） |
-| `completedDate` | 日期 \| `null` | `active` 时为空 |
-| `targetCityCount` | `number \| null` | `expand-territory` 时为正整数 |
-| `chain` | `number` | 正整数，每接续一条加 1 |
+| `holderPersonId` | `string` | 必须指向存活人物；当前君主野望必须指向玩家或一名 NPC 君主 |
+| `id` | `'AMB-L-01' \| 'AMB-L-02' \| 'AMB-L-03' \| 'AMB-L-04' \| 'AMB-L-05'` | 本实现支持的君主野望类型 |
+| `title` | `string` | 与 `content/04_ambitions.md` §1 的类型名称一致 |
+| `generatedIdentity` | `'ruler'` | 当前只实现君主野望 |
+| `generatedDate` | 日期 | 合法日期，且不得晚于当前日期 |
+| `chain` | `number` | 正整数；完成时递增，失效时不变 |
+| `targetRegion` | 州 \| `null` | `AMB-L-01` 必填；其他当前支持类型为空 |
+| `targetValue` | `number \| null` | `AMB-L-01` 为空；其余类型为正整数 |
+| `status` | `'active' \| 'completed' \| 'failed'` | 当前野望为 `active`；玩家死亡等待接替时允许终止为 `failed` |
+| `completedDate` | 日期 \| `null` | `active`/`failed` 时为空；`completed` 时为合法日期 |
 
-### 2.8 规则要求但尚未建模的字段
+`LegacyAmbition` 仅用于当前非君主玩家的既有 `'earn-merit'` 占位；它不属于已实现的武将/浪人野望规则。`AmbitionRecord` 保留已解决君主野望的完整参数、`completed`/`failed` 状态、解决日期与实际奖励（含好感）。NPC 君主野望以 `holderPersonId` 唯一。
 
-以下字段由 `rules/` 要求，当前 `Liubiao196State` 尚未包含。落地时 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。
+### 2.8 规则要求但尚未完整建模的字段
+
+以下字段由 `rules/` 要求，当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。
 
 | 字段 | 所属实体 | 类型 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `birthYear` | Person | `number` | 整数，取自 `content/01_world.md` §3.7 | `rules/08_character.md` §2 |
-| `deathYear` | Person | `number \| null` | 整数或空；空表示寿限按出生年 + 65 计算 | `rules/08_character.md` §2 |
-| `health` | Person | `'healthy' \| 'ill' \| 'severe'` | 开局为 `healthy`；重病不得任主将、副将或太守候选 | `rules/08_character.md` §3–§4 |
-| `rulerPersonId` | Faction | `string \| null` | 必须存在于 `persons`；`null` 表示无君主势力。当前只有顶层 `rulerPersonId` 记录玩家势力君主，需扩展到每个势力 | `content/01_world.md` §3.4、`rules/08_character.md` §6 |
-| `ambitionHistory` | 顶层 | `AmbitionRecord[]` | 已完成与已失效野望的逐条记录：类型、参数、完成或失效日期、所得奖励 | `rules/09_ambition.md` §2 |
-| `reputation` | Person | `number` | 整数，`0..1000`；开局按 `rules/10_identity.md` §4 计算 | `rules/10_identity.md` §4 |
-| `relations` | 顶层 `PersonRelation[]` | 数组 | 每对人物至多一条，含 `favor` 与 `trust`（整数 `0..100`，初值取 `rules/10_identity.md` §5.2）与 `lastVisitDate`（用于 30 日间隔校验） | `rules/10_identity.md` §5.2 |
 | `captive` | Person | `{ byFactionId: string; cityId: string; sinceDate: 日期 } \| null` | 非空表示被俘；`byFactionId` 与 `cityId` 必须存在；处置或死亡时置空 | `rules/04_military.md` §5.3 |
 | `truces` | 顶层 | `Truce[]` | 每条含双方势力 ID、`remainingDays`（整数 `>= 0`）与 `expiresDate`；同一对势力至多一条 | `rules/05_diplomacy.md` §7 |
 | `cityWorks` | City | `{ lastDevelopDate?: 日期; lastFortifyDate?: 日期 }` | 用于 30 日冷却；易主时随城保留 | `rules/03_economy.md` §8 |
 | `welfare` | City | `number` | 民生修正，整数 `-40..30`，开局 0；治安按 `100 + welfare - 2 × 动员 - 局势` 重算 | `rules/03_economy.md` §3、§9 |
 | `training` | City | `number` | 训练度，整数 `0..100`，开局 50；影响攻方战力与可调守军防御 | `rules/04_military.md` §2、§2.1 |
 | `civicWorks` | City | `{ lastPacifyDate?: 日期; lastRelieveDate?: 日期; lastLevyDate?: 日期; lastTrainDate?: 日期 }` | 三项民生行动与训练的冷却记录；易主时随城保留 | `rules/03_economy.md` §9、`rules/04_military.md` §2.1 |
+| `trainingAtLaunch` | Campaign | `number` | 整数 `0..100`；发起出征时复制出发城市训练度，战斗使用此快照 | `rules/04_military.md` §2 |
+| `diplomacyCooldowns` | 顶层 | `{ factionAId: string; factionBId: string; action: 'gift' \| 'submission' \| 'aid' \| 'break-treaty'; treatyKinds: ('peace' \| 'alliance' \| 'marriage')[]; lastUsedDate: 日期 }[]` | 势力引用必须存在；`factionAId` 与 `factionBId` 按字典序存储；每对势力、行动与适用条约类型至多一条 | `rules/05_diplomacy.md` §8–§11 |
+| `PersonMemory` | 顶层数组元素 | `{ id: string; observerPersonId: string; sequence: number; actorPersonId: string \| null; targetPersonId: string \| null; cityId: string \| null; eventType: 'appointment' \| 'visit' \| 'gift' \| 'recruitment' \| 'aid' \| 'proposal' \| 'treaty' \| 'break-treaty' \| 'attack' \| 'occupation' \| 'capture' \| 'release' \| 'execution' \| 'succession' \| 'marriage' \| 'adoption' \| 'birth' \| 'education' \| 'death'; date: 日期; source: 'witnessed' \| 'visible' \| 'public'; importance: 0 \| 1 \| 2 }` | 城市为空表示无城市地点；`id` 与 `sequence` 按 `rules/06_npc.md` §9；事件类型、来源与重要度按该节限定 | `rules/06_npc.md` §9 |
 
 补充约束：
 
-- `Ambition.id` 枚举 MUST 扩展为 `content/04_ambitions.md` §1 的编号（`AMB-L-*` / `AMB-O-*` / `AMB-R-*`），并新增 `generatedIdentity`、`baseValue`、`generatedDate` 字段；当前 `ambition.status` 仍恒为 `'active'`，`'completed'` 与 `'failed'` 只出现在 `ambitionHistory` 的记录中。
+- 当前 `Ambition` 仅实现 `content/04_ambitions.md` §1 的君主类型 `AMB-L-01` 至 `AMB-L-05`；武将/浪人类型、军功基准和被俘状态仍未建模。当前野望的解决记录完整保存在 `ambitionHistory`，不得覆盖既有记录。
 - 身份 MUST 由 `factionId`、势力君主映射与存活状态推导，MUST NOT 新增 `identity` 字段（`rules/10_identity.md` §1）。
-- 包含本节字段的下一个格式版本 MUST 为 `17`；`16 -> 17` 迁移只做字段注入（`birthYear`、`deathYear`、`health`、`Faction.rulerPersonId`、`ambitionHistory`、`reputation`、`relations`、`City.welfare`、`City.training`、`City.civicWorks`），MUST 保持既有存档可读；`reputation` 与 `relations` 的注入值 MUST 由 `rules/10_identity.md` §4 与 §5.2 的口径从既有属性计算，MUST NOT 统一填默认值。
+- 从场景内容恢复的既有家庭关系 MUST 将 `FamilyRelationRecord.formedDate` 设为 `null`，表示准确成立日期未知；运行中新增关系 MUST 写入实际游戏日期。
+- `16 -> 17` 迁移 MUST 显式注入人物生命周期、身份和家庭字段并保持旧存档可读：旧存档的 `scenarioId` 固定为 `s196`；人物生卒年、性别、健康、声望、家庭关系与家庭履历按 `content/01_world.md` 与相关规则注入；亲子、出生序号和收养字段为空，`lineage` 为 `none`、`educationFocus` 为 `null`；势力君主与继承人按场景内容恢复；所有人物的 `nextMemorySequence` 初始化为 1；`personActionCooldowns` 与 `personMemories` 初始为空。`reputation` MUST 由 `rules/10_identity.md` §4 从既有属性计算；既有 `personRelations` MUST 保留。既有城市与出征字段按该版本已有迁移规则补齐；`Proposal.action` 的新枚举值只允许新命令使用，既有提议值保持不变。
+- `17 -> 18` 迁移 MUST 将旧玩家君主野望映射为 `AMB-L-01` 荆州目标，注入 `rulerAmbitions` 与 `ambitionHistory` 并为未记录野望的存活 NPC 君主生成一条野望；旧的已完成荆州占位记录 MUST 保留为已完成历史，其旧格式不含奖励时记录零奖励。旧非君主玩家的 `earn-merit` 占位 MUST 保留为 `LegacyAmbition`，不得冒充已实现的武将/浪人目标。
+
+### 2.9 IntelligenceReport
+
+`intelligenceReports` 为顶层必需数组，元素结构为 `{ observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: 日期; source: 'own-city' | 'adjacent-city' | 'person-location'; ownerFactionName: string; population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number }`。每条记录 MUST 恰有一个观察者 ID 非空，引用的观察者与城市 MUST 存在，观测日期 MUST 不晚于当前日期；同一观察者/城市组合 MUST 至多一条。人口 MUST 为正整数，土地与守军 MUST 为非负整数，城防 MUST 为 `0..100` 的整数。`ownerFactionName` MUST 是观测时名称快照，不形成势力引用。报告 MUST NOT 记录隐藏资源、人物关系或敌方命令；己方城市来源 MUST 优先于相邻城市来源。
+
+- `18 -> 19` 迁移 MUST 为缺少情报字段的旧存档初始化空数组，再按迁移时当前视野写入当日真实观测；MUST NOT 推断迁移日期之前的历史视野。迁移后的存档仍须通过完整情报引用、日期、数值及唯一性校验。
 
 ## 3. 全局不变量
 

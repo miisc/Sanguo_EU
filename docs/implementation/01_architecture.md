@@ -171,7 +171,11 @@ EventBus 消费者应短小、可替换，不得参与核心结算，也不得�
 
 ### 4.3 实现状态
 
-代码没有独立 EventBus，Reducer 也不返回领域事件。通知与日志存放在规范状态的 `notifications` 与 `log` 中，UI 直接读取；通知关闭记录在 React 本地状态。§4.1–§4.2 是接入 EventBus 时必须遵守的约束：同一条通知 MUST NOT 既由规范状态驱动又由总线重复触发。
+代码没有独立 EventBus，Reducer 也不返回领域事件。通知与日志存放在规范状态的 `notifications` 与 `log` 中，UI 直接读取；玩家确认通过 `acknowledge-notification` 从规范状态移除通知。§4.1–§4.2 是接入 EventBus 时必须遵守的约束：同一条通知 MUST NOT 既由规范状态驱动又由总线重复触发。
+
+`Liubiao196.tsx` 的“局势概览”将非玩家通知列为天下动态，以按通知 ID 独立维护的浏览器定时器自动从 `notifications` 移除，不提供忽略按钮；定时器不保存，成功读档后全部重建，组件卸载时清理。该显示计时不改变日志、RNG 或玩家通知，对应 `rules/01_time.md` §7.1。
+
+`resolve-random-event` 按 `rules/07_events.md` §4 一次结算后，将原通知替换为同 ID 的普通 `event` 结果通知；`title` 记录所选方案，`eventDescription` 记录结算前后实际差值，不保留 `eventChoices`、`eventId` 与 `eventCityId`。结果通知继续阻断时间并随存档保存，确认只移除通知。复用现有字段，存档版本保持 19。
 
 野望通知的 ID 为 `ambition-{持有人物 ID}-{日期序号}-{历史记录数}`。`isLiubiao196PlayerNotification` 按其中的持有人物 ID 与当前 `playerPersonId` 判定归属，不使用存档中的 `pause` 标记判定归属；旧存档中误标为暂停的 NPC 野望通知仍进入天下动态，不阻断日推进。此处对应 `rules/09_ambition.md` §3 与 `rules/01_time.md` §7.1；通知字段与存档版本不变。
 

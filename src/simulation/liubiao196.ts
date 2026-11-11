@@ -2127,10 +2127,27 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     const effected = applyEventEffect(state, notification.eventCityId, selectedChoice.effect);
     const history = [...effected.randomEventHistory];
     history[eventRecordIndex] = { ...history[eventRecordIndex]!, choiceId: selectedChoice.id, status: 'resolved' };
+    const cityBefore = city(state, notification.eventCityId);
+    const cityAfter = city(effected, notification.eventCityId);
+    const resourcesBefore = faction(state, cityBefore.ownerFactionId).resources;
+    const resourcesAfter = faction(effected, cityBefore.ownerFactionId).resources;
+    const changes: readonly [string, number][] = [
+      ['黄金', resourcesAfter.gold - resourcesBefore.gold],
+      ['粮草', resourcesAfter.food - resourcesBefore.food],
+      ['人口', cityAfter.population - cityBefore.population],
+      ['城防', cityAfter.fort - cityBefore.fort],
+      ['可调守军', cityAfter.movableGarrison - cityBefore.movableGarrison]
+    ];
+    const result = changes.filter(([, delta]) => delta !== 0)
+      .map(([label, delta]) => `${label} ${delta > 0 ? '+' : ''}${delta}`).join('；');
     return {
       ...effected,
       randomEventHistory: history,
-      notifications: effected.notifications.filter((item) => item.id !== command.notificationId),
+      notifications: effected.notifications.map((item) => item.id === command.notificationId ? {
+        id: item.id, kind: 'event' as const, pause: true,
+        title: `${cityBefore.name}的“${definition.title}”已处理：${selectedChoice.label}。`,
+        eventDescription: result || '各项数值未发生变化（已达上下限）。'
+      } : item),
       log: [...effected.log, `${city(state, notification.eventCityId).name}的“${definition.title}”已处理：${selectedChoice.label}。`]
     };
   }

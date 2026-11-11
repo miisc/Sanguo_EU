@@ -337,11 +337,12 @@ test('routes foreign events to the outliner without blocking player notices, tim
   await page.getByText('存档', { exact: true }).click();
   await page.getByRole('button', { name: '读取槽位 1' }).click();
   const notice = page.getByRole('dialog', { name: '事件通知' });
-  const outliner = page.getByRole('complementary', { name: '势力大纲' });
+  const outliner = page.getByRole('complementary', { name: '局势概览' });
   const date = page.locator('.game-date');
   await expect(notice).toContainText('本方防守战报');
   await expect(outliner).toContainText('张绣归附曹操');
   await expect(outliner).toContainText(foreignBattle.notifications[0]!.title);
+  await expect(outliner.getByRole('button', { name: /忽略/ })).toHaveCount(0);
   await expect(page.locator('.run-state')).toHaveText('已暂停');
   await page.clock.runFor(1400);
   await expect(date).toContainText('196年 1月 2日');
@@ -352,14 +353,64 @@ test('routes foreign events to the outliner without blocking player notices, tim
   await expect(date).toContainText('196年 1月 4日');
   await expect(notice).toHaveCount(0);
   await page.getByRole('button', { name: '保存槽位 2' }).click();
-  await outliner.getByRole('button', { name: '忽略通知：张绣归附曹操' }).click();
+  await page.getByRole('button', { name: '暂停' }).click();
+  await page.getByRole('button', { name: '读取槽位 2' }).click();
+  await page.clock.runFor(11900);
+  await expect(outliner).toContainText('张绣归附曹操');
+  await page.clock.runFor(100);
   await expect(outliner).not.toContainText('张绣归附曹操');
-  await expect(page.locator('.run-state')).toHaveText('进行中');
+  await expect(page.locator('.run-state')).toHaveText('已暂停');
   await page.getByRole('button', { name: '读取槽位 2' }).click();
   await expect(outliner).toContainText('张绣归附曹操');
   await expect(notice).toHaveCount(0);
+  await page.clock.runFor(12000);
+  await expect(outliner).not.toContainText('张绣归附曹操');
+  await expect(outliner).not.toContainText(foreignBattle.notifications[0]!.title);
+  await expect(date).toContainText('196年 1月 4日');
+});
+
+test('shows random event results immediately and waits for confirmation across save restoration', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  const initial = createLiubiao196State(196);
+  const pending = serializeLiubiao196State({
+    ...initial,
+    randomEventHistory: [{ id: 'river-flood', cityId: 'xiangyang', date: initial.date, choiceId: null, status: 'pending' }],
+    notifications: [
+      {
+        id: 'random-flood', kind: 'event', title: '襄阳：江水泛涨', pause: true,
+        eventId: 'river-flood', eventCityId: 'xiangyang', eventDescription: '连日降雨使沿河田地和道路受到影响。',
+        eventChoices: [
+          { id: 'relieve-flood', label: '赈济受灾户', description: '调拨粮食帮助受灾居民。' },
+          { id: 'shore-up-fort', label: '加固城防', description: '投入钱粮修复受损城垣。' }
+        ]
+      },
+      { id: 'event-zhang-xiu-submits-199', kind: 'event', title: '张绣归附曹操', pause: false }
+    ]
+  });
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), pending);
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  const notice = page.getByRole('dialog', { name: '事件通知' });
+  await notice.getByRole('button', { name: /加固城防/ }).click();
+  await expect(notice).toContainText('已处理：加固城防');
+  await expect(notice).toContainText('黄金 -30；粮草 -20；城防 +2');
+  await expect(notice.getByRole('button', { name: /加固城防/ })).toHaveCount(0);
+  await page.clock.runFor(12000);
+  await expect(page.getByRole('complementary', { name: '局势概览' })).not.toContainText('张绣归附曹操');
+  await expect(notice).toContainText('已处理：加固城防');
+  await expect(page.locator('.game-date')).toContainText('196年 1月 1日');
+  await page.getByRole('button', { name: '保存槽位 2' }).evaluate((button) => (button as HTMLButtonElement).click());
+  await page.reload();
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 2' }).click();
+  await expect(notice).toContainText('黄金 -30；粮草 -20；城防 +2');
+  await expect(page.locator('.run-state')).toHaveText('已暂停');
+  await notice.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(notice).toHaveCount(0);
   await page.clock.runFor(700);
-  await expect(date).toContainText('196年 1月 5日');
+  await expect(page.locator('.game-date')).toContainText('196年 1月 2日');
 });
 
 test('muster sliders stop at gold or food limits without changing other city counts', async ({ page }) => {

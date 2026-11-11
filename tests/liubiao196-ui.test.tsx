@@ -51,13 +51,36 @@ test('renders the nine-province 196 Liu Biao map and selected-city information',
   fireEvent.click(screen.getByRole('button', { name: '宛城' }));
   const cityPanel = inspectSelectedCity('宛城');
   assert.ok(within(cityPanel).getByText('驻守人物'));
-  assert.ok(screen.getByRole('heading', { name: '势力大纲' }));
+  assert.ok(screen.getByRole('heading', { name: '局势概览' }));
   assert.ok(screen.getByRole('heading', { name: '宛城' }));
   assert.ok(screen.getByText('张绣', { selector: '.province-owner' }));
   assert.ok(within(cityPanel).getByText('70'));
   fireEvent.click(within(cityPanel).getByRole('button', { name: '关闭城市详情' }));
   assert.equal(screen.queryByRole('dialog', { name: '宛城城市详情' }), null);
   assert.equal(screen.getByRole('button', { name: '宛城' }).getAttribute('aria-pressed'), 'true');
+  cleanup();
+});
+
+test('offers recruitment under military rather than internal commands and city menus', () => {
+  cleanup();
+  render(<Liubiao196 />);
+  const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+  fireEvent.click(commands.getByRole('button', { name: '内政' }));
+  assert.equal(within(screen.getByRole('group', { name: '内政动作' })).queryByRole('button', { name: /征兵|征募/ }), null);
+  fireEvent.click(commands.getByRole('button', { name: '军事' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '军事动作' })).getByRole('button', { name: '征兵', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: '襄阳', exact: true }));
+  const recruitment = screen.getByRole('dialog', { name: '襄阳军事' });
+  assert.ok(within(recruitment).getByRole('slider', { name: '步军' }));
+  assert.ok(within(recruitment).getByRole('button', { name: '确认征兵' }));
+  fireEvent.click(commands.getByRole('button', { name: '取消指令' }));
+  fireEvent.click(screen.getByRole('button', { name: '襄阳', exact: true }));
+  const menu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+  fireEvent.click(within(menu).getByRole('button', { name: '内政', exact: true }));
+  assert.equal(within(menu).queryByRole('button', { name: '征兵', exact: true }), null);
+  fireEvent.click(within(menu).getByRole('button', { name: '军事', exact: true }));
+  fireEvent.click(within(menu).getByRole('button', { name: '征兵', exact: true }));
+  assert.ok(within(screen.getByRole('dialog', { name: '襄阳军事' })).getByRole('button', { name: '确认征兵' }));
   cleanup();
 });
 
@@ -69,7 +92,7 @@ test('renders the two-column strategy layout without duplicate city navigation',
   assert.equal(screen.queryByRole('dialog', { name: '襄阳城市详情' }), null);
   fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
   assert.ok(inspectSelectedCity('襄阳'));
-  assert.ok(screen.getByRole('heading', { name: '势力大纲' }));
+  assert.ok(screen.getByRole('heading', { name: '局势概览' }));
   assert.equal(container.querySelectorAll('.atlas-province').length, 0);
   assert.equal(container.querySelectorAll('.atlas-province-label').length, 0);
   assert.equal(container.querySelectorAll('.map-inset').length, 0);
@@ -888,6 +911,14 @@ test('requires a player choice for random events and saves the selected outcome'
     assert.equal(within(dialog).queryByRole('button', { name: '确认' }), null);
     const choice = pendingNotification.eventChoices![0]!;
     fireEvent.click(within(dialog).getByRole('button', { name: new RegExp(choice.label) }));
+    const resultDialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(within(resultDialog).getByRole('heading', { name: new RegExp(`已处理：${choice.label}`) }));
+    assert.ok(within(resultDialog).getByText(/黄金|粮草|人口|城防|可调守军/));
+    assert.equal(within(resultDialog).queryByRole('button', { name: new RegExp(choice.label) }), null);
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 1' }));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    assert.ok(screen.getByRole('dialog', { name: '事件通知' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('button', { name: '确认' }));
     assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
     assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
 

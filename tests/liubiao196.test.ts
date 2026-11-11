@@ -616,7 +616,13 @@ test('monthly random events are deterministic, pause for a choice, and persist r
   const resolved = applyLiubiao196Command(eventState, {
     type: 'resolve-random-event', notificationId: pendingNotification.id, choiceId: choice.id
   });
-  assert.equal(resolved.notifications.some((item) => item.id === pendingNotification.id), false);
+  const resultNotice = resolved.notifications.find((item) => item.id === pendingNotification.id)!;
+  assert.ok(resultNotice);
+  assert.equal(resultNotice.eventChoices, undefined);
+  assert.equal(resultNotice.pause, true);
+  assert.ok(resultNotice.title.includes(choice.label));
+  assert.ok(resultNotice.eventDescription);
+  assert.deepEqual(applyLiubiao196Command(resolved, { type: 'advance-day' }), resolved);
   assert.equal(resolved.randomEventHistory[0]?.status, 'resolved');
   assert.equal(resolved.randomEventHistory[0]?.choiceId, choice.id);
   assert.equal(resolved.cities.find((item) => item.id === cityBefore.id)?.population, Math.max(1, cityBefore.population + (effect.population ?? 0)));
@@ -628,6 +634,30 @@ test('monthly random events are deterministic, pause for a choice, and persist r
   assert.throws(() => applyLiubiao196Command(resolved, {
     type: 'resolve-random-event', notificationId: pendingNotification.id, choiceId: choice.id
   }), /notification does not exist/);
+  const confirmed = applyLiubiao196Command(resolved, { type: 'acknowledge-notification', notificationId: resultNotice.id });
+  assert.equal(confirmed.notifications.some((item) => item.id === resultNotice.id), false);
+  assert.deepEqual(confirmed.cities, resolved.cities);
+  assert.deepEqual(confirmed.factions, resolved.factions);
+  assert.deepEqual(confirmed.randomEventHistory, resolved.randomEventHistory);
+});
+
+test('random event results report actual resource and fort changes after clamping', () => {
+  const initial = createLiubiao196State(196);
+  const definition = randomEventCatalog.find((event) => event.id === 'river-flood')!;
+  const pending: Liubiao196State = {
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, resources: { gold: 5, food: 3 } } : faction),
+    cities: initial.cities.map((city) => city.id === 'xiangyang' ? { ...city, fort: 99 } : city),
+    randomEventHistory: [{ id: definition.id, cityId: 'xiangyang', date: initial.date, choiceId: null, status: 'pending' }],
+    notifications: [{
+      id: 'random-flood', kind: 'event', title: definition.title, pause: true,
+      eventId: definition.id, eventCityId: 'xiangyang', eventDescription: definition.description,
+      eventChoices: definition.choices.map(({ id, label, description }) => ({ id, label, description }))
+    }]
+  };
+  const resolved = applyLiubiao196Command(pending, { type: 'resolve-random-event', notificationId: 'random-flood', choiceId: 'shore-up-fort' });
+  assert.equal(resolved.notifications[0]!.eventDescription, '黄金 -5；粮草 -3；城防 +1');
+  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(resolved)), resolved);
 });
 
 test('Zhang Xiu submission transfers Wancheng only when the historical prerequisites hold', () => {

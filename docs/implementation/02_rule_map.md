@@ -30,7 +30,7 @@
 | `R-ECO-001` | `rules/03_economy.md` §1~§2 | `UI-CITY-001` | `A-ECO-001` | `F-ECO-001` | `src/simulation/liubiao196.ts` | `tests/liubiao196.test.ts` | 待实现 | 月度收入 |
 | `R-ECO-002` | `rules/03_economy.md` §3 | `UI-CITY-001` | `A-ECO-001` | `F-ECO-001` | `src/simulation/liubiao196.ts` | `tests/liubiao196.test.ts` | 待实现 | 人口增长与治安 |
 | `R-ECO-003` | `rules/03_economy.md` §4 | `UI-TIME-001` | `A-TIME-001` | `F-ECO-001` | `src/simulation/liubiao196.ts` | `tests/liubiao196.test.ts` | 已实现 | 秋收产量按结算时人口入账，月粮收入照常结算 |
-| `R-ECO-004` | `rules/03_economy.md` §5 | `UI-CITY-001`, `UI-GOV-001` | `A-ECO-001`, `A-ECO-002` | `F-ECO-001` | `src/simulation/liubiao196.ts` | `tests/liubiao196.test.ts` | 待实现 | 单城/全境征募 |
+| `R-ECO-004` | `rules/03_economy.md` §1.1、§5 | `UI-CITY-001`, `UI-GOV-001` | `A-ECO-001`, `A-ECO-002` | `F-ECO-001` | `src/simulation/liubiao196.ts`, `src/Liubiao196.tsx` | `tests/liubiao196.test.ts`, `tests/liubiao196-ui.test.tsx`, `e2e/mvp.spec.ts` | 待实现 | 单城/全境征募；本城执行资格及在途排除已接入，共用于出征、调兵、NPC 与建议；无驻将分配整笔拒绝 |
 | `R-ECO-005` | `rules/03_economy.md` §6 | `UI-MIL-001`, `UI-MIL-002` | `A-MIL-001`, `A-MIL-002` | `F-MIL-001` | `src/simulation/liubiao196.ts`, `src/Liubiao196.tsx` | `tests/liubiao196.test.ts`, `tests/liubiao196-ui.test.tsx` | 已实现 | 出征与调兵均按兵力乘道路天数扣粮；荆州局势加成向上取整，玩家出征界面按目标路线自动计算并展示最低粮草 |
 | `R-MIL-001` | `rules/04_military.md` §1~§3 | `UI-MIL-001` | `A-MIL-001` | `F-MIL-001` | `src/simulation/liubiao196.ts` | `tests/liubiao196.test.ts` | 待实现 | 胜负判定；§1.1 分兵种校验与 §2 出征训练度快照为已知差异项 |
 | `R-MIL-002` | `rules/04_military.md` §4 | `UI-MIL-001` | `A-MIL-001` | `F-MIL-001` | `src/simulation/liubiao196.ts` | `tests/liubiao196.test.ts` | 待实现 | 伤亡分摊 |

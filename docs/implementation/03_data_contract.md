@@ -7,6 +7,7 @@
 ## 0. 契约边界
 
 - 规范状态是唯一权威数据源；UI 临时状态不得写入存档。
+- 城市执行资格从人物驻地、年龄、存活、健康、势力与在途集合派生，不新增存档字段；`move-garrison` 命令要求 `officerId`，在途调兵实体结构不变。旧存档的出征将领即使仍记录原城，也按出征集合排除，结算后更新实际驻地（`rules/03_economy.md` §1.1；实现入口 `src/simulation/liubiao196.ts`）。
 - 任何字段变更必须同步：本文件、`implementation/01_architecture.md`、`implementation/02_rule_map.md`、相关测试。
 - 违反不变量的数据 MUST 在加载阶段被拒绝或显式迁移，MUST NOT 静默放行。
 

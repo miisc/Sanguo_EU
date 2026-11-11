@@ -7,6 +7,7 @@ import {
   getLiubiao196VisibleCityIds,
   getLiubiao196AmbitionProgress,
   getLiubiao196CampaignFoodRequirement,
+  getLiubiao196CityActionPersons,
   getLiubiao196AdviserRecommendations,
   getLiubiao196CityMonthlyPopulationGrowthRate,
   getLiubiao196CityPublicOrder,
@@ -1176,6 +1177,82 @@ test('a city governor does not change the fixed monthly yield formula', () => {
   assert.equal(settled.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold, 1248);
 });
 
+test('city commands reject remote and marching officers without changing state', () => {
+  const initial = createLiubiao196State(9);
+  const state = { ...initial, cities: initial.cities.map((city) => ({ ...city, movableGarrison: 100 })) };
+  const before = serializeLiubiao196State(state);
+  assert.throws(() => applyLiubiao196Command(state, {
+    type: 'recruit', factionId: 'liu-biao', cityId: 'jiangling', infantry: 10, cavalry: 0, officerId: 'liu-biao'
+  }), /stationed/);
+  for (const [commanderId, deputyId] of [['wen-pin', 'liu-biao'], ['liu-biao', 'wen-pin']]) {
+    assert.throws(() => applyLiubiao196Command(state, {
+      type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+      commanderId, deputyId, infantry: 10, cavalry: 0, navy: 0, food: 30
+    }), /stationed/);
+  }
+  assert.throws(() => applyLiubiao196Command(state, {
+    type: 'move-garrison', factionId: 'liu-biao', fromCityId: 'jiangling', targetCityId: 'xiangyang',
+    officerId: 'liu-biao', troops: 10, food: 20
+  }), /stationed/);
+  assert.throws(() => applyLiubiao196Command(state, {
+    type: 'recruit-muster', factionId: 'liu-biao',
+    allocations: [{ cityId: 'xiangyang', infantry: 10, cavalry: 0 }, { cityId: 'xinye', infantry: 10, cavalry: 0 }]
+  }), /stationed/);
+  assert.equal(serializeLiubiao196State(state), before);
+  const launched = applyLiubiao196Command(state, {
+    type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 10, cavalry: 0, navy: 0, food: 30
+  });
+  assert.ok(!getLiubiao196CityActionPersons(launched, 'liu-biao', 'xiangyang').some((item) => ['liu-biao', 'cai-mao'].includes(item.id)));
+  assert.throws(() => applyLiubiao196Command(launched, {
+    type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 10, cavalry: 0, officerId: 'liu-biao'
+  }), /transit/);
+  assert.throws(() => applyLiubiao196Command(launched, {
+    type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 10, cavalry: 0, navy: 0, food: 30
+  }), /present/);
+  assert.throws(() => applyLiubiao196Command(launched, {
+    type: 'move-garrison', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'jiangling',
+    officerId: 'cai-mao', troops: 10, food: 20
+  }), /stationed/);
+});
+
+test('local officers become available only after arrival and remain at the city where their campaign ends', () => {
+  const initial = createLiubiao196State(9);
+  const moving = applyLiubiao196Command(initial, { type: 'move-person', factionId: 'liu-biao', personId: 'wen-pin', targetCityId: 'xinye' });
+  assert.ok(!getLiubiao196CityActionPersons(moving, 'liu-biao', 'jiangling').some((item) => item.id === 'wen-pin'));
+  assert.equal(getLiubiao196CityActionPersons(moving, 'liu-biao', 'xinye').length, 0);
+  const arrived = Array.from({ length: 3 }).reduce<Liubiao196State>((state) => applyLiubiao196Command(state, { type: 'advance-day' }), moving);
+  assert.ok(getLiubiao196CityActionPersons(arrived, 'liu-biao', 'xinye').some((item) => item.id === 'wen-pin'));
+  const recruited = applyLiubiao196Command(arrived, { type: 'recruit', factionId: 'liu-biao', cityId: 'xinye', officerId: 'wen-pin', infantry: 1, cavalry: 0 });
+  assert.equal(recruited.cities.find((city) => city.id === 'xinye')!.movableGarrison, 1);
+  const prepared = { ...initial, cities: initial.cities.map((city) => city.id === 'xiangyang' ? { ...city, movableGarrison: 1000 } : city) };
+  const launched = applyLiubiao196Command(prepared, {
+    type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 600, cavalry: 0, navy: 0, food: 1800
+  });
+  for (const targetFriendly of [false, true]) {
+    const nearArrival = { ...launched, campaigns: launched.campaigns.map((campaign) => ({ ...campaign, remainingDays: 1 })),
+      cities: launched.cities.map((city) => city.id === 'wancheng' ? { ...city, ownerFactionId: targetFriendly ? 'liu-biao' : city.ownerFactionId, fixedGarrison: 0, movableGarrison: 0 } : city) };
+    const settled = applyLiubiao196Command(nearArrival, { type: 'advance-day' });
+    for (const id of ['liu-biao', 'cai-mao']) assert.ok(getLiubiao196CityActionPersons(settled, 'liu-biao', 'wancheng').some((item) => item.id === id));
+  }
+});
+
+test('NPC recruitment and appointments never borrow officers from a different city', () => {
+  const initial = createLiubiao196State(9);
+  const state = { ...initial, date: { year: 196, month: 1, day: 31 } };
+  const settled = applyLiubiao196Command(state, { type: 'advance-day' });
+  assert.equal(settled.cities.find((city) => city.id === 'nanpi')!.mobilizedPopulationPercent, 0);
+  assert.ok(settled.cities.find((city) => city.id === 'ye')!.mobilizedPopulationPercent > 0);
+  assert.ok(!settled.persons.some((item) => item.cityId === 'nanpi' && item.office === 'administrator'));
+  for (const campaign of settled.campaigns) {
+    for (const id of [campaign.commanderId, campaign.deputyId]) {
+      if (id) assert.equal(settled.persons.find((item) => item.id === id)!.cityId, campaign.fromCityId);
+    }
+  }
+});
+
 test('muster orders allocate by city capacity and apply atomically', () => {
   const state = createLiubiao196State(9);
   const allocations = planLiubiao196Recruitment(state, 'liu-biao', 5, ['xiangyang'], 25);
@@ -1203,7 +1280,8 @@ test('moves garrison over the shortest friendly road route and restores it on ar
   const base = createLiubiao196State(15);
   const state = {
     ...base,
-    cities: base.cities.map((city) => city.id === 'xinye' ? { ...city, movableGarrison: 500 } : city)
+    cities: base.cities.map((city) => city.id === 'xinye' ? { ...city, movableGarrison: 500 } : city),
+    persons: base.persons.map((person) => person.id === 'wen-pin' ? { ...person, cityId: 'xinye' } : person)
   };
   const route = getLiubiao196FriendlyRoute(state, 'liu-biao', 'xinye', 'jiangling');
   assert.deepEqual(route, { cityIds: ['xinye', 'xiangyang', 'jiangling'], days: 3 });
@@ -1212,7 +1290,7 @@ test('moves garrison over the shortest friendly road route and restores it on ar
   assert.equal(getLiubiao196TransferFoodRequirement(state, 200, route!.days), 600);
 
   const dispatched = applyLiubiao196Command(state, {
-    type: 'move-garrison', factionId: 'liu-biao', fromCityId: 'xinye', targetCityId: 'jiangling', troops: 200, food: 600
+    type: 'move-garrison', factionId: 'liu-biao', fromCityId: 'xinye', targetCityId: 'jiangling', officerId: 'wen-pin', troops: 200, food: 600
   });
   assert.equal(dispatched.cities.find((city) => city.id === 'xinye')?.movableGarrison, 300);
   assert.equal(dispatched.cities.find((city) => city.id === 'jiangling')?.movableGarrison, 0);
@@ -1432,6 +1510,9 @@ test('ruler ambition resolves after daily settlement, grants rewards, and starts
   assert.equal('chain' in settled.ambition ? settled.ambition.chain : 0, 2);
   assert.notEqual(settled.ambition.id, 'AMB-L-01');
   assert.ok(settled.notifications.some((notification) => notification.kind === 'ambition-complete' && notification.pause));
+  const playerNotice = settled.notifications.find((notification) => notification.kind === 'ambition-complete')!;
+  assert.equal(isLiubiao196PlayerNotification(settled, playerNotice), true);
+  assert.equal(isLiubiao196PlayerNotification(settled, { ...playerNotice, pause: false }), true);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(settled)), settled);
 
   const first = applyLiubiao196Command(ready, { type: 'advance-day' });
@@ -1457,6 +1538,15 @@ test('NPC ruler ambitions resolve without pausing player time', () => {
   assert.ok(settled.notifications.some((notification) => notification.kind === 'ambition-complete' && !notification.pause
     && !isLiubiao196PlayerNotification(settled, notification)));
   assert.ok(settled.log.some((entry) => entry.includes('曹操达成野望')));
+
+  const npcNotice = settled.notifications.find((notification) => notification.id.startsWith(`ambition-${caoCao.id}-`))!;
+  const restored = deserializeLiubiao196State(serializeLiubiao196State({
+    ...settled,
+    notifications: settled.notifications.map((notification) => ({ ...notification, pause: true }))
+  }));
+  assert.equal(isLiubiao196PlayerNotification(restored, { ...npcNotice, pause: true }), false);
+  const advanced = applyLiubiao196Command(restored, { type: 'advance-day' });
+  assert.deepEqual(advanced.date, { year: 196, month: 1, day: 3 });
 });
 
 test('a player ruler ambition fails without reward when the player loses ruler identity', () => {

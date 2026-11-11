@@ -77,6 +77,7 @@ test('centers city action dialogs and pauses until closed without losing speed o
   await page.goto('/');
   await page.getByRole('button', { name: '2×' }).click();
   await page.getByRole('button', { name: '襄阳', exact: true }).click();
+  await page.getByRole('dialog', { name: '襄阳城市菜单' }).getByRole('button', { name: '城市详情' }).click();
   const city = page.getByRole('dialog', { name: '襄阳城市详情' });
   const date = page.locator('.game-date');
   const initialDate = await date.textContent();
@@ -86,7 +87,9 @@ test('centers city action dialogs and pauses until closed without losing speed o
     const dialog = page.getByRole('dialog', { name: title, exact: true });
     await expect(dialog).toHaveAttribute('aria-modal', 'true');
     const close = dialog.getByRole('button', { name: `关闭${title}` });
-    await expect(close).toBeFocused();
+    await expect(close).not.toBeFocused();
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await close.focus();
     await page.keyboard.press('Shift+Tab');
     if (await dialog.locator('button:not(:disabled), input:not(:disabled), select:not(:disabled)').count() > 1) {
       await expect(close).not.toBeFocused();
@@ -128,6 +131,7 @@ test('centers city action dialogs and pauses until closed without losing speed o
   await expect(page.locator('.run-state')).toHaveText('已暂停');
 
   await page.getByRole('button', { name: '宛城', exact: true }).click();
+  await page.getByRole('dialog', { name: '宛城城市菜单' }).getByRole('button', { name: '城市详情' }).click();
   const foreignCity = page.getByRole('dialog', { name: '宛城城市详情' });
   await expect(foreignCity.getByRole('button', { name: '内政', exact: true })).toHaveCount(0);
   await expect(foreignCity.getByRole('button', { name: '军事', exact: true })).toHaveCount(0);
@@ -135,9 +139,174 @@ test('centers city action dialogs and pauses until closed without losing speed o
   const foreignDiplomacy = page.getByRole('dialog', { name: '张绣外交' });
   await expect(foreignDiplomacy.getByRole('button', { name: '提出结盟' })).toBeVisible();
   await foreignDiplomacy.getByRole('button', { name: '选择其他势力' }).click();
-  await expect(page.getByRole('button', { name: '关闭刘表外交' })).toBeFocused();
+  await expect(page.getByRole('dialog', { name: '刘表外交' }).locator('.panel-target-list button').first()).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: '刘表外交' })).toHaveCount(0);
+});
+
+test('city menus cascade beside the selected city and launch contextual actions without obscuring the map', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  const map = page.getByRole('region', { name: '天下九州战略地图' });
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await map.getByRole('button', { name: '江陵', exact: true }).click();
+    const menu = page.getByRole('dialog', { name: '江陵城市菜单' });
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('.city-command-submenu')).toHaveCount(0);
+    const collapsedBounds = (await menu.boundingBox())!;
+    expect(collapsedBounds.width).toBeLessThanOrEqual(180);
+    expect(collapsedBounds.height).toBeLessThan(230);
+    await expect(page.getByRole('dialog', { name: '江陵城市详情' })).toHaveCount(0);
+    await expect(page.locator('.run-state')).toHaveText('进行中');
+    await menu.getByRole('button', { name: '内政', exact: true }).click();
+    await expect(menu.getByRole('button', { name: '征兵', exact: true })).toBeVisible();
+    const bounds = (await menu.boundingBox())!;
+    expect(bounds.width).toBeGreaterThan(collapsedBounds.width);
+    const columns = (await menu.locator('.city-command-columns').boundingBox())!;
+    const categories = (await menu.locator('.city-command-categories').boundingBox())!;
+    const submenu = (await menu.locator('.city-command-submenu').boundingBox())!;
+    const categoryContent = await menu.locator('.city-command-categories').evaluate((element) => element.lastElementChild!.getBoundingClientRect().bottom - element.getBoundingClientRect().top);
+    const submenuContent = await menu.locator('.city-command-submenu').evaluate((element) => element.lastElementChild!.getBoundingClientRect().bottom - element.getBoundingClientRect().top);
+    expect(Math.abs(columns.height - Math.max(categoryContent, submenuContent) - 4)).toBeLessThanOrEqual(2);
+    expect(submenu.x).toBeGreaterThanOrEqual(categories.x + categories.width);
+    expect(bounds.x).toBeGreaterThanOrEqual(8);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 8);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(892);
+    await menu.getByRole('button', { name: '任命太守', exact: true }).click();
+    const form = page.getByRole('dialog', { name: '江陵内政' });
+    await expect(form.getByRole('button', { name: '确认任命' })).toBeVisible();
+    await expect(form.getByRole('button', { name: '确认征兵' })).toHaveCount(0);
+    await expect(page.locator('.run-state')).toHaveText('已暂停');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.run-state')).toHaveText('进行中');
+  }
+
+  await map.getByRole('button', { name: '襄阳', exact: true }).click();
+  let menu = page.getByRole('dialog', { name: '襄阳城市菜单' });
+  await menu.getByRole('button', { name: '内政', exact: true }).click();
+  await menu.getByRole('button', { name: '征兵', exact: true }).click();
+  await page.getByRole('button', { name: '确认征兵' }).click();
+  await page.keyboard.press('Escape');
+  await map.getByRole('button', { name: '襄阳', exact: true }).click();
+  menu = page.getByRole('dialog', { name: '襄阳城市菜单' });
+  await menu.getByRole('button', { name: '军事', exact: true }).click();
+  await menu.getByRole('button', { name: '出征', exact: true }).click();
+  await page.getByRole('button', { name: '编组并选择地图目标' }).click();
+  await map.getByRole('button', { name: '宛城', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '宛城城市菜单' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '确认出征', exact: true })).toBeEnabled();
+  await page.getByRole('navigation', { name: '常驻指令栏' }).getByRole('button', { name: '取消指令' }).click();
+
+  await map.getByRole('button', { name: '宛城', exact: true }).click();
+  menu = page.getByRole('dialog', { name: '宛城城市菜单' });
+  await menu.getByRole('button', { name: '内政', exact: true }).click();
+  await expect(menu).toContainText('非己方城市');
+  await expect(menu.getByRole('button', { name: '征兵', exact: true })).toBeDisabled();
+  await menu.getByRole('button', { name: '外交', exact: true }).hover();
+  await expect(menu.getByRole('button', { name: '结盟', exact: true })).toBeVisible();
+  await menu.getByRole('button', { name: '结盟', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '张绣外交' }).getByRole('button', { name: '提出结盟' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '提出求和' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await map.getByRole('button', { name: '江陵', exact: true }).click();
+  menu = page.getByRole('dialog', { name: '江陵城市菜单' });
+  await menu.getByRole('button', { name: '军事', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(menu.getByRole('button', { name: '出征', exact: true })).toHaveCount(0);
+  await menu.click({ button: 'right' });
+  await expect(menu).toHaveCount(0);
+  await map.getByRole('button', { name: '江陵', exact: true }).click();
+  await page.locator('.map-caption').click();
+  await expect(menu).toHaveCount(0);
+});
+
+test('standalone commands support map selection, target confirmation, cancellation and original time controls', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  const bar = page.getByRole('navigation', { name: '常驻指令栏' });
+  const map = page.getByRole('region', { name: '天下九州战略地图' });
+  const date = page.locator('.game-date');
+  await page.getByRole('button', { name: '2×' }).click();
+  await bar.getByRole('button', { name: '内政', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '内政指令' })).toBeVisible();
+  await expect(map.getByRole('button', { name: '宛城', exact: true })).toBeDisabled();
+  await page.clock.runFor(1400);
+  await expect(date).toContainText('196年 1月 1日');
+  await map.getByRole('button', { name: '襄阳', exact: true }).click();
+  const internal = page.getByRole('dialog', { name: '襄阳内政' });
+  await expect(internal).not.toHaveAttribute('aria-modal', 'true');
+  await expect(page.getByRole('dialog', { name: '襄阳城市详情' })).toHaveCount(0);
+  await internal.getByRole('button', { name: '确认征兵' }).click();
+  await map.getByRole('button', { name: '江陵', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '江陵内政' })).toBeVisible();
+  await bar.getByRole('button', { name: '军事', exact: true }).click();
+  await expect(bar.getByRole('button', { name: '出征', exact: true })).toBeVisible();
+  await expect(bar.getByRole('button', { name: '调兵', exact: true })).toBeVisible();
+  await map.getByRole('button', { name: '襄阳', exact: true }).click();
+  const military = page.getByRole('dialog', { name: '襄阳军事' });
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const sideBounds = await military.boundingBox();
+    const mapBounds = await map.boundingBox();
+    expect(sideBounds).not.toBeNull();
+    expect(mapBounds).not.toBeNull();
+    expect(sideBounds!.x + sideBounds!.width).toBeLessThanOrEqual(mapBounds!.x + 1);
+    await expect(map.getByRole('button', { name: '宛城', exact: true })).toBeVisible();
+  }
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '保存槽位 1' }).click();
+  const before = await page.evaluate(() => localStorage.getItem('sanguo-eu-liubiao196-slot-1'));
+  await military.getByRole('button', { name: '编组并选择地图目标' }).click();
+  await expect(page.getByRole('button', { name: '确认出征', exact: true })).toBeDisabled();
+  await map.getByRole('button', { name: '宛城', exact: true }).click();
+  await expect(page.getByTestId('campaign-army-marker')).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '军事指令' })).toContainText('目标：宛城');
+  await page.clock.runFor(1400);
+  await expect(date).toContainText('196年 1月 1日');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '确认出征', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(military.getByRole('button', { name: '编组并选择地图目标' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(bar.getByRole('button', { name: '取消指令' })).toHaveCount(0);
+  await page.getByRole('button', { name: '保存槽位 2' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('sanguo-eu-liubiao196-slot-2'))).toBe(before);
+  await expect(page.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true');
+
+  await bar.getByRole('button', { name: '军事', exact: true }).click();
+  await map.getByRole('button', { name: '襄阳', exact: true }).click();
+  await military.getByRole('button', { name: '编组并选择地图目标' }).click();
+  await map.getByRole('button', { name: '宛城', exact: true }).click();
+  await page.getByRole('button', { name: '确认出征', exact: true }).click();
+  await expect(page.getByTestId('campaign-army-marker')).toBeVisible();
+  await expect(page.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await bar.getByRole('button', { name: '外交', exact: true }).click();
+  await page.getByRole('dialog', { name: '刘表外交' }).getByRole('button', { name: '张绣', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '张绣外交' })).toBeVisible();
+  await bar.getByRole('button', { name: '取消指令' }).click();
+  await page.clock.runFor(1400);
+  await expect(date).toContainText('196年 1月 1日');
+  await expect(page.locator('.run-state')).toHaveText('已暂停');
+
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await bar.getByRole('button', { name: '军事', exact: true }).click();
+  await map.getByRole('button', { name: '襄阳', exact: true }).click();
+  await military.getByRole('button', { name: '编组并选择地图目标' }).click();
+  await map.getByRole('button', { name: '宛城', exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await expect(bar.getByRole('button', { name: '取消指令' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '确认出征', exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('campaign-army-marker')).toHaveCount(0);
+  await expect(page.locator('.run-state')).toHaveText('已暂停');
+  await map.getByRole('button', { name: '江陵', exact: true }).click();
+  await page.getByRole('dialog', { name: '江陵城市菜单' }).getByRole('button', { name: '城市详情' }).click();
+  await expect(page.getByRole('dialog', { name: '江陵城市详情' })).toBeVisible();
 });
 
 test('routes foreign events to the outliner without blocking player notices, time, or save restoration', async ({ page }) => {
@@ -194,7 +363,7 @@ test('routes foreign events to the outliner without blocking player notices, tim
 });
 
 test('muster sliders stop at gold or food limits without changing other city counts', async ({ page }) => {
-  for (const resources of [{ gold: 1200, food: 2400, max: 1040 }, { gold: 2400, food: 600, max: 440 }]) {
+  for (const resources of [{ gold: 1200, food: 2400, max: 1110 }, { gold: 2400, food: 600, max: 510 }]) {
     await page.goto('/');
     const initial = createLiubiao196State(196);
     const saved = serializeLiubiao196State({
@@ -234,6 +403,106 @@ test('muster sliders stop at gold or food limits without changing other city cou
   }
 });
 
+test('city actions only offer resident officers and exclude unmanned cities from muster', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  const map = page.getByRole('region', { name: '天下九州战略地图' });
+  for (const city of ['襄阳', '江陵']) {
+    await map.getByRole('button', { name: city, exact: true }).click();
+    const menu = page.getByRole('dialog', { name: `${city}城市菜单` });
+    await menu.getByRole('button', { name: '内政', exact: true }).click();
+    await menu.getByRole('button', { name: '征兵', exact: true }).click();
+    const form = page.getByRole('dialog', { name: `${city}内政` });
+    const options = await form.getByLabel('执行人物').locator('option').allTextContents();
+    if (city === '江陵') expect(options).toEqual(['文聘']);
+    else { expect(options).toContain('刘表'); expect(options).not.toContain('文聘'); }
+    await form.getByRole('button', { name: '确认征兵' }).click();
+    await page.keyboard.press('Escape');
+    await map.getByRole('button', { name: city, exact: true }).click();
+    await menu.getByRole('button', { name: '军事', exact: true }).click();
+    await menu.getByRole('button', { name: '出征', exact: true }).click();
+    const military = page.getByRole('dialog', { name: `${city}军事` });
+    for (const label of ['主将', '副将']) {
+      await expect(military.getByRole('combobox', { name: label, exact: true }).locator('option')).toHaveText(options);
+    }
+    await page.keyboard.press('Escape');
+  }
+  await map.getByRole('button', { name: '新野', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: '新野城市菜单' });
+  await menu.getByRole('button', { name: '内政', exact: true }).click();
+  await menu.getByRole('button', { name: '征兵', exact: true }).click();
+  const empty = page.getByRole('dialog', { name: '新野内政' });
+  await expect(empty.getByRole('button', { name: '确认征兵' })).toBeDisabled();
+  await expect(empty).toContainText('本城无可用武将，请先调入武将。');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '打开刘表势力面板' }).click();
+  await page.getByRole('button', { name: /颁布全境征兵令/ }).click();
+  const muster = page.getByRole('dialog', { name: '全境征兵令' });
+  await expect(muster.getByRole('checkbox', { name: '将新野纳入征兵分配' })).toBeDisabled();
+  await expect(muster.getByRole('checkbox', { name: '将新野纳入征兵分配' })).not.toBeChecked();
+  await expect(muster.getByRole('slider', { name: '新野征兵人数' })).toHaveValue('0');
+});
+
+test('single-city recruitment sliders respect money, food, and mobilization limits in both entry points', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  for (const docked of [true, false]) {
+    for (const scenario of [
+      { gold: 301, food: 900, mobilized: 0, maximum: 301 },
+      { gold: 900, food: 301, mobilized: 0, maximum: 301 },
+      { gold: 900, food: 900, mobilized: 19.5, maximum: 60 },
+      { gold: 0, food: 900, mobilized: 0, maximum: 0 },
+      { gold: 900, food: 0, mobilized: 0, maximum: 0 },
+      { gold: 900, food: 900, mobilized: 20, maximum: 0 }
+    ]) {
+      await page.goto('/');
+      const initial = createLiubiao196State(196);
+      const saved = serializeLiubiao196State({
+        ...initial,
+        factions: initial.factions.map((faction) => faction.id === 'liu-biao'
+          ? { ...faction, resources: { ...faction.resources, gold: scenario.gold, food: scenario.food } } : faction),
+        cities: initial.cities.map((city) => city.id === 'xiangyang'
+          ? { ...city, mobilizedPopulationPercent: scenario.mobilized } : city)
+      });
+      await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), saved);
+      await page.getByText('存档', { exact: true }).click();
+      await page.getByRole('button', { name: '读取槽位 1' }).click();
+      if (docked) {
+        await page.getByRole('navigation', { name: '常驻指令栏' }).getByRole('button', { name: '内政', exact: true }).click();
+        await page.getByRole('region', { name: '天下九州战略地图' }).getByRole('button', { name: '襄阳', exact: true }).click();
+      } else {
+        await page.getByRole('region', { name: '天下九州战略地图' }).getByRole('button', { name: '襄阳', exact: true }).click();
+        await page.getByRole('dialog', { name: '襄阳城市菜单' }).getByRole('button', { name: '城市详情' }).click();
+        await page.getByRole('dialog', { name: '襄阳城市详情' }).getByRole('button', { name: '内政', exact: true }).click();
+      }
+      const dialog = page.getByRole('dialog', { name: '襄阳内政' });
+      const infantry = dialog.getByRole('slider', { name: '步军', exact: true });
+      const cavalry = dialog.getByRole('slider', { name: '马军', exact: true });
+      await expect(infantry).toHaveAttribute('max', `${scenario.maximum}`);
+      await expect(infantry).toHaveValue(`${scenario.maximum}`);
+      if (scenario.maximum === 0) {
+        await expect(infantry).toBeDisabled();
+        await expect(cavalry).toBeDisabled();
+        await expect(dialog.getByRole('button', { name: '确认征兵' })).toBeDisabled();
+        await expect(dialog).toContainText(scenario.mobilized === 20 ? '本城已达动员上限' : '黄金或粮草不足');
+      } else {
+        await infantry.focus();
+        await page.keyboard.press('Home');
+        const cavalryMax = Math.min(scenario.maximum, Math.floor(Math.min(scenario.gold, scenario.food) / 3));
+        await expect(cavalry).toHaveAttribute('max', `${cavalryMax}`);
+        await cavalry.focus();
+        await page.keyboard.press('End');
+        await expect(cavalry).toHaveValue(`${cavalryMax}`);
+        await expect(infantry).toHaveValue('0');
+        await expect(infantry).toHaveAttribute('max', `${Math.min(scenario.maximum - cavalryMax, Math.min(scenario.gold, scenario.food) - cavalryMax * 3)}`);
+        await dialog.getByRole('button', { name: '确认征兵' }).click();
+        await expect(dialog).toContainText(`马军 ${cavalryMax}`);
+      }
+    }
+  }
+});
+
 test('recruits in Xiangyang and captures adjacent Wancheng through the map workflow', async ({ page }) => {
   const errors: Error[] = [];
   page.on('pageerror', (error) => errors.push(error));
@@ -259,16 +528,24 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   await expect(page.locator('.map-legend')).toContainText('黄祖');
   await expect(page.locator('.map-legend')).toContainText('荆南豪强');
   await page.locator('.map-stage').getByRole('button', { name: '襄阳' }).click();
-  await page.getByRole('button', { name: '内政', exact: true }).click();
+  await page.getByRole('dialog', { name: '襄阳城市菜单' }).getByRole('button', { name: '城市详情' }).click();
+  await page.getByRole('dialog', { name: '襄阳城市详情' }).getByRole('button', { name: '内政', exact: true }).click();
   const recruitmentForm = page.locator('.panel-form').filter({ hasText: '征兵' }).first();
   await expect(recruitmentForm.locator('.recruit-preview')).toContainText('黄金 600');
-  await recruitmentForm.locator('input[name="infantry"]').fill('1300');
-  await expect(recruitmentForm.getByRole('button', { name: '确认征兵' })).toBeDisabled();
-  await recruitmentForm.locator('input[name="infantry"]').fill('1200');
+  const infantrySlider = recruitmentForm.getByRole('slider', { name: '步军', exact: true });
+  await expect(infantrySlider).toHaveAttribute('max', '1200');
+  await expect(recruitmentForm.getByRole('spinbutton')).toHaveCount(0);
+  await infantrySlider.focus();
+  await page.keyboard.press('End');
+  await expect(infantrySlider).toHaveValue('1200');
+  await expect(recruitmentForm.getByRole('slider', { name: '马军', exact: true })).toBeDisabled();
   await expect(recruitmentForm.locator('.recruit-preview')).toContainText(/黄金\s*1,?200/);
   await recruitmentForm.getByRole('button', { name: '确认征兵' }).click();
+  await expect(infantrySlider).toHaveValue('0');
+  await expect(infantrySlider).toBeDisabled();
+  await expect(recruitmentForm).toContainText('无法征兵：黄金或粮草不足。');
   await page.getByRole('button', { name: '关闭襄阳内政' }).click();
-  await page.getByRole('button', { name: '军事', exact: true }).click();
+  await page.getByRole('dialog', { name: '襄阳城市详情' }).getByRole('button', { name: '军事', exact: true }).click();
   const campaignForm = page.locator('.panel-form').filter({ hasText: '出征 · 可调守军' });
   await campaignForm.locator('input[name="infantry"]').fill('1200');
   await campaignForm.locator('input[name="food"]').fill('3600');
@@ -277,7 +554,7 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   const wancheng = targetMap.getByRole('button', { name: '宛城' });
   await expect(targetMap.getByRole('button', { name: '江陵' })).toBeDisabled();
   await expect(wancheng).toBeEnabled();
-  await expect(wancheng).toHaveAttribute('title', /3日行军.*战力 1980 \/ 敌方守军 510.*预计胜利/);
+  await expect(wancheng).toHaveAttribute('aria-description', /3日行军.*战力 1980 \/ 敌方守军 510.*预计胜利/);
   await wancheng.click();
   await page.getByRole('button', { name: '2×' }).click();
   const battleNotice = page.getByRole('dialog', { name: '事件通知' });
@@ -381,11 +658,18 @@ test('a hardline NPC rejects an alliance proposal and pauses for the response', 
   await expect(page.getByRole('dialog', { name: '张绣势力详情' }).getByRole('heading', { name: '张绣' })).toBeVisible();
 });
 
-test('keeps Liu Biao fixed as the player and omits personal ambitions', async ({ page }) => {
+test('shows Liu Biao and the initial personal ambition with progress and rewards', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.topbar-brand .muted')).toHaveText('扮演：刘表 · 荆州牧 · 襄阳');
   await expect(page.locator('.character-drop')).toHaveCount(0);
-  await expect(page.getByTestId('ambition-status')).toHaveCount(0);
+  const ambition = page.getByTestId('ambition-status');
+  await expect(ambition).toBeVisible();
+  await expect(ambition).toContainText('据有一州');
+  await expect(ambition).toContainText('进度 3 / 7');
+  await expect(ambition).toContainText('荆州');
+  await expect(ambition).toContainText('金钱 +600');
+  await expect(ambition).toContainText('粮草 +1200');
+  await expect(ambition).toContainText('名望 +100');
   await expect(page.locator('.outliner-panel')).not.toContainText('历史局势');
 });
 
@@ -400,6 +684,42 @@ test('triggers the first historical event on February 1 and omits seasonal harve
   await eventNotice.getByRole('button', { name: '确认' }).click();
   await expect(eventNotice).toHaveCount(0);
   await expect(page.locator('.run-state')).toHaveText('进行中');
-  await expect(page.locator('.map-stage').getByRole('button', { name: '宛城' })).toHaveAttribute('title', /宛城 · 张绣/);
+  await expect(page.locator('.map-stage').getByRole('button', { name: '宛城' })).toHaveAttribute('aria-description', /宛城 · 张绣/);
   await expect(page.locator('body')).not.toContainText('秋收');
+});
+test('drags the map from a city label without selecting it and keeps space as a pause key', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  const map = page.getByRole('region', { name: '天下九州战略地图' });
+  const bar = page.getByRole('navigation', { name: '常驻指令栏' });
+  const xiangyang = map.getByRole('button', { name: '襄阳', exact: true });
+  const cityPanel = page.getByRole('dialog', { name: '襄阳城市详情' });
+  await expect(cityPanel).toHaveCount(0);
+  const world = page.locator('.map-world');
+  const before = await world.getAttribute('style');
+  const box = (await xiangyang.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 40, { steps: 6 });
+  await page.mouse.up();
+  await expect(cityPanel).toHaveCount(0);
+  expect(await world.getAttribute('style')).not.toBe(before);
+  await xiangyang.click();
+  await expect(page.getByRole('dialog', { name: '襄阳城市菜单' })).toBeVisible();
+  await expect(cityPanel).toHaveCount(0);
+  await page.getByRole('dialog', { name: '襄阳城市菜单' }).getByRole('button', { name: '城市详情' }).click();
+  await expect(cityPanel).toBeVisible();
+
+  const internal = bar.getByRole('button', { name: '内政', exact: true });
+  await internal.focus();
+  await page.keyboard.press(' ');
+  await expect(page.locator('.run-state')).toHaveText('已暂停');
+  await expect(bar.getByRole('button', { name: '取消指令' })).toHaveCount(0);
+  await page.keyboard.press(' ');
+  await expect(page.locator('.run-state')).toHaveText('进行中');
+  await page.keyboard.press('w');
+  await expect(bar.getByRole('button', { name: '取消指令' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(bar.getByRole('button', { name: '取消指令' })).toHaveCount(0);
 });

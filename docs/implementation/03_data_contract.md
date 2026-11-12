@@ -8,6 +8,7 @@
 
 - 规范状态是唯一权威数据源；UI 临时状态不得写入存档。
 - 城市执行资格从人物驻地、年龄、存活、健康、势力与在途集合派生，不新增存档字段；`move-garrison` 命令要求 `officerId`，在途调兵实体结构不变。旧存档的出征将领即使仍记录原城，也按出征集合排除，结算后更新实际驻地（`rules/03_economy.md` §1.1；实现入口 `src/simulation/liubiao196.ts`）。
+- 实体状态维度与转换落点见 §2.10；各维度独立检查，不引入状态机框架，不增加组合状态字段。本次状态表是现有字段与规则的映射，存档版本不变；尚未建模的被俘、浪人等状态必须显式标为差异。
 - 任何字段变更必须同步：本文件、`implementation/01_architecture.md`、`implementation/02_rule_map.md`、相关测试。
 - 违反不变量的数据 MUST 在加载阶段被拒绝或显式迁移，MUST NOT 静默放行。
 
@@ -47,7 +48,7 @@
 | `proposals` | `Proposal[]` | 是 | 外交提议，可空 | `rules/05_diplomacy.md` |
 | `treaties` | `Treaty[]` | 是 | 条约，可空 | `rules/05_diplomacy.md` |
 | `intelligenceReports` | `IntelligenceReport[]` | 是 | 每个观察者/城市组合至多一条最新观测；详细结构见 §2.9 | `rules/02_map.md` §7 |
-| `notifications` | `Notification[]` | 是 | `kind` 取 `'battle-complete' \| 'diplomacy' \| 'event' \| 'ambition-complete' \| 'successor-choice' \| 'captivity' \| 'severe-illness'`；通知是否阻断以 `rules/01_time.md` §7 为准 | `rules/01_time.md` §7 |
+| `notifications` | `Notification[]` | 是 | 当前 `kind` 取 `'battle-complete' \| 'diplomacy' \| 'event' \| 'ambition-complete' \| 'succession-choice' \| 'person-event'`；通知是否阻断以 `rules/01_time.md` §7 为准；被俘通知仍为实现差异 | `rules/01_time.md` §7 |
 | `log` | `string[]` | 是 | 最多 500 条，按时间顺序 | `implementation/01_architecture.md` §3.1 |
 
 ## 2. 实体契约
@@ -120,7 +121,7 @@
 
 | 字段 | 类型 | 约束 |
 |---|---|---|
-| `Proposal.action` | `'peace' \| 'alliance' \| 'marriage' \| 'truce' \| 'submission' \| 'aid'` | 六种提议类型，对应求和 / 结盟 / 联姻 / 停战 / 劝降 / 借兵 |
+| `Proposal.action` | `'peace' \| 'alliance' \| 'marriage'` | 当前只实现求和 / 结盟 / 联姻；规则要求的停战 / 劝降 / 借兵类型尚未建模，见 `implementation/02_rule_map.md` §2 |
 | `Treaty.kind` | `'peace' \| 'alliance' \| 'marriage'` | 仅三种永久条约；停战另存为有期限协议，劝降与借兵不生成条约 |
 | `fromFactionId` / `toFactionId` | `string` | 均存在于 `factions` 且不相同 |
 | `Proposal.daysRemaining` | `number` | 整数，`0..31` |
@@ -165,9 +166,9 @@
 | `truces` | 顶层 | `Truce[]` | 每条含双方势力 ID、`remainingDays`（整数 `>= 0`）与 `expiresDate`；同一对势力至多一条 | `rules/05_diplomacy.md` §7 |
 | `cityWorks` | City | `{ lastDevelopDate?: 日期; lastFortifyDate?: 日期 }` | 用于 30 日冷却；易主时随城保留 | `rules/03_economy.md` §8 |
 | `welfare` | City | `number` | 民生修正，整数 `-40..30`，开局 0；治安按 `100 + welfare - 2 × 动员 - 局势` 重算 | `rules/03_economy.md` §3、§9 |
-| `training` | City | `number` | 训练度，整数 `0..100`，开局 50；影响攻方战力与可调守军防御 | `rules/04_military.md` §2、§2.1 |
+| `training` | City | `number` | 城市训练度；范围与初值从 `rules/04_military.md` §2.1 获取，参数来源核验前不得固化草案值 | `rules/04_military.md` §2、§2.1 |
 | `civicWorks` | City | `{ lastPacifyDate?: 日期; lastRelieveDate?: 日期; lastLevyDate?: 日期; lastTrainDate?: 日期 }` | 三项民生行动与训练的冷却记录；易主时随城保留 | `rules/03_economy.md` §9、`rules/04_military.md` §2.1 |
-| `trainingAtLaunch` | Campaign | `number` | 整数 `0..100`；发起出征时复制出发城市训练度，战斗使用此快照 | `rules/04_military.md` §2 |
+| `trainingAtLaunch` | Campaign | `number` | 发起出征时复制出发城市训练度，战斗使用此快照；合法范围由 `rules/04_military.md` §2.1 规定且待来源核验 | `rules/04_military.md` §2、§2.1 |
 | `diplomacyCooldowns` | 顶层 | `{ factionAId: string; factionBId: string; action: 'gift' \| 'submission' \| 'aid' \| 'break-treaty'; treatyKinds: ('peace' \| 'alliance' \| 'marriage')[]; lastUsedDate: 日期 }[]` | 势力引用必须存在；`factionAId` 与 `factionBId` 按字典序存储；每对势力、行动与适用条约类型至多一条 | `rules/05_diplomacy.md` §8–§11 |
 | `PersonMemory` | 顶层数组元素 | `{ id: string; observerPersonId: string; sequence: number; actorPersonId: string \| null; targetPersonId: string \| null; cityId: string \| null; eventType: 'appointment' \| 'visit' \| 'gift' \| 'recruitment' \| 'aid' \| 'proposal' \| 'treaty' \| 'break-treaty' \| 'attack' \| 'occupation' \| 'capture' \| 'release' \| 'execution' \| 'succession' \| 'marriage' \| 'adoption' \| 'birth' \| 'education' \| 'death'; date: 日期; source: 'witnessed' \| 'visible' \| 'public'; importance: 0 \| 1 \| 2 }` | 城市为空表示无城市地点；`id` 与 `sequence` 按 `rules/06_npc.md` §9；事件类型、来源与重要度按该节限定 | `rules/06_npc.md` §9 |
 
@@ -184,6 +185,33 @@
 `intelligenceReports` 为顶层必需数组，元素结构为 `{ observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: 日期; source: 'own-city' | 'adjacent-city' | 'person-location'; ownerFactionName: string; population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number }`。每条记录 MUST 恰有一个观察者 ID 非空，引用的观察者与城市 MUST 存在，观测日期 MUST 不晚于当前日期；同一观察者/城市组合 MUST 至多一条。人口 MUST 为正整数，土地与守军 MUST 为非负整数，城防 MUST 为 `0..100` 的整数。`ownerFactionName` MUST 是观测时名称快照，不形成势力引用。报告 MUST NOT 记录隐藏资源、人物关系或敌方命令；己方城市来源 MUST 优先于相邻城市来源。
 
 - `18 -> 19` 迁移 MUST 为缺少情报字段的旧存档初始化空数组，再按迁移时当前视野写入当日真实观测；MUST NOT 推断迁移日期之前的历史视野。迁移后的存档仍须通过完整情报引用、日期、数值及唯一性校验。
+
+### 2.10 实体状态维度与转换落点
+
+本节记录当前类型、派生状态及其规则出处，不重新定义玩法。动作卡用规则描述状态前提与转换，字段绑定通过本表定位；`待实现` 表示代码缺口，不表示一份新游戏规则。字段取值限制见 §1–§2，全局不变量见 §3。
+
+| 绑定键 | 实体 / 维度 | 当前状态表达与派生入口 | 允许转换的规则出处 / 实现状态 |
+|---|---|---|---|
+| `S-PER-LIFE` | 人物 / 存活 | `Person.status: alive / deceased` 与 `deathDate`；`resolvePersonDeaths` 处理死亡收尾 | 存活 → 已故，无复活；`rules/08_character.md` §5、`rules/04_military.md` §5.1、§5.3；疾病死亡已接入，战死及被俘清理待实现 |
+| `S-PER-HEALTH` | 人物 / 健康 | `Person.health: healthy / ill / severe`；`getLiubiao196HealthOutcome`、`getLiubiao196EffectiveAttribute` | 月初健康转换及有效属性、行动限制见 `rules/08_character.md` §3–§4；已接入，存活维度单独检查 |
+| `S-PER-LOCATION` | 人物 / 驻地与在途 | `Person.cityId`；`isPersonInTransit` 从 `personTransfers` 和 `campaigns` 主副将集合派生；`getLiubiao196CityActionPersons` 共享驻城资格 | 驻城 → 人物调动/出征在途 → 实际抵达驻城；死亡取消人物移动；`rules/03_economy.md` §1.1、`rules/02_map.md` §4、`rules/08_character.md` §5；在途时旧 `cityId` 不代表可执行驻城动作 |
+| `S-PER-CAPTIVE` | 人物 / 被俘 | 当前无 `captive` 字段，目标结构见 §2.8 | 非被俘 → 被俘 → 释放/登用/索赎释放/处斩；死亡同步清理；`rules/04_military.md` §5.3、`rules/08_character.md` §5；待实现，不得把缺少字段视为资格校验完成 |
+| `S-PER-IDENTITY` | 人物 / 身份与所属 | 当前 `factionId` 必须非空；君主由 `Faction.rulerPersonId` 映射；没有持久化 `identity` 字段 | 君主/武将/浪人即时推导，转换与权限见 `rules/10_identity.md` §1、§3、§5–§6；无所属浪人与主动身份动作待实现 |
+| `S-PER-OFFICE` | 人物 / 官职 | `Person.office` 枚举见 §2.3；太守辖城使用人物驻地，势力官职按同席唯一性查找 | 任命、同席替换、免职、死亡解除及健康限制见 `rules/06_npc.md` §3.1、§8、`rules/08_character.md` §4–§5；任免已接入，被俘边界待实现 |
+| `S-PER-FAMILY` | 人物 / 家庭 | `spouseId`、`concubineIds`、亲子与收养字段、`familyHistory`、`educationFocus` | 婚配/纳妾/收养与死亡收尾、教育更新；`rules/08_character.md` §9–§11；同势力家庭循环已接入，浪人与被俘边界待实现 |
+| `S-CITY-CONTROL` | 城市 / 归属与资源 | `City.ownerFactionId`、固定/可调守军、人口与动员；可调守军当前仅合计 | 征募、扣兵、入城、战斗占领或势力并入；`rules/03_economy.md` §5、`rules/02_map.md` §4、`rules/04_military.md` §1.1、§5、`rules/05_diplomacy.md` §9；分兵种库存与校验待实现 |
+| `S-CITY-WORKS` | 城市 / 训练、民生与冷却 | 当前没有训练、民生和城市行动冷却字段；目标结构见 §2.8 | 对应动作原子结算、易主保留；`rules/03_economy.md` §8–§9、`rules/04_military.md` §2.1；待实现 |
+| `S-FACTION-RULE` | 势力 / 君主与继承 | `rulerPersonId`、`designatedHeirPersonId`；玩家势力另有顶层镜像；资源来自 `Faction.resources` | 死亡继承、指定继承与无君主边界见 `rules/08_character.md` §6；继承与无君主 NPC 停止已接入，`designate-heir` 当前统一拒绝，立嗣待实现 |
+| `S-CAMPAIGN-LIFE` | 出征 / 生命周期 | `campaigns` 集合中存在表示在途，`remainingDays` 到期后结算并移除，无独立 `status` | 发起 → 在途 → 战斗或友军入城 → 终止；召回见 `rules/04_military.md` §1.2；路线与到达见 `rules/02_map.md` §4；训练度快照、召回、战死/撤离待实现 |
+| `S-TRANSFER-LIFE` | 调兵 / 人物调动 | `transfers` / `personTransfers` 中保存锁定 `route` 与 `remainingDays`，结算后移除 | 发起 → 在途 → 入城，人物死亡取消移动；`rules/02_map.md` §4、`rules/01_time.md` §4、`rules/08_character.md` §5；已接入，调兵执行者本人不因此移动 |
+| `S-DIP-PROPOSAL` | 外交提议 / 处理状态 | `Proposal.status: pending / withdrawn / expired / accepted / rejected` | 待回应 → 撤回/超期/接受/拒绝，终态不可再次回应；`rules/05_diplomacy.md` §2–§4；当前回应日与联姻判定仍有差异 |
+| `S-DIP-TREATY` | 外交关系 / 条约、停战与冷却 | `treaties` 中存在表示条约有效；当前没有 `truces` 与外交冷却字段 | 接受生成、断交解除、势力并入清理，停战生效/到期；`rules/05_diplomacy.md` §5、§7–§11；扩展类型、停战与冷却待实现 |
+| `S-EVENT-LIFE` | 事件 / 检查与确认 | 历史记录 `unseen / triggered / missed`；荆州局势 `unseen / active / missed / ended`；随机记录 `pending / resolved`，选择后通知移除选项但保留结果 | 历史单次检查；随机待选择 → 已结算待确认 → 确认移除通知；`rules/07_events.md` §2–§4；已接入，随机无势力分支待实现 |
+| `S-AMB-LIFE` | 野望 / 进行与终止 | 当前野望 `active`，历史保留 `completed / failed`；非君主旧占位见 §2.7 | 生成 → 完成/失效 → 记录并接续；`rules/09_ambition.md` §2–§6；仅当前君主链完整接入 |
+| `S-PLAYER-SUCCESSION` | 玩家 / 接替等待 | 玩家死亡后 `succession-choice` 通知含候选；选择后更新 `playerPersonId` 并移除通知 | 已故待选 → 存活接替者及其身份/野望；`rules/08_character.md` §7；已接入，完整身份/被俘边界仍待实现 |
+| `S-INT-KNOWLEDGE` | 观察者城市情报 / 视野与时效 | `intelligenceReports`、`getLiubiao196IntelligenceForObserver` 按观测日期与当前视野派生，不新增持久化时效枚举 | 当前可见/近期/过期/未知的显示与更新见 `rules/02_map.md` §7–§8；已接入，查询不更新报告 |
+
+校验落点：命令结构与引用 → 按动作检查上述独立状态维度 → 对应规则结果 → 原子提交规范状态。提交拒绝不提交新状态；合法执行的失败结果不是异常或成功结果的替代值，只结算对应规则后果。当前缺口均登记在 `implementation/02_rule_map.md` §2，对应工单与剩余子任务见 `tasks/21_remaining_gaps.md` §2–§3，MUST NOT 依据本表将其标为已实现。
 
 ## 3. 全局不变量
 

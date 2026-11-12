@@ -8,6 +8,18 @@
 - 每类文档的用途、必须包含、禁止包含与完成判定见 `docs/README.md` §2；动笔前 MUST 先确认目标文件该写什么，写完 MUST 按 §2 的完成判定自检。
 - 改一处必须同步哪些文件，见 `docs/README.md` §6；MUST 按该表同步，MUST NOT 只改一处。
 - 需要推断玩法时，依据 `docs/design/01_vision.md` 中列出的参照游戏给出有依据的默认方案，不要把可推断的内容都变成问题抛给用户。
+- 指定参照游戏、史实或常理能支持的默认结论标为 `[状态: 推断]` 并写明依据；只有用户明确确认才标 `已确认`。没有可靠依据或存在无法裁定的关键分歧时标 `待确认`，阻断当前任务时再提问，MUST NOT 自创新规则或数值。
+- 动作卡的数值只引用 `docs/rules/` 与 `docs/content/` 的权威出处，不复制数字或公式。运行代码不得手写玩法数值副本；从权威文档读取或生成带类型数据，缺失或冲突时显式报错。
+- 动作前置条件与结果绑定实体状态维度；字段与派生映射见 `docs/implementation/03_data_contract.md` §2.10，不引入状态机框架。提交不合法被拒绝时规范游戏状态不变；合法执行但结果失败时只应用规则规定的后果，结果满足合法状态与不变量。
+
+## 实现约定
+
+- 项目是基于 Vite、React 18 和 TypeScript 的桌面浏览器 web demo；MUST 保持现有架构，不引入或迁移到其他框架。
+- UI 入口在 `src/`，当前主界面为 `src/Liubiao196.tsx`；模拟与游戏状态逻辑位于 `src/simulation/`。MUST 将纯模拟逻辑与 UI 保持分离，并遵循现有模块边界。
+- 单元与 UI 测试位于 `tests/`，端到端测试位于 `e2e/`。MUST 在适当的现有测试位置覆盖变更行为。
+- MUST 按需使用已存在的 `package.json` 脚本：`npm test`、`npm run typecheck`、`npm run build`、`npm run test:e2e`。当前没有 lint 脚本；MUST NOT 假定或新增未配置的工具来代替验证。
+- `spec/` 中经 Orchestrator 批准的任务规格是该任务实现与评审的范围及验收依据；`docs/rules/` 仍是游戏规则的权威来源。二者冲突时 MUST 停止并报告，不得自行改写规则或规格来掩盖冲突。
+- Agent 的职责和工具权限由 `.github/agents/*.agent.md` 定义；实现任务 MUST 遵循 Orchestrator → Planner → Designer → Developer → Reviewer 工作流，不得绕过已批准的规格。
 
 ## 规格文档写作规则
 

@@ -148,7 +148,7 @@
 | tasks | `15_city_intelligence_fog.md` | 城市情报记录、视野与过期报告实现任务 |
 | tasks | `16_campaign_composition_snapshot.md` | 待执行：分兵种校验可先行；训练度初始化与快照数值切片等待来源核验 |
 | tasks | `17_designated_heir_candidates.md` | 待执行：立嗣候选与资格校验完整覆盖 |
-| tasks | `18_document_numeric_sources.md` | 待执行：核验数值来源并按系统迁移权威文档数据 |
+| tasks | `18_document_numeric_sources.md` | 待执行（训练参数已按用户 2026-11-15 授权标 `推断` 落地；全量数值迁移、文档读取 / 生成入口与依赖切片仍待执行）：核验数值来源并按系统迁移权威文档数据 |
 | tasks | `19_automatic_spec_checks.md` | 待执行：动作规格结构、引用、覆盖与验收追踪自动自检 |
 | tasks | `20_player_action_coverage.md` | 待执行：玩家入口与动作规格双向覆盖核对 |
 | tasks | `21_remaining_gaps.md` | 剩余已知缺口子任务、未核验覆盖、历史门禁与暂缓 UX 清单 |

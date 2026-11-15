@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import Liubiao196 from '../src/Liubiao196';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, getLiubiao196IntelligenceForObserver, serializeLiubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, getLiubiao196IntelligenceForObserver, type Liubiao196State, serializeLiubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -930,5 +930,242 @@ test('requires a player choice for random events and saves the selected outcome'
     cleanup();
     if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
     else Reflect.deleteProperty(window, 'localStorage');
+  }
+});
+
+
+// ── 分兵种切片验收用例（TC-9；规格 spec/campaign-garrison-by-troop.md §11、§6）──
+function installLiubiao196Save(troops: { infantry: number; cavalry: number; navy: number }) {
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  const initial = createLiubiao196State(196);
+  const saved = {
+    ...initial,
+    cities: initial.cities.map((city) => city.id === 'xiangyang'
+      ? { ...city, movableGarrison: { infantry: troops.infantry, cavalry: troops.cavalry, navy: troops.navy } }
+      : city)
+  };
+  window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(saved));
+  return () => {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  };
+}
+
+function loadLiubiao196SlotOneAndOpenMilitary(action: 'campaign' | 'transfer') {
+  const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+  const map = within(screen.getByRole('region', { name: '天下九州战略地图' }));
+  fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+  fireEvent.click(screen.getByText('存档', { exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+  fireEvent.click(commands.getByRole('button', { name: '军事' }));
+  if (action === 'transfer') {
+    fireEvent.click(within(screen.getByRole('group', { name: '军事动作' })).getByRole('button', { name: '调兵' }));
+  }
+  fireEvent.click(map.getByRole('button', { name: '襄阳' }));
+  return within(screen.getByRole('dialog', { name: '襄阳军事' }));
+}
+
+test('TC-9 出征编组各兵种输入上限分别取该城对应库存、零库存兵种禁用并说明具体兵种数值', () => {
+  cleanup();
+  const restore = installLiubiao196Save({ infantry: 400, cavalry: 120, navy: 0 });
+  try {
+    render(<Liubiao196 />);
+    const dialog = loadLiubiao196SlotOneAndOpenMilitary('campaign');
+    const container = screen.getByRole('dialog', { name: '襄阳军事' });
+    const infantry = container.querySelector('input[name="infantry"]') as HTMLInputElement;
+    const cavalry = container.querySelector('input[name="cavalry"]') as HTMLInputElement;
+    const navy = container.querySelector('input[name="navy"]') as HTMLInputElement;
+    assert.ok(infantry && cavalry && navy);
+    assert.equal(infantry.max, '400');
+    assert.equal(cavalry.max, '120');
+    assert.equal(navy.max, '0');
+    assert.equal(infantry.disabled, false);
+    assert.equal(cavalry.disabled, false);
+    assert.equal(navy.disabled, true);
+    assert.match(container.textContent ?? '', /可调守军 520（步 400 \/ 骑 120 \/ 水 0）/);
+    assert.match(container.textContent ?? '', /零库存兵种不可选：步军 400、马军 120、水军 0/);
+    assert.ok(dialog.getByText(/各兵种上限分别取本城对应兵种可调守军/));
+  } finally {
+    restore();
+  }
+});
+
+test('TC-9 城市快捷军事弹窗的调兵三输入上限分别取该城对应库存、零库存兵种禁用', () => {
+  cleanup();
+  const restore = installLiubiao196Save({ infantry: 400, cavalry: 120, navy: 0 });
+  try {
+    render(<Liubiao196 />);
+    const dialog = loadLiubiao196SlotOneAndOpenMilitary('transfer');
+    const container = screen.getByRole('dialog', { name: '襄阳军事' });
+    const infantry = container.querySelector('input[name="transferInfantry"]') as HTMLInputElement;
+    const cavalry = container.querySelector('input[name="transferCavalry"]') as HTMLInputElement;
+    const navy = container.querySelector('input[name="transferNavy"]') as HTMLInputElement;
+    assert.ok(infantry && cavalry && navy);
+    assert.equal(infantry.max, '400');
+    assert.equal(cavalry.max, '120');
+    assert.equal(navy.max, '0');
+    assert.equal(infantry.disabled, false);
+    assert.equal(cavalry.disabled, false);
+    assert.equal(navy.disabled, true);
+    assert.match(container.textContent ?? '', /可调步 400 \/ 骑 120 \/ 水 0/);
+    assert.ok(dialog.getByText(/零库存兵种不可选：步军 400、马军 120、水军 0/));
+  } finally {
+    restore();
+  }
+});
+
+test('TC-9 出征编组超额提交按兵种分别说明具体库存上限并拒绝', () => {
+  cleanup();
+  const restore = installLiubiao196Save({ infantry: 400, cavalry: 120, navy: 0 });
+  try {
+    render(<Liubiao196 />);
+    const dialog = loadLiubiao196SlotOneAndOpenMilitary('campaign');
+    const container = screen.getByRole('dialog', { name: '襄阳军事' });
+    const cavalry = container.querySelector('input[name="cavalry"]') as HTMLInputElement;
+    const food = container.querySelector('input[name="food"]') as HTMLInputElement;
+    const form = container.querySelector('form.panel-form') as HTMLFormElement;
+    fireEvent.change(cavalry, { target: { value: '121' } });
+    fireEvent.change(food, { target: { value: '1' } });
+    // 直接派发 submit 以绕过原生 max 约束校验，验证 JS 层「按兵种分别说明具体库存上限」的拒绝路径。
+    fireEvent.submit(form);
+    assert.match(container.textContent ?? '', /出征编组必须按兵种分别不超过本城可调守军：步军 400、马军 120、水军 0/);
+    assert.equal(screen.queryByTestId('campaign-army-marker'), null);
+  } finally {
+    restore();
+  }
+});
+
+
+// ── 训练度切片 TC-9（UI；规格 spec/training-degree-implementation.md §10.2 / UI-MIL-005）──
+// 数值一律以 §5 FR-1 的 [状态: 推断] 常量为验收口径；新增用例不使用 exact（避免基线 TS2769 新增）。
+type TrainingOverrides = {
+  training?: number;
+  fixedGarrison?: number;
+  movableGarrison?: { infantry: number; cavalry: number; navy: number };
+  gold?: number;
+  food?: number;
+  cooldown?: boolean;   // 置 lastTrainDate 为当日 → 冷却剩余 30 日
+  noOfficer?: boolean;  // 本城驻守人物置重病 → 无合格执行者
+};
+
+function installTrainingSave(overrides: TrainingOverrides = {}) {
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  const initial = createLiubiao196State(196);
+  const saved: Liubiao196State = {
+    ...initial,
+    factions: initial.factions.map((entry) => entry.id === 'liu-biao'
+      ? { ...entry, resources: { gold: overrides.gold ?? entry.resources.gold, food: overrides.food ?? entry.resources.food } }
+      : entry),
+    persons: overrides.noOfficer
+      ? initial.persons.map((person) => person.cityId === 'xiangyang' && person.factionId === 'liu-biao'
+          ? { ...person, health: 'severe' as const }
+          : person)
+      : initial.persons,
+    cities: initial.cities.map((entry) => entry.id === 'xiangyang'
+      ? {
+          ...entry,
+          training: overrides.training ?? entry.training,
+          fixedGarrison: overrides.fixedGarrison ?? entry.fixedGarrison,
+          movableGarrison: overrides.movableGarrison ?? entry.movableGarrison,
+          civicWorks: overrides.cooldown ? { ...entry.civicWorks, lastTrainDate: { ...initial.date } } : entry.civicWorks
+        }
+      : entry)
+  };
+  window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(saved));
+  return () => {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  };
+}
+
+// UI-MIL-005 入口：城市详情 → 内政弹窗 → 训练守军（不另设军事弹窗入口）。
+function openTrainingInternalDialog() {
+  fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+  fireEvent.click(screen.getByText('存档'));
+  fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+  fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+  const cityPanel = inspectSelectedCity('襄阳');
+  fireEvent.click(within(cityPanel).getByText('内政'));
+  return screen.getByRole('dialog', { name: '襄阳内政' });
+}
+
+function trainingForm(dialog: HTMLElement) {
+  const form = dialog.querySelector('form[aria-label="训练守军表单"]') as HTMLFormElement | null;
+  assert.ok(form, '未找到训练守军表单');
+  return form;
+}
+
+test('训练度切片 TC-9 城市详情→内政弹窗→训练守军：推断标注与四项数值、合法提交经 train-troops', () => {
+  cleanup();
+  const restore = installTrainingSave();
+  try {
+    render(<Liubiao196 />);
+    const dialog = openTrainingInternalDialog();
+    const form = trainingForm(dialog);
+    // 入口与呈现：当前训练度 / 本次提升 / 冷却 / 成本一律标「推断」，不得呈现为已确认或来源核验通过。
+    assert.match(dialog.textContent ?? '', /训练守军 · \[推断\]/);
+    assert.match(form.textContent ?? '', /当前训练度 50 \/ 100 \[推断\]/);
+    assert.match(form.textContent ?? '', /本次提升 \+5 \[推断\]（达上限将钳制至 100 \[推断\]）/);
+    assert.match(form.textContent ?? '', /冷却剩余 0 日 · 同城 30 日冷却 \[推断\]/);
+    assert.match(form.textContent ?? '', /成本：黄金 120 \[推断\] · 粮草 120 \[推断\]/);
+    assert.doesNotMatch(form.textContent ?? '', /已确认|来源核验通过|用户明确确认/);
+    const submit = within(form).getByRole('button', { name: '确认训练' }) as HTMLButtonElement;
+    assert.equal(submit.disabled, false);
+    // 执行者由表单提交并校验（本城君主刘表）。
+    const officer = form.querySelector('select[name="officer"]') as HTMLSelectElement;
+    assert.equal(officer.value, 'liu-biao');
+    // 提交 → 命令成功 → 训练度 50→55、冷却写当日、按钮转为禁用（冷却未满）。
+    fireEvent.submit(form);
+    const updated = trainingForm(screen.getByRole('dialog', { name: '襄阳内政' }));
+    assert.match(updated.textContent ?? '', /当前训练度 55 \/ 100 \[推断\]/);
+    assert.match(updated.textContent ?? '', /冷却剩余 30 日/);
+    assert.match(updated.textContent ?? '', /训练冷却未满：还需 30 日（同城 30 日冷却 \[推断\]）/);
+    assert.equal((within(updated).getByRole('button', { name: '确认训练' }) as HTMLButtonElement).disabled, true);
+  } finally {
+    restore();
+  }
+});
+
+test('训练度切片 TC-9 训练守军五类禁用原因：上限/守军空/冷却/资源不足/无合格执行者均禁用并写明具体原因', () => {
+  const scenarios: readonly { label: string; overrides: TrainingOverrides; reason: RegExp }[] = [
+    { label: '训练度达上限', overrides: { training: 100 }, reason: /训练度已达上限 100 \[推断\]，无法继续训练/ },
+    { label: '守军为空', overrides: { fixedGarrison: 0, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } }, reason: /守军为空：固定守军与可调守军合计为 0/ },
+    { label: '冷却未满', overrides: { cooldown: true }, reason: /训练冷却未满：还需 30 日（同城 30 日冷却 \[推断\]）/ },
+    { label: '资源不足', overrides: { gold: 0 }, reason: /资源不足：需黄金 120 \[推断\]、粮草 120 \[推断\]/ },
+    { label: '无合格执行者', overrides: { noOfficer: true }, reason: /无合格执行者：需要驻守本城的太守或本势力君主/ }
+  ];
+  for (const scenario of scenarios) {
+    cleanup();
+    const restore = installTrainingSave(scenario.overrides);
+    try {
+      render(<Liubiao196 />);
+      const form = trainingForm(openTrainingInternalDialog());
+      assert.match(form.textContent ?? '', scenario.reason, scenario.label);
+      assert.equal((within(form).getByRole('button', { name: '确认训练' }) as HTMLButtonElement).disabled, true, scenario.label);
+    } finally {
+      restore();
+    }
   }
 });

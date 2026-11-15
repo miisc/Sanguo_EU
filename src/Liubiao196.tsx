@@ -21,9 +21,16 @@ import {
   isLiubiao196PlayerNotification,
   liubiao196Roads,
   liubiao196MaxMobilizedPopulationPercent,
+  liubiao196TroopsTotal,
+  liubiao196TrainingParams,
+  liubiao196AttackPower,
+  liubiao196CityDefense,
+  getLiubiao196TrainTroopsOfficers,
+  getLiubiao196TrainingCooldownRemaining,
   planLiubiao196Recruitment,
   serializeLiubiao196State,
   type Liubiao196Command,
+  type Liubiao196Troops,
   type Liubiao196Office,
   type Liubiao196PersonMemory,
   type Liubiao196Region,
@@ -147,12 +154,12 @@ export default function Liubiao196() {
   const [mapPan, setMapPan] = useState({ x: 0, y: 0 });
   const [message, setMessage] = useState('请选择城市，开始经营荆州。');
   const [campaignDraft, setCampaignDraft] = useState<{ fromCityId: string; commanderId: string; deputyId: string; infantry: number; cavalry: number; navy: number; food: number } | null>(null);
-  const [transferDraft, setTransferDraft] = useState<{ fromCityId: string; officerId: string; troops: number } | null>(null);
+  const [transferDraft, setTransferDraft] = useState<{ fromCityId: string; officerId: string; infantry: number; cavalry: number; navy: number } | null>(null);
   const [recruitment, setRecruitment] = useState({ cityId: 'xiangyang', infantry: 600, cavalry: 0 });
   const [isMusterModalOpen, setIsMusterModalOpen] = useState(false);
   const [actionModal, setActionModal] = useState<'internal' | 'military' | 'diplomacy' | null>(null);
   const [commandMode, setCommandMode] = useState<'internal' | 'military' | 'diplomacy' | null>(null);
-  const [internalAction, setInternalAction] = useState<'appoint' | 'move-person'>('appoint');
+  const [internalAction, setInternalAction] = useState<'appoint' | 'move-person' | 'train-troops'>('appoint');
   const [militaryAction, setMilitaryAction] = useState<'recruit' | 'campaign' | 'transfer'>('campaign');
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [cityMenu, setCityMenu] = useState<{ cityId: string; x: number; y: number; category: 'internal' | 'military' | 'diplomacy' | null } | null>(null);
@@ -293,7 +300,7 @@ export default function Liubiao196() {
       land: intelligence?.status === 'current' ? city.land : report?.land ?? 0,
       fort: intelligence?.status === 'current' ? city.fort : report?.fort ?? 0,
       fixedGarrison: intelligence?.status === 'current' ? city.fixedGarrison : report?.fixedGarrison ?? 0,
-      movableGarrison: intelligence?.status === 'current' ? city.movableGarrison : report?.movableGarrison ?? 0,
+      movableGarrison: intelligence?.status === 'current' ? liubiao196TroopsTotal(city.movableGarrison) : report?.movableGarrison ?? 0,
       mobilizedPopulationPercent: intelligence?.status === 'current' ? city.mobilizedPopulationPercent : 0,
       intelligence
     };
@@ -306,6 +313,8 @@ export default function Liubiao196() {
   };
   const selectedCityCurrent = selectedCity.intelligence?.status === 'current';
   const selectedCityReport = selectedCity.intelligence?.report ?? null;
+  const selectedGarrison: Liubiao196Troops = state.cities.find((city) => city.id === selectedCityId)?.movableGarrison ?? { infantry: 0, cavalry: 0, navy: 0 };
+  const selectedGarrisonTotal = liubiao196TroopsTotal(selectedGarrison);
   const knownCityIds = new Set(knownCityViews.map((city) => city.id));
   const frontierTensionActive = state.historicalEvent.status === 'active';
   const selectedCityYields = getLiubiao196CityYields(selectedCity);
@@ -313,6 +322,20 @@ export default function Liubiao196() {
   const selectedCityOwnerName = selectedCityCurrent ? selectedOwner?.name ?? selectedCity.ownerFactionId
     : selectedCityReport?.ownerFactionName ?? '未知势力';
   const player = state.factions.find((faction) => faction.id === 'liu-biao')!;
+  // 训练守军入口（UI-MIL-005）：城市详情 → 内政弹窗 → 训练守军。数值一律标「推断」。
+  const trainingParams = liubiao196TrainingParams;
+  const trainingCity = state.cities.find((city) => city.id === selectedCity.id);
+  const trainingGarrison = trainingCity ? trainingCity.fixedGarrison + liubiao196TroopsTotal(trainingCity.movableGarrison) : 0;
+  const trainingOfficers = selectedCityCurrent ? getLiubiao196TrainTroopsOfficers(state, player.id, selectedCity.id) : [];
+  const trainingCooldown = trainingCity ? getLiubiao196TrainingCooldownRemaining(state, trainingCity) : 0;
+  const trainingBlockReason = !trainingCity ? '无法训练：城市数据不可用。'
+    : trainingCity.training >= trainingParams.max ? `训练度已达上限 ${trainingParams.max} [推断]，无法继续训练。`
+      : trainingGarrison <= 0 ? '守军为空：固定守军与可调守军合计为 0，无法训练。'
+        : trainingCooldown > 0 ? `训练冷却未满：还需 ${trainingCooldown} 日（同城 ${trainingParams.cooldownDays} 日冷却 [推断]）。`
+          : player.resources.gold < trainingParams.costGold || player.resources.food < trainingParams.costFood
+            ? `资源不足：需黄金 ${trainingParams.costGold} [推断]、粮草 ${trainingParams.costFood} [推断]，现有黄金 ${player.resources.gold}、粮草 ${player.resources.food}。`
+            : trainingOfficers.length === 0 ? '无合格执行者：需要驻守本城的太守或本势力君主，且存活、未在途、非重病。'
+              : null;
   useEffect(() => {
     const previous = previousResourcesRef.current;
     previousResourcesRef.current = { gold: player.resources.gold, food: player.resources.food };
@@ -500,8 +523,8 @@ export default function Liubiao196() {
     const minimumFood = getLiubiao196CampaignFoodRequirement(state, source.id, target.id, troops);
     if (minimumFood > player.resources.food) return [];
     const commander = state.persons.find((person) => person.id === campaignDraft.commanderId);
-    const attack = Math.floor(troops * (1 + (commander?.leadership ?? 0) / 100));
-    const defense = target.fixedGarrison + target.movableGarrison + Math.floor(target.fixedGarrison * target.fort / 100);
+    const attack = commander ? liubiao196AttackPower(troops, commander, source.training) : troops;
+    const defense = liubiao196CityDefense(target);
     return [{ city: target, days: road[2], troops, minimumFood, attack, defense, expectedWin: attack >= defense }];
   }) : [];
   const defaultCampaignFood = (sourceCityId: string, troops: number) => {
@@ -514,19 +537,19 @@ export default function Liubiao196() {
   };
   const presetCommanderValid = campaignPreset && actionPersons.some((person) => person.id === campaignPreset.commanderId);
   const presetDeputyValid = campaignPreset && actionPersons.some((person) => person.id === campaignPreset.deputyId);
-  const presetInfantry = campaignPreset ? Math.min(campaignPreset.infantry, selectedCity.movableGarrison) : Math.min(600, selectedCity.movableGarrison);
-  const presetCavalry = campaignPreset ? Math.min(campaignPreset.cavalry, selectedCity.movableGarrison - presetInfantry) : 0;
+  const presetInfantry = campaignPreset ? Math.min(campaignPreset.infantry, selectedGarrison.infantry) : Math.min(600, selectedGarrison.infantry);
+  const presetCavalry = campaignPreset ? Math.min(campaignPreset.cavalry, selectedGarrison.cavalry) : 0;
   const campaignDefaults = {
     commanderId: presetCommanderValid ? campaignPreset.commanderId : actionPersons[0]?.id,
     deputyId: presetDeputyValid ? campaignPreset.deputyId : actionPersons[1]?.id ?? actionPersons[0]?.id,
     infantry: presetInfantry,
     cavalry: presetCavalry,
-    navy: campaignPreset ? Math.min(campaignPreset.navy, selectedCity.movableGarrison - presetInfantry - presetCavalry) : 0
+    navy: campaignPreset ? Math.min(campaignPreset.navy, selectedGarrison.navy) : 0
   };
   const transferTargetPreviews = transferDraft ? state.cities.flatMap((target) => {
     const route = getLiubiao196FriendlyRoute(state, player.id, transferDraft.fromCityId, target.id);
     if (!route) return [];
-    const minimumFood = getLiubiao196TransferFoodRequirement(state, transferDraft.troops, route.days);
+    const minimumFood = getLiubiao196TransferFoodRequirement(state, liubiao196TroopsTotal(transferDraft), route.days);
     return minimumFood <= player.resources.food ? [{ city: target, route: route.cityIds, days: route.days, minimumFood }] : [];
   }) : [];
   const openCommand = (mode: NonNullable<typeof commandMode>) => {
@@ -551,8 +574,9 @@ export default function Liubiao196() {
         return;
       }
       const targetName = state.cities.find((city) => city.id === cityId)?.name ?? cityId;
-      const moved = dispatch({ type: 'move-garrison', factionId: player.id, fromCityId: transferDraft.fromCityId, targetCityId: cityId, officerId: transferDraft.officerId, troops: transferDraft.troops, food: preview.minimumFood },
-        { text: `${transferDraft.troops.toLocaleString()} 守军启程调往${targetName}，${preview.days} 日后抵达，耗粮 ${preview.minimumFood.toLocaleString()}。`, cityId: transferDraft.fromCityId, floater: `调兵 −${transferDraft.troops.toLocaleString()}` });
+      const transferTotal = liubiao196TroopsTotal(transferDraft);
+      const moved = dispatch({ type: 'move-garrison', factionId: player.id, fromCityId: transferDraft.fromCityId, targetCityId: cityId, officerId: transferDraft.officerId, infantry: transferDraft.infantry, cavalry: transferDraft.cavalry, navy: transferDraft.navy, food: preview.minimumFood },
+        { text: `${transferTotal.toLocaleString()} 守军启程调往${targetName}，${preview.days} 日后抵达，耗粮 ${preview.minimumFood.toLocaleString()}。`, cityId: transferDraft.fromCityId, floater: `调兵 −${transferTotal.toLocaleString()}` });
       if (moved) {
         closeCommands();
         selectCity(cityId);
@@ -766,7 +790,7 @@ export default function Liubiao196() {
               : '空格 暂停/继续 · 1 / 2 速度 · 滚轮缩放 · 拖动平移'}</span>
           </div>
           {commandMode === 'internal' && <div className="commandbar-actions" role="group" aria-label="内政动作">
-            {([{ id: 'appoint', label: '任命太守' }, { id: 'move-person', label: '调动人物' }] as const).map((action) =>
+            {([{ id: 'appoint', label: '任命太守' }, { id: 'move-person', label: '调动人物' }, { id: 'train-troops', label: '训练守军' }] as const).map((action) =>
               <button type="button" key={action.id} aria-pressed={internalAction === action.id} onClick={() => setInternalAction(action.id)}>{action.label}</button>)}
           </div>}
           {commandMode === 'military' && <div className="commandbar-actions" role="group" aria-label="军事动作">
@@ -779,7 +803,7 @@ export default function Liubiao196() {
           {commandMode && actionModal === null && <ActionDialog title={commandMode === 'internal' ? '内政指令' : '军事指令'} docked onClose={closeCommands}>
             {campaignDraft || transferDraft ? <>
               <p>出发城：{state.cities.find((city) => city.id === (campaignDraft?.fromCityId ?? transferDraft?.fromCityId))?.name}</p>
-              <p>兵力：{campaignDraft ? campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy : transferDraft?.troops}</p>
+              <p>兵力：{campaignDraft ? campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy : transferDraft ? liubiao196TroopsTotal(transferDraft) : null}</p>
               <p role="status">{pendingTargetId ? `目标：${state.cities.find((city) => city.id === pendingTargetId)?.name}（再次点击该城也可确认）` : campaignDraft ? '请选择相邻敌城。' : '请选择可达的己方城市。'}</p>
               {pendingTargetId && <p>行军 {campaignTargetPreviews.find((preview) => preview.city.id === pendingTargetId)?.days ?? transferTargetPreviews.find((preview) => preview.city.id === pendingTargetId)?.days} 日 · 粮草 {campaignDraft?.food ?? transferTargetPreviews.find((preview) => preview.city.id === pendingTargetId)?.minimumFood}</p>}
               <button className="province-action" type="button" disabled={!pendingTargetId} onClick={() => { if (pendingTargetId) submitMapTarget(pendingTargetId); }}>{campaignDraft ? '确认出征' : '确认调兵'}</button>
@@ -836,6 +860,21 @@ export default function Liubiao196() {
               <strong>任命太守</strong><label>人物 <select name="person">{appointableCityOfficers.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
               <button className="province-action" type="submit">确认任命</button>
             </form> : <p className="city-province-note">本城没有可任命的本方人物。</p>)}
+            {actionModal === 'internal' && (!commandMode || internalAction === 'train-troops') && <form className="panel-form" aria-label="训练守军表单" onSubmit={(event) => {
+              event.preventDefault();
+              const officerId = String(new FormData(event.currentTarget).get('officer'));
+              dispatch({ type: 'train-troops', factionId: player.id, cityId: selectedCity.id, officerId },
+                { text: `${selectedCity.name}训练守军完成。`, cityId: selectedCity.id, floater: `训练度 +${trainingParams.increment}` });
+            }}>
+              <strong>训练守军 · [推断]</strong>
+              <p role="status">当前训练度 {trainingCity?.training ?? 0} / {trainingParams.max} [推断]</p>
+              <p role="status">本次提升 +{trainingParams.increment} [推断]（达上限将钳制至 {trainingParams.max} [推断]）</p>
+              <p role="status">冷却剩余 {trainingCooldown} 日 · 同城 {trainingParams.cooldownDays} 日冷却 [推断]</p>
+              <p role="status">成本：黄金 {trainingParams.costGold} [推断] · 粮草 {trainingParams.costFood} [推断]</p>
+              <label>执行人物 <select name="officer" disabled={trainingOfficers.length === 0}>{trainingOfficers.length === 0 && <option value="">无合格执行者</option>}{trainingOfficers.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+              {trainingBlockReason && <p className="disabled-reason" role="status" id="train-disabled-reason">{trainingBlockReason}</p>}
+              <button className="province-action" type="submit" disabled={trainingBlockReason !== null} aria-describedby={trainingBlockReason ? 'train-disabled-reason' : undefined}>确认训练</button>
+            </form>}
             {actionModal === 'internal' && (!commandMode || internalAction === 'move-person') && (movableCityOfficers.length > 0 && personMoveDestinations.length > 0 ? <form className="panel-form" onSubmit={(event) => {
               event.preventDefault();
               const values = new FormData(event.currentTarget);
@@ -853,31 +892,49 @@ export default function Liubiao196() {
               <button className="province-action" type="submit">启程调动</button>
             </form> : commandMode && <p role="status">本城没有可调动人物或可达的己方城市。</p>)}
             {commandMode && actionModal === 'internal' && <p className="city-province-note">点击地图上的另一座己方城市可继续办理。</p>}
-            {actionModal === 'military' && (!commandMode || militaryAction === 'transfer') && (selectedCity.movableGarrison > 0 && actionPersons.length > 0 ? <form className="panel-form" onSubmit={(event) => {
+            {actionModal === 'military' && (!commandMode || militaryAction === 'transfer') && (selectedGarrisonTotal > 0 && actionPersons.length > 0 ? <form className="panel-form" onSubmit={(event) => {
               event.preventDefault();
               const values = new FormData(event.currentTarget);
-              const troops = Number(values.get('transferTroops'));
-              if (!Number.isInteger(troops) || troops <= 0 || troops > selectedCity.movableGarrison) { setMessage('调动人数必须大于零且不能超过本城可调守军。'); return; }
+              const infantry = Number(values.get('transferInfantry'));
+              const cavalry = Number(values.get('transferCavalry'));
+              const navy = Number(values.get('transferNavy'));
+              const composition: Liubiao196Troops = { infantry, cavalry, navy };
+              if (![infantry, cavalry, navy].every((value) => Number.isInteger(value) && value >= 0)
+                || liubiao196TroopsTotal(composition) <= 0
+                || infantry > selectedGarrison.infantry || cavalry > selectedGarrison.cavalry || navy > selectedGarrison.navy) {
+                setMessage(`调动编组必须按兵种分别不超过本城可调守军：步军 ${selectedGarrison.infantry.toLocaleString()}、马军 ${selectedGarrison.cavalry.toLocaleString()}、水军 ${selectedGarrison.navy.toLocaleString()}。`);
+                return;
+              }
               setCampaignDraft(null);
               setPendingTargetId(null);
-              setTransferDraft({ fromCityId: selectedCity.id, officerId: String(values.get('officer')), troops });
+              setTransferDraft({ fromCityId: selectedCity.id, officerId: String(values.get('officer')), infantry, cavalry, navy });
               setActionModal(null);
               setMessage(`已从${selectedCity.name}编组，请在地图上选择己方道路网络内的友军城市。`);
             }}>
-              <strong>调动守军 · 可调 {selectedCity.movableGarrison.toLocaleString()}</strong>
+              <strong>调动守军 · 可调步 {selectedGarrison.infantry.toLocaleString()} / 骑 {selectedGarrison.cavalry.toLocaleString()} / 水 {selectedGarrison.navy.toLocaleString()}</strong>
               <label>执行人物 <select name="officer">{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
-              <label>调动人数 <input name="transferTroops" type="number" min="1" max={selectedCity.movableGarrison} step="1" defaultValue={Math.min(300, selectedCity.movableGarrison)} required /></label>
+              <label>步军 <input name="transferInfantry" aria-label="调兵步军" type="number" min="0" max={selectedGarrison.infantry} step="1" defaultValue={Math.min(300, selectedGarrison.infantry)} disabled={selectedGarrison.infantry === 0} required /></label>
+              <label>马军 <input name="transferCavalry" aria-label="调兵马军" type="number" min="0" max={selectedGarrison.cavalry} step="1" defaultValue="0" disabled={selectedGarrison.cavalry === 0} required /></label>
+              <label>水军 <input name="transferNavy" aria-label="调兵水军" type="number" min="0" max={selectedGarrison.navy} step="1" defaultValue="0" disabled={selectedGarrison.navy === 0} required /></label>
+              {(selectedGarrison.infantry === 0 || selectedGarrison.cavalry === 0 || selectedGarrison.navy === 0) && <p className="disabled-reason" role="status">零库存兵种不可选：步军 {selectedGarrison.infantry.toLocaleString()}、马军 {selectedGarrison.cavalry.toLocaleString()}、水军 {selectedGarrison.navy.toLocaleString()}；各兵种上限分别取本城对应兵种可调守军。</p>}
               <button className="province-action" type="submit">选择友军目的地</button>
             </form> : <p role="status">{actionPersons.length === 0 ? '本城无可用武将，请先调入武将。' : '当前没有可调动守军，请先征募。'}</p>)}
-            {actionModal === 'military' && (!commandMode || militaryAction === 'campaign') && (selectedCity.movableGarrison > 0 && actionPersons.length > 0 ? <form className="panel-form" onSubmit={(event) => {
+            {actionModal === 'military' && (!commandMode || militaryAction === 'campaign') && (selectedGarrisonTotal > 0 && actionPersons.length > 0 ? <form className="panel-form" onSubmit={(event) => {
               event.preventDefault();
               const values = new FormData(event.currentTarget);
               const infantry = Number(values.get('infantry'));
               const cavalry = Number(values.get('cavalry'));
               const navy = Number(values.get('navy'));
               const food = Number(values.get('food'));
-              const troops = infantry + cavalry + navy;
-              if (!Number.isInteger(food) || food < 1 || food > player.resources.food || troops === 0 || troops > selectedCity.movableGarrison) { setMessage('出征兵力或粮草不足，请调整编组。'); return; }
+              const composition: Liubiao196Troops = { infantry, cavalry, navy };
+              const troops = liubiao196TroopsTotal(composition);
+              if (!Number.isInteger(food) || food < 1 || food > player.resources.food
+                || ![infantry, cavalry, navy].every((value) => Number.isInteger(value) && value >= 0)
+                || troops <= 0
+                || infantry > selectedGarrison.infantry || cavalry > selectedGarrison.cavalry || navy > selectedGarrison.navy) {
+                setMessage(`出征编组必须按兵种分别不超过本城可调守军：步军 ${selectedGarrison.infantry.toLocaleString()}、马军 ${selectedGarrison.cavalry.toLocaleString()}、水军 ${selectedGarrison.navy.toLocaleString()}；粮草需为正整数且不超过国库。`);
+                return;
+              }
               setTransferDraft(null);
               setPendingTargetId(null);
               setCampaignPreset({ commanderId: String(values.get('commander')), deputyId: String(values.get('deputy')), infantry, cavalry, navy });
@@ -885,18 +942,19 @@ export default function Liubiao196() {
               setActionModal(null);
               setMessage(`已从${selectedCity.name}编组，请在地图上选择相邻敌方城市。`);
             }}>
-              <strong>出征 · 可调守军 {selectedCity.movableGarrison.toLocaleString()} · 粮草按目标路线计算</strong>
+              <strong>出征 · 可调守军 {selectedGarrisonTotal.toLocaleString()}（步 {selectedGarrison.infantry.toLocaleString()} / 骑 {selectedGarrison.cavalry.toLocaleString()} / 水 {selectedGarrison.navy.toLocaleString()}） · 粮草按目标路线计算</strong>
               <label>主将 <select name="commander" defaultValue={campaignDefaults.commanderId}>{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
               <label>副将 <select name="deputy" defaultValue={campaignDefaults.deputyId}>{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
-              <label>步军 <input name="infantry" type="number" min="0" max={selectedCity.movableGarrison} step="1" defaultValue={campaignDefaults.infantry} required /></label>
-              <label>马军 <input name="cavalry" type="number" min="0" max={selectedCity.movableGarrison} step="1" defaultValue={campaignDefaults.cavalry} required /></label>
-              <label>水军 <input name="navy" type="number" min="0" step="1" defaultValue={campaignDefaults.navy} required /></label>
+              <label>步军 <input name="infantry" type="number" min="0" max={selectedGarrison.infantry} step="1" defaultValue={campaignDefaults.infantry} disabled={selectedGarrison.infantry === 0} required /></label>
+              <label>马军 <input name="cavalry" type="number" min="0" max={selectedGarrison.cavalry} step="1" defaultValue={campaignDefaults.cavalry} disabled={selectedGarrison.cavalry === 0} required /></label>
+              <label>水军 <input name="navy" type="number" min="0" max={selectedGarrison.navy} step="1" defaultValue={campaignDefaults.navy} disabled={selectedGarrison.navy === 0} required /></label>
+              {(selectedGarrison.infantry === 0 || selectedGarrison.cavalry === 0 || selectedGarrison.navy === 0) && <p className="disabled-reason" role="status">零库存兵种不可选：步军 {selectedGarrison.infantry.toLocaleString()}、马军 {selectedGarrison.cavalry.toLocaleString()}、水军 {selectedGarrison.navy.toLocaleString()}；各兵种上限分别取本城对应兵种可调守军。</p>}
               <label>粮草 <input name="food" type="number" min="1" max={player.resources.food} step="1" defaultValue={defaultCampaignFood(selectedCity.id, campaignDefaults.infantry + campaignDefaults.cavalry + campaignDefaults.navy)} required /></label>
               {campaignPreset && <p className="city-province-note">已沿用上次编组，可直接提交。</p>}
               <button className="province-action" type="submit">编组并选择地图目标</button>
             </form> : <section className="panel-form" aria-label="出征">
               <strong>出征</strong>
-              {actionPersons.length === 0 ? <p className="city-province-note" role="status">本城无可用武将，请先调入武将。</p> : selectedCity.movableGarrison <= 0 ? <>
+              {actionPersons.length === 0 ? <p className="city-province-note" role="status">本城无可用武将，请先调入武将。</p> : selectedGarrisonTotal <= 0 ? <>
                 <p className="city-province-note" role="status">当前没有可出征的可调守军。先征募守军，再返回此处编组。</p>
                 <button className="province-action" type="button" onClick={() => { if (commandMode) setCommandMode('military'); setMilitaryAction('recruit'); setActionModal('military'); }}>前往征兵</button>
               </> : null}
@@ -1053,7 +1111,7 @@ export default function Liubiao196() {
                 role="img"
                 aria-label={`${state.factions.find((faction) => faction.id === transfer.factionId)?.name ?? transfer.factionId}军调动，${transfer.route[0]!.name}至${transfer.route.at(-1)!.name}，剩余${transfer.remainingDays}日`}
                 style={{ left: `${transfer.x}%`, top: `${transfer.y}%`, '--faction-color': factionColor[transfer.factionId] } as React.CSSProperties}
-              ><span className="campaign-army-banner" aria-hidden="true">调</span><span className="campaign-army-label">调动 · {transfer.troops.toLocaleString()}</span></div>)}
+              ><span className="campaign-army-banner" aria-hidden="true">调</span><span className="campaign-army-label">调动 · {liubiao196TroopsTotal(transfer).toLocaleString()}</span></div>)}
               {personTransferMarkers.map((transfer) => <div
                 className="campaign-army-marker is-person-transfer"
                 key={transfer.id}
@@ -1076,7 +1134,7 @@ export default function Liubiao196() {
             </div>
             <p className={`map-alert${campaignDraft || transferDraft ? ' is-targeting' : ''}`} role="status">{transferDraft ? <>
               <strong>{state.cities.find((city) => city.id === transferDraft.fromCityId)?.name}调动编组</strong>
-              <span>兵力 {transferDraft.troops.toLocaleString()} · 目标城粮草按路线计算</span>
+              <span>兵力 {liubiao196TroopsTotal(transferDraft).toLocaleString()} · 目标城粮草按路线计算</span>
               <span>可选友军城：{transferTargetPreviews.length ? transferTargetPreviews.map((preview) => `${preview.city.name}（${preview.days}日，粮草 ${preview.minimumFood}）`).join('、') : '无可达且粮草充足的友军城'}</span>
               <button type="button" onClick={() => { closeCommands(); setMessage('已取消军队调动。'); }}>取消调动</button>
             </> : campaignDraft ? <>

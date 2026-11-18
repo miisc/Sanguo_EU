@@ -1,5 +1,119 @@
-import { expect, test } from '@playwright/test';
-import { applyLiubiao196Command, createLiubiao196State, serializeLiubiao196State } from '../src/simulation/liubiao196';
+import { expect, test, type Page } from '@playwright/test';
+import { applyLiubiao196Command, createLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196CityYields, liubiao196Roads, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
+import { createJianglingSelectionState } from '../tests/jiangling-fixture';
+
+async function openJianglingCampaign(page: Page, state: Liubiao196State, draftFood?: number) {
+  await page.goto('/');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(state));
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await page.getByRole('navigation', { name: '常驻指令栏' }).getByRole('button', { name: '军事', exact: true }).click();
+  const map = page.getByRole('region', { name: '天下九州战略地图' });
+  await map.getByRole('button', { name: '襄阳', exact: true }).click();
+  const military = page.getByRole('dialog', { name: '襄阳军事' });
+  await military.getByLabel('粮草', { exact: true }).fill(String(draftFood ?? Math.min(1200, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food)));
+  await military.getByRole('button', { name: '编组并选择地图目标' }).click();
+  return map;
+}
+
+for (const width of [1024, 1280, 1440]) {
+for (const confirmation of ['button', 'same-city']) {
+  test(`Jiangling occupation map selection confirms via ${confirmation} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+    const state = createJianglingSelectionState();
+    const map = await openJianglingCampaign(page, state);
+    const target = map.getByRole('button', { name: '江陵', exact: true });
+    await expect(target).toBeEnabled();
+    await expect(target).toHaveAttribute('aria-description', /2日行军 · 粮草至少 1200/);
+    await target.click();
+    await expect(page.getByTestId('campaign-army-marker')).toHaveCount(0);
+    await expect(page.locator('.map-hover-card')).toContainText('再次点击确认出征');
+    await page.getByRole('button', { name: '保存槽位 2' }).click();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!))).toEqual(state);
+    if (confirmation === 'button') await page.getByRole('button', { name: '确认出征', exact: true }).click();
+    else await target.click();
+    await expect(page.getByTestId('campaign-army-marker')).toBeVisible();
+    await page.getByRole('button', { name: '保存槽位 2' }).click();
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
+    expect(after.campaigns[0]).toMatchObject({ targetCityId: 'jiangling', fromCityId: 'xiangyang', food: 1200, infantry: 600 });
+    expect(after.factions.find((faction) => faction.id === 'liu-biao')!.resources.food).toBe(600);
+  });
+}
+}
+
+test('Jiangling map targeting cancel remains clickable and preserves state', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  const state = createJianglingSelectionState();
+  await openJianglingCampaign(page, state);
+  await page.getByRole('button', { name: '取消出征', exact: true }).click();
+  await expect(page.getByRole('button', { name: '确认出征', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '保存槽位 2' }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!))).toEqual(state);
+});
+
+for (const scenario of [
+  { name: 'own', city: '新野', hint: '己方城市不能作为出征目标' },
+  { name: 'non-adjacent', city: '许昌', hint: '与出发城市不相邻' },
+  { name: 'food', city: '江陵', hint: null },
+  { name: 'unknown', city: '成都', hint: '情报不足，无法判定出征目标' },
+  { name: 'expired', city: '长沙', hint: '情报不足，无法判定出征目标' }
+]) {
+  test(`Jiangling map unavailable feedback ${scenario.name} preserves state`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+    const initial = createJianglingSelectionState();
+    const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'jiangling', 600);
+    const roadDays = liubiao196Roads.find(([from, to]: readonly [string, string, number]) => from === 'xiangyang' && to === 'jiangling' || from === 'jiangling' && to === 'xiangyang')![2];
+    const state: Liubiao196State = {
+      ...initial,
+      factions: initial.factions.map((faction) => scenario.name === 'food' && faction.id === 'liu-biao'
+        ? { ...faction, resources: { ...faction.resources, food: minimumFood - 1 } } : faction),
+      intelligenceReports: initial.intelligenceReports.map((report) => scenario.name === 'expired' && report.cityId === 'changsha'
+        ? { ...report, observedDate: { year: 195, month: 11, day: 30 } } : report)
+    };
+    const map = await openJianglingCampaign(page, state, scenario.name === 'food' ? minimumFood - 2 : undefined);
+    const target = map.getByRole('button', { name: scenario.city, exact: true });
+    await expect(target).toBeDisabled();
+    await target.hover();
+    const card = page.locator('.map-hover-card');
+    if (scenario.name === 'food') {
+      const playerFood = state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food;
+      await expect(card.locator('small')).toHaveText(`行军预计${roadDays}日，缺少粮草${minimumFood - playerFood}`);
+    } else {
+      await expect(card).toContainText(scenario.hint!);
+    }
+    if (scenario.name === 'unknown' || scenario.name === 'expired') {
+      await expect(card).not.toContainText(/我方战力|敌方守军|人口|城防/);
+      await expect(target).not.toHaveAttribute('aria-description', /战力|守军/);
+    }
+    await expect(page.getByRole('button', { name: '确认出征', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: '保存槽位 2' }).click();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!))).toEqual(state);
+  });
+}
+
+test('Jiangling map unavailable feedback food uses faction inventory when draft is below minimum', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  const initial = createJianglingSelectionState();
+  const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'jiangling', 600);
+  const state: Liubiao196State = {
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === 'liu-biao'
+      ? { ...faction, resources: { ...faction.resources, food: minimumFood } } : faction)
+  };
+  const map = await openJianglingCampaign(page, state, minimumFood - 2);
+  const target = map.getByRole('button', { name: '江陵', exact: true });
+  await expect(target).toBeEnabled();
+  await target.hover();
+  const card = page.locator('.map-hover-card');
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText(/行军预计.*缺少粮草/);
+});
 
 test('runs at 1x by default, pauses only for event windows, and preserves manual time controls', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
@@ -773,4 +887,66 @@ test('drags the map from a city label without selecting it and keeps space as a 
   await expect(bar.getByRole('button', { name: '取消指令' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(bar.getByRole('button', { name: '取消指令' })).toHaveCount(0);
+});
+
+
+test('commerce and agriculture upgrades preview immediately, settle next month, and retain cooldown after save/load', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  const base = createLiubiao196State(9901);
+  const fixture: Liubiao196State = { ...base, date: { year: 196, month: 1, day: 31 }, historicalEvent: { ...base.historicalEvent, status: 'missed', checkedDate: { year: 196, month: 2, day: 1 } } };
+  await page.goto('/');
+  await page.getByRole('button', { name: '暂停' }).click();
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(fixture));
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+
+  await page.getByRole('navigation', { name: '常驻指令栏' }).getByRole('button', { name: '内政', exact: true }).click();
+  await page.getByRole('group', { name: '内政动作' }).getByRole('button', { name: '发展商业' }).click();
+  await page.getByRole('dialog', { name: '内政指令' }).getByRole('button', { name: '襄阳', exact: true }).click();
+  let form = page.getByRole('form', { name: '发展商业表单' });
+  await expect(form).toContainText('当前等级 8 → 目标等级 9');
+  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 20 / 月 · 粮 12 / 月');
+  await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toContainText('预计金 21 / 月 · 粮 12 / 月');
+  await form.getByRole('button', { name: '确认发展商业' }).click();
+  await expect(form).toContainText('冷却剩余 30 日');
+  await page.getByRole('group', { name: '内政动作' }).getByRole('button', { name: '发展农业' }).click();
+  form = page.getByRole('form', { name: '发展农业表单' });
+  await expect(form).toContainText('当前等级 0 → 目标等级 1');
+  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 21 / 月 · 粮 12 / 月');
+  await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toContainText('预计金 21 / 月 · 粮 13 / 月');
+  await form.getByRole('button', { name: '确认发展农业' }).click();
+  await expect(form).toContainText('冷却剩余 30 日');
+  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 21 / 月 · 粮 13 / 月');
+  await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toHaveCount(0);
+
+  await page.getByRole('button', { name: '保存槽位 2' }).click();
+  const developed = JSON.parse(await page.evaluate(() => localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
+  const savedCity = developed.cities.find((city) => city.id === 'xiangyang')!;
+  expect(savedCity).toMatchObject({ land: 9, agriculture: 1, cityWorks: { lastDevelopDate: fixture.date, lastAgricultureDate: fixture.date } });
+  const playerBeforeIncome = developed.factions.find((faction) => faction.id === 'liu-biao')!;
+
+  await page.getByRole('button', { name: '取消指令' }).click();
+  await page.getByRole('button', { name: '1×' }).click();
+  await page.clock.runFor(700);
+  await page.getByRole('button', { name: '暂停' }).click();
+  await page.getByRole('button', { name: '保存槽位 3' }).click();
+  const settled = JSON.parse(await page.evaluate(() => localStorage.getItem('sanguo-eu-liubiao196-slot-3')!)) as Liubiao196State;
+  const expectedYields = settled.cities.filter((city) => city.ownerFactionId === 'liu-biao').map((city) => getLiubiao196CityYields(city))
+    .reduce((total, yields) => ({ gold: total.gold + yields.gold, food: total.food + yields.food }), { gold: 0, food: 0 });
+  const playerAfterIncome = settled.factions.find((faction) => faction.id === 'liu-biao')!;
+  expect(settled.date).toEqual({ year: 196, month: 2, day: 1 });
+  expect(playerAfterIncome.resources.gold).toBe(playerBeforeIncome.resources.gold + expectedYields.gold);
+  expect(playerAfterIncome.resources.food).toBe(playerBeforeIncome.resources.food + expectedYields.food);
+
+  await page.getByRole('button', { name: '读取槽位 2' }).click();
+  await page.getByRole('navigation', { name: '常驻指令栏' }).getByRole('button', { name: '内政', exact: true }).click();
+  await page.getByRole('group', { name: '内政动作' }).getByRole('button', { name: '发展农业' }).click();
+  await page.getByRole('dialog', { name: '内政指令' }).getByRole('button', { name: '襄阳', exact: true }).click();
+  form = page.getByRole('form', { name: '发展农业表单' });
+  await expect(form).toContainText('冷却剩余 30 日');
+  await expect(form.getByRole('button', { name: '确认发展农业' })).toBeDisabled();
+  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 21 / 月 · 粮 13 / 月');
+  await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toHaveCount(0);
 });

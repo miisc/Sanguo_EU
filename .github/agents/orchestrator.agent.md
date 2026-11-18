@@ -2,7 +2,7 @@
 name: Orchestrator
 description: Coordinates implementation work through Planner, Designer, Developer, and Reviewer without editing application code.
 target: github-copilot
-tools: ['agent', 'read', 'search', 'execute']
+tools: ['agent', 'edit', 'read', 'search', 'execute']
 user-invocable: true
 ---
 

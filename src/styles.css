@@ -882,10 +882,10 @@ button {
   color: #eee5d1;
   font-size: .72rem;
 }
-.liubiao196-body .map-alert.is-targeting { display: grid; gap: 4px; width: max-content; max-width: min(55%, 520px); }
+.liubiao196-body .map-alert.is-targeting { display: grid; gap: 4px; width: max-content; max-width: min(55%, 520px); pointer-events: none; }
 .map-alert.is-targeting strong { color: #f0d58e; }
 .map-alert.is-targeting span { line-height: 1.4; }
-.map-alert.is-targeting button { justify-self: start; margin-top: 2px; padding: 3px 7px; border: 1px solid #8f7950; background: #3e3830; color: #f0e5d1; cursor: pointer; font: inherit; }
+.map-alert.is-targeting button { justify-self: start; margin-top: 2px; padding: 3px 7px; border: 1px solid #8f7950; background: #3e3830; color: #f0e5d1; cursor: pointer; font: inherit; pointer-events: auto; }
 
 .liubiao196-body .outliner-panel {
   grid-column: 2;

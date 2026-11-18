@@ -12,6 +12,7 @@ import {
   getLiubiao196IntelligenceForObserver,
   getLiubiao196FriendlyRoute,
   getLiubiao196CityYields,
+  getLiubiao196NextMonthCityProjection,
   getLiubiao196CityMonthlyPopulationGrowthRate,
   getLiubiao196CityPublicOrder,
   getLiubiao196EffectiveAttribute,
@@ -27,6 +28,8 @@ import {
   liubiao196CityDefense,
   getLiubiao196TrainTroopsOfficers,
   getLiubiao196TrainingCooldownRemaining,
+  getLiubiao196DevelopmentOfficers,
+  getLiubiao196DevelopmentCooldownRemaining,
   planLiubiao196Recruitment,
   serializeLiubiao196State,
   type Liubiao196Command,
@@ -36,6 +39,7 @@ import {
   type Liubiao196Region,
   type Liubiao196State
 } from './simulation/liubiao196';
+import { domesticDevelopmentParams } from './simulation/generated/domesticDevelopmentParams';
 
 const seed = 196;
 const mvpPersonIds = new Set(['liu-biao', 'cai-mao', 'kuai-yue', 'huang-zu', 'wen-pin', 'zhang-xiu', 'jia-xu', 'hu-che-er', 'jingnan-commander', 'jingnan-officer',
@@ -159,7 +163,7 @@ export default function Liubiao196() {
   const [isMusterModalOpen, setIsMusterModalOpen] = useState(false);
   const [actionModal, setActionModal] = useState<'internal' | 'military' | 'diplomacy' | null>(null);
   const [commandMode, setCommandMode] = useState<'internal' | 'military' | 'diplomacy' | null>(null);
-  const [internalAction, setInternalAction] = useState<'appoint' | 'move-person' | 'train-troops'>('appoint');
+  const [internalAction, setInternalAction] = useState<'appoint' | 'move-person' | 'train-troops' | 'develop-commerce' | 'develop-agriculture'>('appoint');
   const [militaryAction, setMilitaryAction] = useState<'recruit' | 'campaign' | 'transfer'>('campaign');
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [cityMenu, setCityMenu] = useState<{ cityId: string; x: number; y: number; category: 'internal' | 'military' | 'diplomacy' | null } | null>(null);
@@ -286,6 +290,7 @@ export default function Liubiao196() {
     ? getLiubiao196IntelligenceForObserver(state, intelligenceObserverFactionId, intelligenceObserverPersonId)
     : [];
   const cityIntelligenceById = new Map(cityIntelligence.map((entry) => [entry.cityId, entry]));
+  const player = state.factions.find((faction) => faction.id === 'liu-biao')!;
   const mapCityViews = state.cities.map((city) => {
     const intelligence = cityIntelligenceById.get(city.id)
       ?? { cityId: city.id, status: 'unknown' as const, report: null, everObserved: false };
@@ -295,6 +300,7 @@ export default function Liubiao196() {
         : 'unknown';
     return {
       ...city,
+      agriculture: ownerFactionId === player.id ? city.agriculture : undefined,
       ownerFactionId,
       population: intelligence?.status === 'current' ? city.population : report?.population ?? 0,
       land: intelligence?.status === 'current' ? city.land : report?.land ?? 0,
@@ -321,7 +327,6 @@ export default function Liubiao196() {
   const selectedOwner = selectedCityCurrent ? state.factions.find((faction) => faction.id === selectedCity.ownerFactionId) : undefined;
   const selectedCityOwnerName = selectedCityCurrent ? selectedOwner?.name ?? selectedCity.ownerFactionId
     : selectedCityReport?.ownerFactionName ?? '未知势力';
-  const player = state.factions.find((faction) => faction.id === 'liu-biao')!;
   // 训练守军入口（UI-MIL-005）：城市详情 → 内政弹窗 → 训练守军。数值一律标「推断」。
   const trainingParams = liubiao196TrainingParams;
   const trainingCity = state.cities.find((city) => city.id === selectedCity.id);
@@ -336,6 +341,31 @@ export default function Liubiao196() {
             ? `资源不足：需黄金 ${trainingParams.costGold} [推断]、粮草 ${trainingParams.costFood} [推断]，现有黄金 ${player.resources.gold}、粮草 ${player.resources.food}。`
             : trainingOfficers.length === 0 ? '无合格执行者：需要驻守本城的太守或本势力君主，且存活、未在途、非重病。'
               : null;
+  const developmentKind = internalAction === 'develop-agriculture' ? 'agriculture' : 'commerce';
+  const developmentParams = domesticDevelopmentParams[developmentKind];
+  const developmentCity = selectedCityCurrent && selectedCity.ownerFactionId === player.id ? trainingCity : undefined;
+  const developmentOfficers = developmentCity ? getLiubiao196DevelopmentOfficers(state, player.id, developmentCity.id) : [];
+  const developmentLevel = developmentCity ? developmentKind === 'commerce' ? developmentCity.land : developmentCity.agriculture : 0;
+  const developmentCost = developmentParams.baseCostGold + developmentParams.costPerLevelGold * developmentLevel;
+  const developmentCooldown = developmentCity ? getLiubiao196DevelopmentCooldownRemaining(state, developmentCity, developmentKind) : 0;
+  const developmentPlayerCanAct = developmentCity !== undefined && playerCharacter.factionId === player.id
+    && (playerCharacter.id === player.rulerPersonId || playerCharacter.office === 'administrator' && playerCharacter.cityId === developmentCity.id
+      && developmentOfficers.some((officer) => officer.id === playerCharacter.id));
+  const developmentTargetLevel = Math.min(developmentParams.maxLevel, developmentLevel + 1);
+  const developmentCurrentYields = developmentCity
+    ? getLiubiao196NextMonthCityProjection(developmentCity, frontierTensionActive).yields : null;
+  const developmentBlockReason = !developmentCity ? '无可用己方城市数据。'
+    : !developmentPlayerCanAct ? '无发展权限：玩家须为君主或该城合格太守，且发展由本城合格驻城执行者办理。'
+      : developmentLevel >= developmentParams.maxLevel ? `等级已达上限 ${developmentParams.maxLevel}，无法继续发展。`
+        : developmentCooldown > 0 ? `冷却未满：还需 ${developmentCooldown} 日（本项 ${developmentParams.cooldownDays} 日冷却）。`
+          : player.resources.gold < developmentCost ? `金钱不足：需 ${developmentCost} 金，现有 ${player.resources.gold} 金。`
+            : developmentOfficers.length === 0 ? '无合格执行者：需要驻城的太守或本势力君主，且存活、成年、健康、未被俘、未在途或执行任务。'
+              : null;
+  const developmentTargetYields = developmentCity && developmentBlockReason === null
+    ? getLiubiao196NextMonthCityProjection({ ...developmentCity,
+      land: developmentKind === 'commerce' ? developmentTargetLevel : developmentCity.land,
+      agriculture: developmentKind === 'agriculture' ? developmentTargetLevel : developmentCity.agriculture }, frontierTensionActive).yields
+    : null;
   useEffect(() => {
     const previous = previousResourcesRef.current;
     previousResourcesRef.current = { gold: player.resources.gold, food: player.resources.food };
@@ -458,7 +488,9 @@ export default function Liubiao196() {
   const recruitmentCavalryMax = Math.min(recruitmentCapacity - recruitmentInfantry, Math.floor((recruitmentBudget - recruitmentInfantry) / 3));
   const recruitmentTotal = recruitmentForSelectedCity.infantry + recruitmentForSelectedCity.cavalry;
   const recruitmentCost = recruitmentForSelectedCity.infantry + recruitmentForSelectedCity.cavalry * 3;
-  const projectedMobilizedPopulationPercent = selectedCity.mobilizedPopulationPercent + recruitmentTotal / selectedCity.population * 100;
+  const projectedMobilizedPopulationPercent = selectedCity.population > 0
+    ? selectedCity.mobilizedPopulationPercent + recruitmentTotal / selectedCity.population * 100
+    : selectedCity.mobilizedPopulationPercent;
   const projectedCityState = { ...selectedCity, mobilizedPopulationPercent: projectedMobilizedPopulationPercent };
   const recruitmentValid = actionPersons.length > 0 && recruitmentTotal > 0 && recruitmentTotal <= recruitmentCapacity
     && player.resources.gold >= recruitmentCost && player.resources.food >= recruitmentCost;
@@ -515,7 +547,22 @@ export default function Liubiao196() {
     const route = transfer.route.map((cityId) => state.cities.find((city) => city.id === cityId)!);
     return { ...transfer, person: state.persons.find((person) => person.id === transfer.personId)!, route, ...getRouteMarkerPosition(route, transfer.remainingDays) };
   });
-  const campaignTargetPreviews = campaignDraft ? state.cities.flatMap((target) => {
+  const campaignTargetUnavailableReason = (city: typeof mapCityViews[number]): string | null => {
+    if (!campaignDraft) return null;
+    // Resolve knowledge first: never classify an unseen target using ground truth.
+    if (city.intelligence.status !== 'current') return '情报不足，无法判定出征目标';
+    if (city.ownerFactionId === player.id) return '己方城市不能作为出征目标';
+    const road = liubiao196Roads.find(([from, to]) =>
+      from === campaignDraft.fromCityId && to === city.id || to === campaignDraft.fromCityId && from === city.id);
+    if (!road) return '与出发城市不相邻';
+    const troops = campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy;
+    const minimumFood = getLiubiao196CampaignFoodRequirement(state, campaignDraft.fromCityId, city.id, troops);
+    return minimumFood > player.resources.food
+      ? `行军预计${road[2]}日，缺少粮草${minimumFood - player.resources.food}` : null;
+  };
+  const campaignTargetPreviews = campaignDraft ? mapCityViews.flatMap((city) => {
+    if (campaignTargetUnavailableReason(city)) return [];
+    const target = state.cities.find((item) => item.id === city.id)!;
     const source = state.cities.find((city) => city.id === campaignDraft.fromCityId);
     const road = liubiao196Roads.find(([from, to]) => (from === campaignDraft.fromCityId && to === target.id) || (to === campaignDraft.fromCityId && from === target.id));
     if (!source || !road || target.ownerFactionId === player.id) return [];
@@ -552,10 +599,12 @@ export default function Liubiao196() {
     const minimumFood = getLiubiao196TransferFoodRequirement(state, liubiao196TroopsTotal(transferDraft), route.days);
     return minimumFood <= player.resources.food ? [{ city: target, route: route.cityIds, days: route.days, minimumFood }] : [];
   }) : [];
+  const canOpenInternal = playerCharacter.status === 'alive' && playerCharacter.id === state.rulerPersonId || developmentPlayerCanAct;
   const openCommand = (mode: NonNullable<typeof commandMode>) => {
     const useSelectedCity = (cityMenu || panelMode === 'city' || actionModal === 'internal' || actionModal === 'military' || campaignDraft || transferDraft)
       && selectedCityCurrent && selectedCity.ownerFactionId === player.id;
     setCommandMode(mode);
+    if (mode === 'internal' && playerCharacter.id !== state.rulerPersonId) setInternalAction('develop-commerce');
     setCityMenu(null);
     setDiplomacyAction(null);
     setCampaignDraft(null);
@@ -651,7 +700,7 @@ export default function Liubiao196() {
     setPendingTargetId(null);
     setCommandMode(category);
     setActionModal(category);
-    if (category === 'internal' && (action === 'appoint' || action === 'move-person')) setInternalAction(action);
+    if (category === 'internal' && ['appoint', 'move-person', 'train-troops', 'develop-commerce', 'develop-agriculture'].includes(action)) setInternalAction(action as typeof internalAction);
     if (category === 'military' && (action === 'recruit' || action === 'campaign' || action === 'transfer')) setMilitaryAction(action);
     if (category === 'diplomacy' && (action === 'peace' || action === 'alliance' || action === 'marriage')) {
       setDiplomacyAction(action);
@@ -779,7 +828,7 @@ export default function Liubiao196() {
         <nav className="commandbar" aria-label="常驻指令栏">
           <div className="commandbar-categories">
             <span>{playerCharacter.name} · 指令</span>
-            <button type="button" aria-pressed={commandMode === 'internal'} aria-keyshortcuts="Q" title="快捷键 Q" disabled={!canIssueCommands} onClick={() => openCommand('internal')}>内政<kbd aria-hidden="true">Q</kbd></button>
+            <button type="button" aria-pressed={commandMode === 'internal'} aria-keyshortcuts="Q" title="快捷键 Q" disabled={!canOpenInternal} onClick={() => openCommand('internal')}>内政<kbd aria-hidden="true">Q</kbd></button>
             <button type="button" aria-pressed={commandMode === 'military'} aria-keyshortcuts="W" title="快捷键 W" disabled={!canIssueCommands} onClick={() => openCommand('military')}>军事<kbd aria-hidden="true">W</kbd></button>
             <button type="button" aria-pressed={commandMode === 'diplomacy'} aria-keyshortcuts="E" title="快捷键 E" disabled={!canIssueCommands} onClick={() => openCommand('diplomacy')}>外交<kbd aria-hidden="true">E</kbd></button>
             <button type="button" onClick={() => { closeCommands(); selectCity(playerCharacter.cityId); }}>人物</button>
@@ -790,7 +839,7 @@ export default function Liubiao196() {
               : '空格 暂停/继续 · 1 / 2 速度 · 滚轮缩放 · 拖动平移'}</span>
           </div>
           {commandMode === 'internal' && <div className="commandbar-actions" role="group" aria-label="内政动作">
-            {([{ id: 'appoint', label: '任命太守' }, { id: 'move-person', label: '调动人物' }, { id: 'train-troops', label: '训练守军' }] as const).map((action) =>
+            {([{ id: 'appoint', label: '任命太守' }, { id: 'move-person', label: '调动人物' }, { id: 'train-troops', label: '训练守军' }, { id: 'develop-commerce', label: '发展商业' }, { id: 'develop-agriculture', label: '发展农业' }] as const).filter((action) => canIssueCommands || action.id.startsWith('develop-')).map((action) =>
               <button type="button" key={action.id} aria-pressed={internalAction === action.id} onClick={() => setInternalAction(action.id)}>{action.label}</button>)}
           </div>}
           {commandMode === 'military' && <div className="commandbar-actions" role="group" aria-label="军事动作">
@@ -860,6 +909,23 @@ export default function Liubiao196() {
               <strong>任命太守</strong><label>人物 <select name="person">{appointableCityOfficers.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
               <button className="province-action" type="submit">确认任命</button>
             </form> : <p className="city-province-note">本城没有可任命的本方人物。</p>)}
+            {actionModal === 'internal' && commandMode === 'internal' && (internalAction === 'develop-commerce' || internalAction === 'develop-agriculture') && <form className="panel-form" aria-label={developmentKind === 'commerce' ? '发展商业表单' : '发展农业表单'} onSubmit={(event) => {
+              event.preventDefault();
+              const officerId = String(new FormData(event.currentTarget).get('developmentOfficer'));
+              const type = developmentKind === 'commerce' ? 'develop-commerce' : 'develop-agriculture';
+              dispatch({ type, factionId: player.id, cityId: selectedCity.id, officerId });
+            }}>
+              <strong>{developmentKind === 'commerce' ? '发展商业' : '发展农业'}</strong>
+              <p role="status">执行者：{developmentOfficers.find((officer) => officer.id === playerCharacter.id)?.name ?? developmentOfficers[0]?.name ?? '无合格执行者'}</p>
+              <p role="status">当前等级 {developmentLevel} → 目标等级 {developmentTargetLevel}</p>
+              <p role="status">成本：黄金 {developmentCost}</p>
+              <p role="status">冷却剩余 {developmentCooldown} 日 · 本项冷却 {developmentParams.cooldownDays} 日</p>
+              <p role="status">当前等级的实际下月收入预览：预计金 {developmentCurrentYields?.gold ?? 0} / 月 · 粮 {developmentCurrentYields?.food ?? 0} / 月（下月月初结算，本次操作当天不结算收入）</p>
+              {developmentTargetYields && <p role="status">本次若成功升级的假设下月收入：预计金 {developmentTargetYields.gold} / 月 · 粮 {developmentTargetYields.food} / 月</p>}
+              <label>执行人物 <select name="developmentOfficer" defaultValue={developmentOfficers.find((officer) => officer.id === playerCharacter.id)?.id ?? developmentOfficers[0]?.id ?? ''} disabled={developmentOfficers.length === 0}>{developmentOfficers.length === 0 && <option value="">无合格执行者</option>}{developmentOfficers.map((officer) => <option key={officer.id} value={officer.id}>{officer.name}{officer.id === player.rulerPersonId ? ' · 君主' : officer.office === 'administrator' ? ' · 太守' : ''}</option>)}</select></label>
+              {developmentBlockReason && <p className="disabled-reason" role="status" id="development-disabled-reason">{developmentBlockReason}</p>}
+              <button className="province-action" type="submit" disabled={developmentBlockReason !== null} aria-describedby={developmentBlockReason ? 'development-disabled-reason' : undefined}>确认{developmentKind === 'commerce' ? '发展商业' : '发展农业'}</button>
+            </form>}
             {actionModal === 'internal' && (!commandMode || internalAction === 'train-troops') && <form className="panel-form" aria-label="训练守军表单" onSubmit={(event) => {
               event.preventDefault();
               const officerId = String(new FormData(event.currentTarget).get('officer'));
@@ -1049,11 +1115,13 @@ export default function Liubiao196() {
                   ? `${city.name} · 己方路线 ${transferTargetPreview.route.map((routeCityId) => state.cities.find((item) => item.id === routeCityId)?.name).join(' → ')} · ${transferTargetPreview.days}日 · 粮草 ${transferTargetPreview.minimumFood}`
                   : targetPreview
                   ? `${city.name} · ${targetPreview.days}日行军 · 粮草至少 ${targetPreview.minimumFood} · 我方战力 ${targetPreview.attack} / 敌方守军 ${targetPreview.defense} · ${targetPreview.expectedWin ? '按当前规则预计胜利' : '按当前规则预计失败'}`
+                  : campaignDraft
+                    ? `${city.name} · ${campaignTargetUnavailableReason(city)}`
                   : city.intelligence.status === 'current'
                     ? `${city.name} · ${ownerName}`
                     : `${city.name} · ${ownerName} · ${city.intelligence.status === 'unknown' ? '情报数值未知' : `观测于${observationDate?.year}年${observationDate?.month}月${observationDate?.day}日 · ${city.intelligence.status === 'expired' ? '情报已过期，局势可能变化' : '近期情报'}`}`}
-                onMouseEnter={() => setHoveredCityId(city.id)}
-                onMouseLeave={() => setHoveredCityId((current) => current === city.id ? null : current)}
+                onPointerEnter={() => setHoveredCityId(city.id)}
+                onPointerLeave={() => setHoveredCityId((current) => current === city.id ? null : current)}
                 aria-haspopup={!commandMode && !campaignDraft && !transferDraft ? 'dialog' : undefined}
                 aria-expanded={cityMenu?.cityId === city.id}
                 onClick={(event) => selectMapCity(city.id, event.currentTarget)}><span className="city-marker" aria-hidden="true" />{city.name}</button>;
@@ -1073,7 +1141,7 @@ export default function Liubiao196() {
                 if (campaignDraft || transferDraft) {
                   hint = campaignPreview || transferPreview
                     ? isPending ? `再次点击确认${campaignDraft ? '出征' : '调兵'}` : '点击选定目标'
-                    : campaignDraft ? '非相邻敌城或粮草不足' : '非可达友军城或粮草不足';
+                    : campaignDraft ? campaignTargetUnavailableReason(city) : '非可达友军城或粮草不足';
                 } else if (commandMode === 'diplomacy') {
                   hint = city.intelligence.status === 'current' ? '点击选择该势力' : '情报不足，无法选择';
                 } else if (commandMode) {
@@ -1165,12 +1233,12 @@ export default function Liubiao196() {
                 <div><dt>守军</dt><dd>{(selectedCity.fixedGarrison + selectedCity.movableGarrison).toLocaleString()}</dd></div>
                 <div><dt>城防</dt><dd>{selectedCity.fort}</dd></div>
                 <div><dt>人口</dt><dd>{selectedCity.population.toLocaleString()}</dd></div>
-                <div><dt>土地</dt><dd>{selectedCity.land}</dd></div>
+                <div><dt>土地（商业）</dt><dd>{selectedCity.land}</dd></div>
+                {selectedCity.ownerFactionId === player.id && <div><dt>农业</dt><dd>{selectedCity.agriculture}</dd></div>}
                 <div><dt>治安</dt><dd>{getLiubiao196CityPublicOrder(selectedCity, frontierTensionActive)}</dd></div>
                 <div><dt>人口月增长</dt><dd>{getLiubiao196CityMonthlyPopulationGrowthRate(selectedCity, frontierTensionActive).toFixed(2)}%</dd></div>
               </dl>
-              <div className="city-province-yields"><span>预计税收 <strong>{selectedCityYields.gold}</strong> 金 / 月</span><span>粮草产出 <strong>{selectedCityYields.food}</strong> / 月</span>
-              </div>
+              {selectedCity.ownerFactionId === player.id && <><div className="city-province-yields"><span>预计税收 <strong>{selectedCityYields.gold}</strong> 金 / 月</span><span>粮草产出 <strong>{selectedCityYields.food}</strong> / 月</span></div><div className="city-development-shortcuts"><button type="button" onClick={() => { setInternalAction('develop-commerce'); setCommandMode('internal'); setActionModal('internal'); }}>发展商业</button><button type="button" onClick={() => { setInternalAction('develop-agriculture'); setCommandMode('internal'); setActionModal('internal'); }}>发展农业</button></div></>}
               <details className="panel-group" open><summary>驻守人物 <span>{selectedCityOfficers.length}</span></summary>
                 {selectedCityOfficers.length ? <ul className="city-officer-list">{selectedCityOfficers.map((person) => <li key={person.id}><strong>{person.name}{person.office === 'administrator' ? ' · 太守' : ''}</strong><span>{getLiubiao196PersonAge(person, state.date)}岁 · {person.health === 'healthy' ? '健康' : person.health === 'ill' ? '患病' : '重病'} · 统 {getLiubiao196EffectiveAttribute(person, 'leadership')} · 政 {getLiubiao196EffectiveAttribute(person, 'politics')} · 忠 {person.loyalty}</span></li>)}</ul> : <p className="city-province-note">暂无驻守人物。</p>}
               </details>
@@ -1343,11 +1411,13 @@ export default function Liubiao196() {
             { id: 'diplomacy', label: '外交', description: '求和 · 结盟 · 联姻' }
           ] as const;
           const actions = cityMenu.category === 'internal'
-            ? [{ id: 'appoint', label: '任命太守', hint: '选择本城任职人物' }, { id: 'move-person', label: '调动人物', hint: '选择人物与己方目的城' }]
+            ? [{ id: 'appoint', label: '任命太守', hint: '选择本城任职人物' }, { id: 'move-person', label: '调动人物', hint: '选择人物与己方目的城' }, { id: 'develop-commerce', label: '发展商业', hint: '提升商业等级与月金预览' }, { id: 'develop-agriculture', label: '发展农业', hint: '提升农业等级与月粮预览' }]
             : cityMenu.category === 'military'
               ? [{ id: 'recruit', label: '征兵', hint: '滑条分配兵额，预览钱粮消耗' }, { id: 'campaign', label: '出征', hint: '从本城编组，再在地图选敌城' }, { id: 'transfer', label: '调兵', hint: '从本城调出，选择友军目的城' }]
               : [{ id: 'peace', label: '求和', hint: '提出求和，等待对方回应' }, { id: 'alliance', label: '结盟', hint: '提出结盟，等待对方回应' }, { id: 'marriage', label: '联姻', hint: '提出联姻，等待对方回应' }];
-          const lockReason = commandLockReason ?? (city.intelligence.status !== 'current' ? '情报不足，无法在此城发布指令。'
+          const cityDevOfficers = city.ownerFactionId === player.id && city.intelligence.status === 'current' ? getLiubiao196DevelopmentOfficers(state, player.id, city.id) : [];
+          const governorDevelopmentAccess = cityDevOfficers.some((officer) => officer.id === playerCharacter.id);
+          const lockReason = cityMenu.category === 'internal' && governorDevelopmentAccess ? null : commandLockReason ?? (city.intelligence.status !== 'current' ? '情报不足，无法在此城发布指令。'
             : cityMenu.category !== 'diplomacy' && city.ownerFactionId !== player.id ? '非己方城市，不能办理内政或从此城调兵出征。' : null);
           return createPortal(<div ref={cityMenuRef} className={`city-command-menu${cityMenu.category ? ' is-expanded' : ''}`} role="dialog" aria-modal="false" aria-label={`${city.name}城市菜单`}
             style={{ left: Math.max(8, Math.min(cityMenu.x, window.innerWidth - (cityMenu.category ? 352 : 188))), top: Math.max(8, Math.min(cityMenu.y, window.innerHeight - 310)) }}
@@ -1383,7 +1453,7 @@ export default function Liubiao196() {
                   <button className="city-command-back" type="button" onClick={() => setCityMenu({ ...cityMenu, category: null })}>‹ 返回分类</button>
                   {lockReason && <p className="disabled-reason" role="status">{lockReason}</p>}
                   {!lockReason && cityMenu.category === 'diplomacy' && <p>外交对象：{city.ownerFactionId === player.id ? '下一步选择其他势力' : state.factions.find((faction) => faction.id === city.ownerFactionId)?.name}</p>}
-                  {actions.map((action) => <button key={action.id} type="button" aria-label={action.label} aria-description={action.hint} disabled={lockReason !== null} onClick={() => { if (cityMenu.category) openCityAction(cityMenu.category, action.id); }}>
+                  {actions.map((action) => <button key={action.id} type="button" aria-label={action.label} aria-description={action.hint} disabled={lockReason !== null || cityMenu.category === 'internal' && !canIssueCommands && !action.id.startsWith('develop-')} onClick={() => { if (cityMenu.category) { if (action.id === 'develop-commerce' || action.id === 'develop-agriculture') setInternalAction(action.id); openCityAction(cityMenu.category, action.id); } }}>
                     <strong>{action.label}</strong><small>{action.hint}</small>
                   </button>)}
               </div>}
@@ -1437,7 +1507,7 @@ export default function Liubiao196() {
                     const goldCapacity = getMusterResourceCapacity(availableGold, musterCavalrySharePercent);
                     const foodCapacity = getMusterResourceCapacity(availableFood, musterCavalrySharePercent);
                     const capacity = officer ? Math.min(remaining, goldCapacity, foodCapacity) : 0;
-                    const allocationRatio = allocation ? (allocation.infantry + allocation.cavalry) / city.population * 100 : 0;
+                    const allocationRatio = allocation && city.population > 0 ? (allocation.infantry + allocation.cavalry) / city.population * 100 : 0;
                     const projectedRatio = city.mobilizedPopulationPercent + allocationRatio;
                     const projectedCity = { ...city, mobilizedPopulationPercent: projectedRatio };
                     return <div className="muster-city-option" key={city.id}>

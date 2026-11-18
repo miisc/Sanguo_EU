@@ -9,7 +9,12 @@
     "preview": "vite preview",
     "test": "tsx tests/run-tests.ts",
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "generate:domestic-development-params": "tsx scripts/generate-domestic-development-params.ts",
+    "pretypecheck": "npm run generate:domestic-development-params",
+    "pretest": "npm run generate:domestic-development-params",
+    "prebuild": "npm run generate:domestic-development-params",
+    "pretest:e2e": "npm run generate:domestic-development-params"
   },
   "dependencies": {
     "react": "^18.3.1",

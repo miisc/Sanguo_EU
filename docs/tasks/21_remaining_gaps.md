@@ -16,8 +16,8 @@
 
 ## 2. 需求边界
 
-- In-Scope：登记全部现有差异记录、缺失状态维度、未核验覆盖和暂缓 UX 要求；明确任务归属、依赖与完成条件。
-- Non-Goals：本次实现玩法、执行全量代码审计、恢复三步门禁、引入状态机框架或 EventBus。
+- In-Scope：登记全部现有差异记录、缺失状态维度和未核验覆盖；明确任务归属、依赖与完成条件。
+- Non-Goals：本次实现玩法、执行全量代码审计、引入状态机框架或 EventBus。
 - 已有独立工单不重复开工：`docs/tasks/16_campaign_composition_snapshot.md`、`docs/tasks/17_designated_heir_candidates.md`、`docs/tasks/18_document_numeric_sources.md`、`docs/tasks/19_automatic_spec_checks.md`、`docs/tasks/20_player_action_coverage.md`。
 - 数值消费者统一遵循 `docs/tasks/18_document_numeric_sources.md`。相关数据入口和来源按切片先落地，不把全量迁移完成作为所有任务的前提，也不引入循环依赖；缺精确来源的切片保持阻塞并标待确认。
 - 执行顺序仍由 `docs/implementation/02_rule_map.md` §0–§2 决定；下表编号用于稳定引用，不等于排期顺序。
@@ -26,7 +26,7 @@
 
 | 子任务 ID | 状态 | 缺口 / 任务 | 权威来源与追踪 | 实际前提 | 完成条件 |
 |---|---|---|---|---|---|
-| `21.01` | 待执行 | 开发土地、修筑城防与城市工程冷却 | `docs/rules/03_economy.md` §8；`R-ECO-006` | 对应文档数值读取/生成切片 | 实现动作与持久化冷却；重复提交、资源不足、易主和读档按规则校验 |
+| `21.01` | 部分完成 | 城市工程：发展商业、发展农业与修筑城防 | `docs/rules/03_economy.md` §8；`R-ECO-006` | 商业 / 农业参数表生成切片已完成；城防保持未实现 | 商业（复用 land）/农业动作、独立冷却、v22 迁移和拒绝边界已实现并测试；城防工程与其冷却仍待后续切片，不得据此标整条城市工程规则完成 |
 | `21.02` | 待执行 | 安抚、赈济、临时征税、民生与治安重算 | `docs/rules/03_economy.md` §3、§9；`R-ECO-007` | 对应文档数值读取/生成切片 | 民生字段、行动冷却与人口/动员/局势联动一致；易主保留、读档和边界有效 |
 | `21.03` | 已实现 | 训练守军动作、冷却与训练度成长 | `docs/rules/04_military.md` §2–§2.1；`R-MIL-007` | 用户 2026-11-15 授权合理推断后，训练参数依赖已解除（见 `docs/tasks/18` §2.4）；`train-troops` 命令、字段 / 快照（由 `docs/tasks/16` 承接）与数值验收（用例 20–22 / 12–14）已落地并有测试覆盖 | 训练扣费、增长、上限和冷却按 `[状态: 推断]` 的规则数值结算（用户 2026-11-15 授权合理推断，非来源核验通过、非用户明确确认，独立依据与局限见 `docs/tasks/18` §2.4）；战斗读取对应训练值；不重复实施快照；该子任务实现不代表整条 `R-MIL-001` / `R-MAP-002` 完成，其余验收待 `21.21` |
 | `21.04` | 待执行 | 在途撤军与召回 | `docs/rules/04_military.md` §1.2；`R-MIL-005` | 既有出征生命周期；无需等待战死或被俘系统 | 仅合法己方出征可召回；人物、返兵、资源与出发城易主情形按规则处理 |
@@ -46,10 +46,9 @@
 | `21.18` | 待执行 | 武将/浪人野望、被俘暂停与其他剧本初始野望 | `docs/rules/09_ambition.md` §1–§6、`docs/content/04_ambitions.md`；`R-AMB-001`、`R-AMB-002`、`R-AMB-003` | 身份类型依赖 `21.13`；被俘依赖 `21.06`；其他剧本初始值依赖 `21.12` | 目录生成、进度基准、奖励、历史、暂停及身份转换按规则；旧占位不得冒充完整目标 |
 | `21.19` | 待执行 | 顾问完整动作候选与持久观测时效/风险 | `docs/rules/06_npc.md` §8、`docs/rules/02_map.md` §7；`R-NPC-003` | 按新增可执行动作切片接入；已有情报报告复用，不重建 | 使用官员合法可知的最新观测而非全局现值；建议可执行、可追溯且查询不改变状态/RNG |
 | `21.20` | 待执行 | 补齐拜访、登用、赠礼、援助、断交与俘虏事件记忆 | `docs/rules/06_npc.md` §9；`R-NPC-004` | 各对应动作切片：`21.06`、`21.10`、`21.14` | 逐规则要求的事件核对完整覆盖，再补缺失写入；检查参与者、观察者、来源、序号与裁剪，不重复结算关系数值或写入隐藏事实 |
-| `21.21` | 待核验 | 尚未逐验收项核对的既有规则覆盖 | `docs/implementation/02_rule_map.md` §1；`R-SCALE-001`、`R-TIME-001`、`R-TIME-002`、`R-MAP-002`、`R-ECO-001`、`R-ECO-002`、`R-ECO-004`、`R-MIL-001`、`R-MIL-002`、`R-MIL-003` | 核对当前运行链与真实测试，不能使用历史原型作为当前实现证明 | 分别核验计量/取整、日历/速度、锁定路线、月收入、人口/治安、征募、战斗/伤亡/占领；已有已验证切片保留，实际缺口再补详细工单 |
+| `21.21` | 待核验 | 尚未逐验收项核对的既有规则覆盖 | `docs/implementation/02_rule_map.md` §1；`R-SCALE-001`、`R-TIME-001`、`R-TIME-002`、`R-MAP-002`、`R-ECO-001`、`R-ECO-002`、`R-ECO-004`、`R-MIL-001`、`R-MIL-002`、`R-MIL-003` | 核对当前运行链与真实测试，不能使用历史原型作为当前实现证明 | `R-SCALE-001` 已按 `spec/r-scale-001.md` 核验；数值边界、资源归属、人口加载/事件、零人口命令与战斗百分数测试见 `tests/liubiao196.test.ts` 中六个 `R-SCALE-001` 用例，零人口 UI 覆盖见 `tests/liubiao196-ui.test.tsx`。其他比例字段精度/取整以及未实现的城防工程写入仍有未验证项。`R-TIME-001` 日历切片已按 `spec/r-time-001.md` 对当前真实命令链及 TC-1–TC-9 逐项核验，结果矩阵见本文件 §7；其余列出的规则（包括 `R-TIME-002`）仍按原计划核验，本记录不关闭 `21.21` |
 | `21.22` | 待核验 | 历史 E2E 基线失败及任务门禁阻塞 | `docs/tasks/13_campaign_march_food.md` §7、`docs/tasks/15_city_intelligence_fog.md` §7；`R-TIME-002`、`R-TIME-005`、`R-AMB-002` | 先按当前规则运行相关测试确认是否仍复现 | 核对初始暂停时钟、外国通知分类、野望 UI 断言；区分实现错误和过期测试，不降低断言或把历史失败当本轮结果 |
 | `21.23` | 待核验 | 菜单层级与品类常规一致性 | `docs/design/01_vision.md` §6、`docs/design/02_ui.md` §2、§6；`R-IDN-001` | `docs/tasks/20_player_action_coverage.md` 的真实入口清单 | 按指定三国志系列/EU4参照核对人物、城市、势力与军事/外交层级；有依据标推断，不擅自增加玩法或当场重排 UI |
-| `21.24` | 暂缓 | 核心操作不超过三步的计数口径与门禁 | 用户已提出并暂缓的 UX 要求；`docs/design/02_ui.md` §6；涉及动作的 R/UI/A/F 在恢复时确定 | 用户恢复；先裁定入口、选择、参数输入、确认与快捷入口如何计步 | 恢复后逐核心操作提供可执行路径检查；未恢复前不改 UI，不声称现有流程已满足三步 |
 
 ## 4. 实现映射
 
@@ -70,7 +69,7 @@
 - 当前架构、数据契约、规则追踪和历史门禁中的每项剩余缺口均有独立工单或本清单子任务落点。
 - 已确认缺口、待核验状态和用户暂缓项不混淆；依赖按实际切片建立，不由编号推断。
 - 登记完成不等于子任务完成；每行完成必须有实际实现/核验和适用测试证据。
-- 三步门禁仍暂缓；仅用于通知的 EventBus、状态机框架和可选存档封套不因尚不存在而变成必须实现的缺口。
+- 仅用于通知的 EventBus、状态机框架和可选存档封套不因尚不存在而变成必须实现的缺口。
 
 ## 7. 结果记录
 
@@ -80,3 +79,91 @@
 - 上一轮登记（历史记录）：`docs/tasks/18_document_numeric_sources.md` 训练参数来源核验与状态裁定单一垂直切片结论仍 `待确认`（见其 §2 / §7），未解除子任务 `21.03` 的数值切片阻塞；`21.03` 保持「待执行（数值切片阻塞）」，训练动作 / 冷却 / 成长未实现，训练参数仍依赖 `docs/tasks/18_document_numeric_sources.md` 核验。该结论保留为历史记录，用户 2026-11-15 授权推断后阻断已解除（见 `docs/tasks/18` §2.4）。
 - 本轮结果（训练度单一垂直切片，依据 `spec/training-degree-implementation.md`）：用户 2026-11-15 授权对四组待确认数值合理推断后，`21.03` 训练守军动作 / 冷却 / 成长已落地并标 `已实现`，推断来源与独立依据、非来源核验通过 / 非用户明确确认的局限登记于 `docs/tasks/18` §2.4；`R-MIL-007` / `R-NPC-001` 改判见 `docs/implementation/02_rule_map.md` §1。
 - 保持为后续切片（MUST NOT 借机修复）：`21.01` / `21.02`（城市工程、民生与「不满足训练条件→民生行动」分支，本切片显式跳过）、`21.16`（随当前玩家身份判定暂停）、`21.21`（`R-MIL-001` / `R-MAP-002` 整条完成判定、其余验收与 `R-CHA-002` / `R-TIME-005` 实现覆盖核验）、`21.22`（历史 E2E 基线门禁）；5 条 Reviewer 非阻断风险；B8 引用范围差异（`04_actions.md §7 :176`「用例 22–23」vs `05_flows.md §16 :326`「用例 20–23」，Orchestrator 裁定不统一）；8 处 `TS2769` / 11 个 UI 失败 / 3 个 E2E 历史失败一律保持、不借机修复，本轮未重跑 E2E、不声称通过或仍失败。
+
+
+## 本切片进度补记（2026-11-16）
+
+`21.01` 现为部分完成：已完成发展商业与发展农业、城市工程参数生成、v22 冷却记录与迁移；修筑城防仍待执行。其他子任务状态不变；本切片不实施 NPC 自动投资、不重构其他行动，不改变该清单其余任务。
+
+## R-SCALE-001 单切片核验记录（2026-11-18 Reviewer FAIL follow-up）
+
+范围仅为 `spec/r-scale-001.md`（Approved）和 `docs/rules/00_scale.md` §5.1–§5.6。下表区分已由真实入口测试证明的行为与部分/未验证行为；状态不代表关闭 `21.21` 或整条 `R-SCALE-001`。
+
+| 权威规则 | 实际运行代码位置 | 准确测试标题 / 入口 | 状态与限制 |
+|---|---|---|---|
+| §5.1 数量单位、基础产出、月金/月粮 | `src/simulation/liubiao196.ts`: `getLiubiao196CityYields`（466–470）、`getLiubiao196NextMonthCityProjection`（810–816）、月初按 `ownerFactionId` 入共同库存（2009–2018） | `tests/liubiao196.test.ts`: `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`; `R-SCALE-001 monthly settlement credits city yields to its current faction, not a city or former owner`; `next-month projection uses grown population across a thousand-person threshold and matches settlement` | **已测通过**：999/9,999/10,000 的人口基础产出为 0/9/10；12,000 人、土地 3、农业 2 的金粮为 15/14；增长后人口用于产出；结算只进当时所属势力共同库存，被测易主城市无 `gold` / `food` 副本。未改农业参数。 |
+| §5.2 治安百分点公式及 `round` | `getLiubiao196CityPublicOrder`（794–800） | `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`; `daily advancement is deterministic and monthly growth and taxation occur at the month boundary` | **已测通过的边界**：动员 5 得治安 90；真实生产计算 89.5 得 90。治安 0 **不可由当前合法输入构造**：动员上限 20、最大局势扣减 10，而现行 helper 只读取动员与局势；因此治安 0 及其对应增长为 **未验证**，不得记为通过。 |
+| §5.3 增长率百分数表达与取整点 | `getLiubiao196CityMonthlyPopulationGrowthRate`、`getLiubiao196NextMonthCityProjection`（802–816） | 上述 `R-SCALE-001 §5.1-§5.2 ...`；`daily advancement is deterministic and monthly growth and taxation occur at the month boundary` | **已测通过的边界**：治安 90 时百分数值 0.135、人口 12,000 增量 16；治安 100 时 0.15、增量 18；公式仅在规定位置 `/100`，人口增量向下取整。治安 0 见上一行，未验证。 |
+| §5.4 half-up | `getLiubiao196CityPublicOrder`（794–800）的真实 `Math.round` 路径 | `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`（动员 5.25 产生 89.5） | **已测通过**：生产计算 89.5 得 90；不是孤立数学 helper 测试。 |
+| §5.5 人口/城防/资源边界 | `deserializeLiubiao196State` 加载校验（城市人口/城防 2820–2824；情报报告人口 3362–3371）；随机事件写入（1788）；征募命令（2424–2456） | `R-SCALE-001 accepts zero city and report population and rejects invalid population saves atomically`; `R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds`; `monthly random events are deterministic, pause for a choice, and persist resolution` | **已测通过的已有路径**：城市及报告接受 0；负数、小数、非有限值拒绝；随机事件人口 `5 - 10 < 0` 时钳制 0、`10 - 10 = 0` 有效；事件城防写入钳制并测试 0/100。**城防工程无写入路径**（修筑城防动作未实现），故工程写入边界不适用，不得虚构测试。 |
+| §5.6 兵力人单位 | `Liubiao196City` / 军队兵力状态、征募命令（2424–2456）、战斗结算与战报（`src/simulation/liubiao196.ts`）；`src/Liubiao196.tsx` 战报进攻方“参战兵力”（1558） | `R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons`; `R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement`; `tests/liubiao196-ui.test.tsx`: `R-SCALE-001 battle report displays 1,000 soldiers as 1,000 persons without thousand-person conversion` | **状态、结算与该 UI 字段已测通过**：征募 1,000 后状态兵力为 1,000；1,000 人战斗实际结算并得规则示例伤亡；新增 UI 测试经 `advance-day` 生成真实战报、存档加载后断言进攻方“参战兵力”为 `1,000 人`，不含千人单位或 ×1000 结果。此断言不代表其他 UI 字段均已验证；零人口预览仍由 `zero-population city recruitment previews stay finite and disabled` 单独覆盖。 |
+
+### Approved spec §5 验收项对照
+
+| 项 | 证据入口 | 状态 |
+|---|---|---|
+| 1 月金 15、月粮 14 及农业加项 | `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition` | 通过 |
+| 2 人口基础产出 999/9,999/10,000 与 12,000 示例 | 同上 | 通过 |
+| 3 易主后按当前归属记共同库存 | `R-SCALE-001 monthly settlement credits city yields to its current faction, not a city or former owner` | 通过 |
+| 4 城市/报告 0 人口加载，负数/小数/非有限拒绝 | `R-SCALE-001 accepts zero city and report population and rejects invalid population saves atomically` | 通过；加载拒绝且当前对象保持不变 |
+| 5 负向事件归零及恰好归零 | `R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds`；旧随机事件断言 `monthly random events are deterministic, pause for a choice, and persist resolution` | 通过；旧断言下限已由 1 改为 0 |
+| 6 零人口分母命令保护、原子拒绝、UI 有限预览 | `R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons`; `zero-population city recruitment previews stay finite and disabled` | 通过；覆盖 `recruit` 与 `recruit-muster` 两个现存人口分母命令 |
+| 7 治安 90/100 的增长率与人口增量 | `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`；`daily advancement is deterministic and monthly growth and taxation occur at the month boundary` | 部分通过；治安 0 在当前合法域不可构造，故该边界未验证 |
+| 8 89.5 half-up | `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition` 的生产路径断言 | 通过 |
+| 9 百分比、比例表达、精度与取整 | 下方“百分数字段与精度记录” | 部分通过；未测字段保持未验证 |
+| 10 城防及兵力单位 | `R-SCALE-001 accepts zero city and report population and rejects invalid population saves atomically`; `R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds`; `R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons`; `R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement`; `tests/liubiao196-ui.test.tsx`: `R-SCALE-001 battle report displays 1,000 soldiers as 1,000 persons without thousand-person conversion` | 已存在随机事件写入的 0..100、兵力状态/结算及战报进攻方“参战兵力”显示 `1,000 人` 路径通过；城防工程无写入路径（不适用）；不外推其他 UI 展示覆盖 |
+| 11 非法加载及零人口命令拒绝原子性 | 上述加载与零人口命令测试；命令拒绝比较完整序列化状态 | 通过已覆盖路径；未扩大到本切片以外的命令 |
+| 12 §5.1–§5.6 追踪 | 本矩阵及上表 | 逐项记录完成；这不表示所有子要求均已验证或整条规则完成 |
+
+### 百分数字段与精度记录
+
+- **动员比例 `mobilizedPopulationPercent`**：状态以 0..20 的百分数值存储，征募为 `征募人数 / 人口 × 100`，容量按 `人口 × (20 - 动员比例) / 100` 向下取整；生产代码入口为 `src/simulation/liubiao196.ts` 的 `planLiubiao196Recruitment`（832–835）及征募/全境征募命令（2424–2456）。`appointment records an office and recruitment respects the twenty-percent ceiling` 覆盖 5、20 与越界拒绝；`R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons` 覆盖 1,000 人征募后比例为 `1000 / population × 100`。已测公式不提前取整；任意小数比例的 6 位精度边界未单独验证。
+- **骑兵占比 `cavalrySharePercent`**：权威尺度为 `docs/rules/00_scale.md` §3 的 0–100 百分数表达、仅换算一次与默认向下取整；征募资源/兵种归属依据 `docs/rules/03_economy.md` §5。实际代码 `src/simulation/liubiao196.ts`: `planLiubiao196Recruitment`（820–837）接受 0–100 的有限百分数值（默认 0）；先以 `floor(人口 × additionalRatio / 100 + 1e-8)` 得征募总人数，再以 `floor(recruits × cavalrySharePercent / 100)` 得骑兵，步兵为总数减骑兵；骑兵占比只在后一式 `/100` 一次。`tests/liubiao196.test.ts`: `muster orders allocate by city capacity and apply atomically` 经真实规划入口传 25，已验证 600 人分为步兵 450 / 骑兵 150，并经 `recruit-muster` 验证入城总数 600、金钱余额 300；同测试省略该参数的补征验证默认 0 得步兵 600。**已测限于这些整数结果**；0/100 两端的完整分配、非法占比拒绝、小数占比及非整除骑兵人数的取整边界、中间至少 6 位精度均 **未验证**，不以公式或整数例子代替精度证明。
+- **治安 / 月人口增长率**：治安是整数并经真实 `round`；增长率为 `0.15 × 治安 / 100` 的百分数值，增量为 `floor(人口 × 增长率 / 100)`，实现位置 `794–816`。前述 R-SCALE 与月结算测试覆盖 90、100、0.135、0.15、16、18 及 89.5；治安 0 当前不可构造，未验证。
+- **战斗百分数**：`docs/rules/04_military.md` §2 的攻方战力 `floor(兵力 × (1 + 统率 / 100) × (1 + (训练度 - 50) / 100))`、守方训练倍率 `(1 + (训练度 - 50) / 100)`、城防项 `floor(固定守军 × 城防 / 100)`，以及 §4 的伤亡率公式和 `ceil(该方兵力 × 伤亡率 / 100)`，在代码中分别位于 `src/simulation/liubiao196.ts`（395–407、约 930–1015）。`tests/liubiao196.test.ts`: `R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement` 以 1,000 人真实结算验证规则示例的 165/365/73 伤亡输出；**具体测试值**为统率 50、训练度 50、城防 0。同文件 `训练度切片 TC-2 用例21 守方防御 1600/2100/1100 且固定守军部分恒 600`（2424，真实 `liubiao196CityDefense` 入口）已在固定守军 500、可调守军 1,000、城防 20、训练度 50/100/0 验证防御整数结果 1600/2100/1100；可调守军为 0 时三种训练度下均为 600，故**非零城防公式的上述整数结果已测通过**。城防乘除产生非整数时的小数中间精度及取整边界仍 **未验证**；其他统率/训练组合、其他伤亡率的精确中间小数位及半整数伤亡取整也 **未验证**，不得由整数结果推断全字段精度已通过。
+- **其他比率及取整点**：招募 UI 将动员比例显示为一位小数，但零人口测试只断言预览有限、禁用和 `0.0% → 0.0%`（`zero-population city recruitment previews stay finite and disabled`），未验证非零比例的 UI 格式精度。NPC 月度征募的 `0.02` / `0.03` 直接作为倍率（`src/simulation/liubiao196.ts` 1861–1865），不是百分数值字段；其规则来源、精度与取整点本次 **未验证**。其他未由上述真实测试逐字段证明的比例/精度项同样 **未验证**。规则要求中间值至少保留 6 位小数；本记录不以 JavaScript 双精度或代码公式代替该精度验收。
+- **城防工程**：现有城防写入路径只有已测随机事件钳制；没有可调用的修筑城防命令/工程写入路径。城市工程规则、相关后续任务仍按原状态，不在本切片实现。
+
+### 门禁基线、当前结果与工作区保护
+
+以下保留第一轮 follow-up 的历史记录；本次第二轮结果单列于后，不将历史门禁当作第二轮执行结果。
+
+- 原切片保护基线为 19 个 tracked 修改、7 个 untracked 文件；本轮开工首次实际观察到 21 个 tracked 修改、8 个 untracked 文件（包含既有 R-SCALE 工作区差异）。所有开工时文件均保留。此次仅编辑 `tests/liubiao196.test.ts` 的旧事件期望和本记录，不回退或覆盖其他工作区文件。每条 npm 门禁前后均核对 `git status --short --untracked-files=all`。
+- npm hooks 会生成的 `src/simulation/generated/domesticDevelopmentParams.ts` 每条门禁前后 SHA-256 均为 `D580C9BCF60CE6B3726F6B75CEEF1549563D33D5B76729C79B87CA7E05C19404`；输出字节未变。
+- **基线**：`npm run typecheck` 7 个 `TS2769`（`tests/liubiao196-ui.test.tsx:73,74,79,81–84` 旧 `ByRole exact` 参数）；`npm test` 11 个既存 UI 失败；`npm run test:e2e` 32 项 26 通过、6 既存 UI 失败；前一轮 `npm run build` 退出码 0。E2E 六项标题为 `city menus cascade beside the selected city and launch contextual actions without obscuring the map`、`standalone commands support map selection, target confirmation, cancellation and original time controls`、`routes foreign events to the outliner without blocking player notices, time, or save restoration`、`city actions only offer resident officers and exclude unmanned cities from muster`、`single-city recruitment sliders respect money, food, and mobilization limits in both entry points`、`recruits in Xiangyang and captures adjacent Wancheng through the map workflow`。
+- **本轮当前**：`npm test` 退出码 1，仍为同一 11 个 UI 失败；六个带 `R-SCALE-001` 标记的用例及 `monthly random events are deterministic, pause for a choice, and persist resolution` 均通过。`npm run typecheck` 退出码 2，仍为同七个 `TS2769`。`npm run build` 退出码 0。`npm run test:e2e` 退出码 1，32 项 26 通过 / 6 失败，失败仍是上述六项。未修复这些无关基线问题；本切片的旧人口断言及新增边界证据通过。
+- `package.json` 未配置 lint 脚本；未运行或声称 lint 通过。
+- `21.21` 总表仍为“待核验”，其后续项状态不变；其余 `R-SCALE-001` 未验证项仍须保留，不能据本记录宣称整条 `R-SCALE-001` 或 `21.21` 已完成。
+
+### 第二轮 Reviewer FAIL 修正与验证（2026-11-18）
+
+- 本轮仅修改 `docs/tasks/21_remaining_gaps.md`、`tests/liubiao196-ui.test.tsx`，未改 Approved 规格、产品 UI、玩法数值或比例公式；保留既有工作区。修正百分比记录遗漏的 `cavalrySharePercent` 证据，并将 TC-2 已证明的城防 20 整数公式结果与未验证的小数中间精度分开登记。
+- 新增测试：`tests/liubiao196-ui.test.tsx` 的 `R-SCALE-001 battle report displays 1,000 soldiers as 1,000 persons without thousand-person conversion`。由含 1,000 步兵的在途状态执行真实 `advance-day` 战斗结算，再经现有存档加载入口渲染；仅断言战报进攻方“参战兵力”的值为 `1,000 人`，并排除千人及 ×1000 结果，不新增产品显示或真实浏览器路径。
+- `npm test`：退出码 1；新增 UI 测试、六个原有 R-SCALE 模拟测试、`muster orders allocate by city capacity and apply atomically`、`训练度切片 TC-2 用例21 守方防御 1600/2100/1100 且固定守军部分恒 600` 及零人口 UI 测试均通过；仍为同一 11 个既存 UI 失败，未修复基线。
+- `npm run typecheck`：退出码 2；仍为 `tests/liubiao196-ui.test.tsx:73,74,79,81–84` 的 7 个既存 `TS2769`，无新增诊断。`git diff --check`：退出码 0。
+- 每条 npm 命令运行前均只读调用现有生成器的解析/渲染函数，将权威参数的预期输出与现有模块作 Buffer 逐字节比较，一致后才运行脚本；每条命令前后保存并核对完整 `git status --short --untracked-files=all`（21 个 tracked 修改、8 个 untracked 文件）及所有已列文件 SHA256，均未变化。生成模块 `src/simulation/generated/domesticDevelopmentParams.ts` 前后 SHA256 均为 `D580C9BCF60CE6B3726F6B75CEEF1549563D33D5B76729C79B87CA7E05C19404`。
+- 本轮仅补单元 UI 测试与证据记录，未涉及构建实现或扩展浏览器路径，未重跑 `npm run build`、`npm run test:e2e`；无 lint 脚本。未验证项仍按上表保留，不能宣称整条 R-SCALE 已完成。
+
+## R-TIME-001 日历推进与闰年核验记录（2026-11-18）
+
+范围仅为 `spec/r-time-001.md`（Approved）、`docs/rules/01_time.md` §2 与 §9.1–§9.4 的日历行为，以及月界触发时点所引用的 `docs/rules/01_time.md` §4–§5、`docs/rules/03_economy.md` §2–§3。收入预期使用当前城市投影入口及推进时城市归属，不重裁经济口径。此记录只完成 `R-TIME-001` 切片，不关闭 `21.21`，也不核验 `R-TIME-002`。
+
+| 权威规则 | 当前运行代码位置 | 准确测试标题 / TC | 本轮结果与限制 |
+|---|---|---|---|
+| `rules/01_time.md` §2 开局 196-01-01；§9.1 首日推进一天且金粮不变 | `src/simulation/liubiao196.ts`: `createLiubiao196State`（840）、公开 `applyLiubiao196Command`（2465）→ `advanceDay`（1956） | TC-1 复用 `Liubiao 196 scenario starts with all nine provinces and a connected strategic city map`；TC-2 `R-TIME-001 default opening day advances one day without changing player resources` | 两项本轮 `npm test` 均通过；TC-2 不调整默认开局日期或初始资源，实际命令推进到 196-01-02 并分别断言金粮不变。 |
+| `rules/01_time.md` §2 公历月长与闰年；§9.3–§9.4 | `daysInMonth`（441）由真实 `advanceDay`（1956）调用；公开命令入口（2465） | TC-4 `R-TIME-001 leap day and monthly income occur exactly once across the February boundary`：196-02-28 → 02-29 → 03-01 → 03-02；TC-5 `R-TIME-001 Gregorian common year 197 has no February 29`：197-02-27 → 02-28 → 03-01；TC-6 `R-TIME-001 Gregorian century year 1900 is not a leap year`：1900-02-28 → 03-01；TC-7 `R-TIME-001 Gregorian four-century year 2000 includes February 29 and advances to March`：2000-02-28 → 02-29 → 03-01 | 四个真实命令测试均通过，分别证明 196 闰年、197 平年、1900 世纪平年和 2000 四百年闰年。 |
+| `rules/01_time.md` §2 每月天数；§9.1–§9.4 日期粒度 | `daysInMonth`（441）、`advanceDay`（1956）、`applyLiubiao196Command`（2465） | TC-8 `R-TIME-001 fixed vectors cover 30-day and 31-day month ends`：独立向量 196-01-31→02-01、03-31→04-01、05-31→06-01、07-31→08-01、08-31→09-01、10-31→11-01、04-30→05-01、06-30→07-01、09-30→10-01、11-30→12-01 | 十个独立明确的日期向量均以真实公开命令推进并通过；此用例只断言日期，尤其不把 9 月秋收当作月收入断言。向量期望不从被测日期算法生成。 |
+| `rules/01_time.md` §4.1/§5.1；`rules/03_economy.md` §2–§3 月界收入 | `getLiubiao196NextMonthCityProjection`（809–816）；`advanceDay`（1956 起，月初人口增长及 ownerFactionId 收入约 1980–2018） | TC-3 `R-TIME-001 monthly income is credited exactly once across the January boundary`：196-01-30 → 01-31 → 02-01 → 02-02；TC-4 同上：196-02-28 → 02-29 → 03-01 → 03-02 | 两项本轮均通过。每个相邻日期均断言金粮增量；非月初增量为零，进入月初的增量动态对照当时归属城市的增长后投影，下一日不重复；月度摘要新增次数只作辅助核对。合成状态将人物置为死亡以隔离年龄/健康、清空 ruler ambitions 并将全部历史事件标记错过，给所有玩家城市建立近期随机事件记录以抑制随机事件，令势力君主为空以跳过 NPC 月初策略；仍通过真实 `advance-day` 命令，不 stub 日历或月结算。 |
+| `rules/01_time.md` §2 年末逐日推进；§9.1 日期证据 | `createLiubiao196State`（840）、`advanceDay`（1956）、公开命令入口（2465） | TC-9 复用 `a ruler sets a child education focus without side effects and annual growth follows it` 中 196-12-31 → 197-01-01 的真实 `advance-day` 日期断言 | 本轮测试通过；只复用日期证据，不扩展年度人物成长行为。 |
+
+TC-1–TC-9 均有本轮运行的真实测试结果：最终重跑中，既有 TC-1、TC-9 与新增 TC-2–TC-8 均通过；首次运行的 TC-8 误断言失败及修正见下方独立记录。日期合成状态仅用于边界用例；默认首日使用未调整的默认开局。没有发现日历生产缺陷；未改生产、UI、生成器、generated 模块、状态字段、规则或内容。
+
+### 本轮正式门禁、基线归因与工作区保护
+
+- `npm test`（首次运行）：退出码 **1**；187 项，175 通过、12 失败（本次文档修正从保留的原始输出逐项统计 ✓ / ✗，末尾为 `Error: 12 test(s) failed`）。其中 11 项 UI 失败的准确标题与下条最终运行所列标题逐项一致；另 1 项为 TC-8：`R-TIME-001 fixed vectors cover 30-day and 31-day month ends`。准确诊断为 `AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:`，`48 !== 0`；`actual: 48`、`expected: 0`、`operator: 'strictEqual'`、`code: 'ERR_ASSERTION'`。当时位置为 `tests/liubiao196.test.ts:163:10` 的 `assertCalendarAdvance`，调用点 `tests/liubiao196.test.ts:667:5`（历史运行位置，不冒充修正后的行号）。TC-1–TC-7、TC-9 均通过。证据为现存临时执行输出 `%TEMP%/1794989031543-copilot-tool-output-12728-2af2fc7f-6150-47d0-af4c-e924c8b1a346.txt`，其中第 49–65 行保存 TC-8 标题及断言诊断；本次只读核对，未重跑测试。相对最终运行多出的失败为 TC-8 测试误断言，不能将首次失败全部归为 UI 基线；历史基线无准确标题/诊断，身份仍无法逐项确认。
+- TC-8 误断言修正审计：此前测试把 196-08-31 → 09-01 的粮草变化错误地断言为零，但 9 月 1 日已有秋收，实际粮草增量为 48。此前实施已将 TC-8 改为仅经真实公开命令推进并断言日期，符合 Approved 规格 §4 对 8 月 → 9 月向量的明确边界；未修改生产秋收行为，也不是用改期望掩盖日历缺陷。月收入时点、金粮及次数仍由 TC-3 / TC-4 单独直接断言。下条最终重跑中 TC-8 通过，证据为 `%TEMP%/1794989097527-copilot-tool-output-12728-87ca10aa-6e3f-4ede-82dc-38689eb7866c.txt:49`；其逐项结果核算为 187 项、176 通过、11 失败，末尾为 `Error: 11 test(s) failed`。本次仅补审计文档，不再修改测试或断言。
+- `npm test`：最终运行退出码 **1**；测试输出 187 项，176 通过、11 失败。所有 R-TIME-001 新增测试和复用 TC-1 / TC-9 均通过；失败均为现有 UI 测试，不是日历测试。11 个失败标题及首条诊断为：`offers recruitment under military rather than internal commands and city menus`（找到多个名为“襄阳”的 button）；`opens standalone commands and switches owned cities without opening their details`、`requires explicit target confirmation for standalone military commands and cancels drafts safely`、`provides time controls, recruitment, campaign targeting, and three save slots`、`displays a marching army and updates its map position as days advance`、`moves troops through friendly roads to a selected friendly city`（均找不到“确认征兵” button）；`supports keyboard shortcuts, right-click step-back, hover previews, and explicit feedback`、`caps single-city recruitment sliders at the shared budget and preserves the other troop count`（找不到“步军” slider）；`opens city-bound two-level menus and carries the selected city and action into commands`、`city forms only offer local officers and block commands when a city has none`（找不到“征兵” button）；`shows the internal, military, and diplomacy menus`（找不到“前往内政征募” button）。先前记录仅有“11 个 UI 失败”计数，没有基线标题/诊断，因此本轮相同计数但**不能据此断言逐项与历史基线相同**；失败所属 UI 路径和本切片无关，本轮未改 UI。
+- `npm run typecheck`：退出码 **2**，7 个既有形态的 `TS2769`，全部在未修改的 `tests/liubiao196-ui.test.tsx`（73、74、79、81–84 行），错误均为 Testing Library `ByRoleOptions` 不接受 `exact` 属性；符合既有“7 个 TS2769”记录，未修复。无新增日历测试诊断。
+- 每条 npm 命令之前均重新只读调用当前 `scripts/generate-domestic-development-params.ts` 的 `parseDomesticDevelopmentParameters` 与 `renderDomesticDevelopmentModule`，以当前 `docs/rules/03_economy.md` 的渲染 UTF-8 Buffer 同 `src/simulation/generated/domesticDevelopmentParams.ts` 比较：字节相同，836 字节，SHA-256 `D580C9BCF60CE6B3726F6B75CEEF1549563D33D5B76729C79B87CA7E05C19404`。每条 npm 命令前后再次核对 status/diff 和生成模块；hooks 重写后字节仍相同，生成模块无差异。
+- 开工时实际观察为 23 个 tracked 修改、9 个 untracked 项（此前历史记录中的 21/8 不是本轮基线）。三次正式 npm 调用（首次 `npm test`、最终 `npm test`、独立 `npm run typecheck`）前后均保护并复核该既有清单；生成器安全检查沿用上条已记录的一致证据，包含首次运行前检查，不以本次补跑代替。未触碰其余路径。原实施实际增量仅限本任务获准的 `tests/liubiao196.test.ts`、`docs/tasks/21_remaining_gaps.md`、`docs/implementation/02_rule_map.md`，原有三文件差异均保留；未执行 reset/revert/stash/clean/checkout 等回退操作。`git diff --check` 通过。本次 Reviewer FAIL 文档修正只修改本文件，不运行任何 npm 命令。
+- `npm run build` 与 `npm run test:e2e` 按本 Approved 切片规定为 Not applicable，未运行；分别无生产/UI 变更。`package.json` 没有 lint 脚本，未运行 lint。11 个 UI 失败、7 个类型诊断及历史 E2E 记录均未修复；其余 `21.21` 规则与 `R-TIME-002` 仍待核验。下一项依现有队列为 `R-TIME-002`，不在本切片启动。

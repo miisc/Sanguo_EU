@@ -208,3 +208,8 @@
   - 联动（按 `docs/README.md` §6 与规格 §9 联动清单）：同步四份 `docs/rules/**`（状态标注行 + 用例结果）、三份 `docs/implementation/**`（版本 / 字段 / 命令 / 迁移 / 追踪 / 变更记录 / 差异行）、`docs/tasks/16_campaign_composition_snapshot.md` §0 / §2 / §7、`docs/tasks/21_remaining_gaps.md` `21.03` 与 §7、`docs/README.md` §3 索引、根 `README.md` 当前功能与版本描述、`docs/design/02_ui.md` `:244` 与 §6 `UI-MIL-005` 行、`docs/design/05_flows.md` §16 四处措辞；`docs/design/04_actions.md` §7 卡片正文按硬边界**一字未改**，一致性结论登记于 §2.4.6。
   - 任务整体仍「待执行（全量迁移）」：全量数值迁移、文档读取 / 生成入口、移除 `src/` 手写玩法数值副本与 UI 重复公式一律仍未执行（见 §2.4.7）；`21.01` / `21.02`（民生分支本切片显式跳过）/ `21.16` / `21.21` / `21.22`、5 条 Reviewer 非阻断风险、B8 引用范围差异、8 处 `TS2769` / 11 个 UI 失败 / 3 个 E2E 历史失败一律保持，MUST NOT 借机修复。
   - 门禁边界：本写入线仅负责文档先行与联动，未运行 `npm` 命令、未写 `spec-check` / `lint`、未重跑 E2E；MUST NOT 声称测试 / E2E / 自动规格检查通过或仍失败，门禁由并行代码写入线负责。
+
+
+## 本切片进度补记（2026-11-16）
+
+已按 `spec/domestic-commerce-agriculture.md` 完成城市商业 / 农业参数生成的单一垂直切片：权威参数表位于 `docs/rules/03_economy.md` §8，生成入口为 `scripts/generate-domestic-development-params.ts`，生成结果供模拟与 UI 共用，并挂接 `pretest`、`pretypecheck`、`prebuild`、`pretest:e2e`。该结果不改变本任务整体状态「待执行（全量迁移）」；其他玩法数值、场景内容和历史副本迁移仍未完成，推断参数并非用户确认值。

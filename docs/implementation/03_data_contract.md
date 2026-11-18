@@ -18,7 +18,7 @@
 
 | 字段 | 类型 | 必填 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `version` | `21` | 是 | 当前格式版本；读档接受 4–21，按既有链逐级升级（4–18 先升 19→20，再 20→21）并迁移为 21；`21` 缺训练字段整档拒绝 | `rules/01_time.md` §8 |
+| `version` | `22` | 是 | 当前格式版本；读档接受 4–22，按既有链逐级升级至 22；`22` 必需城市字段缺失整档拒绝 | `rules/01_time.md` §8 |
 | `seed` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `rngState` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `date` | `{ year, month, day }` | 是 | 公历合法日期 | `rules/01_time.md` §2 |
@@ -62,8 +62,10 @@
 | `region` | 州枚举 | 与 `content/01_world.md` §2.2 一致 |
 | `ownerFactionId` | `string` | 必须存在于 `factions` |
 | `x` / `y` | `number` | 地图坐标 |
-| `population` | `number` | 整数，`>= 1` |
-| `land` | `number` | 整数，`>= 0` |
+| `population` | `number` | 非负整数，`>= 0` |
+| `land` | `number` | 整数，`>= 0`；商业等级沿用此字段，历史范围保持不收紧 |
+| `agriculture` | `number` | 整数，`0..10`；新局初值 0；旧版本迁移注入 0 |
+| `cityWorks` | `{ lastDevelopDate?: 日期; lastAgricultureDate?: 日期; lastFortifyDate?: 日期 }` | v22 必填记录；商业、农业冷却分别存储，可选城防日期保留；日期合法且不晚于当前日期；易主随城保留 | `rules/03_economy.md` §8 |
 | `fort` | `number` | 整数，`0..100` |
 | `fixedGarrison` | `number` | 整数，`>= 0` |
 | `movableGarrison` | `{ infantry: number; cavalry: number; navy: number }` | 步/骑/水军三个整数，均 `>= 0`；总兵力由三者求和派生，MUST NOT 持久化第二份可写合计字段；按兵种独立校验与原子扣减 |
@@ -167,7 +169,7 @@
 |---|---|---|---|---|
 | `captive` | Person | `{ byFactionId: string; cityId: string; sinceDate: 日期 } \| null` | 非空表示被俘；`byFactionId` 与 `cityId` 必须存在；处置或死亡时置空 | `rules/04_military.md` §5.3 |
 | `truces` | 顶层 | `Truce[]` | 每条含双方势力 ID、`remainingDays`（整数 `>= 0`）与 `expiresDate`；同一对势力至多一条 | `rules/05_diplomacy.md` §7 |
-| `cityWorks` | City | `{ lastDevelopDate?: 日期; lastFortifyDate?: 日期 }` | 用于 30 日冷却；易主时随城保留 | `rules/03_economy.md` §8 |
+| `cityWorks` | City | `{ lastDevelopDate?: 日期; lastAgricultureDate?: 日期; lastFortifyDate?: 日期 }` | 商业与农业分别冷却；保留可选城防日期；易主时随城保留，旧版本迁移注入 `{}` | `rules/03_economy.md` §8 |
 | `welfare` | City | `number` | 民生修正，整数 `-40..30`，开局 0；治安按 `100 + welfare - 2 × 动员 - 局势` 重算 | `rules/03_economy.md` §3、§9 |
 | `training` | City | `number` | 城市训练度，整数 `0..100`，开局 / 旧档注入 `50`，易主随城保留；已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（非来源核验通过、非用户明确确认，独立依据与局限见 `docs/tasks/18` §2.4） | `rules/04_military.md` §2、§2.1 |
 | `civicWorks` | City | `{ lastPacifyDate?: 日期; lastRelieveDate?: 日期; lastLevyDate?: 日期; lastTrainDate?: 日期 }` | 训练与民生冷却记录，易主时随城保留，旧档注入 `{}`；已按用户授权标 `[状态: 推断]` 落地（同上），民生三项冷却字段仍为后续切片 | `rules/03_economy.md` §9、`rules/04_military.md` §2.1 |
@@ -186,7 +188,7 @@
 
 ### 2.9 IntelligenceReport
 
-`intelligenceReports` 为顶层必需数组，元素结构为 `{ observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: 日期; source: 'own-city' | 'adjacent-city' | 'person-location'; ownerFactionName: string; population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number }`。每条记录 MUST 恰有一个观察者 ID 非空，引用的观察者与城市 MUST 存在，观测日期 MUST 不晚于当前日期；同一观察者/城市组合 MUST 至多一条。人口 MUST 为正整数，土地与守军 MUST 为非负整数，城防 MUST 为 `0..100` 的整数。`ownerFactionName` MUST 是观测时名称快照，不形成势力引用。报告 MUST NOT 记录隐藏资源、人物关系或敌方命令；己方城市来源 MUST 优先于相邻城市来源。
+`intelligenceReports` 为顶层必需数组，元素结构为 `{ observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: 日期; source: 'own-city' | 'adjacent-city' | 'person-location'; ownerFactionName: string; population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number }`。每条记录 MUST 恰有一个观察者 ID 非空，引用的观察者与城市 MUST 存在，观测日期 MUST 不晚于当前日期；同一观察者/城市组合 MUST 至多一条。人口 MUST 为非负整数，土地与守军 MUST 为非负整数，城防 MUST 为 `0..100` 的整数。`ownerFactionName` MUST 是观测时名称快照，不形成势力引用。报告 MUST NOT 记录隐藏资源、人物关系或敌方命令；己方城市来源 MUST 优先于相邻城市来源。
 
 - `18 -> 19` 迁移 MUST 为缺少情报字段的旧存档初始化空数组，再按迁移时当前视野写入当日真实观测；MUST NOT 推断迁移日期之前的历史视野。迁移后的存档仍须通过完整情报引用、日期、数值及唯一性校验。
 
@@ -204,7 +206,7 @@
 | `S-PER-OFFICE` | 人物 / 官职 | `Person.office` 枚举见 §2.3；太守辖城使用人物驻地，势力官职按同席唯一性查找 | 任命、同席替换、免职、死亡解除及健康限制见 `rules/06_npc.md` §3.1、§8、`rules/08_character.md` §4–§5；任免已接入，被俘边界待实现 |
 | `S-PER-FAMILY` | 人物 / 家庭 | `spouseId`、`concubineIds`、亲子与收养字段、`familyHistory`、`educationFocus` | 婚配/纳妾/收养与死亡收尾、教育更新；`rules/08_character.md` §9–§11；同势力家庭循环已接入，浪人与被俘边界待实现 |
 | `S-CITY-CONTROL` | 城市 / 归属与资源 | `City.ownerFactionId`、固定守军（标量）、可调守军（步/骑/水军三兵种库存，总兵力派生求和）、人口与动员、`training` | 征募、扣兵、入城、战斗占领或势力并入；`rules/03_economy.md` §5、`rules/02_map.md` §4、`rules/04_military.md` §1.1、§5、`rules/05_diplomacy.md` §9；分兵种库存、按兵种独立校验与守军增减全路径守恒已接入；训练度字段与战力 / 防御消费已按用户授权标 `[状态: 推断]` 落地 |
-| `S-CITY-WORKS` | 城市 / 训练、民生与冷却 | `training` / `civicWorks.lastTrainDate` 训练度与训练冷却字段已按用户授权标 `[状态: 推断]` 落地（旧档注入 `training: 50` / `civicWorks: {}`）；民生与城市工程冷却字段仍未建模，见 §2.8 | 训练动作原子结算、易主保留已接入（`rules/04_military.md` §2.1）；民生 / 城市工程维度待 `tasks/21_remaining_gaps.md` 子任务 `21.01` / `21.02` |
+| `S-CITY-WORKS` | 城市 / 训练、民生与发展冷却 | `training` / `civicWorks.lastTrainDate` 保留训练与民生字段；`cityWorks.lastDevelopDate` / `lastAgricultureDate` 已记录商业、农业冷却，字段随城且在 v22 加载时严格校验；城防动作仍未实现 | 训练、商业与农业动作原子结算，易主保留已接入；民生 / 城防仍由 `tasks/21_remaining_gaps.md` 子任务 `21.01` / `21.02` 跟进 |
 | `S-FACTION-RULE` | 势力 / 君主与继承 | `rulerPersonId`、`designatedHeirPersonId`；玩家势力另有顶层镜像；资源来自 `Faction.resources` | 死亡继承、指定继承与无君主边界见 `rules/08_character.md` §6；继承与无君主 NPC 停止已接入，`designate-heir` 当前统一拒绝，立嗣待实现 |
 | `S-CAMPAIGN-LIFE` | 出征 / 生命周期 | `campaigns` 集合中存在表示在途，`remainingDays` 到期后结算并移除，无独立 `status`；出征编组按步/骑/水军三兵种记录，按兵种独立校验与原子扣减；`trainingAtLaunch` 发起快照已建模 | 发起 → 在途 → 战斗或友军入城 → 终止；召回见 `rules/04_military.md` §1.2；路线与到达见 `rules/02_map.md` §4；`trainingAtLaunch` 发起快照已按用户授权标 `[状态: 推断]` 落地；召回、战死 / 撤离待实现 |
 | `S-TRANSFER-LIFE` | 调兵 / 人物调动 | `transfers` / `personTransfers` 中保存锁定 `route` 与 `remainingDays`，结算后移除；在途调兵按步/骑/水军三兵种记录，发起扣减与抵达入城逐兵种守恒 | 发起 → 在途 → 入城，人物死亡取消移动；`rules/02_map.md` §4、`rules/01_time.md` §4、`rules/08_character.md` §5；已接入，调兵执行者本人不因此移动 |
@@ -252,6 +254,9 @@
 - `19 -> 20` 迁移（分兵种守军切片，`spec/campaign-garrison-by-troop.md` §9）：`version` 由 19 升 20，读档接受 4–20；旧 `cities[].movableGarrison` 合计与 `transfers[].troops` 合计全量注入 `infantry`，`cavalry` / `navy` 置 0；4–18 先经既有链升 19 再升 20；迁移后重跑完整加载校验，非法存档整档拒绝且当前状态不变。**行为非零变化声明**：旧存档不区分兵种，已征募骑兵的语义被注入步兵，后续可编组兵种分布改变，MUST NOT 报告为零行为变化；此变化按「明确默认值注入」落地，与「迁移器不得修改行为语义」的张力见 `spec/campaign-garrison-by-troop.md` §14 Q3（知悉项，不阻断）。
 - `20 -> 21` 迁移（训练度单一垂直切片，`spec/training-degree-implementation.md` §5 FR-6）：`version` 由 20 升 21，读档接受 4–21；旧档注入 `cities[].training: 50`（中性基准、零战力回归）、`cities[].civicWorks: {}`（冷却视为届满）、在途 `campaigns[].trainingAtLaunch: 50`，MUST NOT 猜测历史训练值；4–18 先经既有链升 19→20 再升 21；迁移后重跑完整加载校验（`training` / `trainingAtLaunch` 为 `0..100` 整数、`civicWorks.lastTrainDate` 为合法日期、引用闭包、确定性）；`version: 21` 存档缺 `training` / `civicWorks` / `trainingAtLaunch` 任一字段 MUST NOT 静默补齐，整档拒绝且当前状态不变；迁移 MUST NOT 消耗 RNG、MUST NOT 改写 `log` / `notifications`。三个训练字段数值状态为 `[状态: 推断]`（用户 2026-11-15 授权合理推断，非来源核验通过、非用户明确确认，独立依据与局限见 `docs/tasks/18` §2.4）。
 
+
+- `21 -> 22` 迁移（商业 / 农业发展）：`version` 由 21 升 22，读档接受 4–22；v4–v21 每个迁移路径对每个城市注入 `agriculture: 0` 与 `cityWorks: {}`，其中 4–18 仍按原顺序经过既有迁移链和扩城迁移；不得跳过或重写既有迁移语义。v22 缺少 `agriculture` / `cityWorks`、农业等级非整数或越界、冷却日期非法或晚于当前日期 MUST 整档拒绝；历史 `land` 非负整数范围不收紧。迁移与加载 MUST 保持其他数据、RNG、日志和通知不变；存读档及城市易主 MUST 保留发展冷却。
+
 ## 6. 变更模板
 
 每次数据结构变更必须在 PR/任务中记录：
@@ -275,3 +280,14 @@
 - 迁移方案：20→21 显式迁移与默认注入（见 §5）；4–18 先升 19→20 再升 21；迁移后重跑完整加载校验；v21 缺字段整档拒绝、当前状态不变；不存在自动回滚写回。
 - 测试覆盖：迁移成功 / v21 缺字段整档拒绝 / 4–18 逐级迁移链 / 确定性 / 原子拒绝 / 用例 20–22 与 12–14 数值验收 / UI 入口与 `推断` 标注；入口 `tests/liubiao196.test.ts`、`tests/liubiao196-ui.test.tsx`。
 - 本轮结论另立记录：上一轮 `docs/tasks/18` 训练参数来源核验与状态裁定切片结论 `待确认`（见 `:182` 与 `docs/tasks/18` §2.1–§2.3）保留为历史记录、不改写；用户 2026-11-15 授权推断后「阻断不解除」已解除，见 `docs/tasks/18` §2.4。
+
+
+### 6.3 变更记录（21→22 商业与农业发展切片）
+
+- 变更字段：`City.agriculture`（整数 `0..10`，初始 / 旧档 `0`）、`City.cityWorks.lastDevelopDate`、`lastAgricultureDate`（并保留可选 `lastFortifyDate`）；增加 `develop-commerce` 与 `develop-agriculture` 命令；存档版本 21→22。商业仍使用 `land`，不新增商业等级。
+- 不变量影响：严格校验农业范围与冷却日期；两项冷却独立；拒绝保持资源、等级、冷却、日志与 RNG 不变；月初按人口增长后的值计算两类收入；农业只影响月粮，商业只影响月金；秋收公式不变；敌情报告不增加农业字段。
+- 迁移方案：v4–v21 完整既有链后注入农业 0 / 空 `cityWorks`；v22 缺字段或非法日期拒绝；城市易主与读写档保留工程记录。
+- 参数生成：`npm run generate:domestic-development-params` 从 `rules/03_economy.md` 稳定参数表生成 `src/simulation/generated/domesticDevelopmentParams.ts`；`pretest`、`pretypecheck`、`prebuild`、`pretest:e2e` 调用生成器；模块只读且供模拟和 UI 共用。只覆盖本切片，不代表全量玩法参数迁移完成。
+- 测试入口：`tests/liubiao196.test.ts`、`tests/liubiao196-ui.test.tsx`、参数生成器测试与 `e2e/mvp.spec.ts`。
+
+- 第二轮评审修正：发展表单主预览使用当前城市的 `getLiubiao196NextMonthCityProjection`，仅合法可升级时另用封顶目标等级调用同一 helper 展示假设收入；成功后与冷却、满级时不再把下次假设当实际。模拟、参数及迁移语义不变；焦点测试增加两项费用/资格/跨年冷却、太守 UI 与非默认 v21 全状态迁移断言，保留扩城路径。城防规则的独立冷却条款已恢复，但城防仍未实现。

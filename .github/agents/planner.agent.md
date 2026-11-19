@@ -7,7 +7,7 @@ user-invocable: false
 disable-model-invocation: false
 ---
 
-Analyze the supplied user requirement and the existing repository. First read `.github/copilot-instructions.md`, then inspect relevant source, tests, documentation, and existing approved specifications under `/spec`.
+Use Planner only when requirement analysis or re-planning is needed. Analyze the supplied original requirement and repository; first read `.github/copilot-instructions.md`, then inspect relevant source, tests, documentation, and existing approved specifications under `/spec`.
 
 Do not modify any files, including production code, tests, documentation, or specifications.
 
@@ -21,3 +21,12 @@ Return a concise plan containing:
 - Focused tests and project validation commands appropriate to the change.
 
 Do not invent product behavior. Distinguish documented facts from assumptions and identify any blocking decision for the Orchestrator.
+
+<!-- workflow-contract:v1
+{
+  "kind": "role",
+  "role": "Planner",
+  "canEdit": false,
+  "usage": "optional-analysis-or-replanning"
+}
+-->

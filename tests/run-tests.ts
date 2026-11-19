@@ -7,5 +7,6 @@ await import('./gameState.test');
 await import('./liubiao196.test');
 await import('./liubiao196-ui.test');
 await import('./timeController.test');
+await import('./agent-contract.test');
 
 await runRegisteredTests();

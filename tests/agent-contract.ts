@@ -1,0 +1,356 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export const ROOT_CONTRACT_PATH = '.github/copilot-instructions.md';
+
+export const ROLE_PATHS = {
+  Orchestrator: '.github/agents/orchestrator.agent.md',
+  Planner: '.github/agents/planner.agent.md',
+  Designer: '.github/agents/designer.agent.md',
+  Developer: '.github/agents/developer.agent.md',
+  Simulator: '.github/agents/simulator.agent.md',
+  Reviewer: '.github/agents/reviewer.agent.md'
+} as const;
+
+export type WorkflowFilePath = typeof ROOT_CONTRACT_PATH | (typeof ROLE_PATHS)[keyof typeof ROLE_PATHS];
+export type ContractFiles = Readonly<Partial<Record<WorkflowFilePath, string>>>;
+
+export interface ContractDiagnostic {
+  readonly id: string;
+  readonly path: string;
+  readonly role?: string;
+  readonly key?: string;
+  readonly expected?: unknown;
+  readonly actual?: unknown;
+}
+
+type Contract = Record<string, unknown>;
+
+const ROLE_NAMES = Object.keys(ROLE_PATHS);
+const CORE_CHAIN = ['Orchestrator', 'Developer', 'Simulator', 'Reviewer', 'Orchestrator'];
+const REVIEWER_VERDICTS = ['PASS', 'FAIL', 'BLOCKED'];
+const SIMULATOR_STATES = ['PASS', 'FAILED', 'BLOCKED', 'NOT-RUN'];
+
+const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  [ROOT_CONTRACT_PATH]: {
+    kind: 'root',
+    roles: ROLE_NAMES,
+    coreChain: CORE_CHAIN,
+    approvalGate: 'explicit-Approved-only',
+    rulesAuthority: 'docs/rules/',
+    implementationOwner: 'Developer',
+    orchestratorMayEdit: false,
+    plannerUsage: 'optional-analysis-or-replanning',
+    designerUsage: 'required-for-new-or-changed-spec',
+    simulatorFallback: 'explicit-general-purpose-full-file-session-only',
+    reviewerVerdicts: REVIEWER_VERDICTS,
+    reviewerMissingEvidence: 'BLOCKED',
+    maxCorrectionCycles: 2
+  },
+  [ROLE_PATHS.Orchestrator]: {
+    kind: 'role',
+    role: 'Orchestrator',
+    canEdit: false,
+    canDelegate: true,
+    coreChain: CORE_CHAIN,
+    approvalGate: 'explicit-Approved-only',
+    rulesAuthority: 'docs/rules/',
+    plannerUsage: 'optional-analysis-or-replanning',
+    designerUsage: 'required-for-new-or-changed-spec',
+    maxCorrectionCycles: 2,
+    dispositions: ['close', 'improve', 're-simulate', 'replan', 'blocked'],
+    simulatorFallback: 'explicit-general-purpose-full-file-session-only'
+  },
+  [ROLE_PATHS.Planner]: {
+    kind: 'role',
+    role: 'Planner',
+    canEdit: false,
+    usage: 'optional-analysis-or-replanning'
+  },
+  [ROLE_PATHS.Designer]: {
+    kind: 'role',
+    role: 'Designer',
+    canEdit: 'spec-only',
+    approvalAuthority: 'Orchestrator-explicit',
+    usage: 'required-for-new-or-changed-spec'
+  },
+  [ROLE_PATHS.Developer]: {
+    kind: 'role',
+    role: 'Developer',
+    canEdit: true,
+    approvalGate: 'explicit-Approved-only',
+    rulesAuthority: 'docs/rules/',
+    implementationOwner: 'Developer',
+    readsFullRequirementAndSpec: true,
+    simulatorReviewerWork: 'handoff-only',
+    specChangeOwner: 'Designer'
+  },
+  [ROLE_PATHS.Simulator]: {
+    kind: 'role',
+    role: 'Simulator',
+    canEdit: false,
+    canDelegate: false,
+    independent: true,
+    requiredEvidenceFields: [
+      'spec-hash',
+      'AC-scenario-ids',
+      'inputs',
+      'command',
+      'working-directory',
+      'expected-actual',
+      'exit-code',
+      'invariants',
+      'artifact-paths',
+      'invocation-identity',
+      'execution-time',
+      'HEAD',
+      'dirty-inventory',
+      'dirty-content-hash',
+      'before-after-fingerprints'
+    ],
+    scenarioStates: SIMULATOR_STATES,
+    simulatorFallback: 'explicit-general-purpose-full-file-session-only',
+    preserveRawOutput: true,
+    leaveRepositoryUnchanged: true
+  },
+  [ROLE_PATHS.Reviewer]: {
+    kind: 'role',
+    role: 'Reviewer',
+    canEdit: false,
+    canDelegate: false,
+    canExecute: true,
+    verdicts: REVIEWER_VERDICTS,
+    freshnessFields: ['HEAD', 'dirty-content-fingerprint', 'approved-spec-hash'],
+    missingEvidenceVerdict: 'BLOCKED',
+    reviewMapping: 'gap-AC-scenario-evidence'
+  }
+};
+
+interface Frontmatter {
+  readonly name: string;
+  readonly tools: readonly string[];
+}
+
+const FRONTMATTER_PERMISSIONS: Readonly<Record<string, {
+  readonly requiredTools?: readonly string[];
+  readonly forbiddenTools?: readonly string[];
+}>> = {
+  [ROLE_PATHS.Orchestrator]: { forbiddenTools: ['edit'] },
+  [ROLE_PATHS.Planner]: { forbiddenTools: ['edit', 'execute', 'agent'] },
+  [ROLE_PATHS.Designer]: { requiredTools: ['edit'], forbiddenTools: ['execute', 'agent'] },
+  [ROLE_PATHS.Developer]: { requiredTools: ['edit'] },
+  [ROLE_PATHS.Simulator]: { forbiddenTools: ['agent', 'edit'] },
+  [ROLE_PATHS.Reviewer]: { requiredTools: ['execute'], forbiddenTools: ['agent', 'edit'] }
+};
+
+const CROSS_FILE_FIELDS = [
+  [ROOT_CONTRACT_PATH, 'coreChain', ROLE_PATHS.Orchestrator, 'coreChain'],
+  [ROOT_CONTRACT_PATH, 'approvalGate', ROLE_PATHS.Orchestrator, 'approvalGate'],
+  [ROOT_CONTRACT_PATH, 'rulesAuthority', ROLE_PATHS.Orchestrator, 'rulesAuthority'],
+  [ROOT_CONTRACT_PATH, 'implementationOwner', ROLE_PATHS.Developer, 'implementationOwner'],
+  [ROOT_CONTRACT_PATH, 'plannerUsage', ROLE_PATHS.Orchestrator, 'plannerUsage'],
+  [ROOT_CONTRACT_PATH, 'designerUsage', ROLE_PATHS.Orchestrator, 'designerUsage'],
+  [ROOT_CONTRACT_PATH, 'simulatorFallback', ROLE_PATHS.Simulator, 'simulatorFallback'],
+  [ROOT_CONTRACT_PATH, 'reviewerVerdicts', ROLE_PATHS.Reviewer, 'verdicts'],
+  [ROOT_CONTRACT_PATH, 'reviewerMissingEvidence', ROLE_PATHS.Reviewer, 'missingEvidenceVerdict'],
+  [ROOT_CONTRACT_PATH, 'maxCorrectionCycles', ROLE_PATHS.Orchestrator, 'maxCorrectionCycles']
+] as const;
+
+export function loadRepositoryContract(cwd = process.cwd()): ContractFiles {
+  const paths = [ROOT_CONTRACT_PATH, ...Object.values(ROLE_PATHS)] as const;
+  const files: Partial<Record<WorkflowFilePath, string>> = {};
+
+  for (const path of paths) {
+    try {
+      files[path] = readFileSync(resolve(cwd, path), 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        throw error;
+      }
+    }
+  }
+
+  return files;
+}
+
+function extractContract(text: string): { contract?: Contract; issue?: 'missing' | 'invalid' } {
+  const matches = [...text.matchAll(/<!-- workflow-contract:v1\s*([\s\S]*?)\s*-->/g)];
+  if (matches.length !== 1) {
+    return { issue: 'missing' };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(matches[0][1]);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { issue: 'invalid' };
+    }
+    return { contract: parsed as Contract };
+  } catch {
+    return { issue: 'invalid' };
+  }
+}
+
+function extractFrontmatter(text: string): { frontmatter?: Frontmatter; issue?: 'missing' | 'invalid' } {
+  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!match) {
+    return { issue: 'missing' };
+  }
+
+  const nameMatches = [...match[1].matchAll(/^name:\s*(.*?)\s*$/gm)];
+  const toolsMatches = [...match[1].matchAll(/^tools:\s*\[([^\]]*)\]\s*$/gm)];
+  if (nameMatches.length !== 1 || toolsMatches.length !== 1) {
+    return { issue: 'invalid' };
+  }
+
+  const rawTools = toolsMatches[0][1].trim();
+  const tools = rawTools === ''
+    ? []
+    : rawTools.split(',').map(tool => {
+      const item = tool.trim();
+      const quoted = item.match(/^(?:'([^']*)'|"([^"]*)")$/);
+      return quoted ? quoted[1] ?? quoted[2] : undefined;
+    });
+  if (tools.some(tool => tool === undefined)) {
+    return { issue: 'invalid' };
+  }
+
+  return {
+    frontmatter: {
+      name: nameMatches[0][1],
+      tools: tools as string[]
+    }
+  };
+}
+
+function sameValue(actual: unknown, expected: unknown): boolean {
+  return JSON.stringify(actual) === JSON.stringify(expected);
+}
+
+export function validateWorkflowContract(files: ContractFiles): ContractDiagnostic[] {
+  const diagnostics: ContractDiagnostic[] = [];
+  const contracts = new Map<string, Contract>();
+
+  for (const path of [ROOT_CONTRACT_PATH, ...Object.values(ROLE_PATHS)]) {
+    const role = path === ROOT_CONTRACT_PATH
+      ? 'root'
+      : Object.entries(ROLE_PATHS).find(([, rolePath]) => rolePath === path)?.[0];
+    const text = files[path as WorkflowFilePath];
+
+    if (text === undefined) {
+      diagnostics.push({ id: 'ROLE_FILE_MISSING', path, role });
+      continue;
+    }
+
+    if (path !== ROOT_CONTRACT_PATH) {
+      const frontmatterResult = extractFrontmatter(text);
+      if (!frontmatterResult.frontmatter) {
+        diagnostics.push({
+          id: frontmatterResult.issue === 'invalid' ? 'FRONTMATTER_INVALID' : 'FRONTMATTER_MISSING',
+          path,
+          role,
+          key: 'frontmatter'
+        });
+      } else {
+        const frontmatter = frontmatterResult.frontmatter;
+        if (frontmatter.name !== role) {
+          diagnostics.push({
+            id: 'FRONTMATTER_ROLE_MISMATCH',
+            path,
+            role,
+            key: 'name',
+            expected: role,
+            actual: frontmatter.name
+          });
+        }
+
+        const permissions = FRONTMATTER_PERMISSIONS[path];
+        for (const tool of permissions.forbiddenTools ?? []) {
+          if (frontmatter.tools.includes(tool)) {
+            diagnostics.push({
+              id: 'FRONTMATTER_TOOL_FORBIDDEN',
+              path,
+              role,
+              key: 'tools',
+              expected: 'absent',
+              actual: tool
+            });
+          }
+        }
+        for (const tool of permissions.requiredTools ?? []) {
+          if (!frontmatter.tools.includes(tool)) {
+            diagnostics.push({
+              id: 'FRONTMATTER_TOOL_REQUIRED',
+              path,
+              role,
+              key: 'tools',
+              expected: tool,
+              actual: 'missing'
+            });
+          }
+        }
+      }
+    }
+
+    const result = extractContract(text);
+    if (!result.contract) {
+      diagnostics.push({
+        id: result.issue === 'invalid' ? 'CONTRACT_JSON_INVALID' : 'CONTRACT_BLOCK_MISSING',
+        path,
+        role,
+        key: 'workflow-contract:v1'
+      });
+      continue;
+    }
+
+    contracts.set(path, result.contract);
+    const expectedFields = REQUIRED_FIELDS[path];
+    for (const [key, expected] of Object.entries(expectedFields)) {
+      if (!Object.hasOwn(result.contract, key)) {
+        diagnostics.push({ id: 'CONTRACT_FIELD_MISSING', path, role, key, expected });
+      } else if (!sameValue(result.contract[key], expected)) {
+        diagnostics.push({
+          id: 'CONTRACT_VALUE_MISMATCH',
+          path,
+          role,
+          key,
+          expected,
+          actual: result.contract[key]
+        });
+      }
+    }
+
+    if (path !== ROOT_CONTRACT_PATH && result.contract.role !== role) {
+      diagnostics.push({
+        id: 'ROLE_IDENTITY_MISMATCH',
+        path,
+        role,
+        key: 'role',
+        expected: role,
+        actual: result.contract.role
+      });
+    }
+  }
+
+  for (const [rootPath, rootKey, rolePath, roleKey] of CROSS_FILE_FIELDS) {
+    const root = contracts.get(rootPath);
+    const roleContract = contracts.get(rolePath);
+    if (
+      root &&
+      roleContract &&
+      Object.hasOwn(root, rootKey) &&
+      Object.hasOwn(roleContract, roleKey) &&
+      !sameValue(root[rootKey], roleContract[roleKey])
+    ) {
+      diagnostics.push({
+        id: 'CROSS_FILE_VALUE_MISMATCH',
+        path: rolePath,
+        role: Object.entries(ROLE_PATHS).find(([, path]) => path === rolePath)?.[0],
+        key: roleKey,
+        expected: root[rootKey],
+        actual: roleContract[roleKey]
+      });
+    }
+  }
+
+  return diagnostics;
+}

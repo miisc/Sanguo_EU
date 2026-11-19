@@ -35,7 +35,7 @@ import {
   getLiubiao196DevelopmentOfficers,
   getLiubiao196DevelopmentCooldownRemaining
 } from '../src/simulation/liubiao196';
-import type { Liubiao196City, Liubiao196Command, Liubiao196State, Liubiao196Troops } from '../src/simulation/liubiao196';
+import type { Liubiao196City, Liubiao196Command, Liubiao196Notification, Liubiao196State, Liubiao196Troops } from '../src/simulation/liubiao196';
 import { randomEventCatalog, type RandomEventDefinition } from '../src/simulation/eventCatalog';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { parseDomesticDevelopmentParameters, renderDomesticDevelopmentModule } from '../scripts/generate-domestic-development-params';
@@ -617,6 +617,122 @@ test('R-TIME-001 default opening day advances one day without changing player re
   assert.deepEqual(advanced.date, { year: 196, month: 1, day: 2 });
   assert.equal(advancedFaction.resources.gold, initialFaction.resources.gold);
   assert.equal(advancedFaction.resources.food, initialFaction.resources.food);
+});
+
+function createGameplaySliceBase() {
+  const base = createLiubiao196State(8101);
+  assert.equal(base.scenarioId, 's196');
+  assert.deepEqual(base.date, { year: 196, month: 1, day: 1 });
+  assert.equal(base.notifications.some((notice) => isLiubiao196PlayerNotification(base, notice)), false);
+  return base;
+}
+
+function createGameplaySlicePaused(base: Liubiao196State): Liubiao196State {
+  // Synthetic already-settled notification gate fixture, not command-generated diplomacy evidence.
+  const notices: readonly Liubiao196Notification[] = [1, 2].map((number) => ({
+    id: `gameplay-slice-notice-${number}`, kind: 'diplomacy',
+    title: `Gameplay slice gate fixture ${number}`, pause: true
+  }));
+  const paused = { ...base, notifications: [...base.notifications, ...notices] };
+  assert.equal(new Set(paused.notifications.map((notice) => notice.id)).size, paused.notifications.length);
+  for (const notice of notices) assert.equal(isLiubiao196PlayerNotification(paused, notice), true);
+  return paused;
+}
+
+function gameplaySliceSummary(state: Liubiao196State) {
+  const { gold, food } = state.factions.find((faction) => faction.id === 'liu-biao')!.resources;
+  return { date: state.date, notificationIds: state.notifications.map((notice) => notice.id), gold, food, rngState: state.rngState };
+}
+
+test('gameplay-slice-v1 G-S1 normal single day is deterministic and preserves both inputs', () => {
+  const base = createGameplaySliceBase();
+  const repeatBase = createGameplaySliceBase();
+  const before = structuredClone(base);
+  const repeatBefore = structuredClone(repeatBase);
+  const advanced = applyLiubiao196Command(base, { type: 'advance-day' });
+  const repeated = applyLiubiao196Command(repeatBase, { type: 'advance-day' });
+
+  assert.deepEqual(advanced.date, { year: 196, month: 1, day: 2 });
+  const resources = advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources;
+  const originalResources = before.factions.find((faction) => faction.id === 'liu-biao')!.resources;
+  assert.equal(resources.gold, originalResources.gold);
+  assert.equal(resources.food, originalResources.food);
+  assert.deepEqual(advanced, repeated);
+  assert.deepEqual(base, before);
+  assert.deepEqual(repeatBase, repeatBefore);
+  console.log('gameplay-slice-v1 G-S1', JSON.stringify({ before: gameplaySliceSummary(before), actual: gameplaySliceSummary(advanced), fullControlEqual: true, inputsUnchanged: true }));
+});
+
+test('gameplay-slice-v1 G-S2 repeated blocked days and partial acknowledgement remain full-state no-ops', () => {
+  const base = createGameplaySliceBase();
+  const baseBefore = structuredClone(base);
+  const paused = createGameplaySlicePaused(base);
+  const pausedBefore = structuredClone(paused);
+  const first = applyLiubiao196Command(paused, { type: 'advance-day' });
+  assert.deepEqual(first, pausedBefore);
+  assert.deepEqual(paused, pausedBefore);
+  const firstBefore = structuredClone(first);
+  const second = applyLiubiao196Command(first, { type: 'advance-day' });
+  assert.deepEqual(second, pausedBefore);
+  assert.deepEqual(first, firstBefore);
+
+  const secondBefore = structuredClone(second);
+  const partial = applyLiubiao196Command(second, { type: 'acknowledge-notification', notificationId: 'gameplay-slice-notice-1' });
+  assert.deepEqual(partial, { ...secondBefore, notifications: secondBefore.notifications.filter((notice) => notice.id !== 'gameplay-slice-notice-1') });
+  assert.deepEqual(second, secondBefore);
+  const remaining = partial.notifications.find((notice) => notice.id === 'gameplay-slice-notice-2');
+  assert.ok(remaining);
+  assert.equal(isLiubiao196PlayerNotification(partial, remaining), true);
+  const partialBefore = structuredClone(partial);
+  const blocked = applyLiubiao196Command(partial, { type: 'advance-day' });
+  assert.deepEqual(blocked, partialBefore);
+  assert.deepEqual(blocked.date, { year: 196, month: 1, day: 1 });
+  assert.deepEqual(partial, partialBefore);
+  // Recheck earlier inputs after the entire sequence, including any shared nested fields.
+  assert.deepEqual(base, baseBefore);
+  assert.deepEqual(paused, pausedBefore);
+  assert.deepEqual(first, firstBefore);
+  assert.deepEqual(second, secondBefore);
+  console.log('gameplay-slice-v1 G-S2', JSON.stringify({ before: gameplaySliceSummary(pausedBefore), first: gameplaySliceSummary(first), second: gameplaySliceSummary(second), partial: gameplaySliceSummary(partial), blocked: gameplaySliceSummary(blocked), fullNoOps: true, acknowledgementOnlyFiltersId: true, inputsUnchanged: true }));
+});
+
+test('gameplay-slice-v1 G-S3 all acknowledgements restore exactly one day matching the direct control', () => {
+  const base = createGameplaySliceBase();
+  const baseBefore = structuredClone(base);
+  const paused = createGameplaySlicePaused(base);
+  const pausedBefore = structuredClone(paused);
+  let state = paused;
+  const inputs: { state: Liubiao196State; before: Liubiao196State }[] = [];
+  const acknowledgementSummaries = [];
+  for (const notificationId of ['gameplay-slice-notice-1', 'gameplay-slice-notice-2']) {
+    const input = state;
+    const before = structuredClone(input);
+    inputs.push({ state: input, before });
+    state = applyLiubiao196Command(input, { type: 'acknowledge-notification', notificationId });
+    assert.deepEqual(state, { ...before, notifications: before.notifications.filter((notice) => notice.id !== notificationId) });
+    assert.deepEqual(input, before);
+    acknowledgementSummaries.push(gameplaySliceSummary(state));
+  }
+  assert.deepEqual(state, baseBefore);
+  assert.equal(state.notifications.some((notice) => isLiubiao196PlayerNotification(state, notice)), false);
+  const readyBefore = structuredClone(state);
+  const advanced = applyLiubiao196Command(state, { type: 'advance-day' });
+  // Same independent seed/operation control as G-S1; no cross-test mutable state.
+  const controlBase = createGameplaySliceBase();
+  const controlBefore = structuredClone(controlBase);
+  const control = applyLiubiao196Command(controlBase, { type: 'advance-day' });
+  assert.deepEqual(advanced, control);
+  assert.deepEqual(advanced.date, { year: 196, month: 1, day: 2 });
+  const resources = advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources;
+  const originalResources = baseBefore.factions.find((faction) => faction.id === 'liu-biao')!.resources;
+  assert.equal(resources.gold, originalResources.gold);
+  assert.equal(resources.food, originalResources.food);
+  assert.deepEqual(state, readyBefore);
+  assert.deepEqual(controlBase, controlBefore);
+  assert.deepEqual(base, baseBefore);
+  assert.deepEqual(paused, pausedBefore);
+  for (const input of inputs) assert.deepEqual(input.state, input.before);
+  console.log('gameplay-slice-v1 G-S3', JSON.stringify({ before: gameplaySliceSummary(pausedBefore), acknowledgements: acknowledgementSummaries, actual: gameplaySliceSummary(advanced), control: gameplaySliceSummary(control), fullControlEqual: true, acknowledgementOnlyFiltersId: true, inputsUnchanged: true }));
 });
 
 test('R-TIME-001 monthly income is credited exactly once across the January boundary', () => {

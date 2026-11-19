@@ -1,0 +1,83 @@
+Agent workflow 改造已经完成。
+
+现在开始正式使用新的自主开发循环。
+
+请读取当前项目，包括：
+
+- PRODUCT_GOAL.md
+- CURRENT_STATE
+- ASSUMPTIONS.md
+- 当前代码
+- 当前已有功能
+- existing tests
+- previous evidence（如果存在）
+
+首先不要开发任何大型新功能。
+
+请根据 PRODUCT_GOAL 和当前实际可运行状态，自主判断：
+
+CURRENT_BIGGEST_GAP
+
+也就是：
+
+“当前这个产品距离我们的总体目标，最重要的差距是什么？”
+
+然后：
+
+1. 选择一个最重要的 Gap。
+2. 判断是否真的需要 Planner 或 Designer。
+3. 如果不需要，直接交给 Developer。
+4. 只定义一个最小、可验证的 CURRENT_INCREMENT。
+5. 实现它。
+6. 由 Simulator 根据 Goal 和当前 Hypothesis 自主推导测试/模拟场景。
+7. 实际运行项目和模拟。
+8. 保存 Evidence。
+9. Reviewer 根据实际 Evidence 评价，而不是只检查代码。
+10. 返回 Orchestrator。
+11. Orchestrator 根据评价决定：
+    -继续改进当前 Gap；
+    -切换到新的 Gap；
+    -调用 Planner；
+    -调用 Designer；
+    -要求更多 Simulation；
+    -或者只有在确实涉及核心产品方向时询问我。
+
+不要在完成一个 Increment 后停止。
+
+持续执行：
+
+Identify Gap
+→ Build
+→ Simulate
+→ Evaluate
+→ Improve
+→ Repeat
+
+本轮最多自主执行 5 个 iteration。
+
+如果连续 3 个 iteration 对同一个 Gap 没有明显改善，则停止该 Gap 并分析原因。
+
+不要因为存在低风险未知而询问我。
+使用合理、简单、可逆的假设继续推进。
+
+不要通过增加设计文档来代替实际实现和运行验证。
+
+只有满足以下情况才暂停并向我报告：
+
+1. 达到 5 个 iteration；
+2. 遇到真正需要我决定的核心产品方向；
+3. 出现无法自行解决的技术阻塞；
+4. 当前阶段已经没有明显高价值 Gap。
+
+开始。
+
+then next simple version:
+Continue autonomous development.
+
+Review the current goal, state and latest evidence.
+
+Find the highest-value gap and start the next iteration.
+
+Maximum autonomous iterations: 5.
+
+Only interrupt me for a genuine product-direction decision.

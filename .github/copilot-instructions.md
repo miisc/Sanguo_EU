@@ -19,7 +19,38 @@
 - 单元与 UI 测试位于 `tests/`，端到端测试位于 `e2e/`。MUST 在适当的现有测试位置覆盖变更行为。
 - MUST 按需使用已存在的 `package.json` 脚本：`npm test`、`npm run typecheck`、`npm run build`、`npm run test:e2e`。当前没有 lint 脚本；MUST NOT 假定或新增未配置的工具来代替验证。
 - `spec/` 中经 Orchestrator 批准的任务规格是该任务实现与评审的范围及验收依据；`docs/rules/` 仍是游戏规则的权威来源。二者冲突时 MUST 停止并报告，不得自行改写规则或规格来掩盖冲突。
-- Agent 的职责和工具权限由 `.github/agents/*.agent.md` 定义；实现任务 MUST 遵循 Orchestrator → Planner → Designer → Developer → Reviewer 工作流，不得绕过已批准的规格。
+- Agent 的职责和工具权限由 `.github/agents/*.agent.md` 定义；实现任务 MUST 遵循下方已批准规格工作流与各角色权限，不得绕过批准门禁或冒充其他角色。
+
+## 已批准规格工作流
+
+- 核心执行链 MUST 是 **Orchestrator → Developer → Simulator → Reviewer → Orchestrator**，并实际调用各角色、传递其返回结果；仅在一个角色自评中提及其他角色不算执行。
+- Developer MUST 在实现前阅读原始需求和完整任务规格，并确认规格状态为 `Approved`。缺少明确批准、规格为 Draft 或规则/需求冲突未解决时 MUST 停止并报告。`docs/rules/` 始终是游戏行为权威。
+- 对未变化的现有 Approved 规格，Planner 与 Designer 可跳过。Planner 仅在需要分析或重新规划时使用；每个新建或变更规格都 MUST 由 Designer 负责，并经 Orchestrator 明确重新批准后才可继续实现。
+- Developer 只实现批准范围。任何范围或行为变化 MUST 交回 Designer 修订并经 Orchestrator 重新批准；不得修改批准规格以掩盖冲突。
+- Orchestrator 只协调、传递原始需求、批准规格/版本、范围、决定及角色输出并记录处置，MUST NOT 编辑文件。Developer 的检查汇报只是上下文，不是 Simulator 证据。
+- Simulator 独立阅读规格并推导场景、实际运行正常与拒绝/边界命令；MUST NOT 编辑实现或委派。证据 MUST 记录规格哈希、AC/场景、输入、命令、工作目录、预期/实际、数值退出码、状态/不变量、原始输出工件、实际调用身份、时间、HEAD、脏文件清单及可复现脏内容指纹，并说明运行前后变化。使用 `PASS`、`FAILED`、`BLOCKED`、`NOT-RUN` 区分场景；未执行或不可用不是通过或已观察到的失败。Validator 不得改变仓库或夹具；需识别 npm 生命周期钩子引起的数据生成并如实归因。
+- 若工具的静态角色枚举不能调用 Simulator，Orchestrator MUST 显式调用一个通用 agent，提供/加载完整 `.github/agents/simulator.agent.md` 并要求其自身执行 Simulator，不得再委派；记录这是仅限本次会话的 fallback。添加文件不代表外部 agent 已注册。两种调用均不可用时 MUST 报告 `BLOCKED`，不得冒充执行。
+- Reviewer 独立阅读原始需求、完整规格、变更文件、测试和 Simulator 工件；可运行验证，但 MUST NOT 编辑或委派。Reviewer MUST 返回且只返回一个总体结论：`PASS`、`FAIL` 或 `BLOCKED`，并按 gap → AC → scenario → evidence 映射。必须核对 HEAD、脏内容指纹、规格哈希新鲜度，正常/拒绝覆盖、原始输出、退出码、状态和独立性。缺失、过期或不可访问证据阻止 PASS；除非独立证实违规，此时为 FAIL。每项 FAIL 必须写出具体差异、影响、修复和责任人。
+- Orchestrator 每轮 MUST 记录一个处置：证据完整且 Reviewer PASS 才可 close；或 improve、re-simulate、replan、blocked。实现变更后 MUST 重新经过 Simulator 与 Reviewer；规格变更 MUST 经 Designer 和重新批准。初始模拟/审查后最多两次修正循环（包括仅补证据），重新规划不重置计数；第二次仍未解决则 BLOCKED，并记录责任人、原因与下一步。
+- Simulator 与 Reviewer MUST 使用会话/外部工件保存证据，不得新增跟踪的 Markdown 报告。缺失工件、命令失败、工具不可用及环境限制必须如实区分。
+
+<!-- workflow-contract:v1
+{
+  "kind": "root",
+  "roles": ["Orchestrator", "Planner", "Designer", "Developer", "Simulator", "Reviewer"],
+  "coreChain": ["Orchestrator", "Developer", "Simulator", "Reviewer", "Orchestrator"],
+  "approvalGate": "explicit-Approved-only",
+  "rulesAuthority": "docs/rules/",
+  "implementationOwner": "Developer",
+  "orchestratorMayEdit": false,
+  "plannerUsage": "optional-analysis-or-replanning",
+  "designerUsage": "required-for-new-or-changed-spec",
+  "simulatorFallback": "explicit-general-purpose-full-file-session-only",
+  "reviewerVerdicts": ["PASS", "FAIL", "BLOCKED"],
+  "reviewerMissingEvidence": "BLOCKED",
+  "maxCorrectionCycles": 2
+}
+-->
 
 ## 规格文档写作规则
 

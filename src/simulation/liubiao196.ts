@@ -28,8 +28,12 @@ export type Liubiao196Faction = Readonly<{
   rulerPersonId: string | null; designatedHeirPersonId: string | null;
   resources: Readonly<{ gold: number; food: number }>;
 }>;
+// v23 最小俘虏表达：byFactionId 为捕获势力，cityId 为捕获城市（同时是俘虏驻地），sinceDate 为捕获日期。
+// 仅承载数据契约 §2.8 登记的结构，不实现俘虏生命周期或身份权限（玩法仍待 21.06 / 21.13）。
+export type Liubiao196Captive = Readonly<{ byFactionId: string; cityId: string; sinceDate: Liubiao196Date }>;
 export type Liubiao196Person = Readonly<{
-  id: string; name: string; factionId: string; cityId: string; office: Liubiao196Office;
+  id: string; name: string; factionId: string | null; cityId: string; office: Liubiao196Office;
+  captive: Liubiao196Captive | null;
   sex: 'male' | 'female'; birthYear: number; deathYear: number | null; health: 'healthy' | 'ill' | 'severe';
   reputation: number; spouseId: string | null; concubineIds: readonly string[];
   fatherId: string | null; motherId: string | null; birthOrder: number | null;
@@ -46,8 +50,17 @@ export type Liubiao196PersonActionCooldown = Readonly<{ actorPersonId: string; t
 export type Liubiao196PersonMemory = Readonly<{ id: string; observerPersonId: string; sequence: number; actorPersonId: string | null; targetPersonId: string | null; cityId: string | null; eventType: 'appointment' | 'visit' | 'gift' | 'recruitment' | 'aid' | 'proposal' | 'treaty' | 'break-treaty' | 'attack' | 'occupation' | 'capture' | 'release' | 'execution' | 'succession' | 'marriage' | 'adoption' | 'birth' | 'education' | 'death'; date: Liubiao196Date; source: 'witnessed' | 'visible' | 'public'; importance: 0 | 1 | 2 }>;
 export type Liubiao196IntelligenceReport = Readonly<{
   observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: Liubiao196Date;
-  source: 'own-city' | 'adjacent-city' | 'person-location'; ownerFactionName: string;
+  source: 'own-city' | 'adjacent-city' | 'person-location' | 'scouted'; ownerFactionName: string;
   population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number;
+}>;
+// 主动谍报（R-MAP-005）：观察者对目标势力探听所得的道路记录，端点字典序有序；只保留每个观察者的最新一条。
+export type Liubiao196ScoutedRoad = Readonly<{
+  observerFactionId: string;
+  scoutedFactionId: string;
+  fromCityId: string; // 字典序较小者
+  toCityId: string;   // 字典序较大者
+  days: number;
+  observedDate: Liubiao196Date;
 }>;
 export type Liubiao196PoliticalBloc = Readonly<{
   id: Liubiao196BlocId; name: string; leaderPersonId: string; heirCandidateId: string; support: number;
@@ -122,7 +135,7 @@ export type Liubiao196HistoricalEvent = Readonly<{
   checkedDate: Liubiao196Date | null; endsDate: Liubiao196Date | null;
 }>;
 export type Liubiao196State = Readonly<{
-  version: 22; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208'; playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
+  version: 24; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208'; playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
   rulerAmbitions: readonly Liubiao196Ambition[]; ambitionHistory: readonly Liubiao196AmbitionRecord[];
   historicalEvent: Liubiao196HistoricalEvent;
   historicalEvents: readonly Liubiao196HistoricalEventRecord[]; randomEventHistory: readonly Liubiao196RandomEventRecord[];
@@ -131,6 +144,7 @@ export type Liubiao196State = Readonly<{
   factions: readonly Liubiao196Faction[]; cities: readonly Liubiao196City[];
   persons: readonly Liubiao196Person[]; personRelations: readonly Liubiao196PersonRelation[]; familyHistory: readonly Liubiao196FamilyRelation[]; personActionCooldowns: readonly Liubiao196PersonActionCooldown[]; personMemories: readonly Liubiao196PersonMemory[]; armies: readonly Liubiao196Army[]; campaigns: readonly Liubiao196Campaign[]; transfers: readonly Liubiao196Transfer[]; personTransfers: readonly Liubiao196PersonTransfer[];
   intelligenceReports: readonly Liubiao196IntelligenceReport[];
+  scoutedRoads: readonly Liubiao196ScoutedRoad[];
   proposals: readonly Liubiao196Proposal[]; treaties: readonly Liubiao196Treaty[]; notifications: readonly Liubiao196Notification[];
   log: readonly string[];
 }>;
@@ -147,6 +161,17 @@ export const liubiao196TrainingParams: Readonly<{
 }> = { min: 0, max: 100, initial: 50, base: 50, divisor: 100, costGold: 120, costFood: 120, increment: 5, cooldownDays: 30, npcThreshold: 60 };
 const baseMonthlyPopulationGrowthPercent = 0.15;
 const maxLogEntries = 500;
+// 撤军损失率与「至少保留 1 人」钳制来自权威规则 rules/04_military.md §1.2:41（§7 用例 16）。
+// [状态: 推断] 该值在本代码库以手写常量提供，属 docs/tasks/18_document_numeric_sources.md 已登记的
+// 「手写玩法数值副本 / 无文档读取生成入口」差异的延续；MUST NOT 宣称完成文档读取或生成。
+const liubiao196RecallLossPercent = 10;
+// 修筑城防参数：权威出处为 docs/rules/03_economy.md §8:92/:116 明文（150 金 / 100 粮 / +5 / 30 日），
+// 但不在 domestic-development-parameters 生成表内；属 docs/tasks/18_document_numeric_sources.md
+// [状态: 推断] 知悉项登记的「代码手写常量 / 无文档读取生成入口」落地差异，模拟与 UI 共用此单一常量。
+// MUST NOT 宣称已完成文档读取/生成或差异已消除。
+export const liubiao196FortifyParams: Readonly<{
+  costGold: number; costFood: number; increment: number; maxFort: number; cooldownDays: number;
+}> = { costGold: 150, costFood: 100, increment: 5, maxFort: 100, cooldownDays: 30 };
 
 export function isLiubiao196PlayerNotification(state: Liubiao196State, notification: Liubiao196Notification): boolean {
   if (notification.kind === 'succession-choice' || notification.kind === 'person-event') return notification.personId === state.playerPersonId;
@@ -179,14 +204,22 @@ export type Liubiao196Command =
   | Readonly<{ type: 'recruit'; factionId: string; cityId: string; infantry: number; cavalry: number; officerId: string }>
   | Readonly<{ type: 'train-troops'; factionId: string; cityId: string; officerId: string }>
   | Readonly<{ type: 'develop-commerce' | 'develop-agriculture'; factionId: string; cityId: string; officerId: string }>
+  | Readonly<{ type: 'fortify-city'; factionId: string; cityId: string; officerId: string }>
   | Readonly<{ type: 'recruit-muster'; factionId: string; allocations: readonly Liubiao196RecruitmentAllocation[] }>
   | Readonly<{ type: 'move-garrison'; factionId: string; fromCityId: string; targetCityId: string; officerId: string; infantry: number; cavalry: number; navy: number; food: number }>
   | Readonly<{ type: 'launch-campaign'; factionId: string; fromCityId: string; targetCityId: string; commanderId: string; deputyId: string; infantry: number; cavalry: number; navy: number; food: number }>
+  | Readonly<{ type: 'recall-campaign'; factionId: string; campaignId: string }>
+  // 21.06 §5.3:142 索赎单一命令：factionId = 俘获方，personId = 被俘者（U1，零 state schema 变化）。
+  | Readonly<{ type: 'ransom-captive'; factionId: string; personId: string }>
+  // 21.06 §5.3:140 登用单一命令：factionId = 俘获方，personId = 被俘者（U1，零 state schema 变化）。
+  | Readonly<{ type: 'draft-captive'; factionId: string; personId: string }>
   | Readonly<{ type: 'propose-diplomacy'; fromFactionId: string; toFactionId: string; action: 'alliance' | 'peace' | 'marriage' }>
   | Readonly<{ type: 'withdraw-diplomacy'; proposalId: string }>
   | Readonly<{ type: 'respond-diplomacy'; proposalId: string; response: 'accept' | 'reject' }>
   | Readonly<{ type: 'acknowledge-notification'; notificationId: string }>
-  | Readonly<{ type: 'resolve-random-event'; notificationId: string; choiceId: string }>;
+  | Readonly<{ type: 'resolve-random-event'; notificationId: string; choiceId: string }>
+  // R-MAP-005 主动谍报：探听接壤势力的非可见城市与道路（factionId = 目标势力）。
+  | Readonly<{ type: 'scout-faction'; factionId: string }>;
 
 const cities: readonly Omit<Liubiao196City, 'agriculture' | 'cityWorks' | 'mobilizedPopulationPercent' | 'movableGarrison' | 'fixedGarrison' | 'training' | 'civicWorks'>[] = [
   ['xiangyang', '襄阳', 'Jingzhou', 'liu-biao', 48, 65, 12000, 8, 70], ['xinye', '新野', 'Jingzhou', 'liu-biao', 43, 58, 7000, 5, 50],
@@ -305,6 +338,7 @@ const persons: readonly Liubiao196Person[] = [
   ['qingzhou-commander', '黄巾渠帅', 'qingzhou-turbans', 'linzi', 70, 75, 45, 38, 52, 72]
 ].map(([id, name, factionId, cityId, leadership, might, intellect, politics, charisma, loyalty]) => ({
   id: String(id), name: String(name), factionId: String(factionId), cityId: String(cityId), office: 'none' as const,
+  captive: null,
   ...personLifeData[String(id)], health: 'healthy' as const,
   reputation: Number(charisma) * 2 + (initialRulers[String(factionId)] === String(id) ? cities.filter((item) => item.ownerFactionId === String(factionId)).length * 20 : 0),
   spouseId: id === 'liu-biao' ? 'cai-lady' : id === 'cai-lady' ? 'liu-biao' : null, concubineIds: [],
@@ -320,7 +354,7 @@ const persons: readonly Liubiao196Person[] = [
 const successionHeirs: Readonly<Record<string, Liubiao196Person>> = {
   'liu-qi': persons.find((item) => item.id === 'liu-qi')!,
   'liu-cong': {
-    id: 'liu-cong', name: '刘琮', factionId: 'liu-biao', cityId: 'xiangyang', office: 'none',
+    id: 'liu-cong', name: '刘琮', factionId: 'liu-biao', cityId: 'xiangyang', office: 'none', captive: null,
     ...personLifeData['liu-cong'], health: 'healthy', reputation: 130, spouseId: null, concubineIds: [],
     fatherId: null, motherId: null, birthOrder: null, adoptiveParentId: null, adoptionDate: null,
     lineage: 'none', educationFocus: null, nextMemorySequence: 1,
@@ -431,6 +465,13 @@ export function getLiubiao196DevelopmentCooldownRemaining(state: Liubiao196State
   const last = kind === 'commerce' ? city.cityWorks.lastDevelopDate : city.cityWorks.lastAgricultureDate;
   if (!last) return 0;
   return Math.max(0, domesticDevelopmentParams[kind].cooldownDays - (dateOrdinal(state.date) - dateOrdinal(last)));
+}
+// 同城修筑城防冷却剩余（按 dateOrdinal 差）；恰好 30 日返回 0（允许），29 日返回 1（拒绝）。
+// 只读写 cityWorks.lastFortifyDate，不占用商业/农业/训练/民生冷却。
+export function getLiubiao196FortifyCooldownRemaining(state: Liubiao196State, city: Liubiao196City) {
+  const last = city.cityWorks.lastFortifyDate;
+  if (!last) return 0;
+  return Math.max(0, liubiao196FortifyParams.cooldownDays - (dateOrdinal(state.date) - dateOrdinal(last)));
 }
 function hasNonAggressionAgreement(state: Liubiao196State, firstFactionId: string, secondFactionId: string) {
   return state.treaties.some((treaty) => treaty.kind !== 'marriage'
@@ -840,7 +881,7 @@ export function planLiubiao196Recruitment(
 export function createLiubiao196State(seed: number): Liubiao196State {
   const normalized = normalizeSeed(seed);
   const initial: Liubiao196State = {
-    version: 22, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196', playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
+    version: 24, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196', playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
     ambition: {
       holderPersonId: 'liu-biao', id: 'AMB-L-01', title: '据有一州', generatedIdentity: 'ruler',
       generatedDate: { year: 196, month: 1, day: 1 }, chain: 1, targetRegion: 'Jingzhou',
@@ -864,7 +905,7 @@ export function createLiubiao196State(seed: number): Liubiao196State {
     })),
     cities: cities.map((item) => ({ ...item, agriculture: domesticDevelopmentParams.agriculture.initialLevel, mobilizedPopulationPercent: 0, movableGarrison: emptyTroops(), fixedGarrison: 300, training: liubiao196TrainingParams.initial, civicWorks: {}, cityWorks: {} })),
     persons: persons.map((item) => ({ ...item, concubineIds: [...item.concubineIds] })), personRelations: [], familyHistory: initialFamilyHistory.map((item) => ({ ...item })),
-    personActionCooldowns: [], personMemories: [], armies: [], campaigns: [], transfers: [], personTransfers: [], intelligenceReports: [], proposals: [], treaties: [], notifications: [], log: ['196年1月1日：刘表势力开始经营。']
+    personActionCooldowns: [], personMemories: [], armies: [], campaigns: [], transfers: [], personTransfers: [], intelligenceReports: [], scoutedRoads: [], proposals: [], treaties: [], notifications: [], log: ['196年1月1日：刘表势力开始经营。']
   };
   return refreshLiubiao196Intelligence(initializeRulerAmbitions(initial, true));
 }
@@ -953,6 +994,341 @@ function allocateBattleLosses(counts: readonly number[], rate: number, preserveS
   return proportionalLosses(counts, totalLosses);
 }
 
+// ===== Gap 21.05 §5.2 城中人物撤离（战斗占领切片，规格 spec/city-fall-evacuation-21-05.md）=====
+// U1：专用目的地算法。以刚易主城为起点（唯一例外），中间节点限原势力当前控制城市；
+// 只借用 rules/02_map.md §4 的道路天数与并列（城市 ID 字典序）口径，不实际行军，
+// 不写路线/剩余天数/粮草/date；MUST NOT 调用要求起点属己方的 getLiubiao196FriendlyRoute。
+function evacuationDestination(state: Liubiao196State, originalFactionId: string, fromCityId: string): string | null {
+  const candidates = state.cities
+    .filter((city) => city.ownerFactionId === originalFactionId && city.id !== fromCityId)
+    .map((city) => city.id);
+  if (candidates.length === 0) return null;
+  const passable = new Set([...candidates, fromCityId]);
+  const distances = new Map<string, number>([...passable].map((id) => [id, Number.POSITIVE_INFINITY]));
+  distances.set(fromCityId, 0);
+  const visited = new Set<string>();
+  while (true) {
+    const current = [...passable].sort((first, second) => distances.get(first)! - distances.get(second)! || first.localeCompare(second))
+      .find((id) => !visited.has(id));
+    if (current === undefined || !Number.isFinite(distances.get(current)!)) break;
+    visited.add(current);
+    for (const [first, second, days] of liubiao196Roads) {
+      const neighbor = first === current ? second : second === current ? first : null;
+      if (!neighbor || !passable.has(neighbor) || visited.has(neighbor)) continue;
+      const nextDistance = distances.get(current)! + days;
+      if (nextDistance < distances.get(neighbor)!) distances.set(neighbor, nextDistance);
+    }
+  }
+  let destination: string | null = null;
+  for (const id of candidates) {
+    const days = distances.get(id)!;
+    if (!Number.isFinite(days)) continue;
+    if (destination === null || days < distances.get(destination)!
+      || (days === distances.get(destination)! && id.localeCompare(destination) < 0)) destination = id;
+  }
+  return destination;
+}
+
+// U8：v23 引用闭包最小化清理。只清空指向浪人的君主/继承人引用、移除其在途人物记录；
+// 同时移除以其为持有者的活动野望（03_data_contract 的野望持有者校验同属整档闭包，否则存档无法通过）。
+// playerPersonId 与状态身份保持不变；不实现继承/接替、不放宽校验。
+// 合法命令流出征主副将不应同时是易主城驻城人物；若构造到该状态，按 §5 停止并报告，不静默删改出征。
+function clearFactionlessReferences(state: Liubiao196State, evacueeIds: ReadonlySet<string>): Liubiao196State {
+  for (const campaign of state.campaigns) {
+    if (evacueeIds.has(campaign.commanderId) || (campaign.deputyId !== null && evacueeIds.has(campaign.deputyId))) {
+      throw new Error('§5 停止并报告：撤离人物仍被在途出征引用，MUST NOT 静默删改出征。');
+    }
+  }
+  return {
+    ...state,
+    factions: state.factions.map((item) => ({
+      ...item,
+      rulerPersonId: item.rulerPersonId !== null && evacueeIds.has(item.rulerPersonId) ? null : item.rulerPersonId,
+      designatedHeirPersonId: item.designatedHeirPersonId !== null && evacueeIds.has(item.designatedHeirPersonId) ? null : item.designatedHeirPersonId
+    })),
+    designatedHeirPersonId: state.designatedHeirPersonId !== null && evacueeIds.has(state.designatedHeirPersonId) ? null : state.designatedHeirPersonId,
+    personTransfers: state.personTransfers.filter((transfer) => !evacueeIds.has(transfer.personId)),
+    rulerAmbitions: state.rulerAmbitions.filter((ambition) => !evacueeIds.has(ambition.holderPersonId))
+  };
+}
+
+// FR-1~FR-6：同一步撤离指定人物集合。有目的地只写 cityId；无可用目的地（含 U7 不可达）转浪人并清理引用。
+// 不耗天/粮/兵/RNG；不改属性/健康/忠诚/好感/关系/守军/资源/归属；只追加 log。
+function evacuatePersons(state: Liubiao196State, evacuees: readonly Liubiao196Person[], fromCityId: string, originalFactionId: string): Liubiao196State {
+  const eligible = evacuees.filter((person) => person.status === 'alive' && person.captive === null
+    && person.cityId === fromCityId && person.factionId === originalFactionId);
+  if (eligible.length === 0) return state;
+  const ids = new Set(eligible.map((person) => person.id));
+  const destinationId = evacuationDestination(state, originalFactionId, fromCityId);
+  if (destinationId === null) {
+    const cleaned = clearFactionlessReferences(state, ids);
+    const originName = city(state, fromCityId).name;
+    return {
+      ...cleaned,
+      persons: cleaned.persons.map((person) => ids.has(person.id) ? { ...person, factionId: null, office: 'none' } : person),
+      log: [...cleaned.log, ...eligible.map((person) => `无可达目的地，${person.name}转为浪人，留于${originName}。`)]
+    };
+  }
+  const destination = city(state, destinationId);
+  return {
+    ...state,
+    persons: state.persons.map((person) => ids.has(person.id) ? { ...person, cityId: destination.id } : person),
+    log: [...state.log, ...eligible.map((person) => `原势力人物${person.name}撤离至${destination.name}。`)]
+  };
+}
+
+// ===== Gap 21.06 §5.3 届满释放（spec/captive-detention-21-06.md，FR-5/FR-6/FR-7、U5/U6/U9）=====
+// 以调用方给定状态日期为释放日；只对已到达/越过 addDays(sinceDate, 30) 的人物生效（日期序数，支持跨月跨年）。
+// 释放口径与 §5.2 一致：有可达目的地迁回原势力城市、office 保持 'none'（U9）；无城/不可达转浪人并复用
+// clearFactionlessReferences 满足 v23 闭包。NPC 俘玩家双重条件（U6）隔离为保持态，一般释放不生效。
+// FR-5/U2 单一人物释放核心：清 captive、按 §5.2 目的地口径迁回原势力（有城可达）或转浪人留俘获城；
+// 有城时 office 保持 'none'（U9）；无城/不可达复用 clearFactionlessReferences 满足 v23 闭包。
+// 只写人物字段，不写 log/记忆——log 文案由届满释放与索赎各自生成，保证两种放人逐字段同构且不重复算法。
+function releaseCaptiveCore(state: Liubiao196State, captivePerson: Liubiao196Person): { next: Liubiao196State; originName: string; destinationName: string | null } {
+  const captive = captivePerson.captive!;
+  const originName = city(state, captive.cityId).name;
+  const destinationId = captivePerson.factionId === null ? null : evacuationDestination(state, captivePerson.factionId, captive.cityId);
+  if (destinationId === null) {
+    const cleaned = clearFactionlessReferences(state, new Set([captivePerson.id]));
+    return {
+      next: {
+        ...cleaned,
+        persons: cleaned.persons.map((item) => item.id === captivePerson.id
+          ? { ...item, captive: null, factionId: null, office: 'none' as const, cityId: captive.cityId }
+          : item)
+      },
+      originName,
+      destinationName: null
+    };
+  }
+  const destination = city(state, destinationId);
+  return {
+    next: {
+      ...state,
+      persons: state.persons.map((item) => item.id === captivePerson.id
+        ? { ...item, captive: null, cityId: destination.id, office: 'none' as const }
+        : item)
+    },
+    originName,
+    destinationName: destination.name
+  };
+}
+
+function releaseExpiredCaptives(state: Liubiao196State): Liubiao196State {
+  const playerFactionId = state.persons.find((item) => item.id === state.playerPersonId)?.factionId ?? null;
+  let next = state;
+  for (const original of state.persons) {
+    const captive = original.captive;
+    if (captive === null) continue;
+    if (dateOrdinal(next.date) < dateOrdinal(addDays(captive.sinceDate, 30))) continue;
+    // U6：captive.byFactionId 为 NPC 且被俘者为玩家人物时，一般届满释放 MUST NOT 生效，保持被俘态。
+    if (original.id === state.playerPersonId && captive.byFactionId !== playerFactionId) continue;
+    const current = next.persons.find((item) => item.id === original.id);
+    if (!current || current.captive === null) continue;
+    const released = releaseCaptiveCore(next, current);
+    next = {
+      ...released.next,
+      log: [...released.next.log, released.destinationName === null
+        ? `30日届满，${current.name}自动释放但无可达目的地，转为浪人，留于${released.originName}。`
+        : `30日届满，${current.name}自动释放，迁往${released.destinationName}。`]
+    };
+  }
+  return next;
+}
+
+// ===== Gap 21.06 §5.3:142 索赎单一命令（spec/ransom-captive-21-06.md，U1–U9）=====
+// 金额公式唯一来源：命令结算与 UI 金额预览共用，MUST NOT 在 UI 复制。
+export function liubiao196RansomAmount(charisma: number): number { return charisma * 10; }
+
+function liubiao196RansomExpired(state: Liubiao196State, captive: Liubiao196Captive): boolean {
+  return dateOrdinal(state.date) >= dateOrdinal(addDays(captive.sinceDate, 30));
+}
+
+// FR-9/U6：最小 UI 入口的金额预览与禁用原因，全部从权威状态派生，与命令结算共用金额公式。
+export function getLiubiao196RansomPreview(state: Liubiao196State, factionId: string, personId: string): {
+  amount: number; payerFactionName: string | null; sufficient: boolean; disabledReason: string | null
+} {
+  const target = state.persons.find((item) => item.id === personId);
+  const amount = target ? liubiao196RansomAmount(target.charisma) : 0;
+  if (!target || target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== factionId) {
+    return { amount, payerFactionName: null, sufficient: false, disabledReason: '无此俘虏' };
+  }
+  const actor = state.persons.find((item) => item.id === state.playerPersonId);
+  const owner = state.factions.find((item) => item.id === factionId);
+  if (!actor || !owner || actor.factionId !== factionId || owner.rulerPersonId !== actor.id) {
+    return { amount, payerFactionName: null, sufficient: false, disabledReason: '仅俘获方势力君主可索赎' };
+  }
+  if (liubiao196RansomExpired(state, target.captive)) {
+    return { amount, payerFactionName: null, sufficient: false, disabledReason: '处置期限已满' };
+  }
+  const originalFactionId = target.factionId;
+  if (originalFactionId === null || originalFactionId === factionId) {
+    return { amount, payerFactionName: null, sufficient: false, disabledReason: '无合法支付方' };
+  }
+  const payer = state.factions.find((item) => item.id === originalFactionId);
+  if (!payer) return { amount, payerFactionName: null, sufficient: false, disabledReason: '原势力已不存在' };
+  if (payer.resources.gold < amount) {
+    return { amount, payerFactionName: payer.name, sufficient: false, disabledReason: `原势力金钱不足，需 ${amount} 金` };
+  }
+  return { amount, payerFactionName: payer.name, sufficient: true, disabledReason: null };
+}
+
+// U1/U3/FR-1~FR-8：单一索赎命令。任一前置条件不满足均以 fail 原子拒绝（状态深度不变）；
+// 成功只改双方 resources.gold、被俘者释放字段、一条 log 与一条复用 'release' 的记忆，不碰通知/pause/战报/RNG/date。
+function ransomCaptive(state: Liubiao196State, command: { factionId: string; personId: string }): Liubiao196State {
+  const actor = person(state, state.playerPersonId);
+  if (actor.factionId === null || actor.status !== 'alive') fail('ruler must belong to a faction');
+  const owner = faction(state, command.factionId);
+  // U3：玩家人物必须为命令势力（俘获方）君主；NPC 俘获方、非俘获方、非君主一律拒绝。
+  if (actor.factionId !== command.factionId || owner.rulerPersonId !== actor.id) fail('only the capturing faction ruler may demand ransom');
+  const target = person(state, command.personId);
+  // FR-3/B2/B3/B19：被俘者存活、captive 非空且俘获方等于命令 factionId。
+  if (target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== command.factionId) fail('no such captive held by this faction');
+  // U4/FR-6：届满当日或之后拒绝；届满优先且不二次释放/得金（同一次 advance-day 已先自动释放则命中上一条 captive===null）。
+  if (liubiao196RansomExpired(state, target.captive)) fail('ransom deadline has expired');
+  // FR-3/B16：俘虏城/日期合法性按 v23 既有约束校验，不产出不通过整档校验的状态。
+  city(state, target.captive.cityId);
+  if (!isValidDate(target.captive.sinceDate) || dateOrdinal(target.captive.sinceDate) > dateOrdinal(state.date)) fail('invalid captive reference');
+  // U8/FR-3：支付方为被俘者原势力，必须存在且不同于俘获方；不从第三势力或玩家自有库存垫付。
+  const originalFactionId = target.factionId;
+  if (originalFactionId === null || originalFactionId === command.factionId) fail('no legitimate ransom payer');
+  const payer = faction(state, originalFactionId);
+  // U2/FR-4：金额从权威 charisma 派生（× 10，非 × 20）；原势力不足整笔拒绝，不造负资源、不部分转移。
+  const ransom = liubiao196RansomAmount(target.charisma);
+  if (payer.resources.gold < ransom) fail('the original faction cannot afford the ransom');
+  // FR-5：放人复用 G10 释放核心，与届满释放逐字段同构；差异只在 log 与双方资源。
+  const released = releaseCaptiveCore(state, target);
+  let next = released.next;
+  next = {
+    ...next,
+    factions: next.factions.map((item) => item.id === command.factionId
+      ? { ...item, resources: { ...item.resources, gold: item.resources.gold + ransom } }
+      : item.id === originalFactionId
+        ? { ...item, resources: { ...item.resources, gold: item.resources.gold - ransom } }
+        : item),
+    log: [...next.log, released.destinationName === null
+      ? `索赎：${owner.name}向${payer.name}索得${target.name}赎金${ransom}金，${target.name}按释放口径转浪人，留于${released.originName}。`
+      : `索赎：${owner.name}向${payer.name}索得${target.name}赎金${ransom}金，${target.name}按释放口径迁往${released.destinationName}。`]
+  };
+  // U5/FR-8：复用既有 'release' 事件类型，不新增 eventType；不重复写第二条放人记忆、不新增通知/kind、不改 pause。
+  // cityId=null：只让君主（执行者）与被释放者两名观察者记入，最小改动其它人物的 nextMemorySequence。
+  const memoryState = recordPersonMemory(next, {
+    actorPersonId: actor.id, targetPersonId: target.id, cityId: null, eventType: 'release'
+  });
+  return { ...next, persons: memoryState.persons, personMemories: memoryState.personMemories };
+}
+
+// ===== Gap 21.06 §5.3:140 登用单一命令（spec/draft-captive-21-06.md，U1–U8）=====
+// 规则明文数值的单一来源：忠诚设为 60、原君主对俘获方君主好感减 40（MUST NOT 在 UI 复制）。
+const DRAFT_LOYALTY = 60;
+const DRAFT_FAVOR_DELTA = -40;
+
+function liubiao196DraftExpired(state: Liubiao196State, captive: Liubiao196Captive): boolean {
+  return dateOrdinal(state.date) >= dateOrdinal(addDays(captive.sinceDate, 30));
+}
+
+// U2/U3/U4：原君主取原势力君主且非被登用者本人；本人即原君主/原势力无君主时跳过 −40。
+function draftOriginalLord(originalFaction: Liubiao196Faction, target: Liubiao196Person): { originalLordId: string | null; skipReason: string | null } {
+  if (originalFaction.rulerPersonId === null) return { originalLordId: null, skipReason: '原势力无君主，跳过好感变更' };
+  if (originalFaction.rulerPersonId === target.id) return { originalLordId: null, skipReason: '原君主即被登用者本人，跳过好感变更' };
+  return { originalLordId: originalFaction.rulerPersonId, skipReason: null };
+}
+
+// FR-10/U7：最小 UI 入口的效果预览，全部从权威状态派生，与登用结算共用规则数值与原君主判断。
+export function getLiubiao196DraftPreview(state: Liubiao196State, factionId: string, personId: string): {
+  originalFactionName: string | null; capturingFactionName: string | null;
+  loyalty: number; favorDelta: number; currentFavor: number | null; resultFavor: number | null;
+  trustUnchanged: boolean; skipReason: string | null; available: boolean; disabledReason: string | null
+} {
+  const target = state.persons.find((item) => item.id === personId);
+  const owner = state.factions.find((item) => item.id === factionId);
+  const base = {
+    originalFactionName: null, capturingFactionName: owner?.name ?? null,
+    loyalty: DRAFT_LOYALTY, favorDelta: DRAFT_FAVOR_DELTA,
+    currentFavor: null, resultFavor: null, trustUnchanged: true,
+    skipReason: null, available: false, disabledReason: '无此俘虏' as string | null
+  };
+  if (!target || target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== factionId) return base;
+  const actor = state.persons.find((item) => item.id === state.playerPersonId);
+  if (!actor || !owner || actor.factionId !== factionId || owner.rulerPersonId !== actor.id) {
+    return { ...base, disabledReason: '仅俘获方势力君主可登用' };
+  }
+  if (liubiao196DraftExpired(state, target.captive)) return { ...base, disabledReason: '处置期限已满' };
+  const originalFactionId = target.factionId;
+  if (originalFactionId === null || originalFactionId === factionId) return { ...base, disabledReason: '无合法原势力' };
+  const originalFaction = state.factions.find((item) => item.id === originalFactionId);
+  if (!originalFaction) return { ...base, disabledReason: '原势力已不存在' };
+  const { originalLordId, skipReason } = draftOriginalLord(originalFaction, target);
+  const capturingLordId = owner.rulerPersonId;
+  const currentFavor = originalLordId !== null && capturingLordId !== null
+    ? getLiubiaoPersonRelation(state, originalLordId, capturingLordId).favor : null;
+  const resultFavor = currentFavor === null ? null : clamp(currentFavor + DRAFT_FAVOR_DELTA, 0, 100);
+  return {
+    originalFactionName: originalFaction.name, capturingFactionName: owner.name,
+    loyalty: DRAFT_LOYALTY, favorDelta: DRAFT_FAVOR_DELTA,
+    currentFavor, resultFavor, trustUnchanged: true, skipReason,
+    available: true, disabledReason: null
+  };
+}
+
+// U1/FR-1~FR-8：单一登用命令。失败原子拒绝（深度不变）；成功只改被登用者字段、指定关系好感、
+// 必要引用清理、一条 log 与一条既有 'recruitment' 记忆；不迁城、不耗天/RNG、不碰资源/通知/战报。
+function draftCaptive(state: Liubiao196State, command: { factionId: string; personId: string }): Liubiao196State {
+  const actor = person(state, state.playerPersonId);
+  if (actor.factionId === null || actor.status !== 'alive') fail('ruler must belong to a faction');
+  const owner = faction(state, command.factionId);
+  // U2/FR-2：玩家人物必须为命令势力（俘获方）君主；NPC 俘获方、非俘获方、非君主一律拒绝。
+  if (actor.factionId !== command.factionId || owner.rulerPersonId !== actor.id) fail('only the capturing faction ruler may draft a captive');
+  const target = person(state, command.personId);
+  // FR-3：存活、captive 非空且俘获方等于命令 factionId。
+  if (target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== command.factionId) fail('no such captive held by this faction');
+  // FR-7：届满当日或之后拒绝（G10 自动释放先于玩家命令）。
+  if (liubiao196DraftExpired(state, target.captive)) fail('draft deadline has expired');
+  // FR-3：俘虏城/日期合法性按 v23 既有约束校验，不产出不通过整档校验的状态。
+  city(state, target.captive.cityId);
+  if (!isValidDate(target.captive.sinceDate) || dateOrdinal(target.captive.sinceDate) > dateOrdinal(state.date)) fail('invalid captive reference');
+  // FR-3：原势力必须存在、非空且不同于俘获方。
+  const originalFactionId = target.factionId;
+  if (originalFactionId === null || originalFactionId === command.factionId) fail('no legitimate original faction');
+  const originalFaction = faction(state, originalFactionId);
+  // U5/FR-6：在途出征主副将引用被登用者时按 §5 停止并报告，MUST NOT 静默删改出征；状态深度不变。
+  if (state.campaigns.some((campaign) => campaign.commanderId === target.id || (campaign.deputyId !== null && campaign.deputyId === target.id))) {
+    throw new Error('§5 停止并报告：被登用人物仍被在途出征引用，MUST NOT 静默删改出征。');
+  }
+  const targetId = target.id;
+  const { originalLordId, skipReason } = draftOriginalLord(originalFaction, target);
+  const capturingLordId = owner.rulerPersonId;
+  // U2：原君主 → 俘获方君主 favor −40、trust 不变、clamp 0–100；U3/U4 跳过时关系不变。
+  const relations = originalLordId !== null && capturingLordId !== null
+    ? adjustPersonRelation(state.personRelations, originalLordId, capturingLordId, DRAFT_FAVOR_DELTA, 0)
+    : state.personRelations;
+  const favorText = skipReason !== null ? skipReason : `原君主对${owner.name}君主好感减 40`;
+  let next: Liubiao196State = {
+    ...state,
+    personRelations: relations,
+    // FR-4：所属改俘获方、忠诚 60、官职为无、驻地保持俘获城（= captive.cityId，不迁城）、清 captive、status 不变。
+    persons: state.persons.map((item) => item.id === targetId
+      ? { ...item, factionId: command.factionId, loyalty: DRAFT_LOYALTY, office: 'none' as const,
+          cityId: target.captive!.cityId, captive: null, status: 'alive' as const }
+      : item),
+    // U5/FR-6：仅清理旧势力中指向被登用者的君主/继承人引用，不触发继承、不改 playerPersonId。
+    factions: state.factions.map((item) => item.id === originalFactionId
+      ? { ...item,
+          rulerPersonId: item.rulerPersonId === targetId ? null : item.rulerPersonId,
+          designatedHeirPersonId: item.designatedHeirPersonId === targetId ? null : item.designatedHeirPersonId }
+      : item),
+    designatedHeirPersonId: state.designatedHeirPersonId === targetId ? null : state.designatedHeirPersonId,
+    personTransfers: state.personTransfers.filter((transfer) => transfer.personId !== targetId),
+    rulerAmbitions: state.rulerAmbitions.filter((ambition) => ambition.holderPersonId !== targetId),
+    log: [...state.log, `登用：${owner.name}登用${target.name}（原属${originalFaction.name}），忠诚设为 ${DRAFT_LOYALTY}，${favorText}。`]
+  };
+  // U6：复用 'recruitment'，不新增 eventType；cityId=null 使观察者最小化为君主（执行者）与被登用者。
+  const memoryState = recordPersonMemory(next, {
+    actorPersonId: actor.id, targetPersonId: target.id, cityId: null, eventType: 'recruitment'
+  });
+  return { ...next, persons: memoryState.persons, personMemories: memoryState.personMemories };
+}
+
 function resolveCampaigns(state: Liubiao196State): Liubiao196State {
   const resolved = state.campaigns.filter((campaign) => campaign.remainingDays <= 0);
   if (resolved.length === 0) return state;
@@ -1030,6 +1406,76 @@ function resolveCampaigns(state: Liubiao196State): Liubiao196State {
       actorPersonId: commander.id, targetPersonId: defenderRulerId, cityId: target.id, eventType: 'occupation'
     });
     next = { ...battleState, persons: memoryState.persons, personMemories: memoryState.personMemories };
+    // §5.1 战死判定：仅以本次结算后攻方存活兵力合计为 0（全军覆没）触发，与战斗结算同一步原子完成。
+    // 该出征已在 :964 从 campaigns 移除，故下方 resolvePersonDeaths 的「副将升任主将」分支不会命中本次战死。
+    // U3：先写主将 deathDate=结算当日（保持 alive 以触发死亡收尾），再复用 resolvePersonDeaths 完成 §5 原子收尾。
+    // U1：不扩 Liubiao196BattleReport，只在同一步追加明确战死日志，关联靠既有 commanderId/won:false/casualties 派生。
+    if (!won && liubiao196TroopsTotal(attackerSurvivors) === 0) {
+      const battleCommander = next.persons.find((item) => item.id === campaign.commanderId);
+      if (battleCommander && battleCommander.status === 'alive') {
+        const markedForDeath: Liubiao196State = {
+          ...next,
+          persons: next.persons.map((item) => item.id === campaign.commanderId
+            ? { ...item, deathDate: { ...next.date } }
+            : item)
+        };
+        next = resolvePersonDeaths(markedForDeath);
+        next = { ...next, log: [...next.log, `主将${battleCommander.name}于全军覆没中战死。`] };
+      }
+    }
+    // §5.2 战斗占领撤离（U3：仅此路径，事件归属变化不触发；U2：守军结算合计 = 0 的用例 15 整体隔离给 21.06）。
+    // 原势力取自归属写入前的目标城归属（battleReport.defenderFactionId）；用同批累积后的 next 判定。
+    if (won && defenderFixedGarrison + defenderMovableGarrison > 0) {
+      next = evacuatePersons(
+        next,
+        next.persons.filter((person) => person.cityId === target.id && person.factionId === battleReport.defenderFactionId),
+        target.id,
+        battleReport.defenderFactionId
+      );
+    }
+    // ===== Gap 21.06 §5.3 被俘判定（spec/captive-detention-21-06.md，FR-1/FR-2/FR-3、用例 15）=====
+    // 与 G9 的 > 0 撤离分支互斥：守方结算合计 = 0 时恰好 1 名守方人物被俘（太守优先，否则 ID 字典序最小），
+    // 其余守方人物复用同一 evacuatePersons 撤离；原势力取归属写入前的 battleReport.defenderFactionId。
+    // 同一步原子写入 captive/office/none/cityId=俘获城；factionId 保持原势力，不改任何其它字段或城市/势力资源。
+    if (won && defenderFixedGarrison + defenderMovableGarrison === 0) {
+      const originalFactionId = battleReport.defenderFactionId;
+      const defenders = next.persons.filter((person) => person.status === 'alive' && person.captive === null
+        && person.cityId === target.id && person.factionId === originalFactionId);
+      if (defenders.length > 0) {
+        const governors = defenders.filter((person) => person.office === 'administrator');
+        const captivePerson = (governors.length > 0 ? governors : defenders)
+          .slice().sort((first, second) => first.id.localeCompare(second.id))[0]!;
+        next = {
+          ...next,
+          persons: next.persons.map((person) => person.id === captivePerson.id
+            ? { ...person, captive: { byFactionId: campaign.factionId, cityId: target.id, sinceDate: { ...next.date } },
+                office: 'none' as const, cityId: target.id }
+            : person),
+          log: [...next.log, `${captivePerson.name}被${faction(next, campaign.factionId).name}俘获于${target.name}。`]
+        };
+        // 其余守方人物按 §5.2 撤离；从写入 captive 后的 next.persons 取集合，
+        // evacuatePersons 的 captive === null 过滤自然排除被俘者（避免同人既被俘又撤离）。
+        next = evacuatePersons(
+          next,
+          next.persons.filter((person) => person.cityId === target.id && person.factionId === originalFactionId),
+          target.id,
+          originalFactionId
+        );
+      }
+    }
+    // FR-7 / U4：攻方全军覆没时副将按 §5.1:113 返城；出发城已在同批结算中易主时按 §5.2 撤离该副将。
+    // 使用同批累积后的 next；不改变主将战死判定、出征终止、战报结构或 pause；deputyId 为 null 时不适用。
+    if (!won && liubiao196TroopsTotal(attackerSurvivors) === 0 && campaign.deputyId !== null) {
+      const fromCity = city(next, campaign.fromCityId);
+      if (fromCity.ownerFactionId !== campaign.factionId) {
+        next = evacuatePersons(
+          next,
+          next.persons.filter((person) => person.id === campaign.deputyId),
+          campaign.fromCityId,
+          campaign.factionId
+        );
+      }
+    }
   }
   return next;
 }
@@ -1180,7 +1626,7 @@ export function settleLiubiao196MonthlyBirths(state: Liubiao196State): Liubiao19
     const childSex = sexRoll < 5000 ? 'female' : 'male';
     const child = {
       id: childId, name: `${partner.name.slice(0, 1)}${childSex === 'female' ? '女' : '子'}${birthOrder}`,
-      factionId: partner.factionId, cityId: partner.cityId, office: 'none' as const,
+      factionId: partner.factionId, cityId: partner.cityId, office: 'none' as const, captive: null,
       sex: childSex, birthYear: next.date.year, deathYear: null, health: 'healthy' as const,
       reputation: Math.floor((partner.charisma + mother.charisma) / 2) * 2, spouseId: null, concubineIds: [],
       fatherId: partner.id, motherId: mother.id, birthOrder, adoptiveParentId: null, adoptionDate: null,
@@ -1217,6 +1663,68 @@ export function settleLiubiao196MonthlyBirths(state: Liubiao196State): Liubiao19
   return next;
 }
 
+// 顾问建议时效归因（只读输出派生）：只按建议依赖观测的最旧日期派生 observedDate/risk，
+// 不改候选、命令、资格或任何玩法结果。依赖城市按建议命令涉及的城市与执行人物驻地确定
+// （docs/rules/06_npc.md §8:110、§8.1:120，规格 FR-4 / U1）。
+type AdviserObservationAttribution = Readonly<{
+  observedDate: Liubiao196Date;
+  risk: 'low' | 'medium' | 'high';
+  overdueNote: string;
+  factMissing: boolean;
+  traceable: boolean;
+}>;
+
+function getAdviserObservationAttribution(
+  state: Liubiao196State,
+  factionId: string,
+  visibleCityIds: ReadonlySet<string>,
+  selected: Readonly<{ command: Liubiao196Command }>
+): AdviserObservationAttribution {
+  const dependencyCityIds = new Set<string>();
+  const command = selected.command;
+  if (command.type === 'recruit' || command.type === 'appoint') {
+    dependencyCityIds.add(command.cityId);
+  } else if (command.type === 'launch-campaign' || command.type === 'move-garrison') {
+    dependencyCityIds.add(command.fromCityId);
+    dependencyCityIds.add(command.targetCityId);
+    const officerId = command.type === 'launch-campaign' ? command.commanderId : command.officerId;
+    const officer = state.persons.find((person) => person.id === officerId);
+    if (officer) dependencyCityIds.add(officer.cityId);
+  } else if (command.type === 'propose-diplomacy') {
+    for (const city of state.cities) {
+      if (city.ownerFactionId === command.toFactionId && visibleCityIds.has(city.id)) dependencyCityIds.add(city.id);
+    }
+  }
+  const ownedCityIds = new Set(state.cities.filter((city) => city.ownerFactionId === factionId).map((city) => city.id));
+  let oldest: Liubiao196IntelligenceReport | null = null;
+  let factMissing = false;
+  for (const cityId of dependencyCityIds) {
+    if (!visibleCityIds.has(cityId)) continue;
+    const report = state.intelligenceReports.find((item) =>
+      item.observerFactionId === factionId && item.observerPersonId === null && item.cityId === cityId);
+    if (!report) {
+      // 等价当前信息：己方城市为自身数据（0 日）；非己方城市缺观测则关键事实未知。
+      if (!ownedCityIds.has(cityId)) factMissing = true;
+      continue;
+    }
+    if (oldest === null || dateOrdinal(report.observedDate) < dateOrdinal(oldest.observedDate)) oldest = report;
+  }
+  if (oldest === null) {
+    // 无可追溯观测：自身数据视为当日 0 日；否则日期由调用方兜底并标示情报不足（U2/U3）。
+    if (!factMissing) return { observedDate: state.date, risk: 'low', overdueNote: '', factMissing: false, traceable: true };
+    return { observedDate: state.date, risk: 'high', overdueNote: '', factMissing: true, traceable: false };
+  }
+  const oldestReport: Liubiao196IntelligenceReport = oldest;
+  const age = dateOrdinal(state.date) - dateOrdinal(oldestReport.observedDate);
+  const risk = age <= 30 ? 'low' : age <= 90 ? 'medium' : 'high';
+  const cityName = state.cities.find((city) => city.id === oldestReport.cityId)?.name ?? oldestReport.cityId;
+  const observed = oldestReport.observedDate;
+  const overdueNote = age > 30
+    ? `（过期依据：${cityName}，观测于 ${observed.year}-${String(observed.month).padStart(2, '0')}-${String(observed.day).padStart(2, '0')}，距当日 ${age} 日）`
+    : '';
+  return { observedDate: observed, risk, overdueNote, factMissing, traceable: true };
+}
+
 export function getLiubiao196AdviserRecommendations(state: Liubiao196State, factionId: string): Liubiao196AdviserRecommendation[] {
   if (state.playerPersonId !== state.rulerPersonId || state.rulerPersonId !== faction(state, factionId).rulerPersonId) return [];
   const player = person(state, state.playerPersonId);
@@ -1226,8 +1734,9 @@ export function getLiubiao196AdviserRecommendations(state: Liubiao196State, fact
     'principal-clerk': 'governance', 'regional-inspector': 'governance', 'regional-clerk': 'governance',
     'staff-officer': 'military', general: 'military'
   };
+  // U3 最小 guard：被俘者不进入顾问候选（全面消费者改造 Out-of-Scope）。
   const eligibleAdvisers = state.persons.filter((item): item is Liubiao196Person & Readonly<{ office: Exclude<Liubiao196Office, 'none'> }> =>
-    item.factionId === factionId && item.office !== 'none'
+    item.factionId === factionId && item.office !== 'none' && item.captive === null
     && item.status === 'alive' && item.health === 'healthy' && !isPersonInTransit(state, item.id)
     && state.cities.some((ownedCity) => ownedCity.id === item.cityId && ownedCity.ownerFactionId === factionId)
     && (item.office !== 'administrator' || state.cities.some((ownedCity) => ownedCity.id === item.cityId && ownedCity.ownerFactionId === factionId)))
@@ -1241,7 +1750,9 @@ export function getLiubiao196AdviserRecommendations(state: Liubiao196State, fact
     const ownedCityIds = new Set(state.cities.filter((item) => item.ownerFactionId === factionId).map((item) => item.id));
     const visibleCityIds = new Set(getLiubiao196VisibleCityIds(state, factionId));
     const candidates: Array<Readonly<{ actionId: string; targetId: string; command: Liubiao196Command; rationale: string }>> = [];
+    // U3 最小 guard：太守/朝职任命候选中排除被俘者。
     const availablePersons = state.persons.filter((item) => item.factionId === factionId && item.status === 'alive'
+      && item.captive === null
       && item.id !== faction(state, factionId).rulerPersonId && getLiubiao196PersonAge(item, state.date) >= 16
       && item.health !== 'severe' && item.office === 'none' && !isPersonInTransit(state, item.id));
 
@@ -1353,11 +1864,30 @@ export function getLiubiao196AdviserRecommendations(state: Liubiao196State, fact
     candidates.sort((first, second) => first.actionId.localeCompare(second.actionId) || first.targetId.localeCompare(second.targetId));
     const selected = candidates[0];
     const insufficientInformation = !selected && domain !== 'governance' && visibleCityIds.size < state.cities.length;
+    const attribution = selected ? getAdviserObservationAttribution(state, factionId, visibleCityIds, selected) : null;
+    const baseRationale = selected?.rationale ?? (insufficientInformation ? '情报不足：当前可见范围内没有已验证的合法行动，未观测城市可能改变判断。' : '无可执行建议。');
+    let observedDate: Liubiao196Date;
+    let risk: 'low' | 'medium' | 'high';
+    let rationale: string;
+    if (!selected || !attribution) {
+      // 无建议：沿用 insufficientInformation 语义；无可追溯观测，日期为兜底（U2/U3）。
+      observedDate = state.date;
+      risk = insufficientInformation ? 'high' : 'low';
+      rationale = `${baseRationale}（无可追溯观测，日期为兜底）`;
+    } else if (!attribution.traceable) {
+      // 关键事实未知且无任何可追溯观测：日期兜底并标示情报不足，不冒充观测来源（U2/U3）。
+      observedDate = state.date;
+      risk = 'high';
+      rationale = `${baseRationale}（情报不足：无可追溯观测，日期为兜底）`;
+    } else {
+      // 有可追溯观测：observedDate 取最旧观测；过期/情报不足只增补依据文案，不改候选与命令（FR-4/FR-6）。
+      observedDate = attribution.observedDate;
+      risk = attribution.factMissing ? 'high' : attribution.risk;
+      rationale = baseRationale + attribution.overdueNote + (attribution.factMissing ? '（情报不足：部分依赖城市无可追溯观测）' : '');
+    }
     return {
       adviserPersonId: adviser.id, office: adviser.office, actionId: selected?.actionId ?? null,
-      command: selected?.command ?? null,
-      rationale: selected?.rationale ?? (insufficientInformation ? '情报不足：当前可见范围内没有已验证的合法行动，未观测城市可能改变判断。' : '无可执行建议。'),
-      observedDate: state.date, risk: insufficientInformation ? 'high' : 'low'
+      command: selected?.command ?? null, rationale, observedDate, risk
     };
   });
 }
@@ -1368,8 +1898,10 @@ function resolvePersonDeaths(state: Liubiao196State): Liubiao196State {
   let next = state;
   for (const deceased of deaths) {
     const formerFaction = next.factions.find((item) => item.id === deceased.factionId);
+    // U3 最小 guard：被俘者不进入指定继承人/继承候选；U7：被俘君主本人保持引用、不触发继承。
     const eligibleHeir = (candidate: Liubiao196Person | undefined) => candidate !== undefined
       && candidate.id !== deceased.id && candidate.factionId === deceased.factionId && candidate.status === 'alive'
+      && candidate.captive === null
       && getLiubiao196PersonAge(candidate, next.date) >= 16 && candidate.health !== 'severe';
     const designatedHeir = next.persons.find((item) => item.id === formerFaction?.designatedHeirPersonId);
     const biologicalChildren = next.persons.filter((item) => (item.fatherId === deceased.id || item.motherId === deceased.id) && eligibleHeir(item));
@@ -1378,14 +1910,15 @@ function resolvePersonDeaths(state: Liubiao196State): Liubiao196State {
     const oldestAdopted = next.persons.filter((item) => item.adoptiveParentId === deceased.id && eligibleHeir(item))
       .sort((first, second) => (first.adoptionDate ? dateOrdinal(first.adoptionDate) : 0) - (second.adoptionDate ? dateOrdinal(second.adoptionDate) : 0) || first.id.localeCompare(second.id))[0];
     const fallbackHeir = next.persons.filter((item) => item.id !== deceased.id && item.factionId === deceased.factionId
-      && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe')
+      && item.status === 'alive' && item.captive === null && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe')
       .sort((first, second) => (second.politics + second.charisma) - (first.politics + first.charisma) || first.id.localeCompare(second.id))[0];
     const successorPerson = eligibleHeir(designatedHeir) ? designatedHeir
       : oldestChild('legitimate') ?? oldestAdopted ?? oldestChild('concubine') ?? fallbackHeir;
     const succeedsToRuler = formerFaction?.rulerPersonId === deceased.id;
     const designatedSuccession = successorPerson?.id === formerFaction?.designatedHeirPersonId;
     const remainingPersons = next.persons.map((item) => {
-      if (item.id === deceased.id) return { ...item, status: 'deceased' as const, deathDate: item.deathDate ?? next.date, office: 'none' as const };
+      // FR-13 / U8：死亡时同时清除被俘状态，不留「已故仍被俘」的非法状态；不改继承/接替/家庭收尾。
+      if (item.id === deceased.id) return { ...item, status: 'deceased' as const, deathDate: item.deathDate ?? next.date, office: 'none' as const, captive: null };
       if (succeedsToRuler && successorPerson && item.factionId === deceased.factionId && item.status === 'alive' && !designatedSuccession) {
         return { ...item, loyalty: clamp(item.loyalty - 10, 0, 100) };
       }
@@ -1396,7 +1929,8 @@ function resolvePersonDeaths(state: Liubiao196State): Liubiao196State {
     const title = succeedsToRuler && successorPerson
       ? `${deceased.name}去世，${successorPerson.name}继位。`
       : `${deceased.name}去世。`;
-    const candidatePeople = remainingPersons.filter((item) => item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe');
+    // U3 最小 guard：玩家接替候选中排除被俘者。
+    const candidatePeople = remainingPersons.filter((item) => item.status === 'alive' && item.captive === null && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe');
     const playerCandidates = next.playerPersonId === deceased.id
       ? [
         ...candidatePeople.filter((item) => item.factionId === deceased.factionId).sort((first, second) => Number(second.id === successorPerson?.id) - Number(first.id === successorPerson?.id) || first.id.localeCompare(second.id)),
@@ -1457,8 +1991,12 @@ function resolveNpcDiplomacy(state: Liubiao196State): Liubiao196State {
     const hasEquivalentTreaty = next.treaties.some((treaty) => treaty.kind === proposal.action
       && ((treaty.fromFactionId === proposal.fromFactionId && treaty.toFactionId === recipient.id)
         || (treaty.fromFactionId === recipient.id && treaty.toFactionId === proposal.fromFactionId)));
-    const accepted = !campaignInvolvesBothFactions && !hasEquivalentTreaty
-      && (proposal.action === 'peace' || proposal.action === 'alliance' && recipient.doctrine !== 'badao');
+    const noCommonRejection = !campaignInvolvesBothFactions && !hasEquivalentTreaty;
+    const accepted = noCommonRejection && (
+      proposal.action === 'peace'
+      || proposal.action === 'marriage'
+      || (proposal.action === 'alliance' && recipient.doctrine !== 'badao')
+    );
     const status = accepted ? 'accepted' : 'rejected';
     const actionName = proposal.action === 'peace' ? '求和' : proposal.action === 'alliance' ? '结盟' : '联姻';
     const decision = accepted ? '接受' : '拒绝';
@@ -1892,7 +2430,7 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
     }
     for (const target of ownedCities) {
       if (next.persons.some((item) => item.factionId === currentFaction.id && item.cityId === target.id && item.office === 'administrator')) continue;
-      const governor = next.persons.filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16
+      const governor = next.persons.filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && item.captive === null && getLiubiao196PersonAge(item, next.date) >= 16
         && item.cityId === target.id && item.id !== faction(next, currentFaction.id).rulerPersonId && item.health !== 'severe' && item.office === 'none' && !isPersonInTransit(next, item.id))
         .sort((first, second) => second.politics - first.politics || first.id.localeCompare(second.id))[0];
       if (!governor) continue;
@@ -1908,7 +2446,7 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
     ];
     for (const assignment of officeAssignments) {
       if (next.persons.some((item) => item.factionId === currentFaction.id && item.office === assignment.office)) continue;
-      const official = next.persons.filter((item) => item.factionId === currentFaction.id && item.status === 'alive'
+      const official = next.persons.filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && item.captive === null
         && item.id !== faction(next, currentFaction.id).rulerPersonId && getLiubiao196PersonAge(item, next.date) >= 16
         && item.health !== 'severe' && item.office === 'none' && !isPersonInTransit(next, item.id))
         .sort((first, second) => second[assignment.attribute] - first[assignment.attribute] || first.id.localeCompare(second.id))[0];
@@ -1955,25 +2493,28 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
 
 function advanceDay(state: Liubiao196State): Liubiao196State {
   if (state.notifications.some((notification) => isLiubiao196PlayerNotification(state, notification))) return state;
-  const lastDay = daysInMonth(state.date.year, state.date.month);
-  const newMonth = state.date.day === lastDay ? state.date.month === 12 ? 1 : state.date.month + 1 : state.date.month;
+  // U5：加载已越过届满日的存档时，在推进日期前按当前状态日期扫描补释放（不改加载校验、不回溯历史）。
+  const overdue = releaseExpiredCaptives(state);
+  const lastDay = daysInMonth(overdue.date.year, overdue.date.month);
+  const newMonth = overdue.date.day === lastDay ? overdue.date.month === 12 ? 1 : overdue.date.month + 1 : overdue.date.month;
   const date = {
-    year: state.date.year + (state.date.day === lastDay && state.date.month === 12 ? 1 : 0),
+    year: overdue.date.year + (overdue.date.day === lastDay && overdue.date.month === 12 ? 1 : 0),
     month: newMonth,
-    day: state.date.day === lastDay ? 1 : state.date.day + 1
+    day: overdue.date.day === lastDay ? 1 : overdue.date.day + 1
   };
   let next: Liubiao196State = {
-    ...state,
+    ...overdue,
     date,
-    rngState: nextRandom(state.rngState).state,
-    campaigns: state.campaigns.map((campaign) => ({ ...campaign, remainingDays: campaign.remainingDays - 1 })),
-    transfers: state.transfers.map((transfer) => ({ ...transfer, remainingDays: transfer.remainingDays - 1 })),
-    personTransfers: state.personTransfers.map((transfer) => ({ ...transfer, remainingDays: transfer.remainingDays - 1 })),
-    proposals: state.proposals.map((proposal) => proposal.status === 'pending' ? { ...proposal, daysRemaining: proposal.daysRemaining - 1 } : proposal)
+    rngState: nextRandom(overdue.rngState).state,
+    campaigns: overdue.campaigns.map((campaign) => ({ ...campaign, remainingDays: campaign.remainingDays - 1 })),
+    transfers: overdue.transfers.map((transfer) => ({ ...transfer, remainingDays: transfer.remainingDays - 1 })),
+    personTransfers: overdue.personTransfers.map((transfer) => ({ ...transfer, remainingDays: transfer.remainingDays - 1 })),
+    proposals: overdue.proposals.map((proposal) => proposal.status === 'pending' ? { ...proposal, daysRemaining: proposal.daysRemaining - 1 } : proposal)
   };
   next = advanceAnnualEducation(next);
   next = reinforceNpcCampaignTargets(next);
   next = resolveCampaigns(next);
+  next = releaseExpiredCaptives(next);
   next = resolveTransfers(next);
   next = resolvePersonTransfers(next);
   if (date.month === 9 && date.day === 1) {
@@ -2118,6 +2659,9 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   }
   if (command.type === 'adopt-child') {
     const actor = person(state, state.playerPersonId);
+    // 不变量：势力君主必属于其势力（加载校验要求君主 factionId 非空且等于势力 ID）。
+    // v23 允许的 null 只用于无所属浪人，不可能成为此处 owner 的君主；拒绝不改变既有合法命令结果。
+    if (actor.factionId === null) fail('ruler must belong to a faction');
     const owner = faction(state, actor.factionId);
     const target = person(state, command.targetPersonId);
     if (actor.id !== owner.rulerPersonId || actor.status !== 'alive' || actor.health === 'severe' || isPersonInTransit(state, actor.id)
@@ -2149,6 +2693,8 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   }
   if (command.type === 'set-education-focus') {
     const actor = person(state, state.playerPersonId);
+    // 不变量：势力君主必属于其势力（加载校验要求君主 factionId 非空且等于势力 ID）。
+    if (actor.factionId === null) fail('ruler must belong to a faction');
     const owner = faction(state, actor.factionId);
     const child = person(state, command.targetPersonId);
     if (actor.id !== owner.rulerPersonId || actor.status !== 'alive' || actor.health === 'severe' || isPersonInTransit(state, actor.id)
@@ -2188,6 +2734,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     if (official.status !== 'alive') fail('a deceased person cannot hold office');
     if (getLiubiao196PersonAge(official, state.date) < 16 || official.health === 'severe') fail('the official is not eligible for office');
     if (isPersonInTransit(state, official.id)) fail('a person in transit cannot be appointed');
+    if (official.captive !== null) fail('a captive person cannot be appointed');
     const target = command.office === 'administrator' ? city(state, command.cityId) : null;
     if (target && target.ownerFactionId !== owner.id) fail('appointment requires a friendly city');
     if (target && official.cityId !== target.id) fail('the appointed person must already be in the target city');
@@ -2253,6 +2800,41 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       log: [...state.log, `${commander.name}自${source.name}出征${target.name}。`]
     };
   }
+  if (command.type === 'recall-campaign') {
+    const owner = faction(state, command.factionId);
+    const campaign = state.campaigns.find((item) => item.id === command.campaignId);
+    // FR-1：仅己方、remainingDays > 0 的在途出征可召回；到达当日实体已由 resolveCampaigns 移除。
+    if (!campaign || campaign.factionId !== owner.id || campaign.remainingDays <= 0) fail('campaign is not eligible for recall');
+    // FR-2 / U2：授权来自君主身份（该势力 rulerPersonId === 当前玩家人物），与 launch-campaign 的权限口径一致。
+    if (owner.rulerPersonId !== state.playerPersonId) fail('only the faction ruler can recall a campaign');
+    // FR-7：出发城已易主则整笔拒绝，部队继续按到达日结算。
+    const origin = city(state, campaign.fromCityId);
+    if (origin.ownerFactionId !== campaign.factionId) fail('the departure city is no longer held by this faction');
+    const target = city(state, campaign.targetCityId);
+    const commander = person(state, campaign.commanderId);
+    // FR-4 / FR-5：损失 = min(总兵力−1, ceil(总兵力×10/100))，按 §4 比例 + 余数步→骑→水军分摊。
+    const [infantryLoss, cavalryLoss, navyLoss] = allocateBattleLosses(
+      [campaign.infantry, campaign.cavalry, campaign.navy],
+      liubiao196RecallLossPercent / 100,
+      true
+    );
+    const losses = infantryLoss! + cavalryLoss! + navyLoss!;
+    const survivors: Liubiao196Troops = {
+      infantry: campaign.infantry - infantryLoss!,
+      cavalry: campaign.cavalry - cavalryLoss!,
+      navy: campaign.navy - navyLoss!
+    };
+    const returned = liubiao196TroopsTotal(survivors);
+    // U1：召回成功仅追加一条 log；不新增 notifications、不扩 battleReport、不暂停，沿用训练 §13 第 12 条口径。
+    // FR-3/FR-6/FR-8：返兵进出发城 movableGarrison、出征实体移除；不写 resources.food（粮草不退）、
+    // 不写 persons（在途状态由 campaigns 派生）、不改目标城/归属/动员/条约/提议/RNG。
+    return {
+      ...state,
+      cities: state.cities.map((item) => item.id === origin.id ? addGarrison(item, survivors) : item),
+      campaigns: state.campaigns.filter((item) => item.id !== campaign.id),
+      log: [...state.log, `君主召回出征${campaign.id}：主将${commander.name}自${origin.name}撤军（原目标${target.name}），损失${losses}人，${returned}人返回${origin.name}。`]
+    };
+  }
   if (command.type === 'propose-diplomacy') {
     const sender = faction(state, command.fromFactionId); const recipient = faction(state, command.toFactionId);
     if (sender.id !== 'liu-biao') fail('only the player faction can send diplomacy proposals');
@@ -2316,6 +2898,34 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       factions: state.factions.map((item) => item.id === owner.id
         ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item),
       log: [...state.log, `${target.name}发展${kind === 'commerce' ? '商业' : '农业'}，等级由${currentLevel}提升至${nextLevel}，耗费${cost}金。`]
+    };
+  }
+  if (command.type === 'fortify-city') {
+    const owner = faction(state, command.factionId);
+    const target = city(state, command.cityId);
+    const officer = person(state, command.officerId);
+    const playerCharacter = person(state, state.playerPersonId);
+    if (target.ownerFactionId !== owner.id || playerCharacter.factionId !== owner.id) fail('fortification requires the player faction\'s friendly city');
+    const playerIsRuler = owner.rulerPersonId === playerCharacter.id;
+    const playerIsGovernor = playerCharacter.office === 'administrator' && playerCharacter.cityId === target.id;
+    if (!playerIsRuler && !playerIsGovernor) fail('fortification requires the player to be the city governor or faction ruler');
+    // §1.1 资格口径与发展/训练共用同一 helper：太守或君主、驻城、存活、成年、非重病、非在途。
+    if (!getLiubiao196DevelopmentOfficers(state, owner.id, target.id).some((item) => item.id === officer.id)) fail('fortification requires an eligible resident city governor or faction ruler as executor');
+    if (target.fort >= liubiao196FortifyParams.maxFort) fail('fortification has reached the cap');
+    if (getLiubiao196FortifyCooldownRemaining(state, target) > 0) fail('fortification cooldown has not elapsed');
+    if (owner.resources.gold < liubiao196FortifyParams.costGold || owner.resources.food < liubiao196FortifyParams.costFood) fail('insufficient gold or food for fortification');
+    const nextFort = Math.min(liubiao196FortifyParams.maxFort, target.fort + liubiao196FortifyParams.increment);
+    // 成功只写城防、冷却与资源并追加一条 log：不耗天/RNG、不改通知/战报/暂停或其它城市工程。
+    return {
+      ...state,
+      cities: state.cities.map((item) => item.id !== target.id ? item
+        : { ...item, fort: nextFort, cityWorks: { ...item.cityWorks, lastFortifyDate: { ...state.date } } }),
+      factions: state.factions.map((item) => item.id === owner.id
+        ? { ...item, resources: {
+          gold: item.resources.gold - liubiao196FortifyParams.costGold,
+          food: item.resources.food - liubiao196FortifyParams.costFood
+        } } : item),
+      log: [...state.log, `${target.name}修筑城防，城防由${target.fort}提升至${nextFort}，耗费${liubiao196FortifyParams.costGold}金与${liubiao196FortifyParams.costFood}粮。`]
     };
   }
   if (command.type === 'train-troops') {
@@ -2438,6 +3048,11 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       log: [...state.log, `${owner.name}颁布征兵令：共征募步军${command.allocations.reduce((total, item) => total + item.infantry, 0)}、马军${command.allocations.reduce((total, item) => total + item.cavalry, 0)}。`]
     };
   }
+  // U1：索赎/登用单一命令经既有分派与 applyLiubiao196Command 统一包装（日志裁剪 + 情报刷新）。
+  if (command.type === 'ransom-captive') return ransomCaptive(state, command);
+  if (command.type === 'draft-captive') return draftCaptive(state, command);
+  // R-MAP-005 主动谍报同样经既有包装：失败原子拒绝，成功后刷新被动视野情报。
+  if (command.type === 'scout-faction') return scoutFaction(state, command);
   if (command.type !== 'recruit') fail('unsupported command');
   const owner = faction(state, command.factionId); const target = city(state, command.cityId); const officer = person(state, command.officerId);
   if (target.ownerFactionId !== owner.id || officer.factionId !== owner.id) fail('recruitment requires a friendly city and officer');
@@ -2579,12 +3194,142 @@ function refreshLiubiao196Intelligence(state: Liubiao196State): Liubiao196State 
     || first.cityId.localeCompare(second.cityId)) };
 }
 
+// R-MAP-005 主动谍报：接壤势力 = 目标势力至少一城与观察者势力任一城通过道路直连。
+function isAdjacentFaction(state: Liubiao196State, observerFactionId: string, targetFactionId: string): boolean {
+  const observerCityIds = new Set(state.cities.filter((city) => city.ownerFactionId === observerFactionId).map((city) => city.id));
+  const targetCityIds = new Set(state.cities.filter((city) => city.ownerFactionId === targetFactionId).map((city) => city.id));
+  return liubiao196Roads.some(([from, to]) =>
+    observerCityIds.has(from) && targetCityIds.has(to) || observerCityIds.has(to) && targetCityIds.has(from));
+}
+
+function scoutRoadKey(observerFactionId: string, fromCityId: string, toCityId: string) {
+  return `${observerFactionId}:${fromCityId}:${toCityId}`;
+}
+
+function sortScoutedRoads(roads: readonly Liubiao196ScoutedRoad[]) {
+  return [...roads].sort((first, second) =>
+    first.observerFactionId.localeCompare(second.observerFactionId)
+    || first.fromCityId.localeCompare(second.fromCityId)
+    || first.toCityId.localeCompare(second.toCityId));
+}
+
+export type Liubiao196ScoutPreview = Readonly<{
+  factionId: string; factionName: string; available: boolean; disabledReason: string | null;
+  cityIds: readonly string[];
+  roads: readonly Readonly<{ fromCityId: string; toCityId: string; days: number }>[];
+}>;
+
+// 预览只从权威状态派生：玩家/接壤/可见/道路集合全部复用模拟侧既有判定，UI 不复制公式或数值。
+export function getLiubiao196ScoutPreview(state: Liubiao196State, factionId: string): Liubiao196ScoutPreview {
+  const target = state.factions.find((item) => item.id === factionId);
+  const factionName = target?.name ?? factionId;
+  const player = state.persons.find((item) => item.id === state.playerPersonId);
+  const unavailable = (reason: string): Liubiao196ScoutPreview => ({ factionId, factionName, available: false, disabledReason: reason, cityIds: [], roads: [] });
+  if (typeof factionId !== 'string' || !target) return unavailable('目标势力不存在');
+  if (!player || player.status !== 'alive') return unavailable('玩家人物已故');
+  if (player.factionId === null) return unavailable('玩家为浪人，无所属势力');
+  const observerFactionId: string = player.factionId;
+  if (!state.factions.some((item) => item.id === observerFactionId)) return unavailable('玩家所属势力不存在');
+  if (factionId === observerFactionId) return unavailable('不能探听己方势力');
+  if (!isAdjacentFaction(state, observerFactionId, factionId)) return unavailable('目标势力与己方不接壤');
+
+  const visibleCityIds = getObserverVisibleCityIds(state, observerFactionId, null);
+  const cityIds = state.cities
+    .filter((city) => city.ownerFactionId === factionId && !visibleCityIds.has(city.id))
+    .map((city) => city.id)
+    .sort((first, second) => first.localeCompare(second));
+  const relevantCityIds = new Set(state.cities
+    .filter((city) => city.ownerFactionId === observerFactionId || city.ownerFactionId === factionId)
+    .map((city) => city.id));
+  const roads = liubiao196Roads
+    .filter(([from, to]) => relevantCityIds.has(from) && relevantCityIds.has(to))
+    .map(([from, to, days]) => ({
+      fromCityId: from.localeCompare(to) <= 0 ? from : to,
+      toCityId: from.localeCompare(to) <= 0 ? to : from,
+      days
+    }))
+    .sort((first, second) => first.fromCityId.localeCompare(second.fromCityId) || first.toCityId.localeCompare(second.toCityId));
+  return { factionId, factionName, available: true, disabledReason: null, cityIds, roads };
+}
+
+export type Liubiao196ScoutedRoadView = Readonly<{
+  fromCityId: string; toCityId: string; scoutedFactionId: string; observedDate: Liubiao196Date;
+  status: 'current' | 'recent' | 'expired';
+  days: number | null; // 超过 90 日为 null：不返回天数
+}>;
+
+// 复用 R-MAP-004 的 30/90 时效：30 日内 current、31–90 日 recent、超过 90 日 expired 且不返回天数。
+export function getLiubiao196ScoutedRoadsForObserver(state: Liubiao196State, observerFactionId: string): readonly Liubiao196ScoutedRoadView[] {
+  return state.scoutedRoads
+    .filter((road) => road.observerFactionId === observerFactionId)
+    .map((road) => {
+      const age = dateOrdinal(state.date) - dateOrdinal(road.observedDate);
+      const status = age <= 30 ? 'current' as const : age <= 90 ? 'recent' as const : 'expired' as const;
+      return {
+        fromCityId: road.fromCityId, toCityId: road.toCityId, scoutedFactionId: road.scoutedFactionId,
+        observedDate: road.observedDate, status, days: status === 'expired' ? null : road.days
+      };
+    })
+    .sort((first, second) => first.fromCityId.localeCompare(second.fromCityId) || first.toCityId.localeCompare(second.toCityId));
+}
+
+function scoutFaction(state: Liubiao196State, command: Extract<Liubiao196Command, { type: 'scout-faction' }>): Liubiao196State {
+  if (typeof command.factionId !== 'string' || command.factionId.length === 0) fail('scout-faction requires a faction id');
+  const player = state.persons.find((item) => item.id === state.playerPersonId);
+  if (!player || player.status !== 'alive' || player.factionId === null) fail('scout-faction requires a living player character belonging to a faction');
+  const observerFactionId: string = player.factionId;
+  if (!state.factions.some((item) => item.id === observerFactionId)) fail('player faction does not exist');
+  const target = state.factions.find((item) => item.id === command.factionId);
+  if (!target) fail('target faction does not exist');
+  if (target.id === observerFactionId) fail('cannot scout own faction');
+  if (!isAdjacentFaction(state, observerFactionId, target.id)) fail('target faction is not adjacent to the player faction');
+
+  // 只对当前不可见城市写真实报告；可见城市由 refreshLiubiao196Intelligence 维持 own/adjacent 来源。
+  const visibleCityIds = getObserverVisibleCityIds(state, observerFactionId, null);
+  const reports = new Map(state.intelligenceReports
+    .map((report) => [`${report.observerFactionId ?? ''}:${report.observerPersonId ?? ''}:${report.cityId}`, report] as const));
+  let revealedCities = 0;
+  for (const city of state.cities) {
+    if (city.ownerFactionId !== target.id || visibleCityIds.has(city.id)) continue;
+    reports.set(`${observerFactionId}::${city.id}`, {
+      observerFactionId, observerPersonId: null, cityId: city.id, observedDate: state.date, source: 'scouted',
+      ownerFactionName: target.name, population: city.population, land: city.land, fort: city.fort,
+      fixedGarrison: city.fixedGarrison, movableGarrison: liubiao196TroopsTotal(city.movableGarrison)
+    });
+    revealedCities += 1;
+  }
+
+  // 玩家势力城市 ∪ 目标势力城市内的所有道路；同观察者同键只保留最新一条。
+  const roads = new Map(state.scoutedRoads
+    .map((road) => [scoutRoadKey(road.observerFactionId, road.fromCityId, road.toCityId), road] as const));
+  const relevantCityIds = new Set(state.cities
+    .filter((city) => city.ownerFactionId === observerFactionId || city.ownerFactionId === target.id)
+    .map((city) => city.id));
+  let revealedRoads = 0;
+  for (const [first, second, days] of liubiao196Roads) {
+    if (!relevantCityIds.has(first) || !relevantCityIds.has(second)) continue;
+    const [fromCityId, toCityId] = first.localeCompare(second) <= 0 ? [first, second] : [second, first];
+    roads.set(scoutRoadKey(observerFactionId, fromCityId, toCityId), {
+      observerFactionId, scoutedFactionId: target.id, fromCityId, toCityId, days, observedDate: state.date
+    });
+    revealedRoads += 1;
+  }
+  return {
+    ...state,
+    intelligenceReports: [...reports.values()],
+    scoutedRoads: sortScoutedRoads([...roads.values()]),
+    log: [...state.log, `${player.name}对${target.name}施行谍报探听，揭示${revealedCities}座城市、${revealedRoads}条道路。`]
+  };
+}
+
 export function deserializeLiubiao196State(serialized: string): Liubiao196State {
   let parsed: unknown;
   try { parsed = JSON.parse(serialized); } catch { throw new Error('Invalid Liubiao 196 save: invalid JSON'); }
-  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
+  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
   const saveVersion = Number(parsed.version);
-  parsed.version = 22;
+  parsed.version = 24;
+  // 23 -> 24：旧档没有主动谍报记录，注入空数组；v24 原生存档的字段交由后面的完整校验。
+  if (saveVersion < 24) parsed.scoutedRoads = [];
   if (saveVersion < 19) parsed.intelligenceReports = [];
   function invalid(): never { throw new Error('Invalid Liubiao 196 save: invalid state data'); }
   if (!isIntegerInRange(parsed.seed, 0, 0xffffffff) || !isIntegerInRange(parsed.rngState, 0, 0xffffffff)) invalid();
@@ -2740,6 +3485,14 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       if (!isRecord(entry)) invalid();
       entry.agriculture = domesticDevelopmentParams.agriculture.initialLevel;
       entry.cityWorks = {};
+    }
+  }
+  // 22 -> 23：对每名既存人物显式注入 captive:null，保留其余字段、顺序与状态。
+  // MUST NOT 推断旧档的俘虏/浪人身份；v23 原生存档缺 captive 交由后面的完整校验整档拒绝。
+  if (saveVersion < 23) {
+    for (const entry of savedPersons) {
+      if (!isRecord(entry)) invalid();
+      entry.captive = null;
     }
   }
   if (saveVersion < 17) {
@@ -2906,7 +3659,18 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   const personIds = new Set<string>();
   for (const entry of savedPersons) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || personIds.has(entry.id) || typeof entry.name !== 'string') invalid();
-    if (typeof entry.factionId !== 'string' || !factionIds.has(entry.factionId) || typeof entry.cityId !== 'string' || !cityIds.has(entry.cityId)) invalid();
+    // v23：factionId 为 null 仅表示无所属人物；非空必须引用现存势力。captive 必须显式存在（null 或合法对象）。
+    if (entry.factionId !== null && (typeof entry.factionId !== 'string' || !factionIds.has(entry.factionId))
+      || typeof entry.cityId !== 'string' || !cityIds.has(entry.cityId)) invalid();
+    if (!('captive' in entry) || (entry.captive !== null && !isRecord(entry.captive))) invalid();
+    if (isRecord(entry.captive)) {
+      const captive = entry.captive;
+      if (typeof captive.byFactionId !== 'string' || !factionIds.has(captive.byFactionId)
+        || typeof captive.cityId !== 'string' || !cityIds.has(captive.cityId)
+        || !isValidDate(captive.sinceDate) || dateOrdinal(captive.sinceDate) > dateOrdinal(parsed.date as Liubiao196Date)
+        || captive.cityId !== entry.cityId) invalid();
+    }
+    if (entry.factionId === null && entry.office !== 'none') invalid();
     if (!['none', 'administrator', 'strategist', 'chief-of-staff', 'principal-clerk', 'regional-inspector', 'regional-clerk', 'staff-officer', 'general'].includes(String(entry.office))) invalid();
     if (!['male', 'female'].includes(String(entry.sex)) || !isIntegerInRange(entry.birthYear, 1, 9999)
       || entry.deathYear !== null && !isIntegerInRange(entry.deathYear, Number(entry.birthYear), 9999)
@@ -2927,6 +3691,23 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     if (entry.politicalBlocId !== null && !['cai-aligned', 'liu-qi-aligned', 'jingzhou-officials'].includes(String(entry.politicalBlocId))) invalid();
     personIds.add(entry.id);
   }
+  // v23：合法的空 factionId 只用于无所属人物：不得作为势力君主、太守（office 校验已覆盖）、
+  // 在途人物调动或出征主副将引用。引用闭包必须完整，否则整档拒绝。
+  const factionlessForbiddenRefs = new Set<string>();
+  for (const entry of savedFactions) {
+    if (!isRecord(entry)) continue;
+    if (typeof entry.rulerPersonId === 'string') factionlessForbiddenRefs.add(entry.rulerPersonId);
+    if (typeof entry.designatedHeirPersonId === 'string') factionlessForbiddenRefs.add(entry.designatedHeirPersonId);
+  }
+  for (const entry of savedPersonTransfers) {
+    if (isRecord(entry) && typeof entry.personId === 'string') factionlessForbiddenRefs.add(entry.personId);
+  }
+  for (const entry of savedCampaigns) {
+    if (!isRecord(entry)) continue;
+    if (typeof entry.commanderId === 'string') factionlessForbiddenRefs.add(entry.commanderId);
+    if (typeof entry.deputyId === 'string') factionlessForbiddenRefs.add(entry.deputyId);
+  }
+  if (savedPersons.some((entry) => isRecord(entry) && entry.factionId === null && factionlessForbiddenRefs.has(String(entry.id)))) invalid();
   if (parsed.rulerPersonId !== null && (!personIds.has(parsed.rulerPersonId) || !savedPersons.some((entry) => isRecord(entry) && entry.id === parsed.rulerPersonId && entry.status === 'alive'))) invalid();
   if (!personIds.has(parsed.playerPersonId) || !hasPendingSuccession && !savedPersons.some((entry) => isRecord(entry) && entry.id === parsed.playerPersonId && entry.status === 'alive')) invalid();
   for (const entry of savedFactions) {
@@ -3205,7 +3986,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     const savedRulerAmbitions = Array.isArray(parsed.rulerAmbitions) ? parsed.rulerAmbitions : [];
     let migrated = {
       ...parsed,
-      version: 22,
+      version: 24,
       rulerAmbitions: savedRulerAmbitions.filter((entry) => isRecord(entry) && typeof entry.holderPersonId === 'string'
         && savedPersons.some((person) => isRecord(person) && person.id === entry.holderPersonId && person.status === 'alive')
         && savedFactions.some((faction) => isRecord(faction) && faction.rulerPersonId === entry.holderPersonId)),
@@ -3364,7 +4145,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       || entry.observerPersonId !== null && (typeof entry.observerPersonId !== 'string' || !personIds.has(entry.observerPersonId))
       || typeof entry.cityId !== 'string' || !cityIds.has(entry.cityId) || !isValidDate(entry.observedDate)
       || dateOrdinal(entry.observedDate) > dateOrdinal(parsed.date as Liubiao196Date)
-      || !['own-city', 'adjacent-city', 'person-location'].includes(String(entry.source))
+      || !['own-city', 'adjacent-city', 'person-location', 'scouted'].includes(String(entry.source))
       || typeof entry.ownerFactionName !== 'string'
       || !isIntegerInRange(entry.population, 0, Number.MAX_SAFE_INTEGER)
       || !isIntegerInRange(entry.land, 0, Number.MAX_SAFE_INTEGER)
@@ -3374,6 +4155,34 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     const key = `${entry.observerFactionId ?? ''}:${entry.observerPersonId ?? ''}:${entry.cityId}`;
     if (intelligenceKeys.has(key)) invalid();
     intelligenceKeys.add(key);
+  }
+
+  // 主动谍报道路记录（R-MAP-005）：引用存在、端点有序、天数与权威道路表一致、日期合法、键唯一且按观察者/from/to 排序。
+  const savedScoutedRoads = parsed.scoutedRoads;
+  if (!Array.isArray(savedScoutedRoads)) invalid();
+  const scoutedRoadKeys = new Set<string>();
+  let previousScoutedRoad: { observerFactionId: string; fromCityId: string; toCityId: string } | null = null;
+  for (const entry of savedScoutedRoads) {
+    if (!isRecord(entry)
+      || typeof entry.observerFactionId !== 'string' || !factionIds.has(entry.observerFactionId)
+      || typeof entry.scoutedFactionId !== 'string' || !factionIds.has(entry.scoutedFactionId)
+      || typeof entry.fromCityId !== 'string' || !cityIds.has(entry.fromCityId)
+      || typeof entry.toCityId !== 'string' || !cityIds.has(entry.toCityId)
+      || entry.fromCityId.localeCompare(entry.toCityId) >= 0
+      || !isValidDate(entry.observedDate)
+      || dateOrdinal(entry.observedDate) > dateOrdinal(parsed.date as Liubiao196Date)) invalid();
+    const roadDays = liubiao196Roads.find(([from, to]) =>
+      (from === entry.fromCityId && to === entry.toCityId) || (from === entry.toCityId && to === entry.fromCityId))?.[2];
+    if (!isIntegerInRange(entry.days, 1, Number.MAX_SAFE_INTEGER) || entry.days !== roadDays) invalid();
+    const key = `${entry.observerFactionId}:${entry.fromCityId}:${entry.toCityId}`;
+    if (scoutedRoadKeys.has(key)) invalid();
+    scoutedRoadKeys.add(key);
+    if (previousScoutedRoad && (
+      entry.observerFactionId.localeCompare(previousScoutedRoad.observerFactionId) < 0
+      || entry.observerFactionId === previousScoutedRoad.observerFactionId && entry.fromCityId.localeCompare(previousScoutedRoad.fromCityId) < 0
+      || entry.observerFactionId === previousScoutedRoad.observerFactionId && entry.fromCityId === previousScoutedRoad.fromCityId && entry.toCityId.localeCompare(previousScoutedRoad.toCityId) < 0
+    )) invalid();
+    previousScoutedRoad = { observerFactionId: entry.observerFactionId, fromCityId: entry.fromCityId, toCityId: entry.toCityId };
   }
 
   return parsed as unknown as Liubiao196State;

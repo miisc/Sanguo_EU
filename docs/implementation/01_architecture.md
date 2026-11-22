@@ -66,7 +66,7 @@ sequenceDiagram
 
 应用层先计算转换结果，前置校验拒绝时显示错误且不提交新状态；合法执行的结果（含规则定义的执行失败）整体原子提交，不能把登用失败、外交被拒或战败当成命令结构错误。UI 只发送公开命令，不先行乐观地改写规范状态。图中 EventBus 与领域事件一环的现状见 §4.3。
 
-城市行动通过 `getLiubiao196CityActionPersons` 共享驻地、势力、年龄、存活、健康和在途筛选（`rules/03_economy.md` §1.1）；在途包含人物调动与出征主副将。征募、太守任命、出征及调兵在命令边界再次校验；`move-garrison` 命令新增必填 `officerId`，只用于发起时校验，不写入在途调兵实体。全境征募逐城校验驻将，NPC、临战征募、历史出征和顾问建议使用本城候选。战斗胜利或友军入城后主副将驻地更新为目标城，失利后返回出发城。可调守军与在途调兵已改为步/骑/水军三兵种结构，命令校验与守恒按兵种独立进行；该结构变化与 19→20 显式迁移见 §3.1；训练度单一垂直切片另完成 20→21 显式迁移，城市发展切片完成 21→22 显式迁移（见 §3.1），当前存档版本为 22。
+城市行动通过 `getLiubiao196CityActionPersons` 共享驻地、势力、年龄、存活、健康和在途筛选（`rules/03_economy.md` §1.1）；在途包含人物调动与出征主副将。征募、太守任命、出征及调兵在命令边界再次校验；`move-garrison` 命令新增必填 `officerId`，只用于发起时校验，不写入在途调兵实体。全境征募逐城校验驻将，NPC、临战征募、历史出征和顾问建议使用本城候选。战斗胜利或友军入城后主副将驻地更新为目标城，失利后返回出发城。可调守军与在途调兵已改为步/骑/水军三兵种结构，命令校验与守恒按兵种独立进行；该结构变化与 19→20 显式迁移见 §3.1；训练度单一垂直切片另完成 20→21 显式迁移，城市发展切片完成 21→22 显式迁移（见 §3.1），当前存档版本为 23。
 
 君主野望在 s196 开局时为玩家君主与各 NPC 君主初始化，并在每日第 12 步判定、发放奖励、记录结果及接续生成；玩家摘要与暂停通知、NPC 天下动态均已接入。武将/浪人野望与被俘暂停仍未实现，差异见 §6.1。
 
@@ -91,7 +91,7 @@ sequenceDiagram
 
 ### 3.1 存档格式
 
-实现将整个 `Liubiao196State` 直接 JSON 序列化，`version` 为 `22`，存储在浏览器三个槽位中；读档接受版本 4–22，旧版本在反序列化时按既有链逐级升级（4–18 先升 19，再由 19→20、20→21、21→22 迁移）：`19→20` 将旧 `cities[].movableGarrison` 合计与 `transfers[].troops` 合计全量注入步兵、骑/水军置 0；`20→21` 为旧档注入 `cities[].training: 50`、`cities[].civicWorks: {}`（冷却视为届满）、在途 `campaigns[].trainingAtLaunch: 50`，MUST NOT 猜测历史训练值；每次迁移后重跑完整加载校验，非法存档整档拒绝，`version: 21` 存档缺上述训练字段 MUST NOT 静默补齐；`version: 22` 城市缺 `agriculture` 或 `cityWorks` MUST 拒绝；v4–v21 逐级迁移至 v22 并注入农业 0 / 空 `cityWorks`，v22 冷却日期非法或未来日期拒绝。城市发展参数由权威规则表生成，详见 `implementation/03_data_contract.md` §6.3；修筑城防仍未实现。`19→20` 迁移会改变旧存档中已征募骑兵的后续可编组兵种分布，属非零行为变化，见 `implementation/03_data_contract.md` §5–§6 与 `spec/campaign-garrison-by-troop.md` §9；`20→21` 迁移口径见 `spec/training-degree-implementation.md` §5 FR-6 与 `implementation/03_data_contract.md` §5–§6：
+实现将整个 `Liubiao196State` 直接 JSON 序列化，`version` 为 `23`，存储在浏览器三个槽位中；读档接受版本 4–23，旧版本在反序列化时按既有链逐级升级（4–18 先升 19，再由 19→20、20→21、21→22、22→23 迁移）：`19→20` 将旧 `cities[].movableGarrison` 合计与 `transfers[].troops` 合计全量注入步兵、骑/水军置 0；`20→21` 为旧档注入 `cities[].training: 50`、`cities[].civicWorks: {}`（冷却视为届满）、在途 `campaigns[].trainingAtLaunch: 50`，MUST NOT 猜测历史训练值；每次迁移后重跑完整加载校验，非法存档整档拒绝，`version: 21` 存档缺上述训练字段 MUST NOT 静默补齐；`version: 22` 城市缺 `agriculture` 或 `cityWorks` MUST 拒绝；v4–v21 逐级迁移至 v22 并注入农业 0 / 空 `cityWorks`，v22 冷却日期非法或未来日期拒绝。`22→23` 迁移对每名既存人物显式注入 `captive: null`，保留其余字段、顺序与状态，MUST NOT 推断旧档俘虏/浪人身份；v4–v22 先经既有链再注入，不得跳过或重写旧迁移。`version: 23` 原生存档缺 `captive`、非法/悬挂的捕获势力/城市/日期引用、未来日期、`captive.cityId` 与人物驻地不一致、非法非空 `factionId` 引用，或 `factionId: null` 身兼官职/君主/在途/出征引用 MUST 整档拒绝，合法空 `factionId` 只用于无所属人物；迁移后及每次加载重跑完整 v23 校验，拒绝保持当前状态不变，且不改 RNG、日志、通知、情报、资源与既有行为数据。该切片仅为字段/迁移/校验基础设施，不实现任何玩法消费（见 `implementation/03_data_contract.md` §6.4）；六类提议、停战与冷却等结构仍待。城市发展参数由权威规则表生成，详见 `implementation/03_data_contract.md` §6.3；修筑城防仍未实现。`19→20` 迁移会改变旧存档中已征募骑兵的后续可编组兵种分布，属非零行为变化，见 `implementation/03_data_contract.md` §5–§6 与 `spec/campaign-garrison-by-troop.md` §9；`20→21` 迁移口径见 `spec/training-degree-implementation.md` §5 FR-6 与 `implementation/03_data_contract.md` §5–§6：
 
 ```text
 sanguo-eu-liubiao196-slot-1
@@ -103,7 +103,7 @@ sanguo-eu-liubiao196-slot-3
 
 | 字段 | 内容 | 恢复用途 |
 |---|---|---|
-| `version` | 状态格式版本（22） | 拒绝不支持的格式，选择迁移路径；读档接受 4–22，v22 城市农业 / 工程字段缺失整档拒绝 |
+| `version` | 状态格式版本（23） | 拒绝不支持的格式，选择迁移路径；读档接受 4–23，v22 城市农业 / 工程字段缺失、v23 `captive` 缺失或非法俘虏/`factionId` 引用整档拒绝 |
 | `seed`, `rngState` | 起始种子、当前伪随机数状态 | 继续确定性推进 |
 | `date` | 年、月、日 | 恢复模拟时间 |
 | `scenarioId` | 开局剧本 ID；当前新局固定为 `s196` | 验证并恢复场景标识 |
@@ -130,9 +130,13 @@ sanguo-eu-liubiao196-slot-3
 | `notifications` | 待展示通知（战斗、外交、事件、野望达成） | 恢复尚未处理的玩家提示 |
 | `log` | 最近 500 条可读模拟记录 | 恢复近期战报；命令提交时丢弃更早条目 |
 
-反序列化依次检查 JSON、版本、标量与日期、必需数组，并逐实体校验势力、城市、人物、出征、调动、提议、条约与通知，并校验 `training` / `trainingAtLaunch` 为 `0..100` 整数、`civicWorks.lastTrainDate` 为合法日期、引用闭包与确定性；任一项失败即抛出错误，UI 只显示错误信息、不替换当前状态。
+反序列化依次检查 JSON、版本、标量与日期、必需数组，并逐实体校验势力、城市、人物、出征、调动、提议、条约与通知，并校验 `training` / `trainingAtLaunch` 为 `0..100` 整数、`civicWorks.lastTrainDate` 为合法日期、引用闭包与确定性；v23 另校验每名人物 `captive` 显式存在且为 null 或合法对象、捕获势力/城市/日期引用闭包、日期不晚于当前日、`captive.cityId` 等于人物驻地、非空 `factionId` 引用现存势力、空 `factionId` 仅用于无所属人物（不得身兼官职/君主/在途/出征引用）；任一项失败即抛出错误，UI 只显示错误信息、不替换当前状态。
 
 本轮新增命令 `train-troops`（训练守军，动作 `A-MIL-006`）：参数 `{ type:'train-troops'; factionId; cityId; officerId }`，与 `recruit` 同构，执行者由 UI 提交并校验；经 `applyLiubiao196CommandCore` 线性 `if (command.type === …) return …` 分派，`fail()` 前置实现原子拒绝，成功只含规则规定后果（训练度 `min(100,+5)`、扣 `120` 金 / `120` 粮、写 `civicWorks.lastTrainDate`、写一条 `log`，不消耗天数 / RNG、不产生通知、不扩 `Liubiao196BattleReport`）。训练参数集中为单一带类型常量对象（`min/max/initial/base/divisor/costGold/costFood/increment/cooldownDays/npcThreshold`），数值状态为 `[状态: 推断]`（用户 2026-11-15 授权合理推断，非来源核验通过、非用户明确确认，独立依据与局限见 `docs/tasks/18` §2.4）；该对象在 §6.3 登记为既有「手写副本 / 无生成入口」差异的延续，MUST NOT 宣称已满足 `docs/README.md` §4 第 172 行「从文档读取或生成」。
+
+召回切片新增命令 `recall-campaign`（动作 `A-MIL-003`，追踪 `R-MIL-005` / `UI-MIL-003` / `F-MIL-002`）：参数 `{ type:'recall-campaign'; factionId; campaignId }`，只新增 TS 联合类型变体与 `applyLiubiao196CommandCore` 的一个线性分派分支，不进存档、不改 `version`、不写迁移；沿用公开入口 `applyLiubiao196Command` 的 `fail()` 原子拒绝、`log` 截断与情报刷新语义。成功仅移除目标 `campaign`、把存活三兵种加入出发城 `movableGarrison`、追加一条 `log`；权限按该势力 `rulerPersonId === playerPersonId` 校验（U2：君主亲自挂帅允许、非君主失败），损失 `min(总兵力−1, ceil(总兵力×10/100))` 按 `rules/04_military.md` §4 分摊。U1 战报口径沿用训练同型裁定：仅追加 `log`，不新增 notifications、不扩 `Liubiao196BattleReport`，登记为 `[状态: 推断]` 知悉项（局限见 `docs/tasks/18` §2.4，不改规则正文）。10% 损失率在本代码库以手写常量提供，属 §6.3 既有「手写副本 / 无生成入口」差异的延续，MUST NOT 宣称完成文档读取或生成。规格见 `spec/recall-campaign-21-04.md`。
+
+修筑城防切片新增命令 `fortify-city`（动作 `A-ECO-004`，追踪 `R-ECO-006` / `UI-CITY-002` / `F-ECO-002`）：参数 `{ type:'fortify-city'; factionId; cityId; officerId }`，经 `applyLiubiao196CommandCore` 线性分派，`fail()` 前置拒绝；执行者资格复用 `getLiubiao196CityActionPersons` 与太守/君主过滤，玩家须为势力君主或该城太守，玩家与 NPC 同一判定。成功只写目标城 `fort = min(100, fort + 5)` 与既有 `cityWorks.lastFortifyDate`、按势力共同库存扣 150 金/100 粮、追加一条 `log`，不耗天/RNG、不改通知/战报/暂停、不改其它城市或商业/农业/训练/民生字段；城防冷却仅读写 `lastFortifyDate`，随城保留、易主不重置，读档连续。城防参数由单一带类型常量对象 `liubiao196FortifyParams` 提供，模拟与 UI 共用，数值权威为 `rules/03_economy.md` §8 明文，但该常量不在 `domestic-development-parameters` 生成表内，按 §6.3 既有「手写副本 / 无生成入口」差异延续登记于 `tasks/18_document_numeric_sources.md` §2.4.10，MUST NOT 宣称完成文档读取或生成。规格见 `spec/fortify-city-21-01.md`。
 
 ### 3.2 格式与兼容性
 
@@ -177,7 +181,7 @@ EventBus 消费者应短小、可替换，不得参与核心结算，也不得�
 
 `Liubiao196.tsx` 的“局势概览”将非玩家通知列为天下动态，以按通知 ID 独立维护的浏览器定时器自动从 `notifications` 移除，不提供忽略按钮；定时器不保存，成功读档后全部重建，组件卸载时清理。该显示计时不改变日志、RNG 或玩家通知，对应 `rules/01_time.md` §7.1。
 
-`resolve-random-event` 按 `rules/07_events.md` §4 一次结算后，将原通知替换为同 ID 的普通 `event` 结果通知；`title` 记录所选方案，`eventDescription` 记录结算前后实际差值，不保留 `eventChoices`、`eventId` 与 `eventCityId`。结果通知继续阻断时间并随存档保存，确认只移除通知。复用现有字段，不改存档结构；当前存档版本为 22。
+`resolve-random-event` 按 `rules/07_events.md` §4 一次结算后，将原通知替换为同 ID 的普通 `event` 结果通知；`title` 记录所选方案，`eventDescription` 记录结算前后实际差值，不保留 `eventChoices`、`eventId` 与 `eventCityId`。结果通知继续阻断时间并随存档保存，确认只移除通知。复用现有字段，不改存档结构；当前存档版本为 23。
 
 野望通知的 ID 为 `ambition-{持有人物 ID}-{日期序号}-{历史记录数}`。`isLiubiao196PlayerNotification` 按其中的持有人物 ID 与当前 `playerPersonId` 判定归属，不使用存档中的 `pause` 标记判定归属；旧存档中误标为暂停的 NPC 野望通知仍进入天下动态，不阻断日推进。此处对应 `rules/09_ambition.md` §3 与 `rules/01_time.md` §7.1；通知字段与存档版本不变。
 
@@ -216,6 +220,12 @@ Reducer 必须满足：
 
 `advance-day` 是系统命令，执行日期推进及到期处理。其结算顺序由 `rules/01_time.md` §4（每日 1–12 步）与 §5（月初 1–6 步）唯一定义，本文不另给顺序；实现若调整顺序，MUST 视为规则变化并同步更新规则文件与回放测试，MUST NOT 只改代码。
 
+21.06 §5.3 最小切片（批准规格 `spec/captive-detention-21-06.md`）在上述单一入口内落地，不新增命令、不改结算顺序规则：被俘判定在 `resolveCampaigns` 攻方胜且守方结算合计 = 0 的同一步完成（恰好俘 1、其余复用 G9 `evacuatePersons` 撤离，二者互斥）；一般届满释放在 `advanceDay` 每日步按日期序数判定——推进日期前扫描越过届满日的存档（U5），并在战斗结算后按当日日期释放，`sinceDate + 30 日` 当天释放、此前不释放；死亡清理在既有 `resolvePersonDeaths` 死亡写入处补 `captive=null`。被俘期间只在太守/指定继承人/玩家接替/顾问建议候选等可达选择点追加 `captive !== null` 排除（U3）。全程只消费 v23 既有字段，复用 G9 目的地/引用闭包 helper，只追加 log 并沿用既有战斗暂停通知，零 schema/version/迁移/校验结构变化。
+
+21.06 索赎单一处置切片（批准规格 `spec/ransom-captive-21-06.md`）在同一 `applyLiubiao196Command` 入口登记玩家命令 `ransom-captive`（`{ factionId, personId }`，`factionId` 为俘获方）：仅俘获方君主可发起，金额 `charisma × 10` 从权威人物字段派生，原势力 `resources.gold` 扣款、俘获方等额入账，不足/支付方不存在/届满原子拒绝；放人抽出并与 G10 届满释放共用单一人物释放核心（复用 §5.2 目的地与 v23 引用闭包 helper），逐字段同构且不改变 G10 既有行为；成功只追加一条索赎 log 与一条复用 `'release'` 的人物记忆，不新增 eventType/通知 kind、不改 pause/战报/RNG/date，仅扩展命令联合类型，零 state 字段/version/迁移/加载校验结构变化。
+
+21.06 登用单一处置切片（批准规格 `spec/draft-captive-21-06.md`）在同一 `applyLiubiao196Command` 入口登记玩家命令 `draft-captive`（`{ factionId, personId }`，`factionId` 为俘获方、`personId` 为被俘者）：仅俘获方君主可发起，无权限/无俘虏/非法引用/届满原子拒绝；成功只写被登用者 `factionId=俘获方`、`loyalty=60`、`office='none'`、`cityId` 保持俘获城（不迁城、不复用 `releaseCaptiveCore` 或 §5.2 目的地算法）、`captive=null`，原君主（原势力君主且非被登用者本人）→俘获方君主经 `adjustPersonRelation` 好感 −40、trust 不变、clamp 0–100；本人即原君主/原势力无君主跳过 −40 并 log 注明。引用闭包按旧势力显式清理 `rulerPersonId`/`designatedHeirPersonId`、顶层 `designatedHeirPersonId`、`personTransfers`、`rulerAmbitions` 指向被登用者，在途出征主副将引用按 §5 停止并报告（throw，不静默删改出征），MUST NOT 简单复用面向 factionless 的 `clearFactionlessReferences`；不触发 §6 继承、不改 `playerPersonId`/顶层 `rulerPersonId`、不放宽 v23。效果预览 `getLiubiao196DraftPreview` 与结算共用规则数值和原君主判断，UI 不复制公式；成功只追加一条登用 log 与一条复用 `'recruitment'` 记忆，不新增 eventType/通知 kind、不碰资源/城市数值/date/RNG/pause/战报，仅扩展命令联合类型，零 state 字段/version/迁移/加载校验结构变化。
+
 ### 5.3 派生数据与校验
 
 派生数据（例如某势力城市数、地图显示名称、可否选择目标）由状态和查询函数计算，不在 Reducer 中维护重复缓存，除非有经测试的性能理由。命令校验分为：
@@ -249,10 +259,10 @@ Reducer 必须满足：
 |---|---|---|---|
 | `rules/04_military.md` §1.1 | 各兵种分别校验可调守军 | 分兵种切片已落地：城市可调守军为步/骑/水军三兵种库存，出征/调兵/征募/NPC/顾问按兵种独立校验与原子扣减、守军增减全路径守恒，旧存档 19→20 显式迁移（旧合计注入步兵，行为非零变化见 §3.1） | 分兵种差异已消除；本规则族剩余差异仅为「出征未锁定发起时训练度」（依赖 `tasks/18_document_numeric_sources.md` 来源核验），由下方 `rules/04_military.md` §2 行单独登记，本行不重复；用户 2026-11-15 授权合理推断后该差异与依赖已解除（详见下方 `rules/04_military.md` §2 行与 `docs/tasks/18` §2.4「用户授权推断后已解除」）；上一轮结论 `待确认`（权威缺口登记）保留为历史记录，本行不标整条 `R-MIL-001` 完成 |
 | `rules/08_character.md` §6；`design/04_actions.md` §25 | 玩家君主能立嗣，候选来自本势力合法人物 | `designate-heir` 参数仅刘琦/刘琮，处理分支统一报错，不存在可执行立嗣流程 | 不能主动指定继承人；任务见 `tasks/17_designated_heir_candidates.md` |
-| `rules/05_diplomacy.md` §3 | 回应恰在第 7 日执行一次 | 剩余天数 ≤ 24 即可回应，未锁定在第 7 日 | 接受方无存活人物等情形下可能延后回应 |
-| `rules/05_diplomacy.md` §4 | 联姻在无冲突时被接受 | 接受条件只覆盖求和与结盟，联姻恒被拒绝 | 外交三分支仅两个可用 |
+| `rules/05_diplomacy.md` §3 | 回应恰在第 7 日执行一次 | 现有三类回应已锁定为剩余天数首次为 24 当日（196-01-01 发起→01-08 回应）且仅一次；01-07 尚未回应、01-09 不再回应、无存活接受方跳过至作废、存读档/推进速度一致均由测试覆盖 | 第 7 日唯一回应差异已消除；停战/劝降/借兵等新增提议类型的回应时点仍待 `21.07`–`21.10` |
+| `rules/05_diplomacy.md` §4 | 联姻在无冲突时被接受，且不受势力方针限制 | 现有三类回应判定已按 §4 分派：求和接受；联姻接受且不受 `doctrine` 限制；结盟仅当接受方非霸道时接受；共同拒绝（在途相互进攻/同类条约）对所有类型优先，接受仅生成对应永久条约与回应通知/日志/人物记忆，不改个人家庭字段 | 联姻恒拒差异已消除（行为修正，无字段/版本/迁移变更）；新增类型回应分支与 v23 仍待 `21.07`–`21.10`，本行不代表整条 `R-DIP-002` 完成 |
 | `rules/09_ambition.md` §1–§6 | 玩家与 NPC 君主各自持有并推进野望链；每日第 12 步判定，按目录生成、奖励、失效并保留历史 | s196 君主目标、判定、奖励、历史、接续、摘要与通知已接入；武将/浪人类型、被俘暂停和 s200/s208 初始目标未接入 | 非君主玩家身份切换与被俘状态尚不能完整推进野望链 |
-| `rules/04_military.md` §5.1~§5.2 | 全军覆没时主将战死、副将返回；城破时守方人物撤离 | 未实现战死与撤离 | 城破后原守方人物仍驻留原城 |
+| `rules/04_military.md` §5.1~§5.2 | 全军覆没时主将战死、副将返回；城破时守方人物撤离 | §5.1 攻方全军覆没战死已实现（结算后攻方存活 0 时主将同一步战死并复用 `resolvePersonDeaths`、副将返城不带兵，只由全军覆没触发）；§5.2 战斗占领且守方结算合计 > 0 的城中人物撤离已按批准规格 `spec/city-fall-evacuation-21-05.md` 在 `resolveCampaigns` 同一步实现：撤离对象为归属写入前原势力驻城存活且未被俘人物，专用目的地算法以刚易主城为起点、中间节点限原势力当前控制城市、只按道路天数与并列字典序选目的地而不行军，有目的地只写 `cityId`，无城/不可达写 `factionId=null`/`office='none'` 并最小化清理 v23 引用闭包，太守 `office` 随城迁出，出发城易主副将按同口径撤离；只在同一步追加 log，不改 notifications/pause/战报结构，零 schema/version/迁移变化 | §5.2 事件归属变化分支仍未实现；用例 15（守军合计 0 被俘）已由 21.06 最小切片承接（判定 + 释放 + 30 日届满一般释放，同一步、log-only、零 schema/version 变化，见 §5.2 与 `03_data_contract.md` §2.10）；城破撤离仅覆盖战斗占领 > 0 切片，战死不以伤亡率/被俘触发 |
 | `rules/10_identity.md` §2 | 玩家先选剧本，再从该剧本人物表中选择任一存活人物 | 只有 196 单剧本，玩家人物固定为刘表 | 其余剧本与身份开局不可用 |
 | `rules/10_identity.md` §3~§6；`design/04_actions.md` §8–§16 | 自身移动、拜访、仕官、下野、起兵、自立为六条独立命令，权限按身份校验 | 身份行动命令尚未实现；人物关系与声望字段已建模，但关系行动及规则要求的声望变化尚未接入 | 身份只随势力归属被动变化，玩家人物无法主动转换身份 |
 | `rules/10_identity.md` §2；`content/03_scenarios.md` §1 | 存档记录所选剧本，并按剧本创建开局状态 | 状态包含 `scenarioId`，但新局固定创建 `s196`，加载校验也只接受 `s196` | 无法选择或恢复 `s200`、`s208` 开局 |
@@ -260,7 +270,7 @@ Reducer 必须满足：
 | `rules/05_diplomacy.md` §1–§4、§9 | 支持六类提议；势力并入时清理并入方作为观察者的情报记录 | 势力并入时的情报观察者清理已接入；`Proposal.action` 仅支持求和、结盟、联姻 | 停战、劝降与借兵提议不能发起/结算 |
 | `rules/05_diplomacy.md` §8–§11；`rules/10_identity.md` §5.2、§5.5–§5.6 | 势力与人物行动冷却须跨存档保留 | 状态未记录赠礼、劝降、借兵、断交、拜访与登用冷却 | 读档或重复操作无法按冷却规则判定 |
 | `rules/01_time.md` §7；`rules/07_events.md` §3；`rules/10_identity.md` §1 | 浪人玩家按玩家人物本人判定通知关联，且没有势力时不抽取势力事件 | 固定刘表开局；时间与事件分支没有无玩家势力路径 | 浪人开局时暂停关联与随机事件目标不符合规则 |
-| `rules/06_npc.md` §8–§9 | 官职任免、顾问建议与人物记忆按共同规则运行 | 七类官职任免与 NPC 补位已实现；建议仅覆盖现有命令并以当前视野估算风险；记忆接入家庭事件、任命、外交、死亡、继承、攻击与占领 | 完整建议候选、持久信息时效与登用/俘虏处置等事件仍不可追溯 |
+| `rules/06_npc.md` §8–§9 | 官职任免、顾问建议与人物记忆按共同规则运行 | 七类官职任免与 NPC 补位已实现；建议仅覆盖现有命令，但已按依赖最旧观测派生 `observedDate`/`risk`（低/中/高）并区分过期依据与情报不足，查询只读、不改变候选/命令/RNG；记忆接入家庭事件、任命、外交、死亡、继承、攻击与占领 | 时效/风险派生已按 `spec/adviser-observation-risk-21-19.md` 切片落地（只读、输出派生）；完整建议候选与登用/俘虏处置等事件仍不可追溯，MUST NOT 标整条规则完成 |
 | `rules/08_character.md` §5–§11；`content/01_world.md` §3.9 | 人物死亡、君主继承、玩家接替、婚配、生育、子女教育与嫡庶继承按规则结算 | 生卒年、健康、生育、教育重点/成长、指定继承、玩家接替、死亡关系收尾、同势力家庭动作、无副将死亡主将零统率及无君主 NPC 停止已实现；浪人婚配和被俘边界未完成 | 家庭与子女循环、浪人婚配及部分死亡边界仍不完整 |
 
 ### 6.2 内容差异
@@ -276,9 +286,9 @@ Reducer 必须满足：
 
 | 约束 | 当前事实 | 待执行任务 |
 |---|---|---|
-| 运行玩法数值从权威文档读取或生成，代码不维护副本 | `src/simulation/liubiao196.ts` 手写城市、人物、道路、资源初值、疾病概率、经济系数、野望参数与奖励；`src/simulation/eventCatalog.ts` 手写事件月份、权重和效果；`src/Liubiao196.tsx` 仍重复计算征募成本与战力，没有文档读取或生成入口 | `tasks/18_document_numeric_sources.md`；权威来源见 `docs/README.md` §4，迁移不能只改为另一份手写 TypeScript 常量 |
+| 运行玩法数值从权威文档读取或生成，代码不维护副本 | `src/simulation/liubiao196.ts` 手写城市、人物、道路、资源初值、疾病概率、经济系数、野望参数与奖励，`liubiao196RecallLossPercent` 与 `liubiao196FortifyParams` 亦为手写常量；`src/simulation/eventCatalog.ts` 手写事件月份、权重和效果；`src/Liubiao196.tsx` 仍重复计算征募成本与战力，没有文档读取或生成入口 | `tasks/18_document_numeric_sources.md`；权威来源见 `docs/README.md` §4，迁移不能只改为另一份手写 TypeScript 常量 |
 | 自动检查动作卡、状态绑定、权威引用与验收追踪 | 当前只有类型检查、模拟/UI 测试与 E2E；没有完整规格静态检查或逐验收项覆盖门禁 | `tasks/19_automatic_spec_checks.md`；自动检查通过不得被解释为全部玩法已实现 |
 | 玩家可触发入口与动作卡双向覆盖 | `select-player-character`、`designate-heir`、`appease-bloc` 都是当前会报错的占位命令；命令联合类型不证明存在玩家入口或已实现行为 | `tasks/20_player_action_coverage.md`；立嗣已有规则，单独实现；安抚派系无动作卡时先核对入口与规则，MUST NOT 自创新规则补卡 |
-| 剩余缺口和待核验覆盖均有任务落点 | 既有差异表未逐项关联工单；状态表还包含城市工程、民生、召回与被俘等未实现维度（训练度切片已落地，见 §6.1 与 `implementation/03_data_contract.md` §2.10）；历史工单记载 E2E 门禁失败但本次未重跑 | `tasks/21_remaining_gaps.md` §3；缺失维度、历史门禁和未核验项分开登记，菜单核对待核验 |
+| 剩余缺口和待核验覆盖均有任务落点 | 既有差异表未逐项关联工单；状态表还包含民生等未实现维度；被俘维度由 21.06 最小切片部分落地（判定/释放/届满已实现，处置命令/专门分支仍待，见 `03_data_contract.md` §2.10）（训练度切片见 §6.1 与 `implementation/03_data_contract.md` §2.10；城市工程三项已由 `21.01` 落地、召回由 `21.04` 落地，均不代表对应整条规则完成）；历史工单记载 E2E 门禁失败但本次未重跑 | `tasks/21_remaining_gaps.md` §3；缺失维度、历史门禁和未核验项分开登记，菜单核对待核验 |
 
-分兵种切片改动了持久化字段（城市可调守军、在途调兵改为步/骑/水军三兵种结构）并完成 19→20 显式迁移；本轮训练度切片再完成 20→21 显式迁移（注入 `training: 50` / `civicWorks: {}` / `trainingAtLaunch: 50`），当前存档版本为 22（见 §3.1）；其余差异登记不涉及运行代码或持久化字段变化。「手写玩法数值副本 / 无文档读取或生成入口」差异仍保留，MUST NOT 宣称已满足 `docs/README.md` §4 第 172 行「从文档读取或生成」；城市发展参数已由 `docs/rules/03_economy.md` 参数表经 `scripts/generate-domestic-development-params.ts` 生成 `src/simulation/generated/domesticDevelopmentParams.ts`，模拟与 UI 共用，且 `pretest` / `pretypecheck` / `prebuild` / `pretest:e2e` 自动生成；其他玩法常数的全量迁移与数据入口仍待后续切片。历史默认精确数值的确认状态，本轮已由用户 2026-11-15 授权对四组 `待确认` 数值合理推断并统一改标 `[状态: 推断]`（推断 ≠ 来源核验通过、≠ 用户明确确认；独立依据与局限见 `docs/tasks/18` §2.4），不得将代码现值复制回文档冒充权威数据；上一轮 `docs/tasks/18` 训练参数来源核验与状态裁定切片结论 `待确认`（权威缺口登记，见其 §2 / §7）保留为历史记录，用户授权推断后其「阻断不解除」已解除（见 `docs/tasks/18` §2.4）。
+分兵种切片改动了持久化字段（城市可调守军、在途调兵改为步/骑/水军三兵种结构）并完成 19→20 显式迁移；训练度切片再完成 20→21 显式迁移（注入 `training: 50` / `civicWorks: {}` / `trainingAtLaunch: 50`）；v23 基础设施切片再完成 22→23 显式迁移（注入 `Person.captive: null`、`factionId` 扩为可空并补齐加载校验），当前存档版本为 23（见 §3.1）。v23 切片本身仅为字段/迁移/校验基础设施，不实现俘虏判定、撤离、身份权限、六类提议或停战等玩法；其中被俘判定/释放/届满已由后续 21.06 最小切片在零 schema/version/迁移变化前提下落地（见 §5.2），处置命令/NPC 俘玩家专门分支/身份权限仍未实现，相关规则仍按差异登记；其余差异登记不涉及运行代码或持久化字段变化。「手写玩法数值副本 / 无文档读取或生成入口」差异仍保留，MUST NOT 宣称已满足 `docs/README.md` §4 第 172 行「从文档读取或生成」；城市发展参数已由 `docs/rules/03_economy.md` 参数表经 `scripts/generate-domestic-development-params.ts` 生成 `src/simulation/generated/domesticDevelopmentParams.ts`，模拟与 UI 共用，且 `pretest` / `pretypecheck` / `prebuild` / `pretest:e2e` 自动生成；修筑城防参数（150 金/100 粮/+5/30 日）不在该生成表内，在 `src/simulation/liubiao196.ts` 以单一带类型常量 `liubiao196FortifyParams` 供模拟与 UI 共用，属既有「手写副本 / 无生成入口」差异的延续（见 `tasks/18_document_numeric_sources.md` §2.4.10），MUST NOT 宣称完成文档读取/生成或差异已消除；本切片不改生成脚本与 generated 模块。其他玩法常数的全量迁移与数据入口仍待后续切片。历史默认精确数值的确认状态，本轮已由用户 2026-11-15 授权对四组 `待确认` 数值合理推断并统一改标 `[状态: 推断]`（推断 ≠ 来源核验通过、≠ 用户明确确认；独立依据与局限见 `docs/tasks/18` §2.4），不得将代码现值复制回文档冒充权威数据；上一轮 `docs/tasks/18` 训练参数来源核验与状态裁定切片结论 `待确认`（权威缺口登记，见其 §2 / §7）保留为历史记录，用户授权推断后其「阻断不解除」已解除（见 `docs/tasks/18` §2.4）。

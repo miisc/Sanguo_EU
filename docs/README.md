@@ -176,6 +176,7 @@
 - 推断条目 MUST 附来源与状态，格式为 `[状态: 推断][来源: 文档/指定参照游戏/史实/常理][依据: 可核对的来源与推导]`；`已确认` MUST 保留用户确认依据，`待确认` MUST 列出缺失依据或未裁定分歧。历史默认条目的标注改为 `推断` 不代表其精确数值已获得来源验证，MUST NOT 自动改动现有运行结果。
 - 规则层条目 SHOULD 使用稳定编号（例如 `R-TIME-001`、`R-ECO-012`）；同一编号在规则修订中 MUST 保持语义连续，废弃编号 MUST 标记为 `Deprecated`，MUST NOT 复用。
 - 每条规则 MUST 具备可追溯验收条件（Given / When / Then 或等价判定步骤），并可被实现与测试引用。
+- G13 / Increment-16 主动谍报文档集（`rules/02_map.md` §9、`design/04_actions.md` §39.1、`design/02_ui.md` §8.5、`design/05_flows.md` §20、`implementation/02_rule_map.md`、`implementation/03_data_contract.md` §1/§2.9/§2.11/§5/§6.5、`tasks/21_remaining_gaps.md`）已按本节 §4 逐条自检：规则层只含 MUST / MUST NOT 与判定条件、不写代码路径或测试位置；设计层只写形态与引用、不复制公式或数值；实现层按实际实现登记 v24 字段与迁移；未修改 `rules/` 既有 §7/§8 正文，未误标其它缺口完成。
 
 ## 5. 命名与编号
 

@@ -617,6 +617,12 @@ button {
 .faction-person-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 3px; border-bottom: 1px solid rgba(174, 157, 119, .13); font-size: .68rem; }
 .faction-person-list strong { color: #e2cb8e; }
 .faction-person-list span { color: #a99e84; text-align: right; }
+/* UI-INT-001 谍报探听列表：复用面板排版，不承载任何玩法数值 */
+.faction-scout-list, .faction-scout-road-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.faction-scout-list li, .faction-scout-road-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 3px; border-bottom: 1px solid rgba(174, 157, 119, .13); font-size: .68rem; }
+.faction-scout-list strong { color: #e2cb8e; }
+.faction-scout-list span, .faction-scout-road-list span { color: #a99e84; text-align: right; }
+.faction-scout-list ~ h4 { margin: 8px 0 0; color: #d7c79f; font-size: .7rem; }
 .political-bloc-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
 .political-bloc-entry { padding: 7px 4px; border-bottom: 1px solid rgba(174, 157, 119, .16); }
 .political-bloc-heading { display: flex; justify-content: space-between; gap: 8px; color: #e2cb8e; font-size: .7rem; }

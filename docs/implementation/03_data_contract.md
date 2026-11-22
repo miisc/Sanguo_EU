@@ -8,7 +8,7 @@
 
 - 规范状态是唯一权威数据源；UI 临时状态不得写入存档。
 - 城市执行资格从人物驻地、年龄、存活、健康、势力与在途集合派生；`move-garrison` 命令要求 `officerId`，仅用于发起时校验、不写入在途调兵实体（该实体本轮已按 §2.6 由 `troops` 合计改为步/骑/水军三兵种结构）。旧存档的出征将领即使仍记录原城，也按出征集合排除，结算后更新实际驻地（`rules/03_economy.md` §1.1；实现入口 `src/simulation/liubiao196.ts`）。
-- 实体状态维度与转换落点见 §2.10；各维度独立检查，不引入状态机框架，不增加组合状态字段。状态表是现有字段与规则的映射；本轮分兵种切片的字段变更与 19→20 迁移见 §5–§6，尚未建模的被俘、浪人等状态必须显式标为差异。
+- 实体状态维度与转换落点见 §2.10；各维度独立检查，不引入状态机框架，不增加组合状态字段。状态表是现有字段与规则的映射；本轮分兵种切片的字段变更与 19→20 迁移见 §5–§6；被俘状态已由 v23 字段/迁移/校验基础设施与 21.06 最小切片部分建模（判定/释放/届满已实现，处置命令/NPC 俘玩家专门分支仍待，见 §2.10、§6.4），其余尚未建模的浪人等状态仍须显式标为差异。
 - 任何字段变更必须同步：本文件、`implementation/01_architecture.md`、`implementation/02_rule_map.md`、相关测试。
 - 违反不变量的数据 MUST 在加载阶段被拒绝或显式迁移，MUST NOT 静默放行。
 
@@ -18,7 +18,7 @@
 
 | 字段 | 类型 | 必填 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `version` | `22` | 是 | 当前格式版本；读档接受 4–22，按既有链逐级升级至 22；`22` 必需城市字段缺失整档拒绝 | `rules/01_time.md` §8 |
+| `version` | `24` | 是 | 当前格式版本；读档接受 4–24，按既有链逐级升级至 24；`23` 缺 `scoutedRoads` 时注入 `[]`，`24` 缺字段或非法报告/道路整档拒绝；`23` 缺 `captive`、非法俘虏引用/日期/未来日期/驻地不一致或非法非空 `factionId` 引用整档拒绝 | `rules/01_time.md` §8、`rules/02_map.md` §9 |
 | `seed` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `rngState` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `date` | `{ year, month, day }` | 是 | 公历合法日期 | `rules/01_time.md` §2 |
@@ -47,7 +47,8 @@
 | `personTransfers` | `PersonTransfer[]` | 是 | 在途人物调动，可空 | `rules/02_map.md` §4 |
 | `proposals` | `Proposal[]` | 是 | 外交提议，可空 | `rules/05_diplomacy.md` |
 | `treaties` | `Treaty[]` | 是 | 条约，可空 | `rules/05_diplomacy.md` |
-| `intelligenceReports` | `IntelligenceReport[]` | 是 | 每个观察者/城市组合至多一条最新观测；详细结构见 §2.9 | `rules/02_map.md` §7 |
+| `intelligenceReports` | `IntelligenceReport[]` | 是 | 每个观察者/城市组合至多一条最新观测；详细结构见 §2.9 | `rules/02_map.md` §7、§9 |
+| `scoutedRoads` | `ScoutedRoad[]` | 是（v24 起） | 每个观察者/道路组合至多一条最新记录；详细结构见 §2.11 | `rules/02_map.md` §9 |
 | `notifications` | `Notification[]` | 是 | 当前 `kind` 取 `'battle-complete' \| 'diplomacy' \| 'event' \| 'ambition-complete' \| 'succession-choice' \| 'person-event'`；通知是否阻断以 `rules/01_time.md` §7 为准；被俘通知仍为实现差异 | `rules/01_time.md` §7 |
 | `log` | `string[]` | 是 | 最多 500 条，按时间顺序 | `implementation/01_architecture.md` §3.1 |
 
@@ -90,7 +91,8 @@
 | `id` | `string` | 唯一 |
 | `name` | `string` | 非空 |
 | `sex` | `'male' \| 'female'` | 与 `content/01_world.md` §3.9 一致；运行中不变 |
-| `factionId` | `string` | 必须存在于 `factions` |
+| `factionId` | `string \| null` | 非空时必须存在于 `factions`；`null` 仅用于无所属人物（`office` 必为 `none`，且不得作为势力君主/太守/在途/出征引用） |
+| `captive` | `{ byFactionId: string; cityId: string; sinceDate: 日期 } \| null` | v23 必填且显式存在；非空表示被俘，`byFactionId` / `cityId` 必须存在、`sinceDate` 合法且不晚于当前日期、`cityId` 必须等于人物驻地；21.06 已消费该字段（被俘判定写入对象、届满一般释放/死亡清 `null`，零 schema 变化）；索赎单一处置已实现（命令消费该字段与双方 `resources.gold`，放人复用 G10 释放核心，零 schema 变化），登用/处斩与 NPC 俘玩家专门分支仍待 |
 | `cityId` | `string` | 必须存在于 `cities` |
 | `office` | `'none' \| 'administrator' \| 'strategist' \| 'chief-of-staff' \| 'principal-clerk' \| 'regional-inspector' \| 'regional-clerk' \| 'staff-officer' \| 'general'` | `administrator` 即太守；同一人物至多一职 |
 | `leadership` / `might` / `intellect` / `politics` / `charisma` / `loyalty` | `number` | 整数，`0..100` |
@@ -163,11 +165,11 @@
 
 ### 2.8 规则要求但尚未完整建模的字段
 
-以下字段由 `rules/` 要求；其中 `training` / `civicWorks` / `trainingAtLaunch` 已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（见下表对应行与 §5–§6.2），其余字段当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。本节 `:182` 为上一轮历史结论，保留不改。
+以下字段由 `rules/` 要求；其中 `training` / `civicWorks` / `trainingAtLaunch` 已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（见下表对应行与 §5–§6.2），`captive` 已按 v23 基础设施落地为显式字段与迁移、加载校验（见 §5、§6.4），21.06 最小切片已消费该字段（判定写入对象、届满一般释放与死亡清 `null`，零 schema/version 变化；处置命令/NPC 俘玩家专门分支/全面权限仍待 `21.06` 后续 / `21.13`），其余字段当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。本节 `:182` 为上一轮历史结论，保留不改。
 
 | 字段 | 所属实体 | 类型 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `captive` | Person | `{ byFactionId: string; cityId: string; sinceDate: 日期 } \| null` | 非空表示被俘；`byFactionId` 与 `cityId` 必须存在；处置或死亡时置空 | `rules/04_military.md` §5.3 |
+| `captive` | Person | `{ byFactionId: string; cityId: string; sinceDate: 日期 } \| null` | v23 已落地为显式必填字段；非空表示被俘，`byFactionId` / `cityId` 必须存在、`sinceDate` 合法且不晚于当前日期、`cityId` 等于人物驻地；v23 缺字段整档拒绝，v22→v23 迁移注入 `null` 且 MUST NOT 推断旧档身份；21.06 消费该字段：被俘时写对象、届满一般释放/死亡时清 `null`，零 schema 变化；处置命令与 NPC 俘玩家专门分支仍待 | `rules/04_military.md` §5.3 |
 | `truces` | 顶层 | `Truce[]` | 每条含双方势力 ID、`remainingDays`（整数 `>= 0`）与 `expiresDate`；同一对势力至多一条 | `rules/05_diplomacy.md` §7 |
 | `cityWorks` | City | `{ lastDevelopDate?: 日期; lastAgricultureDate?: 日期; lastFortifyDate?: 日期 }` | 商业与农业分别冷却；保留可选城防日期；易主时随城保留，旧版本迁移注入 `{}` | `rules/03_economy.md` §8 |
 | `welfare` | City | `number` | 民生修正，整数 `-40..30`，开局 0；治安按 `100 + welfare - 2 × 动员 - 局势` 重算 | `rules/03_economy.md` §3、§9 |
@@ -188,7 +190,7 @@
 
 ### 2.9 IntelligenceReport
 
-`intelligenceReports` 为顶层必需数组，元素结构为 `{ observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: 日期; source: 'own-city' | 'adjacent-city' | 'person-location'; ownerFactionName: string; population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number }`。每条记录 MUST 恰有一个观察者 ID 非空，引用的观察者与城市 MUST 存在，观测日期 MUST 不晚于当前日期；同一观察者/城市组合 MUST 至多一条。人口 MUST 为非负整数，土地与守军 MUST 为非负整数，城防 MUST 为 `0..100` 的整数。`ownerFactionName` MUST 是观测时名称快照，不形成势力引用。报告 MUST NOT 记录隐藏资源、人物关系或敌方命令；己方城市来源 MUST 优先于相邻城市来源。
+`intelligenceReports` 为顶层必需数组，元素结构为 `{ observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: 日期; source: 'own-city' | 'adjacent-city' | 'person-location' | 'scouted'; ownerFactionName: string; population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number }`。`source:'scouted'` 表示由主动谍报探听所得的真实当前数值（v24 新增，观察者为玩家势力、`observerPersonId` 为 `null`）。每条记录 MUST 恰有一个观察者 ID 非空，引用的观察者与城市 MUST 存在，观测日期 MUST 不晚于当前日期；同一观察者/城市组合 MUST 至多一条。人口 MUST 为非负整数，土地与守军 MUST 为非负整数，城防 MUST 为 `0..100` 的整数。`ownerFactionName` MUST 是观测时名称快照，不形成势力引用。报告 MUST NOT 记录隐藏资源、人物关系或敌方命令；己方城市来源 MUST 优先于相邻城市来源。
 
 - `18 -> 19` 迁移 MUST 为缺少情报字段的旧存档初始化空数组，再按迁移时当前视野写入当日真实观测；MUST NOT 推断迁移日期之前的历史视野。迁移后的存档仍须通过完整情报引用、日期、数值及唯一性校验。
 
@@ -198,26 +200,31 @@
 
 | 绑定键 | 实体 / 维度 | 当前状态表达与派生入口 | 允许转换的规则出处 / 实现状态 |
 |---|---|---|---|
-| `S-PER-LIFE` | 人物 / 存活 | `Person.status: alive / deceased` 与 `deathDate`；`resolvePersonDeaths` 处理死亡收尾 | 存活 → 已故，无复活；`rules/08_character.md` §5、`rules/04_military.md` §5.1、§5.3；疾病死亡已接入，战死及被俘清理待实现 |
+| `S-PER-LIFE` | 人物 / 存活 | `Person.status: alive / deceased` 与 `deathDate`；`resolvePersonDeaths` 处理死亡收尾 | 存活 → 已故，无复活；`rules/08_character.md` §5、`rules/04_military.md` §5.1、§5.3；疾病死亡与 §5.1 攻方全军覆没战死已接入（同一步写 `deathDate=结算日` 并复用 `resolvePersonDeaths` 原子收尾，已故主将不重写 `deathDate`）；21.06 已在死亡写入处补 `captive=null` |
 | `S-PER-HEALTH` | 人物 / 健康 | `Person.health: healthy / ill / severe`；`getLiubiao196HealthOutcome`、`getLiubiao196EffectiveAttribute` | 月初健康转换及有效属性、行动限制见 `rules/08_character.md` §3–§4；已接入，存活维度单独检查 |
 | `S-PER-LOCATION` | 人物 / 驻地与在途 | `Person.cityId`；`isPersonInTransit` 从 `personTransfers` 和 `campaigns` 主副将集合派生；`getLiubiao196CityActionPersons` 共享驻城资格 | 驻城 → 人物调动/出征在途 → 实际抵达驻城；死亡取消人物移动；`rules/03_economy.md` §1.1、`rules/02_map.md` §4、`rules/08_character.md` §5；在途时旧 `cityId` 不代表可执行驻城动作 |
-| `S-PER-CAPTIVE` | 人物 / 被俘 | 当前无 `captive` 字段，目标结构见 §2.8 | 非被俘 → 被俘 → 释放/登用/索赎释放/处斩；死亡同步清理；`rules/04_military.md` §5.3、`rules/08_character.md` §5；待实现，不得把缺少字段视为资格校验完成 |
-| `S-PER-IDENTITY` | 人物 / 身份与所属 | 当前 `factionId` 必须非空；君主由 `Faction.rulerPersonId` 映射；没有持久化 `identity` 字段 | 君主/武将/浪人即时推导，转换与权限见 `rules/10_identity.md` §1、§3、§5–§6；无所属浪人与主动身份动作待实现 |
-| `S-PER-OFFICE` | 人物 / 官职 | `Person.office` 枚举见 §2.3；太守辖城使用人物驻地，势力官职按同席唯一性查找 | 任命、同席替换、免职、死亡解除及健康限制见 `rules/06_npc.md` §3.1、§8、`rules/08_character.md` §4–§5；任免已接入，被俘边界待实现 |
+| `S-PER-CAPTIVE` | 人物 / 被俘 | `Person.captive: { byFactionId; cityId; sinceDate } \| null`，v23 为显式字段并经加载校验；v22→v23 注入 `null`，MUST NOT 推断旧档身份 | 非被俘 → 被俘 → 释放/登用/索赎释放/处斩；死亡同步清理；`rules/04_military.md` §5.3、`rules/08_character.md` §5；字段/迁移/校验已就绪；21.06 最小切片已实现被俘判定（守军合计 0 时俘 1 撤离其余）、一般届满释放（序数比较、当天释放、越档补释放）与死亡清理（均零 schema/version/迁移/校验结构变化）；处置命令（登用/处斩/索赎）、NPC 俘玩家专门分支与全面身份权限仍待 `21.06` 后续 / `21.13`，不得把缺少字段视为资格校验完成；§5.2 撤离切片消费该字段：`captive !== null` 者不属于撤离对象，零 schema 变化 |
+| `S-PER-IDENTITY` | 人物 / 身份与所属 | `Person.factionId: string \| null`，`null` 仅用于无所属人物并受 v23 加载校验约束；君主由 `Faction.rulerPersonId` 映射；没有持久化 `identity` 字段 | 君主/武将/浪人即时推导，转换与权限见 `rules/10_identity.md` §1、§3、§5–§6；v23 字段/迁移/校验已就绪，身份推导与权限玩法仍待 `21.13`；§5.2 撤离切片消费该字段：有目的地时保持原值，无城/不可达时写 `null` 并最小化清理君主/继承人/在途引用与活动野望持有者，`playerPersonId` 不变，零 schema 变化 |
+| `S-PER-OFFICE` | 人物 / 官职 | `Person.office` 枚举见 §2.3；太守辖城使用人物驻地，势力官职按同席唯一性查找 | 任命、同席替换、免职、死亡解除及健康限制见 `rules/06_npc.md` §3.1、§8、`rules/08_character.md` §4–§5；任免已接入，被俘边界待实现；§5.2 撤离切片消费该字段：有目的地时太守 `office='administrator'` 保持并随 `cityId` 迁出，使原城无该势力存活太守；无城/不可达时置 `'none'`；不新增免职/任命/去重规则，零 schema 变化 |
 | `S-PER-FAMILY` | 人物 / 家庭 | `spouseId`、`concubineIds`、亲子与收养字段、`familyHistory`、`educationFocus` | 婚配/纳妾/收养与死亡收尾、教育更新；`rules/08_character.md` §9–§11；同势力家庭循环已接入，浪人与被俘边界待实现 |
-| `S-CITY-CONTROL` | 城市 / 归属与资源 | `City.ownerFactionId`、固定守军（标量）、可调守军（步/骑/水军三兵种库存，总兵力派生求和）、人口与动员、`training` | 征募、扣兵、入城、战斗占领或势力并入；`rules/03_economy.md` §5、`rules/02_map.md` §4、`rules/04_military.md` §1.1、§5、`rules/05_diplomacy.md` §9；分兵种库存、按兵种独立校验与守军增减全路径守恒已接入；训练度字段与战力 / 防御消费已按用户授权标 `[状态: 推断]` 落地 |
-| `S-CITY-WORKS` | 城市 / 训练、民生与发展冷却 | `training` / `civicWorks.lastTrainDate` 保留训练与民生字段；`cityWorks.lastDevelopDate` / `lastAgricultureDate` 已记录商业、农业冷却，字段随城且在 v22 加载时严格校验；城防动作仍未实现 | 训练、商业与农业动作原子结算，易主保留已接入；民生 / 城防仍由 `tasks/21_remaining_gaps.md` 子任务 `21.01` / `21.02` 跟进 |
+| `S-CITY-CONTROL` | 城市 / 归属与资源 | `City.ownerFactionId`、固定守军（标量）、可调守军（步/骑/水军三兵种库存，总兵力派生求和）、人口与动员、`training`、`fort` | 征募、扣兵、入城、战斗占领或势力并入；`rules/03_economy.md` §5、`rules/02_map.md` §4、`rules/04_military.md` §1.1、§5、`rules/05_diplomacy.md` §9；分兵种库存、按兵种独立校验与守军增减全路径守恒已接入；训练度字段与战力 / 防御消费已按用户授权标 `[状态: 推断]` 落地；城防由修筑城防动作 `min(100, fort + 5)` 写入，只经既有防御公式放大固定守军，不改守军字段、归属或其它城市数值 |
+| `S-CITY-WORKS` | 城市 / 训练、民生与发展冷却 | `training` / `civicWorks.lastTrainDate` 保留训练与民生字段；`cityWorks.lastDevelopDate` / `lastAgricultureDate` / `lastFortifyDate` 已记录商业、农业与城防冷却，字段随城且在 v22 加载时严格校验；城防动作已实现 | 训练、商业、农业与城防动作原子结算，易主保留已接入；城防冷却只读写 `lastFortifyDate`，不占用商业/农业/训练/民生冷却，成功仅追加一条 log、不耗天/RNG、不改通知与战报；民生仍由 `tasks/21_remaining_gaps.md` 子任务 `21.02` 跟进；本切片无字段、版本、迁移或加载校验结构变更 |
 | `S-FACTION-RULE` | 势力 / 君主与继承 | `rulerPersonId`、`designatedHeirPersonId`；玩家势力另有顶层镜像；资源来自 `Faction.resources` | 死亡继承、指定继承与无君主边界见 `rules/08_character.md` §6；继承与无君主 NPC 停止已接入，`designate-heir` 当前统一拒绝，立嗣待实现 |
-| `S-CAMPAIGN-LIFE` | 出征 / 生命周期 | `campaigns` 集合中存在表示在途，`remainingDays` 到期后结算并移除，无独立 `status`；出征编组按步/骑/水军三兵种记录，按兵种独立校验与原子扣减；`trainingAtLaunch` 发起快照已建模 | 发起 → 在途 → 战斗或友军入城 → 终止；召回见 `rules/04_military.md` §1.2；路线与到达见 `rules/02_map.md` §4；`trainingAtLaunch` 发起快照已按用户授权标 `[状态: 推断]` 落地；召回、战死 / 撤离待实现 |
+| `S-CAMPAIGN-LIFE` | 出征 / 生命周期 | `campaigns` 集合中存在表示在途，`remainingDays` 到期后结算并移除，无独立 `status`；出征编组按步/骑/水军三兵种记录，按兵种独立校验与原子扣减；`trainingAtLaunch` 发起快照已建模 | 发起 → 在途 → 战斗或友军入城 → 终止；在途撤军由 `recall-campaign` 纯命令移除实体并把存活三兵种返入出发城，不新增字段、不写人物字段、不耗 RNG（`rules/04_military.md` §1.2，U1 仅记 `log` 为 `[状态: 推断]` 知悉项）；路线与到达见 `rules/02_map.md` §4；`trainingAtLaunch` 发起快照已按用户授权标 `[状态: 推断]` 落地；§5.1 攻方全军覆没战死已实现（出征先移除再复用 `resolvePersonDeaths`，副将不升任主将、存活返出发城不带兵），§5.2 撤离仍待实现 |
 | `S-TRANSFER-LIFE` | 调兵 / 人物调动 | `transfers` / `personTransfers` 中保存锁定 `route` 与 `remainingDays`，结算后移除；在途调兵按步/骑/水军三兵种记录，发起扣减与抵达入城逐兵种守恒 | 发起 → 在途 → 入城，人物死亡取消移动；`rules/02_map.md` §4、`rules/01_time.md` §4、`rules/08_character.md` §5；已接入，调兵执行者本人不因此移动 |
-| `S-DIP-PROPOSAL` | 外交提议 / 处理状态 | `Proposal.status: pending / withdrawn / expired / accepted / rejected` | 待回应 → 撤回/超期/接受/拒绝，终态不可再次回应；`rules/05_diplomacy.md` §2–§4；当前回应日与联姻判定仍有差异 |
+| `S-DIP-PROPOSAL` | 外交提议 / 处理状态 | `Proposal.status: pending / withdrawn / expired / accepted / rejected` | 待回应 → 撤回/超期/接受/拒绝，终态不可再次回应；`rules/05_diplomacy.md` §2–§4；现有三类的第 7 日唯一回应与联姻接受判定已按规则修正（仅行为修正，字段/枚举/版本/迁移/加载校验均未变）；新增三类提议的回应分支仍待 `21.07`–`21.10` |
 | `S-DIP-TREATY` | 外交关系 / 条约、停战与冷却 | `treaties` 中存在表示条约有效；当前没有 `truces` 与外交冷却字段 | 接受生成、断交解除、势力并入清理，停战生效/到期；`rules/05_diplomacy.md` §5、§7–§11；扩展类型、停战与冷却待实现 |
 | `S-EVENT-LIFE` | 事件 / 检查与确认 | 历史记录 `unseen / triggered / missed`；荆州局势 `unseen / active / missed / ended`；随机记录 `pending / resolved`，选择后通知移除选项但保留结果 | 历史单次检查；随机待选择 → 已结算待确认 → 确认移除通知；`rules/07_events.md` §2–§4；已接入，随机无势力分支待实现 |
 | `S-AMB-LIFE` | 野望 / 进行与终止 | 当前野望 `active`，历史保留 `completed / failed`；非君主旧占位见 §2.7 | 生成 → 完成/失效 → 记录并接续；`rules/09_ambition.md` §2–§6；仅当前君主链完整接入 |
 | `S-PLAYER-SUCCESSION` | 玩家 / 接替等待 | 玩家死亡后 `succession-choice` 通知含候选；选择后更新 `playerPersonId` 并移除通知 | 已故待选 → 存活接替者及其身份/野望；`rules/08_character.md` §7；已接入，完整身份/被俘边界仍待实现 |
-| `S-INT-KNOWLEDGE` | 观察者城市情报 / 视野与时效 | `intelligenceReports`、`getLiubiao196IntelligenceForObserver` 按观测日期与当前视野派生，不新增持久化时效枚举 | 当前可见/近期/过期/未知的显示与更新见 `rules/02_map.md` §7–§8；已接入，查询不更新报告 |
+| `S-INT-KNOWLEDGE` | 观察者城市情报 / 视野与时效 | `intelligenceReports`、`getLiubiao196IntelligenceForObserver` 按观测日期与当前视野派生，不新增持久化时效枚举 | 当前可见/近期/过期/未知的显示与更新见 `rules/02_map.md` §7–§8；已接入，查询不更新报告。顾问建议的 `observedDate`/`risk` 同样按依赖最旧观测派生（阈值 ≤30/31–90/>90 与 `getLiubiao196IntelligenceForObserver` 同口径），查询只读、不回写报告；不改字段、版本（22）、迁移与加载校验 |
+| `S-INT-SCOUT` | 主动谍报 / 探听所得道路 | `scoutedRoads` 持久化道路观测，`getLiubiao196ScoutPreview` / `getLiubiao196ScoutedRoadsForObserver` 从权威状态派生预览与时效 | 接壤判定、非可见城市 `scouted` 报告、道路天数与 30/90 时效见 `rules/02_map.md` §9；v24 已接入，`scout-faction` 成功只改情报/道路/log，失败原子拒绝；预览与查询只读 |
 
 校验落点：命令结构与引用 → 按动作检查上述独立状态维度 → 对应规则结果 → 原子提交规范状态。提交拒绝不提交新状态；合法执行的失败结果不是异常或成功结果的替代值，只结算对应规则后果。当前缺口均登记在 `implementation/02_rule_map.md` §2，对应工单与剩余子任务见 `tasks/21_remaining_gaps.md` §2–§3，MUST NOT 依据本表将其标为已实现。用户 2026-11-15 授权推断后，训练度相关维度已按 `[状态: 推断]` 落地（非来源核验通过、非用户明确确认，独立依据与局限见 `docs/tasks/18` §2.4），民生与城市工程冷却维度仍「待实现」；上一轮 `docs/tasks/18` 训练参数来源核验与状态裁定结论 `待确认` 保留为历史记录（见 `:182`），MUST NOT 依据本表或推断将整条规则标为完成。
+
+### 2.11 ScoutedRoad（主动谍报道路记录，v24 新增）
+
+`scoutedRoads` 为顶层必需数组（v24 起，旧档迁移注入 `[]`），元素结构为 `{ observerFactionId: string; scoutedFactionId: string; fromCityId: string; toCityId: string; days: number; observedDate: 日期 }`。`fromCityId` / `toCityId` 必须引用现存城市且 `fromCityId < toCityId`（字典序）；两个势力 ID 必须引用现存势力；`days` 必须为正整数且与 `liubiao196Roads` 对应道路的权威天数一致；`observedDate` 必须合法且不晚于当前日期。键 `(observerFactionId, fromCityId, toCityId)` 至多一条，数组按观察者、`fromCityId`、`toCityId` 字典序排序。时效不新增持久化枚举：`getLiubiao196ScoutedRoadsForObserver` 按观测日期派生 `current`（≤30 日）/`recent`（31–90 日）/`expired`（>90 日，不返回天数）。详见 `rules/02_map.md` §9 与 `spec/active-scouting.md`。
 
 ## 3. 全局不变量
 
@@ -256,6 +263,8 @@
 
 
 - `21 -> 22` 迁移（商业 / 农业发展）：`version` 由 21 升 22，读档接受 4–22；v4–v21 每个迁移路径对每个城市注入 `agriculture: 0` 与 `cityWorks: {}`，其中 4–18 仍按原顺序经过既有迁移链和扩城迁移；不得跳过或重写既有迁移语义。v22 缺少 `agriculture` / `cityWorks`、农业等级非整数或越界、冷却日期非法或晚于当前日期 MUST 整档拒绝；历史 `land` 非负整数范围不收紧。迁移与加载 MUST 保持其他数据、RNG、日志和通知不变；存读档及城市易主 MUST 保留发展冷却。
+- `22 -> 23` 迁移（最小俘虏字段与无所属人物表达，批准规格 `spec/diplomacy-remaining-gaps-21-07-to-21-10.md` §数据契约与迁移）：`version` 由 22 升 23，读档接受 4–23；对每名既存人物显式注入 `captive: null`，保留其余字段、顺序与状态，MUST NOT 推断旧档俘虏/浪人身份；v4–v22 全部既有链完成后再执行本迁移，不得跳过或重写旧迁移语义。v23 原生存档缺 `captive`、非法/悬挂的捕获势力、捕获城市或日期引用、未来日期、`captive.cityId` 与人物驻地不一致、非法非空 `factionId` 引用，或 `factionId: null` 身兼官职/势力君主/在途人物调动/出征主副将引用 MUST 整档拒绝；合法的空 `factionId` 只用于无所属人物。迁移后及每次加载重跑完整 v23 校验，拒绝保持当前状态不变且不得部分载入。迁移与加载 MUST NOT 改变 RNG、日志、通知、情报报告、资源或既有行为数据。本切片仅为基础设施，不实现任何玩法消费（撤离、俘虏动作、身份推导/权限、六类提议、停战、赠礼/劝降/借兵/断交与 UI 浪人显示均不在范围）。
+- `23 -> 24` 迁移（主动谍报，批准规格 `spec/active-scouting.md`）：`version` 由 23 升 24，读档接受 4–24；对 `saveVersion < 24` 显式注入 `scoutedRoads: []`，保留其余字段、顺序与状态，MUST NOT 推断旧档的谍报历史；v4–v23 全部既有链完成后再执行本迁移，不得跳过或重写旧迁移语义。v24 原生存档缺 `scoutedRoads`、非法势力/城市引用、端点非字典序或相等、`days` 非正整数或与 `liubiao196Roads` 权威天数不一致、`observedDate` 非法或晚于当前日期、键 `(observerFactionId, fromCityId, toCityId)` 重复或未排序 MUST 整档拒绝；情报报告 `source` 白名单扩为 `['own-city','adjacent-city','person-location','scouted']`。迁移与加载 MUST NOT 改变 RNG、日期、日志、通知、资源或既有行为数据；拒绝时保持当前状态不变。
 
 ## 6. 变更模板
 
@@ -291,3 +300,21 @@
 - 测试入口：`tests/liubiao196.test.ts`、`tests/liubiao196-ui.test.tsx`、参数生成器测试与 `e2e/mvp.spec.ts`。
 
 - 第二轮评审修正：发展表单主预览使用当前城市的 `getLiubiao196NextMonthCityProjection`，仅合法可升级时另用封顶目标等级调用同一 helper 展示假设收入；成功后与冷却、满级时不再把下次假设当实际。模拟、参数及迁移语义不变；焦点测试增加两项费用/资格/跨年冷却、太守 UI 与非默认 v21 全状态迁移断言，保留扩城路径。城防规则的独立冷却条款已恢复，但城防仍未实现。
+
+### 6.4 变更记录（22→23 俘虏字段与无所属人物基础设施切片）
+
+- 变更字段：`Person.captive`（`{ byFactionId; cityId; sinceDate } | null`，显式必填）、`Person.factionId` 由 `string` 扩为 `string | null`；`version` 22→23，读档接受 4–23。六类提议、停战、冷却与赠礼/劝降/借兵/断交等结构不在本切片范围。
+- 不变量影响：新增「`captive` 必须显式存在且为 null 或合法对象」「捕获势力/捕获城市/日期引用闭包且日期不晚于当前日」「俘虏驻地等于 `captive.cityId`」「`factionId: null` 仅用于无所属人物、`office` 为 `none`，且不得作为势力君主/太守/在途人物调动/出征主副将引用」「非空 `factionId` 必须引用现存势力」；拒绝保持资源、RNG、日志、通知、情报与既有行为数据不变；MUST NOT 把缺少字段当作未被俘的资格校验完成。
+- 迁移方案：22→23 显式注入 `captive: null`，4–22 先经既有链再注入；迁移后重跑完整 v23 校验；v23 缺字段或非法值整档拒绝且当前状态不变；不推断旧档身份，不存在自动回滚写回。
+- 测试覆盖：v22/v21/v4 迁移成功、v23 原生档往返、合法 `factionId: null` 往返、缺 `captive` / 非法 captive 引用与日期 / 未来日期 / 驻地不一致 / 非法非空 `factionId` / null 身兼引用整档拒绝、RNG/日期/日志/通知/情报/资源不变与既有命令结果回归；入口 `tests/liubiao196.test.ts` 的「v23 基础设施 TC-1~TC-6」。本切片仅为基础设施，MUST NOT 据此标 `21.13` / `21.06` / `21.05` §5.2 或剩余外交子任务完成。
+- 后续消费登记（21.05 §5.2 战斗占领撤离切片）：批准规格 `spec/city-fall-evacuation-21-05.md` 仅消费上述 v23 既有字段——撤离有目的地时只写 `cityId`（`factionId` / `office` / `captive` 保持原值），无城/不可达时写 `factionId=null`、`office='none'`、`captive` 保持显式 `null`，并最小化清空指向浪人的 `Faction.rulerPersonId` / `designatedHeirPersonId`、移除 `personTransfers` 与以其为持有者的活动野望；`playerPersonId` 与状态身份不变。**零新增字段、零 version 变更、零迁移变更、零加载校验结构变更**，v23 整档校验保持原样。
+- 后续消费登记（21.06 §5.3 被俘判定 + 释放 + 30 日届满切片）：批准规格 `spec/captive-detention-21-06.md` 同样仅消费上述 v23 既有字段——被俘时写 `captive={ byFactionId; cityId; sinceDate }`、`office='none'`、`factionId` 保持原势力、`cityId` 为俘获城；届满一般释放与死亡时清 `captive=null`、按 §5.2 目的地口径迁回或转浪人并复用 `clearFactionlessReferences`；被俘期间仅在太守/继承人/接替/顾问候选等可达选择点追加 `captive !== null` 排除。**零新增字段、零 version 变更、零迁移变更、零加载校验结构变更**，v23 整档校验保持原样；登用/处斩/索赎与 NPC 俘玩家专门分支不在本切片。
+- 后续消费登记（21.06 §5.3:142 索赎单一处置切片）：批准规格 `spec/ransom-captive-21-06.md` 仅扩展 `Liubiao196Command` 联合类型（命令层，非 state schema），消费 `Person.captive` / `Person.charisma` / `Person.factionId` 与双方 `Faction.resources.gold`——成功后原势力扣款、俘获方等额入账，被俘者按 G10 释放核心清 `captive=null` 并迁往 §5.2 目的地（无城/不可达转浪人并复用 `clearFactionlessReferences`），只追加一条索赎 log 与一条复用 `'release'` 的人物记忆。**零新增 state 字段、零 version 变更（保持 23）、零迁移变更、零加载校验结构变更**；`captive.cityId` / `sinceDate` 引用合法性仍按 v23 既有约束校验，索赎结果通过整档往返；登用/处斩与 NPC 俘玩家专门分支仍待。
+- 后续消费登记（21.06 §5.3:140 登用单一处置切片）：批准规格 `spec/draft-captive-21-06.md` 仅扩展 `Liubiao196Command` 联合类型（命令层，非 state schema），消费 v23 既有 `Person.captive` / `factionId` / `loyalty` / `office` / `cityId` 与 `PersonRelation.favor`，并写旧势力 `rulerPersonId`/`designatedHeirPersonId`、顶层 `designatedHeirPersonId`、`personTransfers`、`rulerAmbitions` 为 null/移除指向被登用者的记录（在途出征主副将引用按 §5 停止并报告）。成功写 `factionId=俘获方`、`loyalty=60`、`office='none'`、`cityId` 保持俘获城、`captive=null`、`status` 不变，指定关系 `favor −40`（trust 不变、clamp 0–100），只追加一条登用 log 与一条复用 `'recruitment'` 的人物记忆，不新增 eventType/通知 kind。**零新增 state 字段、零 version 变更（保持 23）、零迁移变更、零加载校验结构变更**；`captive.cityId` / `sinceDate` 引用合法性仍按 v23 既有约束校验，登用结果通过整档往返；处斩与 NPC 俘玩家专门分支仍待。
+
+### 6.5 变更记录（23→24 主动谍报切片，G13 / Increment-16）
+
+- 变更字段：`Liubiao196State.scoutedRoads`（`ScoutedRoad[]`，显式必填，初值 `[]`）、`Liubiao196IntelligenceReport.source` 联合新增 `'scouted'`；`version` 23→24，读档接受 4–24；新增 `scout-faction` 命令（命令层）与 `getLiubiao196ScoutPreview` / `getLiubiao196ScoutedRoadsForObserver` 派生入口（无持久化时效枚举）。
+- 不变量影响：道路记录引用闭包与端点字典序、`days` 与权威道路表一致且为正整数、`observedDate` 合法且不晚于当前日期、键 `(observerFactionId, fromCityId, toCityId)` 唯一且按观察者/from/to 排序；情报来源白名单扩为 `['own-city','adjacent-city','person-location','scouted']`。成功只改 `intelligenceReports` / `scoutedRoads` / `log`，失败原子拒绝且深度不变，不改 date/RNG/资源/城市/人物/势力/通知/记忆。
+- 迁移方案：23→24 显式注入 `scoutedRoads: []`，4–23 先经既有链再注入；迁移后重跑完整 v24 校验；v24 缺字段或非法值整档拒绝且当前状态不变；MUST NOT 推断旧档谍报历史。
+- 测试覆盖：`tests/liubiao196.test.ts` G13 TC-1–TC-8、TC-10 与 `tests/liubiao196-ui.test.tsx` G13 TC-9；v23→v24 迁移、v24 往返与非法数据拒绝、接壤/拒绝/可见城市不覆盖/道路写入排序时效、原子/确定性/只读、UI 预览/按钮/来源标签/道路列表。本切片 MUST NOT 据此标 `21.11` / `21.13` / `21.19` / `21.21` / `21.22` 或其它未完成缺口完成。

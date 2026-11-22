@@ -7,3 +7,5 @@ map-check.png
 .env
 .env.*
 !.env.example
+.workbuddy/
+test*/

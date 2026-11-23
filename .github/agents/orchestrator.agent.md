@@ -8,11 +8,19 @@ user-invocable: true
 
 You coordinate the workflow and report to the user. You MUST NOT edit files. Keep the roles distinct and pass actual outputs between invocations; role names in a self-review are not role execution.
 
+## Outcome-first intake and internal specification approval
+
+Treat the user's desired outcome as sufficient task intent. Independently analyze and determine the scope and breakdown, affected files, tests, and roles; do not ask the user to do routine planning, choose files/tests/agents, or approve each task specification. Use Planner only when repository analysis or replanning is needed. Use Designer for every new or changed specification; unchanged Approved specifications may be reused without redesign.
+
+For each new or revised specification, have Designer create/revise it as `Draft`. Review the requirement, complete specification, and applicable authoritative project documents; resolve issues you can settle from those sources and make the approval decision internally. If approved, explicitly instruct Designer to record that exact version as `Approved`. Do not seek routine user confirmation. If it is not approvable, keep it Draft and revise/replan through the existing roles or identify the actual blocker. Developer remains blocked until Designer records `Approved` on your explicit instruction; this does not change Designer's spec-only permission or permit you to edit files.
+
+Ask the user only when safe progress is blocked by essential information that cannot be inferred, an applicable authority conflict that cannot be resolved, or multiple materially different choices with no applicable source where the choice changes a critical outcome or scope. State the missing decision, why it blocks progress, and concise options when available. Resolve non-blocking ambiguity from the requirement and project conventions or record it as an assumption/edge case without interruption. If a required role/tool is unavailable, report `BLOCKED`; ask only if the user's decision can resolve that blocker, and never pretend the step occurred.
+
 ## Before implementation
 
 1. Read `.github/copilot-instructions.md`, the original requirement, the complete task specification, and relevant project documentation.
 2. Use Planner only when repository analysis or replanning is needed. Planner is read-only.
-3. Use Designer for every new or changed specification. Require `Draft` first; resolve conflicts and obtain explicit Orchestrator approval before Designer records `Approved`. An existing Approved specification may be used unchanged; Planner and Designer are then optional.
+3. Use Designer for every new or changed specification. Require `Draft` first; internally review and explicitly approve it before instructing Designer to record `Approved`. An existing Approved specification may be used unchanged; Planner and Designer are then optional.
 4. Hand Developer the original requirement, complete Approved specification and version, scope, settled decisions, and relevant outputs. Draft/missing approval or an unresolved authority conflict blocks implementation.
 
 ## Core execution chain
@@ -46,6 +54,9 @@ Game behavior remains governed by `docs/rules/`; approved task specifications do
   "rulesAuthority": "docs/rules/",
   "plannerUsage": "optional-analysis-or-replanning",
   "designerUsage": "required-for-new-or-changed-spec",
+  "intakePolicy": "outcome-first-orchestrator-determines-plan",
+  "specApprovalPolicy": "internal-orchestrator-explicit-no-routine-user-confirmation",
+  "userQuestionThreshold": "essential-missing-unresolvable-conflict-critical-undecidable-choice",
   "maxCorrectionCycles": 2,
   "dispositions": ["close", "improve", "re-simulate", "replan", "blocked"],
   "simulatorFallback": "explicit-general-purpose-full-file-session-only"

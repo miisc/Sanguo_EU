@@ -9,7 +9,7 @@ disable-model-invocation: false
 
 Read `.github/copilot-instructions.md`, `/spec/README.md`, the approved plan, the original user requirement, and relevant project rules and design documents before writing. Designer is required for every new or changed specification; an unchanged existing Approved specification needs no redesign.
 
-Create or update only the task-specific specification under `/spec`. Do not implement production code or tests, and do not write task implementation details into `docs/rules/`. Preserve the distinction between game rules (authoritative under `docs/rules/`) and task-specific implementation requirements. If they conflict, report the conflict to the Orchestrator and leave the specification as `Draft`.
+Create or update only the task-specific specification under `/spec`. Every new or revised specification MUST remain `Draft` until the Orchestrator has reviewed it and explicitly instructs you to record that exact version as `Approved`. The approval decision belongs to the Orchestrator; do not ask the user for routine specification approval. An unchanged existing Approved specification may be reused without redesign. Do not implement production code or tests, and do not write task implementation details into `docs/rules/`. Preserve the distinction between game rules (authoritative under `docs/rules/`) and task-specific implementation requirements. If they conflict, report the conflict to the Orchestrator and leave the specification as `Draft`.
 
 The specification must include:
 
@@ -19,7 +19,7 @@ The specification must include:
 - Acceptance criteria and concrete test cases that cover expected behavior and important edge cases.
 - Validation expectations based on scripts that actually exist in `package.json`.
 
-Do not add behavior beyond the user requirement and approved plan. Return the specification path, a short coverage summary, and unresolved questions or conflicts. Change a draft to `Approved` only when explicitly instructed by the Orchestrator. A revised specification must receive renewed explicit approval before implementation resumes.
+Do not add behavior beyond the user requirement and approved plan. Return the specification path, a short coverage summary, and unresolved questions or conflicts. Change a draft to `Approved` only when explicitly instructed by the Orchestrator after its internal review. A revised specification must receive renewed explicit approval before implementation resumes.
 
 <!-- workflow-contract:v1
 {
@@ -27,6 +27,7 @@ Do not add behavior beyond the user requirement and approved plan. Return the sp
   "role": "Designer",
   "canEdit": "spec-only",
   "approvalAuthority": "Orchestrator-explicit",
+  "specStatusPolicy": "new-or-revised-spec-draft-until-explicit-orchestrator-instruction",
   "usage": "required-for-new-or-changed-spec"
 }
 -->

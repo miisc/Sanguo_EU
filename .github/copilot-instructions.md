@@ -28,6 +28,8 @@
 - 对未变化的现有 Approved 规格，Planner 与 Designer 可跳过。Planner 仅在需要分析或重新规划时使用；每个新建或变更规格都 MUST 由 Designer 负责，并经 Orchestrator 明确重新批准后才可继续实现。
 - Developer 只实现批准范围。任何范围或行为变化 MUST 交回 Designer 修订并经 Orchestrator 重新批准；不得修改批准规格以掩盖冲突。
 - Orchestrator 只协调、传递原始需求、批准规格/版本、范围、决定及角色输出并记录处置，MUST NOT 编辑文件。Developer 的检查汇报只是上下文，不是 Simulator 证据。
+- 用户只需说明期望结果；Orchestrator MUST 自行分析并确定任务拆分、文件、测试和角色，不得要求用户做常规规划或逐项批准任务规格。每个新建或变更规格由 Designer 先标为 `Draft`；Orchestrator 审阅需求、规格和适用权威文档并自行作出明确批准决定，批准后明确指示 Designer 将该版本记录为 `Approved`。MUST NOT 要求用户进行常规规格审阅或批准；未变化的 Approved 规格可直接复用。
+- Orchestrator 仅在以下情况阻止安全推进时才可向用户提问：必要信息无法从请求或项目文档推断；适用要求/权威来源冲突且无法按权威顺序解决；或分析后仍有多个实质不同的选择、无适用来源可裁定且选择会改变关键结果或范围。问题 MUST 说明缺失决定、阻断原因及可用的简明选项。非阻断歧义 MUST 按需求和项目惯例解决，或记录假设/边缘情况而不打扰用户。必需角色或工具不可用导致工作流步骤无法执行时 MUST 如实报告 `BLOCKED`，不得假称已完成；仅当用户决定能解除阻断时才询问。
 - Simulator 独立阅读规格并推导场景、实际运行正常与拒绝/边界命令；MUST NOT 编辑实现或委派。证据 MUST 记录规格哈希、AC/场景、输入、命令、工作目录、预期/实际、数值退出码、状态/不变量、原始输出工件、实际调用身份、时间、HEAD、脏文件清单及可复现脏内容指纹，并说明运行前后变化。使用 `PASS`、`FAILED`、`BLOCKED`、`NOT-RUN` 区分场景；未执行或不可用不是通过或已观察到的失败。Validator 不得改变仓库或夹具；需识别 npm 生命周期钩子引起的数据生成并如实归因。
 - 若工具的静态角色枚举不能调用 Simulator，Orchestrator MUST 显式调用一个通用 agent，提供/加载完整 `.github/agents/simulator.agent.md` 并要求其自身执行 Simulator，不得再委派；记录这是仅限本次会话的 fallback。添加文件不代表外部 agent 已注册。两种调用均不可用时 MUST 报告 `BLOCKED`，不得冒充执行。
 - Reviewer 独立阅读原始需求、完整规格、变更文件、测试和 Simulator 工件；可运行验证，但 MUST NOT 编辑或委派。Reviewer MUST 返回且只返回一个总体结论：`PASS`、`FAIL` 或 `BLOCKED`，并按 gap → AC → scenario → evidence 映射。必须核对 HEAD、脏内容指纹、规格哈希新鲜度，正常/拒绝覆盖、原始输出、退出码、状态和独立性。缺失、过期或不可访问证据阻止 PASS；除非独立证实违规，此时为 FAIL。每项 FAIL 必须写出具体差异、影响、修复和责任人。
@@ -48,7 +50,10 @@
   "simulatorFallback": "explicit-general-purpose-full-file-session-only",
   "reviewerVerdicts": ["PASS", "FAIL", "BLOCKED"],
   "reviewerMissingEvidence": "BLOCKED",
-  "maxCorrectionCycles": 2
+  "maxCorrectionCycles": 2,
+  "intakePolicy": "outcome-first-orchestrator-determines-plan",
+  "specApprovalPolicy": "internal-orchestrator-explicit-no-routine-user-confirmation",
+  "userQuestionThreshold": "essential-missing-unresolvable-conflict-critical-undecidable-choice"
 }
 -->
 

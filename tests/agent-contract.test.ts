@@ -106,6 +106,50 @@ export function runRejectionContractGroup() {
     expected: 'explicit-Approved-only'
   }]);
 
+  const internalApprovalRemoved = cloneFiles(valid);
+  changeContract(internalApprovalRemoved, ROLE_PATHS.Orchestrator, contract => {
+    delete contract.specApprovalPolicy;
+  });
+  assertDiagnostics(internalApprovalRemoved as ContractFiles, [{
+    id: 'CONTRACT_FIELD_MISSING',
+    path: ROLE_PATHS.Orchestrator,
+    role: 'Orchestrator',
+    key: 'specApprovalPolicy',
+    expected: 'internal-orchestrator-explicit-no-routine-user-confirmation'
+  }]);
+
+  const blockerThresholdChanged = cloneFiles(valid);
+  changeContract(blockerThresholdChanged, ROOT_CONTRACT_PATH, contract => {
+    contract.userQuestionThreshold = 'ask-for-any-ambiguity';
+  });
+  assertDiagnostics(blockerThresholdChanged as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROOT_CONTRACT_PATH,
+    role: 'root',
+    key: 'userQuestionThreshold',
+    expected: 'essential-missing-unresolvable-conflict-critical-undecidable-choice',
+    actual: 'ask-for-any-ambiguity'
+  }, {
+    id: 'CROSS_FILE_VALUE_MISMATCH',
+    path: ROLE_PATHS.Orchestrator,
+    role: 'Orchestrator',
+    key: 'userQuestionThreshold',
+    expected: 'ask-for-any-ambiguity',
+    actual: 'essential-missing-unresolvable-conflict-critical-undecidable-choice'
+  }]);
+
+  const designerApprovalTriggerRemoved = cloneFiles(valid);
+  changeContract(designerApprovalTriggerRemoved, ROLE_PATHS.Designer, contract => {
+    delete contract.specStatusPolicy;
+  });
+  assertDiagnostics(designerApprovalTriggerRemoved as ContractFiles, [{
+    id: 'CONTRACT_FIELD_MISSING',
+    path: ROLE_PATHS.Designer,
+    role: 'Designer',
+    key: 'specStatusPolicy',
+    expected: 'new-or-revised-spec-draft-until-explicit-orchestrator-instruction'
+  }]);
+
   const reviewerBlockedRemoved = cloneFiles(valid);
   changeContract(reviewerBlockedRemoved, ROLE_PATHS.Reviewer, contract => {
     delete contract.missingEvidenceVerdict;

@@ -42,6 +42,9 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     orchestratorMayEdit: false,
     plannerUsage: 'optional-analysis-or-replanning',
     designerUsage: 'required-for-new-or-changed-spec',
+    intakePolicy: 'outcome-first-orchestrator-determines-plan',
+    specApprovalPolicy: 'internal-orchestrator-explicit-no-routine-user-confirmation',
+    userQuestionThreshold: 'essential-missing-unresolvable-conflict-critical-undecidable-choice',
     simulatorFallback: 'explicit-general-purpose-full-file-session-only',
     reviewerVerdicts: REVIEWER_VERDICTS,
     reviewerMissingEvidence: 'BLOCKED',
@@ -57,6 +60,9 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     rulesAuthority: 'docs/rules/',
     plannerUsage: 'optional-analysis-or-replanning',
     designerUsage: 'required-for-new-or-changed-spec',
+    intakePolicy: 'outcome-first-orchestrator-determines-plan',
+    specApprovalPolicy: 'internal-orchestrator-explicit-no-routine-user-confirmation',
+    userQuestionThreshold: 'essential-missing-unresolvable-conflict-critical-undecidable-choice',
     maxCorrectionCycles: 2,
     dispositions: ['close', 'improve', 're-simulate', 'replan', 'blocked'],
     simulatorFallback: 'explicit-general-purpose-full-file-session-only'
@@ -72,6 +78,7 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     role: 'Designer',
     canEdit: 'spec-only',
     approvalAuthority: 'Orchestrator-explicit',
+    specStatusPolicy: 'new-or-revised-spec-draft-until-explicit-orchestrator-instruction',
     usage: 'required-for-new-or-changed-spec'
   },
   [ROLE_PATHS.Developer]: {
@@ -150,6 +157,9 @@ const CROSS_FILE_FIELDS = [
   [ROOT_CONTRACT_PATH, 'implementationOwner', ROLE_PATHS.Developer, 'implementationOwner'],
   [ROOT_CONTRACT_PATH, 'plannerUsage', ROLE_PATHS.Orchestrator, 'plannerUsage'],
   [ROOT_CONTRACT_PATH, 'designerUsage', ROLE_PATHS.Orchestrator, 'designerUsage'],
+  [ROOT_CONTRACT_PATH, 'intakePolicy', ROLE_PATHS.Orchestrator, 'intakePolicy'],
+  [ROOT_CONTRACT_PATH, 'specApprovalPolicy', ROLE_PATHS.Orchestrator, 'specApprovalPolicy'],
+  [ROOT_CONTRACT_PATH, 'userQuestionThreshold', ROLE_PATHS.Orchestrator, 'userQuestionThreshold'],
   [ROOT_CONTRACT_PATH, 'simulatorFallback', ROLE_PATHS.Simulator, 'simulatorFallback'],
   [ROOT_CONTRACT_PATH, 'reviewerVerdicts', ROLE_PATHS.Reviewer, 'verdicts'],
   [ROOT_CONTRACT_PATH, 'reviewerMissingEvidence', ROLE_PATHS.Reviewer, 'missingEvidenceVerdict'],

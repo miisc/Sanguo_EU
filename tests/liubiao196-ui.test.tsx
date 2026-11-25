@@ -4,7 +4,7 @@ import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { createJianglingSelectionState } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, liubiao196Roads, liubiao196FortifyParams, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -2465,5 +2465,52 @@ test('21.17 TC-13：婚配候选过滤被俘目标，浪人同城对象可见且
       assert.match(panel.textContent ?? '', /浪人不可纳妾/);
     } finally { restore(); }
   }
+  cleanup();
+});
+
+test('21.07 TC-9 UI 六类发起入口与 helper 禁用态：两处入口、中文标签、点击派发、无承诺文案', () => {
+  const state = createLiubiao196State(196);
+  const snapshot = serializeLiubiao196State(state);
+  for (const action of liubiao196DiplomacyActions) {
+    const preview = getLiubiao196ProposalPreview(state, 'cao-cao', action);
+    assert.equal(preview.label, liubiao196DiplomacyActionLabel(action));
+  }
+  assert.match(getLiubiao196ProposalPreview(state, 'cao-cao', 'submission').disabledReason ?? '', /城池数/);
+  assert.equal(serializeLiubiao196State(state), snapshot);
+
+  cleanup();
+  render(<Liubiao196 />);
+  const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+  fireEvent.click(commands.getByRole('button', { name: '外交' }));
+  const list = screen.getByRole('dialog', { name: '刘表外交' });
+  fireEvent.click(within(list).getByRole('button', { name: '张绣' }));
+  const diplomacy = screen.getByRole('dialog', { name: '张绣外交' });
+  for (const label of ['求和', '结盟', '联姻', '停战', '劝降', '借兵']) {
+    assert.ok(within(diplomacy).getByRole('button', { name: `提出${label}` }));
+  }
+  const aidButton = within(diplomacy).getByRole('button', { name: '提出借兵' }) as HTMLButtonElement;
+  assert.equal(aidButton.disabled, true);
+  assert.match(aidButton.getAttribute('title') ?? '', /结盟条约/);
+  assert.match(diplomacy.textContent ?? '', /借兵：双方尚无结盟条约/);
+  assert.doesNotMatch(diplomacy.textContent ?? '', /会接受|生成条约|并入/);
+  fireEvent.click(within(diplomacy).getByRole('button', { name: '提出停战' }));
+  assert.ok(screen.getByRole('dialog', { name: '事件通知' }));
+  assert.ok(screen.getByText(/致张绣 · 停战 · 待对方回应 31日/, { selector: '.outliner-entry span' }));
+  cleanup();
+
+  cleanup();
+  render(<Liubiao196 />);
+  const map = within(screen.getByRole('region', { name: '天下九州战略地图' }));
+  fireEvent.click(map.getByRole('button', { name: '宛城' }));
+  const menu = screen.getByRole('dialog', { name: '宛城城市菜单' });
+  fireEvent.click(within(menu).getByRole('button', { name: '外交' }));
+  for (const label of ['求和', '结盟', '联姻', '停战', '劝降', '借兵']) {
+    assert.ok(within(menu).getByRole('button', { name: label }));
+  }
+  const aidInMenu = within(menu).getByRole('button', { name: '借兵' }) as HTMLButtonElement;
+  assert.equal(aidInMenu.disabled, true);
+  assert.match(aidInMenu.getAttribute('aria-description') ?? '', /结盟条约/);
+  assert.match(within(menu).getByRole('button', { name: '外交' }).getAttribute('aria-description') ?? '', /停战/);
+  assert.equal(serializeLiubiao196State(state), snapshot);
   cleanup();
 });

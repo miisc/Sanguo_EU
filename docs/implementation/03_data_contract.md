@@ -128,7 +128,7 @@
 
 | 字段 | 类型 | 约束 |
 |---|---|---|
-| `Proposal.action` | `'peace' \| 'alliance' \| 'marriage'` | 当前只实现求和 / 结盟 / 联姻；规则要求的停战 / 劝降 / 借兵类型尚未建模，见 `implementation/02_rule_map.md` §2 |
+| `Proposal.action` | `'peace' \| 'alliance' \| 'marriage' \| 'truce' \| 'submission' \| 'aid'` | 21.07 发起侧按 `rules/05_diplomacy.md` §1 扩为六类（求和 / 结盟 / 联姻 / 停战 / 劝降 / 借兵）；仅为字符串值域扩大，字段形状、version（24）与迁移链不变，旧三类存档仍合法；新三类「发起可用、回应按未实现拒绝」，见 `implementation/02_rule_map.md` §2 |
 | `Treaty.kind` | `'peace' \| 'alliance' \| 'marriage'` | 仅三种永久条约；停战另存为有期限协议，劝降与借兵不生成条约 |
 | `fromFactionId` / `toFactionId` | `string` | 均存在于 `factions` 且不相同 |
 | `Proposal.daysRemaining` | `number` | 整数，`0..31` |
@@ -165,7 +165,7 @@
 
 ### 2.8 规则要求但尚未完整建模的字段
 
-以下字段由 `rules/` 要求；其中 `training` / `civicWorks` / `trainingAtLaunch` 已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（见下表对应行与 §5–§6.2），`captive` 已按 v23 基础设施落地为显式字段与迁移、加载校验（见 §5、§6.4），21.06 最小切片已消费该字段（判定写入对象、届满一般释放与死亡清 `null`，零 schema/version 变化；处置命令与 NPC 俘玩家专门分支已实现，全面权限仍待 `21.13`），其余字段当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。本节 `:182` 为上一轮历史结论，保留不改。
+以下字段由 `rules/` 要求；其中 `training` / `civicWorks` / `trainingAtLaunch` 已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（见下表对应行与 §5–§6.2），`captive` 已按 v23 基础设施落地为显式字段与迁移、加载校验（见 §5、§6.4），21.06 最小切片已消费该字段（判定写入对象、届满一般释放与死亡清 `null`，零 schema/version 变化；处置命令与 NPC 俘玩家专门分支已实现，全面权限仍待 `21.13`），其余字段当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。本节 `:182` 为上一轮历史结论，保留不改。21.07 发起侧已把六类 `Proposal.action` 建模（仅扩字符串值域，零 schema/version/迁移）；§2.8 的 `truces`、`diplomacyCooldowns` 仍为未建模字段，新三类的接受判定、停战生效/到期与 30 日冷却仍待 `21.08`–`21.10`。
 
 | 字段 | 所属实体 | 类型 | 约束 | 规则来源 |
 |---|---|---|---|---|
@@ -212,7 +212,7 @@
 | `S-FACTION-RULE` | 势力 / 君主与继承 | `rulerPersonId`、`designatedHeirPersonId`；玩家势力另有顶层镜像；资源来自 `Faction.resources` | 死亡继承、指定继承与无君主边界见 `rules/08_character.md` §6；继承与无君主 NPC 停止已接入，`designate-heir` 当前统一拒绝，立嗣待实现；21.14 下野复用 `clearFactionlessReferences` 清理势力级/顶层 `designatedHeirPersonId` 与 `rulerAmbitions` 指向执行者，顶层 `rulerPersonId` 与 `ambition` 不变、不触发继承，零 schema/version（24）/迁移/校验结构变化；21.15 起兵/自立同一步追加 `rebel-{personId}` 势力（起兵 `wodao`/金=名望、粮=名望×2；自立沿用原 `doctrine`、金 500/粮 1000），执行者任新势力君主且顶层镜像同一步写入、不触发继承、不改 `ambition`/`rulerAmbitions`/`ambitionHistory`，零 schema/version/迁移/校验结构变化 |
 | `S-CAMPAIGN-LIFE` | 出征 / 生命周期 | `campaigns` 集合中存在表示在途，`remainingDays` 到期后结算并移除，无独立 `status`；出征编组按步/骑/水军三兵种记录，按兵种独立校验与原子扣减；`trainingAtLaunch` 发起快照已建模 | 发起 → 在途 → 战斗或友军入城 → 终止；在途撤军由 `recall-campaign` 纯命令移除实体并把存活三兵种返入出发城，不新增字段、不写人物字段、不耗 RNG（`rules/04_military.md` §1.2，U1 仅记 `log` 为 `[状态: 推断]` 知悉项）；路线与到达见 `rules/02_map.md` §4；`trainingAtLaunch` 发起快照已按用户授权标 `[状态: 推断]` 落地；§5.1 攻方全军覆没战死已实现（出征先移除再复用 `resolvePersonDeaths`，副将不升任主将、存活返出发城不带兵），§5.2 撤离仍待实现；21.14 下野资格沿用 `isPersonInTransit` 并把 `campaigns` 主/副将引用单列为 `campaign-reference` 原子拒绝，在途出征实体不被删改，零结构变化；21.15 起兵/自立「在途目标」仅计 `campaigns[].targetCityId`（`transfers[].targetCityId` 与 `armies[].cityId` 不计入），撤离人物若仍被在途出征主副将引用按 §5 停止并报告（整笔不落库），零结构变化 |
 | `S-TRANSFER-LIFE` | 调兵 / 人物调动 | `transfers` / `personTransfers` 中保存锁定 `route` 与 `remainingDays`，结算后移除；在途调兵按步/骑/水军三兵种记录，发起扣减与抵达入城逐兵种守恒 | 发起 → 在途 → 入城，人物死亡取消移动；`rules/02_map.md` §4、`rules/01_time.md` §4、`rules/08_character.md` §5；已接入，调兵执行者本人不因此移动 |
-| `S-DIP-PROPOSAL` | 外交提议 / 处理状态 | `Proposal.status: pending / withdrawn / expired / accepted / rejected` | 待回应 → 撤回/超期/接受/拒绝，终态不可再次回应；`rules/05_diplomacy.md` §2–§4；现有三类的第 7 日唯一回应与联姻接受判定已按规则修正（仅行为修正，字段/枚举/版本/迁移/加载校验均未变）；新增三类提议的回应分支仍待 `21.07`–`21.10` |
+| `S-DIP-PROPOSAL` | 外交提议 / 处理状态 | `Proposal.status: pending / withdrawn / expired / accepted / rejected`；`Proposal.action` 六类值域见 §2.5 | 待回应 → 撤回/超期/接受/拒绝，终态不可再次回应；`rules/05_diplomacy.md` §2–§4；现有三类的第 7 日唯一回应与联姻接受判定已按规则修正；21.07 发起侧已建模六类提议、发起前置（劝降目标 ≤1 城、借兵需生效盟约）、加载白名单与只读资格 helper（零 schema/version/迁移）；新三类第 7 日走既有 `accepted=false` 分支原子拒绝，属过渡安全而非回应实现；新三类接受判定待 `21.08`，停战与冷却待 `21.09`–`21.10` |
 | `S-DIP-TREATY` | 外交关系 / 条约、停战与冷却 | `treaties` 中存在表示条约有效；当前没有 `truces` 与外交冷却字段 | 接受生成、断交解除、势力并入清理，停战生效/到期；`rules/05_diplomacy.md` §5、§7–§11；扩展类型、停战与冷却待实现 |
 | `S-EVENT-LIFE` | 事件 / 检查与确认 | 历史记录 `unseen / triggered / missed`；荆州局势 `unseen / active / missed / ended`；随机记录 `pending / resolved`，选择后通知移除选项但保留结果 | 历史单次检查；随机待选择 → 已结算待确认 → 确认移除通知；`rules/07_events.md` §2–§4；已接入，随机无势力分支待实现 |
 | `S-AMB-LIFE` | 野望 / 进行与终止 | 当前野望 `active`，历史保留 `completed / failed`；非君主旧占位见 §2.7 | 生成 → 完成/失效 → 记录并接续；`rules/09_ambition.md` §2–§6；仅当前君主链完整接入 |

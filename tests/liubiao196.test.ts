@@ -5,6 +5,9 @@ import {
   deserializeLiubiao196State,
   getLiubiao196IntelligenceForObserver,
   getLiubiao196ScoutPreview,
+  getLiubiao196ProposalPreview,
+  liubiao196DiplomacyActions,
+  liubiao196DiplomacyActionLabel,
   getLiubiao196ScoutedRoadsForObserver,
   getLiubiao196VisibleCityIds,
   getLiubiao196AmbitionProgress,
@@ -55,7 +58,7 @@ import {
   getLiubiao196RiseInArmsPreview,
   getLiubiao196DeclareIndependencePreview
 } from '../src/simulation/liubiao196';
-import type { Liubiao196City, Liubiao196Command, Liubiao196Date, Liubiao196Faction, Liubiao196Notification, Liubiao196Office, Liubiao196Person, Liubiao196PersonRelation, Liubiao196State, Liubiao196Troops } from '../src/simulation/liubiao196';
+import type { Liubiao196City, Liubiao196Command, Liubiao196Date, Liubiao196DiplomacyAction, Liubiao196Faction, Liubiao196Notification, Liubiao196Office, Liubiao196Person, Liubiao196PersonRelation, Liubiao196State, Liubiao196Troops } from '../src/simulation/liubiao196';
 import { randomEventCatalog, type RandomEventDefinition } from '../src/simulation/eventCatalog';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { parseDomesticDevelopmentParameters, renderDomesticDevelopmentModule } from '../scripts/generate-domestic-development-params';
@@ -8470,5 +8473,227 @@ test('21.17 TC-14：v24 零 schema，成功往返深度相等且拒绝无可持�
   m21AssertAtomicReject(rejected, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/);
   assert.equal(serializeLiubiao196State(rejected), snapshot);
   assert.deepEqual(deserializeLiubiao196State(snapshot), rejected);
+});
+
+// ===== 21.07 发起侧最小切片：TC-1..TC-12（仅发起侧，回应判定/停战/冷却/并入属 21.08-21.10）=====
+function s07State(seed: number): Liubiao196State { return createLiubiao196State(seed); }
+function s07Propose(state: Liubiao196State, target: string, action: Liubiao196DiplomacyAction): Liubiao196State {
+  return applyLiubiao196Command(state, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: target, action });
+}
+function s07AssertReject(state: Liubiao196State, command: Liubiao196Command): void {
+  const before = serializeLiubiao196State(state);
+  assert.throws(() => applyLiubiao196Command(state, command));
+  assert.equal(serializeLiubiao196State(state), before);
+}
+function s07Advance(state: Liubiao196State, days: number): Liubiao196State {
+  return Array.from({ length: days }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), state);
+}
+function s07Ack(state: Liubiao196State, id: string): Liubiao196State {
+  return applyLiubiao196Command(state, { type: 'acknowledge-notification', notificationId: id });
+}
+function s07WithAlliance(state: Liubiao196State, target: string): Liubiao196State {
+  return { ...state, treaties: [...state.treaties, {
+    id: `s07-alliance-${target}`, fromFactionId: 'liu-biao', toFactionId: target,
+    kind: 'alliance' as const, formedDate: state.date
+  }] };
+}
+function s07PersonCore(state: Liubiao196State) {
+  return state.persons.map((person) => ({ ...person, nextMemorySequence: 0 }));
+}
+
+test('21.07 TC-1 六类提议各自成功发起：31日/字段/通知/日志/记忆/零副作用', () => {
+  const cases: ReadonlyArray<{ action: Liubiao196DiplomacyAction; target: string; seed: number }> = [
+    { action: 'peace', target: 'huang-zu', seed: 401 },
+    { action: 'alliance', target: 'huang-zu', seed: 402 },
+    { action: 'marriage', target: 'huang-zu', seed: 403 },
+    { action: 'truce', target: 'huang-zu', seed: 404 },
+    { action: 'submission', target: 'zhang-xiu', seed: 405 },
+    { action: 'aid', target: 'huang-zu', seed: 406 }
+  ];
+  for (const { action, target, seed } of cases) {
+    const base = action === 'aid' ? s07WithAlliance(s07State(seed), target) : s07State(seed);
+    const snapshot = serializeLiubiao196State(base);
+    const after = s07Propose(base, target, action);
+    assert.equal(serializeLiubiao196State(base), snapshot);
+    const proposal = after.proposals[after.proposals.length - 1]!;
+    assert.equal(proposal.action, action);
+    assert.equal(proposal.status, 'pending');
+    assert.equal(proposal.daysRemaining, 31);
+    assert.deepEqual(proposal.createdDate, base.date);
+    assert.deepEqual(proposal.expiresDate, { year: 196, month: 2, day: 1 });
+    assert.equal(proposal.fromFactionId, 'liu-biao');
+    assert.equal(proposal.toFactionId, target);
+    const label = liubiao196DiplomacyActionLabel(action);
+    assert.equal(after.notifications.filter((n) => n.id === `diplomacy-${proposal.id}` && n.pause === true && n.title.includes(label)).length, 1);
+    assert.equal(after.log.filter((line) => line === `外交提议：${proposal.id}`).length, 1);
+    assert.ok(after.personMemories.slice(base.personMemories.length).some((memory) => memory.eventType === 'proposal'));
+    for (const key of ['factions', 'cities', 'treaties'] as const) assert.deepEqual(after[key], base[key], key);
+    assert.deepEqual(after.date, base.date);
+    assert.equal(after.rngState, base.rngState);
+    assert.deepEqual(s07PersonCore(after), s07PersonCore(base));
+  }
+  assert.deepEqual(liubiao196DiplomacyActions, ['peace', 'alliance', 'marriage', 'truce', 'submission', 'aid']);
+});
+
+test('21.07 TC-2 劝降城数门槛：2城拒绝且状态深度不变，1城与0城成功', () => {
+  s07AssertReject(s07State(411), { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'submission' });
+  for (const [seed, target] of [[412, 'zhang-xiu'], [413, 'he-yi']] as const) {
+    const after = s07Propose(s07State(seed), target, 'submission');
+    assert.equal(after.proposals.at(-1)?.status, 'pending');
+    assert.equal(after.proposals.at(-1)?.action, 'submission');
+  }
+});
+
+test('21.07 TC-3 借兵盟约前置：无盟约/仅待回应结盟拒绝，生效结盟条约成功', () => {
+  const command: Liubiao196Command = { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', action: 'aid' };
+  s07AssertReject(s07State(414), command);
+  const pendingAlliance = s07Propose(s07State(415), 'huang-zu', 'alliance');
+  assert.equal(pendingAlliance.proposals.at(-1)?.status, 'pending');
+  s07AssertReject(pendingAlliance, command);
+  const after = s07Propose(s07WithAlliance(s07State(416), 'huang-zu'), 'huang-zu', 'aid');
+  assert.equal(after.proposals.at(-1)?.action, 'aid');
+});
+
+test('21.07 TC-4 发起权限与目标：非君主/NPC/自指/不存在目标拒绝且状态深度不变', () => {
+  const base = s07State(417);
+  s07AssertReject({ ...base, rulerPersonId: 'cai-mao' }, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', action: 'peace' });
+  s07AssertReject(base, { type: 'propose-diplomacy', fromFactionId: 'cao-cao', toFactionId: 'huang-zu', action: 'peace' });
+  s07AssertReject(base, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'liu-biao', action: 'peace' });
+  s07AssertReject(base, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'no-such-faction', action: 'peace' });
+});
+
+test('21.07 TC-5 同类去重与不同类共存', () => {
+  s07AssertReject(s07WithAlliance(s07State(418), 'huang-zu'), { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', action: 'alliance' });
+  const pending = s07Propose(s07State(419), 'huang-zu', 'marriage');
+  s07AssertReject(pending, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', action: 'marriage' });
+  const after = s07Propose(pending, 'huang-zu', 'truce');
+  assert.equal(after.proposals.length, pending.proposals.length + 1);
+  assert.equal(after.proposals.at(-1)?.action, 'truce');
+});
+
+test('21.07 TC-6 撤回：仅玩家君主撤回本方 pending，非君主/NPC/非本方/非pending拒绝', () => {
+  const state = s07Propose(s07State(420), 'huang-zu', 'peace');
+  const id = state.proposals.at(-1)!.id;
+  const withdrawn = applyLiubiao196Command(state, { type: 'withdraw-diplomacy', proposalId: id });
+  assert.equal(withdrawn.proposals.find((proposal) => proposal.id === id)?.status, 'withdrawn');
+  assert.equal(withdrawn.log.length, state.log.length + 1);
+  assert.deepEqual(withdrawn.treaties, state.treaties);
+  s07AssertReject({ ...state, rulerPersonId: 'cai-mao' }, { type: 'withdraw-diplomacy', proposalId: id });
+  const incoming = { ...s07State(421), proposals: [{ ...state.proposals.at(-1)!, id: 's07-incoming', fromFactionId: 'cao-cao', toFactionId: 'liu-biao', status: 'pending' as const }] };
+  s07AssertReject(incoming, { type: 'withdraw-diplomacy', proposalId: 's07-incoming' });
+  const notPending = { ...state, proposals: state.proposals.map((proposal) => proposal.id === id ? { ...proposal, status: 'withdrawn' as const } : proposal) };
+  s07AssertReject(notPending, { type: 'withdraw-diplomacy', proposalId: id });
+});
+
+test('21.07 TC-7 加载白名单：六类与旧三类存档通过、第七类 action 与第四类 Treaty.kind 拒绝', () => {
+  const states = liubiao196DiplomacyActions.map((action, index) => {
+    const base = action === 'aid' ? s07WithAlliance(s07State(430 + index), 'huang-zu') : s07State(430 + index);
+    return s07Propose(base, 'huang-zu', action);
+  });
+  for (const state of states) assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
+  const badAction = JSON.parse(serializeLiubiao196State(states[0]!));
+  badAction.proposals[0].action = 'surrender';
+  const snapshot = serializeLiubiao196State(states[0]!);
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(badAction)), /invalid state data/);
+  assert.equal(serializeLiubiao196State(states[0]!), snapshot);
+  const badTreaty = JSON.parse(serializeLiubiao196State(s07State(440)));
+  badTreaty.treaties = [{ id: 's07-bad-treaty', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', kind: 'truce', formedDate: { year: 196, month: 1, day: 1 } }];
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(badTreaty)), /invalid state data/);
+});
+
+test('21.07 TC-8 新三类第7日过渡安全：原子拒绝终态/正确标签/零副作用/v24整档合法', () => {
+  const labels: Readonly<Record<string, string>> = { truce: '停战', submission: '劝降', aid: '借兵' };
+  let seed = 450;
+  for (const action of ['truce', 'submission', 'aid'] as const) {
+    const target = 'huang-zu';
+    const base = action === 'aid' ? s07WithAlliance(s07State(seed++), target) : s07State(seed++);
+    let pending = s07Propose(base, target, action);
+    const id = pending.proposals.at(-1)!.id;
+    pending = s07Ack(pending, pending.notifications.at(-1)!.id);
+    const control = { ...pending, proposals: pending.proposals.map((proposal) => proposal.id === id ? { ...proposal, status: 'withdrawn' as const } : proposal) };
+    const resolved = s07Advance(pending, 7);
+    const controlResolved = s07Advance(control, 7);
+    assert.deepEqual(resolved.date, { year: 196, month: 1, day: 8 });
+    assert.equal(resolved.proposals.find((proposal) => proposal.id === id)?.status, 'rejected');
+    assert.equal(resolved.proposals.find((proposal) => proposal.id === id)?.daysRemaining, 24);
+    const notices = resolved.notifications.filter((notification) => notification.id === `diplomacy-response-${id}`);
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0]!.pause, true);
+    assert.match(notices[0]!.title, new RegExp(`${labels[action]}请求`));
+    assert.doesNotMatch(notices[0]!.title, /联姻/);
+    assert.equal(resolved.log.filter((line) => line.includes(`${labels[action]}请求`)).length, 1);
+    const controlIds = new Set(controlResolved.personMemories.map((memory) => memory.id));
+    const added = resolved.personMemories.filter((memory) => !controlIds.has(memory.id));
+    assert.ok(added.length > 0);
+    assert.equal(added.every((memory) => memory.eventType === 'proposal'), true);
+    for (const key of ['treaties', 'cities', 'factions', 'personRelations'] as const) assert.deepEqual(resolved[key], controlResolved[key], key);
+    assert.equal(resolved.rngState, controlResolved.rngState);
+    assert.equal((resolved as unknown as { truces?: unknown }).truces, undefined);
+    let next = s07Ack(resolved, notices[0]!.id);
+    next = s07Advance(next, 1);
+    assert.equal(next.notifications.filter((notification) => notification.id === `diplomacy-response-${id}`).length, 0);
+    assert.equal(next.proposals.find((proposal) => proposal.id === id)?.status, 'rejected');
+    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(resolved)), resolved);
+  }
+});
+
+test('21.07 TC-9 只读资格 helper：六类资格与中文原因从权威状态派生且不改状态', () => {
+  const state = s07State(460);
+  const snapshot = serializeLiubiao196State(state);
+  for (const action of liubiao196DiplomacyActions) {
+    const preview = getLiubiao196ProposalPreview(state, 'cao-cao', action);
+    assert.equal(preview.action, action);
+    assert.equal(preview.label, liubiao196DiplomacyActionLabel(action));
+    if (action === 'submission') assert.equal(preview.available, false);
+    if (action === 'aid') assert.equal(preview.disabledReason, '双方尚无结盟条约，无法借兵');
+  }
+  const allied = s07WithAlliance(state, 'cao-cao');
+  assert.equal(getLiubiao196ProposalPreview(allied, 'cao-cao', 'aid').available, true);
+  assert.equal(getLiubiao196ProposalPreview(state, 'missing', 'peace').disabledReason, '目标势力不存在');
+  assert.equal(getLiubiao196ProposalPreview(state, 'liu-biao', 'peace').disabledReason, '不能向己方势力发起外交提议');
+  assert.equal(getLiubiao196ProposalPreview({ ...state, rulerPersonId: 'cai-mao' }, 'cao-cao', 'peace').disabledReason, '仅势力君主可发起外交提议');
+  assert.equal(serializeLiubiao196State(state), snapshot);
+});
+
+test('21.07 TC-10 v24 往返零 schema：版本与字段集合不变，六类存档深度相等', () => {
+  const keys = Object.keys(s07State(461)).sort();
+  for (const [index, action] of liubiao196DiplomacyActions.entries()) {
+    const base = action === 'aid' ? s07WithAlliance(s07State(470 + index), 'huang-zu') : s07State(470 + index);
+    const proposed = s07Propose(base, 'huang-zu', action);
+    const restored = deserializeLiubiao196State(serializeLiubiao196State(proposed));
+    assert.deepEqual(restored, proposed);
+    assert.equal(restored.version, 24);
+    assert.deepEqual(Object.keys(restored).sort(), keys);
+  }
+});
+
+test('21.07 TC-11 六类发起零消耗：除提议/通知/日志/记忆外字段深度不变且通知暂停', () => {
+  for (const [index, action] of liubiao196DiplomacyActions.entries()) {
+    const base = action === 'aid' ? s07WithAlliance(s07State(480 + index), 'huang-zu') : s07State(480 + index);
+    const after = s07Propose(base, 'huang-zu', action);
+    for (const key of Object.keys(base) as Array<keyof Liubiao196State>) {
+      if (key === 'proposals' || key === 'notifications' || key === 'log' || key === 'personMemories' || key === 'persons') continue;
+      assert.deepEqual(after[key], base[key], `${action}:${String(key)}`);
+    }
+    const notice = after.notifications.at(-1)!;
+    assert.equal(notice.kind, 'diplomacy');
+    assert.equal(notice.pause, true);
+  }
+});
+
+test('21.07 TC-12 范围锁：NPC 外交顾问候选仍仅生成三类提议命令', () => {
+  const base = applyLiubiao196Command(createLiubiao196State(9), {
+    type: 'appoint', factionId: 'liu-biao', personId: 'kuai-yue', cityId: 'xiangyang', office: 'chief-of-staff'
+  });
+  const state = withReportAge(base, 'xuchang', 60);
+  const recommendation = recommendationFor(state, 'kuai-yue');
+  assert.equal(recommendation.actionId, 'A-DIP-001');
+  assert.equal(recommendation.command?.type, 'propose-diplomacy');
+  const allowed = ['peace', 'alliance', 'marriage'];
+  for (const item of getLiubiao196AdviserRecommendations(state, 'liu-biao')) {
+    if (item.command?.type !== 'propose-diplomacy') continue;
+    assert.equal(allowed.includes(item.command.action), true);
+    assert.equal(['truce', 'submission', 'aid'].includes(item.command.action), false);
+  }
 });
 

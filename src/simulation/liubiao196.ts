@@ -85,8 +85,17 @@ export type Liubiao196PersonTransfer = Readonly<{
   id: string; factionId: string; personId: string; fromCityId: string; targetCityId: string;
   route: readonly string[]; remainingDays: number;
 }>;
+// 21.07 发起侧：提议 action 由三类扩为权威六类（rules/05 §1）。仅扩字符串值域，零 state schema / version 变化。
+export const liubiao196DiplomacyActions = ['peace', 'alliance', 'marriage', 'truce', 'submission', 'aid'] as const;
+export type Liubiao196DiplomacyAction = (typeof liubiao196DiplomacyActions)[number];
+const liubiao196DiplomacyActionLabels: Readonly<Record<Liubiao196DiplomacyAction, string>> = {
+  peace: '求和', alliance: '结盟', marriage: '联姻', truce: '停战', submission: '劝降', aid: '借兵'
+};
+export function liubiao196DiplomacyActionLabel(action: Liubiao196DiplomacyAction): string {
+  return liubiao196DiplomacyActionLabels[action];
+}
 export type Liubiao196Proposal = Readonly<{
-  id: string; fromFactionId: string; toFactionId: string; action: 'alliance' | 'peace' | 'marriage'; daysRemaining: number;
+  id: string; fromFactionId: string; toFactionId: string; action: Liubiao196DiplomacyAction; daysRemaining: number;
   createdDate: Liubiao196Date; expiresDate: Liubiao196Date; status: 'pending' | 'withdrawn' | 'expired' | 'accepted' | 'rejected';
 }>;
 export type Liubiao196RecruitmentAllocation = Readonly<{ cityId: string; infantry: number; cavalry: number }>;
@@ -230,7 +239,7 @@ export type Liubiao196Command =
   // 21.15 起兵（浪人）/ 自立（武将）：均无参，执行者固定 state.playerPersonId（U1/U2，零 state schema 变化）。
   | Readonly<{ type: 'rise-in-arms' }>
   | Readonly<{ type: 'declare-independence' }>
-  | Readonly<{ type: 'propose-diplomacy'; fromFactionId: string; toFactionId: string; action: 'alliance' | 'peace' | 'marriage' }>
+  | Readonly<{ type: 'propose-diplomacy'; fromFactionId: string; toFactionId: string; action: Liubiao196DiplomacyAction }>
   | Readonly<{ type: 'withdraw-diplomacy'; proposalId: string }>
   | Readonly<{ type: 'respond-diplomacy'; proposalId: string; response: 'accept' | 'reject' }>
   | Readonly<{ type: 'acknowledge-notification'; notificationId: string }>
@@ -2859,11 +2868,14 @@ function resolveNpcDiplomacy(state: Liubiao196State): Liubiao196State {
       || (proposal.action === 'alliance' && recipient.doctrine !== 'badao')
     );
     const status = accepted ? 'accepted' : 'rejected';
-    const actionName = proposal.action === 'peace' ? '求和' : proposal.action === 'alliance' ? '结盟' : '联姻';
+    const actionName = liubiao196DiplomacyActionLabel(proposal.action);
     const decision = accepted ? '接受' : '拒绝';
-    const treaty: Liubiao196Treaty[] = accepted ? [{
+    // 21.07 FR-6/U3 过渡安全：仅有既有三类可生成条约（Treaty.kind 仍三类）；新三类永走 accepted=false，
+    // 由既有分支原子产生 rejected + 一条通知/日志 + 一条 'proposal' 记忆，零条约/停战/冷却/资源/并入。
+    const acceptedLegacyKind = accepted && (proposal.action === 'peace' || proposal.action === 'alliance' || proposal.action === 'marriage') ? proposal.action : null;
+    const treaty: Liubiao196Treaty[] = acceptedLegacyKind !== null ? [{
       id: `treaty-${proposal.id}`, fromFactionId: proposal.fromFactionId, toFactionId: proposal.toFactionId,
-      kind: proposal.action, formedDate: next.date
+      kind: acceptedLegacyKind, formedDate: next.date
     }] : [];
     const resolved: Liubiao196State = {
       ...next,
@@ -3727,8 +3739,13 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     if (state.treaties.some((treaty) => treaty.fromFactionId === sender.id && treaty.toFactionId === command.toFactionId && treaty.kind === command.action
       || treaty.fromFactionId === command.toFactionId && treaty.toFactionId === sender.id && treaty.kind === command.action)) fail('an equivalent diplomacy agreement is already active');
     if (state.proposals.some((proposal) => proposal.status === 'pending' && proposal.fromFactionId === sender.id && proposal.toFactionId === command.toFactionId && proposal.action === command.action)) fail('an equivalent diplomacy proposal is already pending');
+    // 21.07 FR-2：劝降仅目标城池数 ≤ 1；借兵仅双方已有生效的结盟条约（待回应提议不算）。
+    if (command.action === 'submission' && state.cities.filter((city) => city.ownerFactionId === command.toFactionId).length > 1) fail('submission requires the target faction to hold at most one city');
+    if (command.action === 'aid' && !state.treaties.some((treaty) => treaty.kind === 'alliance'
+      && ((treaty.fromFactionId === sender.id && treaty.toFactionId === command.toFactionId)
+        || (treaty.fromFactionId === command.toFactionId && treaty.toFactionId === sender.id)))) fail('aid requires an active alliance treaty between both factions');
     const proposal: Liubiao196Proposal = { id: `proposal-${state.log.length}`, fromFactionId: sender.id, toFactionId: command.toFactionId, action: command.action, daysRemaining: 31, createdDate: state.date, expiresDate: addDays(state.date, 31), status: 'pending' };
-    const actionName = command.action === 'peace' ? '求和' : command.action === 'alliance' ? '结盟' : '联姻';
+    const actionName = liubiao196DiplomacyActionLabel(command.action);
     const memoryState = recordPersonMemory(state, {
       actorPersonId: sender.rulerPersonId, targetPersonId: recipient.rulerPersonId, cityId: null, eventType: 'proposal'
     });
@@ -4142,6 +4159,31 @@ export function getLiubiao196ScoutPreview(state: Liubiao196State, factionId: str
     }))
     .sort((first, second) => first.fromCityId.localeCompare(second.fromCityId) || first.toCityId.localeCompare(second.toCityId));
   return { factionId, factionName, available: true, disabledReason: null, cityIds, roads };
+}
+
+// 21.07 FR-4/U6：六类发起资格只读预览，与 getLiubiao196ScoutPreview 同构。
+// 纯粹从权威状态派生资格与中文禁用原因；UI 仅渲染结果，不复制城数/盟约/去重等数值或规则副本。
+export type Liubiao196ProposalPreview = Readonly<{
+  action: Liubiao196DiplomacyAction; label: string; targetFactionId: string; targetFactionName: string;
+  available: boolean; disabledReason: string | null;
+}>;
+
+export function getLiubiao196ProposalPreview(state: Liubiao196State, targetFactionId: string, action: Liubiao196DiplomacyAction): Liubiao196ProposalPreview {
+  const target = state.factions.find((item) => item.id === targetFactionId);
+  const targetFactionName = target?.name ?? targetFactionId;
+  const label = liubiao196DiplomacyActionLabel(action);
+  const unavailable = (disabledReason: string): Liubiao196ProposalPreview => ({ action, label, targetFactionId, targetFactionName, available: false, disabledReason });
+  if (state.playerPersonId !== state.rulerPersonId) return unavailable('仅势力君主可发起外交提议');
+  if (!target) return unavailable('目标势力不存在');
+  if (targetFactionId === 'liu-biao') return unavailable('不能向己方势力发起外交提议');
+  if (state.treaties.some((treaty) => treaty.fromFactionId === 'liu-biao' && treaty.toFactionId === targetFactionId && treaty.kind === action
+    || treaty.fromFactionId === targetFactionId && treaty.toFactionId === 'liu-biao' && treaty.kind === action)) return unavailable('双方已有同类生效条约');
+  if (state.proposals.some((proposal) => proposal.status === 'pending' && proposal.fromFactionId === 'liu-biao' && proposal.toFactionId === targetFactionId && proposal.action === action)) return unavailable('已有同类待回应提议');
+  if (action === 'submission' && state.cities.filter((city) => city.ownerFactionId === targetFactionId).length > 1) return unavailable('目标势力城池数超过 1，无法劝降');
+  if (action === 'aid' && !state.treaties.some((treaty) => treaty.kind === 'alliance'
+    && ((treaty.fromFactionId === 'liu-biao' && treaty.toFactionId === targetFactionId)
+      || (treaty.fromFactionId === targetFactionId && treaty.toFactionId === 'liu-biao')))) return unavailable('双方尚无结盟条约，无法借兵');
+  return { action, label, targetFactionId, targetFactionName, available: true, disabledReason: null };
 }
 
 export type Liubiao196ScoutedRoadView = Readonly<{
@@ -4783,7 +4825,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   for (const entry of savedProposals) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || proposalIds.has(entry.id)) invalid();
     if (typeof entry.fromFactionId !== 'string' || !factionIds.has(entry.fromFactionId) || typeof entry.toFactionId !== 'string' || !factionIds.has(entry.toFactionId)) invalid();
-    if (!['alliance', 'peace', 'marriage'].includes(String(entry.action)) || !['pending', 'withdrawn', 'expired', 'accepted', 'rejected'].includes(String(entry.status))) invalid();
+    if (!(liubiao196DiplomacyActions as readonly string[]).includes(String(entry.action)) || !['pending', 'withdrawn', 'expired', 'accepted', 'rejected'].includes(String(entry.status))) invalid();
     if (!isValidDate(entry.createdDate) || !isValidDate(entry.expiresDate)) invalid();
     const expectedExpiry = addDays(entry.createdDate, 31);
     if (entry.expiresDate.year !== expectedExpiry.year || entry.expiresDate.month !== expectedExpiry.month || entry.expiresDate.day !== expectedExpiry.day) invalid();
@@ -4794,8 +4836,10 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     if (currentOrdinal < createdOrdinal) invalid();
     if (entry.status === 'pending' && (entry.daysRemaining !== expiresOrdinal - currentOrdinal || entry.daysRemaining <= 0)) invalid();
     if (entry.status === 'expired' && currentOrdinal < expiresOrdinal) invalid();
-    if (entry.status === 'accepted' && (entry.fromFactionId === 'liu-biao' || entry.toFactionId !== 'liu-biao')) invalid();
-    if (entry.status === 'rejected' && (entry.fromFactionId === 'liu-biao' || entry.toFactionId !== 'liu-biao')) invalid();
+    // 21.07 FR-3/FR-6：玩家发起的提议由 NPC 在第 7 日结算为 accepted/rejected（合法 v24 状态），必须能存读往返。
+    // 仅拒绝「两端同为玩家势力或同为非玩家势力」的结算记录；原有对伪造外来结算的拒绝全部保留，零放松。
+    const settledProposal = entry.status === 'accepted' || entry.status === 'rejected';
+    if (settledProposal && (entry.fromFactionId === 'liu-biao') === (entry.toFactionId === 'liu-biao')) invalid();
     proposalIds.add(entry.id);
   }
 

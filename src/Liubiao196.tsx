@@ -11,6 +11,9 @@ import {
   getLiubiao196AdviserRecommendations,
   getLiubiao196IntelligenceForObserver,
   getLiubiao196ScoutPreview,
+  getLiubiao196ProposalPreview,
+  liubiao196DiplomacyActions,
+  liubiao196DiplomacyActionLabel,
   getLiubiao196ScoutedRoadsForObserver,
   getLiubiao196FriendlyRoute,
   getLiubiao196CityYields,
@@ -50,7 +53,8 @@ import {
   type Liubiao196Office,
   type Liubiao196PersonMemory,
   type Liubiao196Region,
-  type Liubiao196State
+  type Liubiao196State,
+  type Liubiao196DiplomacyAction
 } from './simulation/liubiao196';
 import { domesticDevelopmentParams } from './simulation/generated/domesticDevelopmentParams';
 
@@ -180,7 +184,7 @@ export default function Liubiao196() {
   const [militaryAction, setMilitaryAction] = useState<'recruit' | 'campaign' | 'transfer'>('campaign');
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [cityMenu, setCityMenu] = useState<{ cityId: string; x: number; y: number; category: 'internal' | 'military' | 'diplomacy' | null } | null>(null);
-  const [diplomacyAction, setDiplomacyAction] = useState<'peace' | 'alliance' | 'marriage' | null>(null);
+  const [diplomacyAction, setDiplomacyAction] = useState<Liubiao196DiplomacyAction | null>(null);
   const cityMenuRef = useRef<HTMLDivElement>(null);
   const cityMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [musterCavalrySharePercent, setMusterCavalrySharePercent] = useState(0);
@@ -782,8 +786,8 @@ export default function Liubiao196() {
     setActionModal(category);
     if (category === 'internal' && ['appoint', 'move-person', 'train-troops', 'develop-commerce', 'develop-agriculture', 'fortify-city'].includes(action)) setInternalAction(action as typeof internalAction);
     if (category === 'military' && (action === 'recruit' || action === 'campaign' || action === 'transfer')) setMilitaryAction(action);
-    if (category === 'diplomacy' && (action === 'peace' || action === 'alliance' || action === 'marriage')) {
-      setDiplomacyAction(action);
+    if (category === 'diplomacy' && (liubiao196DiplomacyActions as readonly string[]).includes(action)) {
+      setDiplomacyAction(action as Liubiao196DiplomacyAction);
       setSelectedFactionId(city.ownerFactionId);
     } else setDiplomacyAction(null);
     setCityMenu(null);
@@ -1124,10 +1128,16 @@ export default function Liubiao196() {
           {actionModal === 'diplomacy' && <ActionDialog title={`${selectedFaction.name}外交`} docked={commandMode !== null} onClose={closeCommands}>
             {selectedFaction.id === player.id ? <div className="panel-target-list">{state.factions.filter((faction) => faction.id !== player.id && currentlyKnownFactionIds.has(faction.id)).map((faction) => <button type="button" key={faction.id} onClick={() => setSelectedFactionId(faction.id)}><i style={{ backgroundColor: factionColor[faction.id] }} />{faction.name}<span aria-hidden="true">›</span></button>)}</div> : <>
               <button className="province-action" type="button" onClick={() => setSelectedFactionId(player.id)}>选择其他势力</button>
-              {(['peace', 'alliance', 'marriage'] as const).filter((action) => !diplomacyAction || action === diplomacyAction).map((action) => <button className="province-action" key={action} type="button" onClick={() => {
-                if (dispatch({ type: 'propose-diplomacy', fromFactionId: player.id, toFactionId: selectedFaction.id, action },
-                  { text: `已向${selectedFaction.name}${action === 'peace' ? '提出求和' : action === 'alliance' ? '提出结盟' : '提出联姻'}，回复见右侧“外交文书”。` })) closeCommands();
-              }}>{action === 'peace' ? '提出求和' : action === 'alliance' ? '提出结盟' : '提出联姻'}</button>)}
+              {liubiao196DiplomacyActions.filter((action) => !diplomacyAction || action === diplomacyAction).map((action) => {
+                const preview = getLiubiao196ProposalPreview(state, selectedFaction.id, action);
+                return <Fragment key={action}>
+                  <button className="province-action" type="button" disabled={!preview.available} title={preview.disabledReason ?? `向${selectedFaction.name}提出${preview.label}`} aria-description={preview.disabledReason ?? undefined} onClick={() => {
+                    if (dispatch({ type: 'propose-diplomacy', fromFactionId: player.id, toFactionId: selectedFaction.id, action },
+                      { text: `已向${selectedFaction.name}提出${preview.label}，回复见右侧“外交文书”。` })) closeCommands();
+                  }}>提出{preview.label}</button>
+                  {!preview.available && <span className="disabled-reason">{preview.label}：{preview.disabledReason}</span>}
+                </Fragment>;
+              })}
             </>}
             <p className="command-modal-status" role="status">{message}</p>
           </ActionDialog>}
@@ -1638,7 +1648,7 @@ export default function Liubiao196() {
                 const incoming = proposal.toFactionId === player.id;
                 const otherFactionId = incoming ? proposal.fromFactionId : proposal.toFactionId;
                 const otherName = state.factions.find((faction) => faction.id === otherFactionId)?.name ?? otherFactionId;
-                const actionName = proposal.action === 'peace' ? '求和' : proposal.action === 'alliance' ? '结盟' : '联姻';
+                const actionName = liubiao196DiplomacyActionLabel(proposal.action);
                 const statusName = proposal.status === 'pending' ? `${incoming ? '待我方回应' : '待对方回应'} ${proposal.daysRemaining}日`
                   : proposal.status === 'withdrawn' ? '已撤回'
                     : proposal.status === 'expired' ? '已过期'
@@ -1663,13 +1673,18 @@ export default function Liubiao196() {
           const categories = [
             { id: 'internal', label: '内政', description: '任命 · 调动人物' },
             { id: 'military', label: '军事', description: '征兵 · 出征 · 调兵' },
-            { id: 'diplomacy', label: '外交', description: '求和 · 结盟 · 联姻' }
+            { id: 'diplomacy', label: '外交', description: liubiao196DiplomacyActions.map((action) => liubiao196DiplomacyActionLabel(action)).join(' · ') }
           ] as const;
           const actions = cityMenu.category === 'internal'
             ? [{ id: 'appoint', label: '任命太守', hint: '选择本城任职人物' }, { id: 'move-person', label: '调动人物', hint: '选择人物与己方目的城' }, { id: 'develop-commerce', label: '发展商业', hint: '提升商业等级与月金预览' }, { id: 'develop-agriculture', label: '发展农业', hint: '提升农业等级与月粮预览' }, { id: 'fortify-city', label: '修筑城防', hint: '提升本城城防，耗费钱粮' }]
             : cityMenu.category === 'military'
               ? [{ id: 'recruit', label: '征兵', hint: '滑条分配兵额，预览钱粮消耗' }, { id: 'campaign', label: '出征', hint: '从本城编组，再在地图选敌城' }, { id: 'transfer', label: '调兵', hint: '从本城调出，选择友军目的城' }]
-              : [{ id: 'peace', label: '求和', hint: '提出求和，等待对方回应' }, { id: 'alliance', label: '结盟', hint: '提出结盟，等待对方回应' }, { id: 'marriage', label: '联姻', hint: '提出联姻，等待对方回应' }];
+              : liubiao196DiplomacyActions.map((action) => {
+                const label = liubiao196DiplomacyActionLabel(action);
+                if (city.ownerFactionId === player.id) return { id: action, label, hint: `提出${label}，下一步选择外交对象` };
+                const preview = getLiubiao196ProposalPreview(state, city.ownerFactionId, action);
+                return { id: action, label, hint: preview.available ? `提出${label}，等待对方回应` : `${label}不可用：${preview.disabledReason}` };
+              });
           const cityDevOfficers = city.ownerFactionId === player.id && city.intelligence.status === 'current' ? getLiubiao196DevelopmentOfficers(state, player.id, city.id) : [];
           const governorDevelopmentAccess = cityDevOfficers.some((officer) => officer.id === playerCharacter.id);
           const lockReason = cityMenu.category === 'internal' && governorDevelopmentAccess ? null : commandLockReason ?? (city.intelligence.status !== 'current' ? '情报不足，无法在此城发布指令。'
@@ -1708,7 +1723,7 @@ export default function Liubiao196() {
                   <button className="city-command-back" type="button" onClick={() => setCityMenu({ ...cityMenu, category: null })}>‹ 返回分类</button>
                   {lockReason && <p className="disabled-reason" role="status">{lockReason}</p>}
                   {!lockReason && cityMenu.category === 'diplomacy' && <p>外交对象：{city.ownerFactionId === player.id ? '下一步选择其他势力' : state.factions.find((faction) => faction.id === city.ownerFactionId)?.name}</p>}
-                  {actions.map((action) => <button key={action.id} type="button" aria-label={action.label} aria-description={action.hint} disabled={lockReason !== null || cityMenu.category === 'internal' && !canIssueCommands && !action.id.startsWith('develop-') && action.id !== 'fortify-city'} onClick={() => { if (cityMenu.category) { if (action.id === 'develop-commerce' || action.id === 'develop-agriculture') setInternalAction(action.id); if (action.id === 'fortify-city') setInternalAction('fortify-city'); openCityAction(cityMenu.category, action.id); } }}>
+                  {actions.map((action) => <button key={action.id} type="button" aria-label={action.label} aria-description={action.hint} disabled={lockReason !== null || cityMenu.category === 'internal' && !canIssueCommands && !action.id.startsWith('develop-') && action.id !== 'fortify-city' || cityMenu.category === 'diplomacy' && city.ownerFactionId !== player.id && !getLiubiao196ProposalPreview(state, city.ownerFactionId, action.id as Liubiao196DiplomacyAction).available} onClick={() => { if (cityMenu.category) { if (action.id === 'develop-commerce' || action.id === 'develop-agriculture') setInternalAction(action.id); if (action.id === 'fortify-city') setInternalAction('fortify-city'); openCityAction(cityMenu.category, action.id); } }}>
                     <strong>{action.label}</strong><small>{action.hint}</small>
                   </button>)}
               </div>}

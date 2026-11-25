@@ -36,6 +36,13 @@ import {
   liubiao196FortifyParams,
   getLiubiao196RansomPreview,
   getLiubiao196DraftPreview,
+  getLiubiao196ExecutePreview,
+  getLiubiao196PayRansomPreview,
+  getLiubiao196PersonIdentity,
+  getLiubiao196ServePreview,
+  getLiubiao196RetirePreview,
+  getLiubiao196RiseInArmsPreview,
+  getLiubiao196DeclareIndependencePreview,
   planLiubiao196Recruitment,
   serializeLiubiao196State,
   type Liubiao196Command,
@@ -210,6 +217,34 @@ export default function Liubiao196() {
       setMessage(error instanceof Error ? error.message.replace('Liubiao 196 command failed: ', '操作失败：') : '操作失败。');
       return false;
     }
+  };
+
+  // 21.15 起兵/自立最小入口：仅玩家本人按身份显示；全部数值来自模拟侧权威预览，UI 不复制阈值/治安/城数/守军/好感公式。
+  const politicalActionForms = (personName: string) => {
+    const identity = getLiubiao196PersonIdentity(state, state.playerPersonId);
+    if (identity === 'ronin') {
+      const preview = getLiubiao196RiseInArmsPreview(state);
+      return <form className="panel-form" onSubmit={(event) => {
+        event.preventDefault();
+        dispatch({ type: 'rise-in-arms' }, { text: `已为${personName}起兵。` });
+      }}>
+        <span>{`起兵：目标势力 ${preview.factionName} · 所在城 ${preview.homeCityName ?? '未知'} · 名望 ${preview.reputation} / ${preview.reputationThreshold} · 治安 ${preview.publicOrder ?? '未知'} / ${preview.publicOrderThreshold}（含荆州局势口径）${preview.campaignTargeting ? ' · 所在城为在途出征目标' : ''}${preview.garrisonBefore ? ` · 城守军 固定 ${preview.garrisonBefore.fixedGarrison} / 可调 ${preview.garrisonBefore.total} → 固定 0 / 可调 ${preview.garrisonAfter.total}` : ''} · 新势力金 ${preview.resourcesAfter.gold}/粮 ${preview.resourcesAfter.food}${preview.skipFavorChange ? ' · 原君主好感变更跳过' : ` · 原君主好感 ${preview.currentFavor} → ${preview.resultFavor}（${preview.favorDelta}）`}`}</span>
+        <button className="province-action" type="submit" disabled={!preview.available}>起兵</button>
+        {preview.disabledMessage && <span className="city-province-note">{preview.disabledMessage}</span>}
+      </form>;
+    }
+    if (identity === 'officer') {
+      const preview = getLiubiao196DeclareIndependencePreview(state);
+      return <form className="panel-form" onSubmit={(event) => {
+        event.preventDefault();
+        dispatch({ type: 'declare-independence' }, { text: `已为${personName}自立。` });
+      }}>
+        <span>{`自立：目标势力 ${preview.factionName} · 太守城 ${preview.homeCityName ?? '未知'} · 名望 ${preview.reputation} / ${preview.reputationThreshold} · 原势力城数 ${preview.cityCount} / ${preview.cityCountThreshold} · 方针沿用 ${preview.doctrine ?? '未知'}${preview.campaignTargeting ? ' · 太守城为在途出征目标' : ''}${preview.garrisonBefore ? ` · 守军保留 固定 ${preview.garrisonBefore.fixedGarrison} / 可调 ${preview.garrisonBefore.total}` : ''} · 新势力金 ${preview.resourcesAfter.gold}/粮 ${preview.resourcesAfter.food}${preview.skipFavorChange ? ' · 原君主好感变更跳过' : ` · 原君主好感 ${preview.currentFavor} → ${preview.resultFavor}（${preview.favorDelta}）`}`}</span>
+        <button className="province-action" type="submit" disabled={!preview.available}>自立</button>
+        {preview.disabledMessage && <span className="city-province-note">{preview.disabledMessage}</span>}
+      </form>;
+    }
+    return null;
   };
 
   const visibleNotification = state.notifications.find((notification) => isLiubiao196PlayerNotification(state, notification));
@@ -1326,12 +1361,94 @@ export default function Liubiao196() {
                       {preview.disabledReason && <span className="city-province-note">{preview.disabledReason}</span>}
                     </form>;
                   })()}
+                  {/* UI-MIL-004 处斩最小入口：死亡/好感对象与继位提示由模拟侧权威状态派生，UI 不复制公式、不绕过权限检查。 */}
+                  {person.captive !== null && person.captive.byFactionId === player.id && (() => {
+                    const preview = getLiubiao196ExecutePreview(state, player.id, person.id);
+                    return <form className="panel-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      dispatch({ type: 'execute-captive', factionId: player.id, personId: person.id }, { text: `已处斩${person.name}。` });
+                    }}>
+                      <span>被俘 · 处斩：{preview.targetName ?? person.name}将死亡 · 原势力其余{preview.affectedCount}人对{preview.capturingFactionName ?? '俘获方'}君主好感各 {preview.favorDelta}
+                        {preview.favorChanges.length > 0 ? `（${preview.favorChanges.map((change) => `${change.personName} ${change.currentFavor}→${change.resultFavor}`).join('、')}）` : ''}
+                        {preview.successionHint ? ` · ${preview.successionHint}` : ''}</span>
+                      <button className="province-action" type="submit" disabled={!preview.available}>处斩</button>
+                      {preview.disabledReason && <span className="city-province-note">{preview.disabledReason}</span>}
+                    </form>;
+                  })()}
+                  {/* UI-MIL-004 缴纳赎金最小入口（NPC 俘玩家）：金额/库存/届满日期由模拟侧权威预览派生，UI 不复制公式、不绕过权限检查。 */}
+                  {person.id === state.playerPersonId && person.captive !== null && person.captive.byFactionId !== player.id && (() => {
+                    const preview = getLiubiao196PayRansomPreview(state);
+                    return <form className="panel-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      dispatch({ type: 'pay-ransom' }, { text: `已为${person.name}缴纳赎金。` });
+                    }}>
+                      <span>被俘 · 缴纳赎金 {preview.amount.toLocaleString()} 金（{preview.capturerFactionName ?? '俘获方'}俘获，原势力{preview.payerFactionName ?? '未知'}支付，现有 {(preview.payerGold ?? 0).toLocaleString()} 金）
+                        {preview.destinationName ? ` · 释放至${preview.destinationName}` : ' · 无可达目的地将转浪人'}
+                        {preview.expiryDate ? ` · 届满 ${preview.expiryDate.year}年${preview.expiryDate.month}月${preview.expiryDate.day}日` : ''}</span>
+                      <button className="province-action" type="submit" disabled={!preview.available}>缴纳赎金（{preview.amount.toLocaleString()} 金）</button>
+                      {preview.disabledReason && <span className="city-province-note">{preview.disabledReason}</span>}
+                    </form>;
+                  })()}
+                  {/* 21.13/21.14 仕官/下野最小入口：仅玩家本人按身份显示，资格/阈值/好感/名望全部取自模拟侧权威预览，UI 不复制公式。 */}
+                  {person.id === state.playerPersonId && (() => {
+                    const identity = getLiubiao196PersonIdentity(state, person.id);
+                    if (identity !== 'ronin' && identity !== 'officer') return null;
+                    if (identity === 'ronin') {
+                      const servePreview = getLiubiao196ServePreview(state);
+                      return <form className="panel-form" onSubmit={(event) => {
+                        event.preventDefault();
+                        dispatch({ type: 'serve-faction' }, { text: `已为${person.name}办理仕官。` });
+                      }}>
+                        <span>仕官：目标 {servePreview.targetFactionName ?? '未知'} · 君主 {servePreview.lordName ?? '无'} · 君主好感 {servePreview.currentFavor} / {servePreview.favorThreshold} · 名望 {servePreview.reputation} / {servePreview.reputationThreshold} · 成功后忠诚 {servePreview.loyalty}</span>
+                        <button className="province-action" type="submit" disabled={!servePreview.available}>仕官</button>
+                        {servePreview.disabledMessage && <span className="city-province-note">{servePreview.disabledMessage}</span>}
+                      </form>;
+                    }
+                    const retirePreview = getLiubiao196RetirePreview(state);
+                    return <form className="panel-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      dispatch({ type: 'retire-from-faction' }, { text: `已为${person.name}办理下野。` });
+                    }}>
+                      <span>下野：原势力 {retirePreview.originalFactionName ?? '未知'} · 原君主好感 {retirePreview.currentFavor ?? '无'} → {retirePreview.resultFavor ?? '无'}（{retirePreview.favorDelta}） · 名望 {retirePreview.currentReputation} → {retirePreview.resultReputation}（{retirePreview.reputationDelta}） · 驻地不变</span>
+                      <button className="province-action" type="submit" disabled={!retirePreview.available}>下野</button>
+                      {retirePreview.disabledMessage && <span className="city-province-note">{retirePreview.disabledMessage}</span>}
+                    </form>;
+                  })()}
+                  {/* 21.15 起兵/自立：仅玩家本人按身份显示，资格/阈值/治安/城数/守军/好感全取自权威预览。 */}
+                  {person.id === state.playerPersonId && politicalActionForms(person.name)}
                 </li>)}</ul> : <p className="city-province-note">暂无驻守人物。</p>}
               </details>
               {selectedCity.id === playerCharacter.cityId && <details className="panel-group" open>
                 <summary>人物详情与家庭</summary>
                 <p className="city-province-note">{playerCharacter.name} · {getLiubiao196PersonAge(playerCharacter, state.date)}岁 · {playerCharacter.health === 'healthy' ? '健康' : playerCharacter.health === 'ill' ? '患病' : '重病'}{playerCharacter.spouseId ? ` · 配偶 ${state.persons.find((person) => person.id === playerCharacter.spouseId)?.name ?? playerCharacter.spouseId}` : ' · 未婚'}</p>
                 <p className="city-province-note">子女：{familyChildren.length}</p>
+                {/* 21.13/21.14：在途玩家不在驻守列表内时，仍在本区块显示同一权威预览与禁用原因。 */}
+                {!selectedCityOfficers.some((officer) => officer.id === playerCharacter.id) && (() => {
+                  const identity = getLiubiao196PersonIdentity(state, playerCharacter.id);
+                  if (identity !== 'ronin' && identity !== 'officer') return null;
+                  if (identity === 'ronin') {
+                    const servePreview = getLiubiao196ServePreview(state);
+                    return <form className="panel-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      dispatch({ type: 'serve-faction' }, { text: `已为${playerCharacter.name}办理仕官。` });
+                    }}>
+                      <span>仕官：目标 {servePreview.targetFactionName ?? '未知'} · 君主 {servePreview.lordName ?? '无'} · 君主好感 {servePreview.currentFavor} / {servePreview.favorThreshold} · 名望 {servePreview.reputation} / {servePreview.reputationThreshold} · 成功后忠诚 {servePreview.loyalty}</span>
+                      <button className="province-action" type="submit" disabled={!servePreview.available}>仕官</button>
+                      {servePreview.disabledMessage && <span className="city-province-note">{servePreview.disabledMessage}</span>}
+                    </form>;
+                  }
+                  const retirePreview = getLiubiao196RetirePreview(state);
+                  return <form className="panel-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    dispatch({ type: 'retire-from-faction' }, { text: `已为${playerCharacter.name}办理下野。` });
+                  }}>
+                    <span>下野：原势力 {retirePreview.originalFactionName ?? '未知'} · 原君主好感 {retirePreview.currentFavor ?? '无'} → {retirePreview.resultFavor ?? '无'}（{retirePreview.favorDelta}） · 名望 {retirePreview.currentReputation} → {retirePreview.resultReputation}（{retirePreview.reputationDelta}） · 驻地不变</span>
+                    <button className="province-action" type="submit" disabled={!retirePreview.available}>下野</button>
+                    {retirePreview.disabledMessage && <span className="city-province-note">{retirePreview.disabledMessage}</span>}
+                  </form>;
+                })()}
+                {/* 21.15：玩家不在驻守列表内时，人物详情区块仍显示同一权威预览与禁用原因。 */}
+                {!selectedCityOfficers.some((officer) => officer.id === playerCharacter.id) && politicalActionForms(playerCharacter.name)}
                 {familyChildren.length > 0 && <ul className="faction-person-list">{familyChildren.map((child) => <li key={child.id}>
                   <strong>{child.name}</strong>
                   <span>{getLiubiao196PersonAge(child, state.date)}岁 · {child.sex === 'female' ? '女' : '男'} · {child.health === 'healthy' ? '健康' : child.health === 'ill' ? '患病' : '重病'} · {child.lineage === 'legitimate' ? '嫡出' : child.lineage === 'concubine' ? '庶出' : '无'}{child.adoptiveParentId === playerCharacter.id ? ' · 养子女' : ''}{child.educationFocus ? ` · ${educationFocuses.find((focus) => focus.id === child.educationFocus)?.label}` : ''}</span>

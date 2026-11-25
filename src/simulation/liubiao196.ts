@@ -3483,11 +3483,15 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   if (command.type === 'marry-person') {
     const actor = person(state, state.playerPersonId);
     const target = person(state, command.targetPersonId);
+    // 21.17 FR-1：显式「同势力且非浪人 ∨ 双方浪人」；null 是浪人唯一表示，与既有 !== 真值表等价。
+    const sameFaction = actor.factionId !== null && actor.factionId === target.factionId;
+    const bothRonin = actor.factionId === null && target.factionId === null;
     if (actor.id === target.id || actor.status !== 'alive' || target.status !== 'alive'
       || getLiubiao196PersonAge(actor, state.date) < 18 || getLiubiao196PersonAge(target, state.date) < 18
       || actor.health === 'severe' || target.health === 'severe'
-      || actor.sex === target.sex || actor.factionId !== target.factionId || actor.cityId !== target.cityId
+      || actor.sex === target.sex || (!sameFaction && !bothRonin) || actor.cityId !== target.cityId
       || actor.spouseId !== null || target.spouseId !== null
+      || actor.captive !== null || target.captive !== null
       || isPersonInTransit(state, actor.id) || isPersonInTransit(state, target.id)
       || getLiubiaoPersonRelation(state, target.id, actor.id).favor < 60) fail('marriage requirements are not met');
     const [personAId, personBId] = [actor.id, target.id].sort((first, second) => first.localeCompare(second));
@@ -3515,7 +3519,9 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       || getLiubiao196PersonAge(actor, state.date) < 18 || getLiubiao196PersonAge(target, state.date) < 18
       || actor.sex !== 'male' || target.sex !== 'female' || actor.health === 'severe' || target.health === 'severe'
       || !spouse || spouse.status !== 'alive' || actor.concubineIds.length >= 3
+      || actor.factionId === null // 21.17 FR-4：身份权限表「纳妾：浪人否」。
       || actor.factionId !== target.factionId || actor.cityId !== target.cityId || target.spouseId !== null
+      || target.captive !== null // 21.17 FR-3：妾室候选未被俘；执行者自身被俘不在本切片范围。
       || state.persons.some((item) => item.concubineIds.includes(target.id))
       || isPersonInTransit(state, actor.id) || isPersonInTransit(state, target.id)
       || getLiubiaoPersonRelation(state, target.id, actor.id).favor < 60) fail('concubine requirements are not met');

@@ -2388,3 +2388,82 @@ test('起兵/自立 UI TC-23：名望/治安/在途/单城禁用原因来自权�
     } finally { restore(); cleanup(); }
   }
 });
+
+// ===== 21.17 FR-5 / TC-13：家庭入口候选过滤被俘目标、浪人婚配可见且纳妾不可用（无 exact）=====
+function m21OpenFamilyPanel(state: Liubiao196State) {
+  const restore = installLiubiao196Save({ infantry: 1000, cavalry: 0, navy: 0 }, state);
+  cleanup();
+  render(<Liubiao196 />);
+  loadRecallState();
+  const map = within(screen.getByRole('region', { name: '天下九州战略地图' }));
+  fireEvent.click(map.getByRole('button', { name: '襄阳' }));
+  const menu = screen.queryByRole('dialog', { name: '襄阳城市菜单' });
+  if (menu) fireEvent.click(within(menu).getByRole('button', { name: '城市详情' }));
+  return { restore, panel: screen.getByRole('dialog', { name: '襄阳城市详情' }) };
+}
+
+function m21UiCaptiveFilterState(): Liubiao196State {
+  const base = createLiubiao196State(45);
+  const lady = base.persons.find((entry) => entry.id === 'cai-lady')!;
+  const captiveLady = { ...lady, captive: { byFactionId: 'cao-cao', cityId: lady.cityId, sinceDate: { ...base.date } } };
+  const eligibleLady = { ...lady, id: 'eligible-lady', name: '合格对象', spouseId: null, concubineIds: [], captive: null, politicalBlocId: null };
+  return {
+    ...base,
+    persons: [
+      ...base.persons.map((entry) => entry.id === 'liu-biao' ? { ...entry, spouseId: null }
+        : entry.id === 'cai-lady' ? captiveLady : entry),
+      eligibleLady
+    ],
+    personRelations: [
+      { fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 },
+      { fromPersonId: eligibleLady.id, toPersonId: 'liu-biao', favor: 60, trust: 50 }
+    ],
+    familyHistory: base.familyHistory.map((entry) => ({ ...entry, endedDate: { year: 195, month: 12, day: 31 } }))
+  };
+}
+
+function m21UiRoninFamilyState(withWife: boolean): Liubiao196State {
+  const base = makeUiPoliticalState('ronin');
+  const lady = {
+    ...base.persons.find((entry) => entry.id === 'cai-lady')!,
+    factionId: null, spouseId: withWife ? 'liu-biao' : null, captive: null
+  };
+  return {
+    ...base,
+    persons: base.persons.map((entry) => entry.id === 'cai-lady' ? lady
+      : entry.id === 'liu-biao' ? { ...entry, spouseId: withWife ? 'cai-lady' : null } : entry),
+    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 }],
+    familyHistory: base.familyHistory.map((entry) => ({ ...entry, endedDate: { ...base.date } }))
+  };
+}
+
+test('21.17 TC-13：婚配候选过滤被俘目标，浪人同城对象可见且浪人纳妾不可用（无 exact）', () => {
+  {
+    const { restore, panel } = m21OpenFamilyPanel(m21UiCaptiveFilterState());
+    try {
+      const combobox = within(panel).getByRole('combobox', { name: '正式婚配对象' });
+      assert.equal(within(combobox).queryByRole('option', { name: /蔡夫人/ }), null);
+      assert.ok(within(combobox).getByRole('option', { name: /合格对象/ }));
+      assert.ok(within(panel).getByRole('button', { name: '确认婚配' }));
+    } finally { restore(); }
+  }
+  cleanup();
+  {
+    const { restore, panel } = m21OpenFamilyPanel(m21UiRoninFamilyState(false));
+    try {
+      const combobox = within(panel).getByRole('combobox', { name: '正式婚配对象' });
+      assert.ok(within(combobox).getByRole('option', { name: /蔡夫人/ }));
+      assert.ok(within(panel).getByRole('button', { name: '确认婚配' }));
+    } finally { restore(); }
+  }
+  cleanup();
+  {
+    const { restore, panel } = m21OpenFamilyPanel(m21UiRoninFamilyState(true));
+    try {
+      assert.equal(within(panel).queryByRole('button', { name: '纳为妾室' }), null);
+      assert.equal(within(panel).queryByRole('combobox', { name: '纳妾对象' }), null);
+      assert.match(panel.textContent ?? '', /浪人不可纳妾/);
+    } finally { restore(); }
+  }
+  cleanup();
+});

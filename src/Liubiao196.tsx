@@ -480,11 +480,13 @@ export default function Liubiao196() {
   const travelingPersonIds = new Set([...state.personTransfers.map((transfer) => transfer.personId),
     ...state.campaigns.flatMap((campaign) => campaign.deputyId ? [campaign.commanderId, campaign.deputyId] : [campaign.commanderId])]);
   const marriageCandidates = state.persons.filter((person) => person.id !== playerCharacter.id && person.status === 'alive'
+    && person.captive === null
     && getLiubiao196PersonAge(person, state.date) >= 18 && person.health !== 'severe' && person.sex !== playerCharacter.sex
     && person.spouseId === null && person.factionId === playerCharacter.factionId && person.cityId === selectedCity.id
     && selectedCity.id === playerCharacter.cityId && !travelingPersonIds.has(person.id)
     && getLiubiaoPersonRelation(state, person.id, playerCharacter.id).favor >= 60);
   const concubineCandidates = state.persons.filter((person) => person.id !== playerCharacter.id && person.status === 'alive'
+    && person.captive === null
     && getLiubiao196PersonAge(person, state.date) >= 18 && person.sex === 'female' && person.health !== 'severe'
     && person.spouseId === null && person.factionId === playerCharacter.factionId && person.cityId === selectedCity.id
     && selectedCity.id === playerCharacter.cityId && !travelingPersonIds.has(person.id)
@@ -1466,7 +1468,7 @@ export default function Liubiao196() {
                   </form>}
                 </li>)}</ul>}
                 {playerCharacter.status === 'alive' && playerCharacter.health !== 'severe' && getLiubiao196PersonAge(playerCharacter, state.date) >= 18
-                  && playerCharacter.spouseId === null && (marriageCandidates.length > 0 ? <form className="panel-form" onSubmit={(event) => {
+                  && playerCharacter.spouseId === null && playerCharacter.captive === null && (marriageCandidates.length > 0 ? <form className="panel-form" onSubmit={(event) => {
                     event.preventDefault();
                     const targetPersonId = String(new FormData(event.currentTarget).get('marriageTarget'));
                     dispatch({ type: 'marry-person', targetPersonId });
@@ -1486,13 +1488,15 @@ export default function Liubiao196() {
                 </details>
                 {playerCharacter.status === 'alive' && playerCharacter.health !== 'severe' && getLiubiao196PersonAge(playerCharacter, state.date) >= 18
                   && playerCharacter.sex === 'male' && playerCharacter.spouseId !== null && playerCharacter.concubineIds.length < 3
-                  && (concubineCandidates.length > 0 ? <form className="panel-form" onSubmit={(event) => {
-                    event.preventDefault();
-                    dispatch({ type: 'take-concubine', targetPersonId: String(new FormData(event.currentTarget).get('concubineTarget')) });
-                  }}>
-                    <label>纳妾对象 <select name="concubineTarget">{concubineCandidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {getLiubiao196PersonAge(person, state.date)}岁</option>)}</select></label>
-                    <button className="province-action" type="submit">纳为妾室</button>
-                  </form> : <p className="city-province-note">暂无符合条件的纳妾对象。</p>)}
+                  && (playerCharacter.factionId === null
+                    ? <p className="city-province-note">浪人不可纳妾。</p>
+                    : concubineCandidates.length > 0 ? <form className="panel-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      dispatch({ type: 'take-concubine', targetPersonId: String(new FormData(event.currentTarget).get('concubineTarget')) });
+                    }}>
+                      <label>纳妾对象 <select name="concubineTarget">{concubineCandidates.map((person) => <option key={person.id} value={person.id}>{person.name} · {getLiubiao196PersonAge(person, state.date)}岁</option>)}</select></label>
+                      <button className="province-action" type="submit">纳为妾室</button>
+                    </form> : <p className="city-province-note">暂无符合条件的纳妾对象。</p>)}
                 {playerCharacter.id === state.rulerPersonId && playerCharacter.status === 'alive' && playerCharacter.health !== 'severe'
                   && !travelingPersonIds.has(playerCharacter.id) && (adoptableChildren.length > 0 ? <form className="panel-form" onSubmit={(event) => {
                     event.preventDefault();

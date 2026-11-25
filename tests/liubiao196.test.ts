@@ -8091,3 +8091,384 @@ test('21.16 TC-13：不改点非回归（历史 pause / 外交文案 / 权限原
   }, 'only the ruler'); // U2：权限守卫原因码不变
 });
 
+// ===== 21.17 浪人婚配与被俘家庭资格（spec/ronin-marriage-captive-family-21-17.md，FR-1..FR-7 / TC-1..TC-14）=====
+function m21Captive(state: Liubiao196State, personId: string): Liubiao196State {
+  return {
+    ...state,
+    persons: state.persons.map((entry) => entry.id === personId
+      ? { ...entry, captive: { byFactionId: 'cao-cao', cityId: entry.cityId, sinceDate: { ...state.date } } }
+      : entry)
+  };
+}
+function m21AssertAtomicReject(before: Liubiao196State, command: Liubiao196Command, reason: RegExp) {
+  const snapshot = JSON.parse(serializeLiubiao196State(before));
+  assert.throws(() => applyLiubiao196Command(before, command), reason);
+  assert.deepEqual(JSON.parse(serializeLiubiao196State(before)), snapshot,
+    '21.17 拒绝前后完整序列化必须深度相等（log / 记忆 / 履历 / RNG / 日期 / 通知）');
+}
+function m21AssertV24RoundTrip(state: Liubiao196State) {
+  assert.equal(state.version, 24);
+  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
+}
+function m21RoninMarriageState(favor = 60): Liubiao196State {
+  const base = makeRoninPlayerState();
+  return {
+    ...base,
+    persons: base.persons.map((entry) => entry.id === 'cai-lady'
+      ? { ...entry, factionId: null, spouseId: null, captive: null, health: 'healthy' as const, status: 'alive' as const, deathDate: null }
+      : entry.id === 'liu-biao' ? { ...entry, spouseId: null } : entry),
+    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor, trust: 50 }]
+  };
+}
+function m21RoninConcubineState(favor = 60): Liubiao196State {
+  const base = m21RoninMarriageState(favor);
+  const wife = { ...base.persons.find((entry) => entry.id === 'cai-lady')!, spouseId: 'liu-biao' };
+  const candidate = { ...wife, id: 'test-ronin-concubine', name: '浪人妾室', spouseId: null, concubineIds: [], politicalBlocId: null };
+  return {
+    ...base,
+    persons: [
+      ...base.persons.map((entry) => entry.id === 'liu-biao' ? { ...entry, spouseId: 'cai-lady' }
+        : entry.id === 'cai-lady' ? wife : entry),
+      candidate
+    ],
+    personRelations: [{ fromPersonId: candidate.id, toPersonId: 'liu-biao', favor, trust: 50 }]
+  };
+}
+function m21OfficerMarriageState(favor = 60): Liubiao196State {
+  const base = makeOfficerPlayerState();
+  return {
+    ...base,
+    persons: base.persons.map((entry) => entry.id === 'cai-lady' ? { ...entry, spouseId: null, captive: null }
+      : entry.id === 'liu-biao' ? { ...entry, spouseId: null } : entry),
+    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor, trust: 50 }]
+  };
+}
+function m21OfficerConcubineState(favor = 60): Liubiao196State {
+  const base = m21OfficerMarriageState(favor);
+  const wife = { ...base.persons.find((entry) => entry.id === 'cai-lady')!, spouseId: 'liu-biao' };
+  const candidate = { ...wife, id: 'test-officer-concubine', name: '武将妾室', spouseId: null, concubineIds: [], politicalBlocId: null };
+  return {
+    ...base,
+    persons: [
+      ...base.persons.map((entry) => entry.id === 'liu-biao' ? { ...entry, spouseId: 'cai-lady' }
+        : entry.id === 'cai-lady' ? wife : entry),
+      candidate
+    ],
+    personRelations: [{ fromPersonId: candidate.id, toPersonId: 'liu-biao', favor, trust: 50 }]
+  };
+}
+
+test('21.17 TC-1：§12 用例 1 好感 60 婚配成功，互记/履历/记忆/一条 log/v24 往返', () => {
+  const ready = createMarriageReadyState(60);
+  const married = applyLiubiao196Command(ready, { type: 'marry-person', targetPersonId: 'cai-lady' });
+  assert.equal(married.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, 'cai-lady');
+  assert.equal(married.persons.find((entry) => entry.id === 'cai-lady')?.spouseId, 'liu-biao');
+  assert.equal(married.familyHistory.length, ready.familyHistory.length + 1);
+  const relation = married.familyHistory.at(-1)!;
+  assert.equal(relation.kind, 'spouse');
+  assert.equal(relation.personAId, 'cai-lady');
+  assert.equal(relation.personBId, 'liu-biao');
+  assert.deepEqual(relation.formedDate, ready.date);
+  assert.equal(relation.endedDate, null);
+  assert.ok(married.personMemories.some((memory) => memory.observerPersonId === 'liu-biao'
+    && memory.eventType === 'marriage' && memory.source === 'witnessed'));
+  assert.ok(married.personMemories.some((memory) => memory.observerPersonId === 'wen-pin'
+    && memory.eventType === 'marriage' && memory.source === 'visible'));
+  assert.equal(married.log.length, ready.log.length + 1);
+  assert.deepEqual(married.log.slice(0, ready.log.length), ready.log);
+  m21AssertV24RoundTrip(married);
+});
+
+test('21.17 TC-2：好感 59 与未成年/重病/同性/已有配偶均原子拒绝', () => {
+  const ready = createMarriageReadyState(60);
+  const invalidStates: readonly Liubiao196State[] = [
+    createMarriageReadyState(59),
+    { ...ready, persons: ready.persons.map((entry) => entry.id === 'cai-lady' ? { ...entry, birthYear: 180 } : entry) },
+    { ...ready, persons: ready.persons.map((entry) => entry.id === 'cai-lady' ? { ...entry, health: 'severe' as const } : entry) },
+    { ...ready, persons: ready.persons.map((entry) => entry.id === 'cai-lady' ? { ...entry, sex: 'male' as const } : entry) },
+    { ...ready, persons: ready.persons.map((entry) => entry.id === 'cai-lady' ? { ...entry, spouseId: 'kuai-yue' } : entry) }
+  ];
+  for (const invalid of invalidStates) {
+    m21AssertAtomicReject(invalid, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/);
+  }
+});
+
+test('21.17 TC-3：双方浪人同城婚配成功，身份与势力保持（U1 行为等价回归）', () => {
+  const ready = m21RoninMarriageState(60);
+  assert.equal(getLiubiao196PersonIdentity(ready, 'liu-biao'), 'ronin');
+  assert.equal(getLiubiao196PersonIdentity(ready, 'cai-lady'), 'ronin');
+  const married = applyLiubiao196Command(ready, { type: 'marry-person', targetPersonId: 'cai-lady' });
+  assert.equal(married.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, 'cai-lady');
+  assert.equal(married.persons.find((entry) => entry.id === 'cai-lady')?.spouseId, 'liu-biao');
+  assert.equal(married.familyHistory.length, ready.familyHistory.length + 1);
+  assert.equal(married.familyHistory.at(-1)!.kind, 'spouse');
+  assert.ok(married.personMemories.some((memory) => memory.observerPersonId === 'liu-biao' && memory.eventType === 'marriage'));
+  assert.equal(married.log.length, ready.log.length + 1);
+  assert.equal(married.persons.find((entry) => entry.id === 'liu-biao')?.factionId, null);
+  assert.equal(married.persons.find((entry) => entry.id === 'cai-lady')?.factionId, null);
+  assert.equal(married.playerPersonId, ready.playerPersonId);
+  assert.equal(getLiubiao196PersonIdentity(married, 'liu-biao'), 'ronin');
+  assert.equal(getLiubiao196PersonIdentity(married, 'cai-lady'), 'ronin');
+  m21AssertV24RoundTrip(married);
+});
+
+test('21.17 TC-4：混合身份与跨势力婚配均原子拒绝（FR-1 口径边界）', () => {
+  const mixedBase = makeRoninPlayerState();
+  const mixed: Liubiao196State = {
+    ...mixedBase,
+    persons: mixedBase.persons.map((entry) => entry.id === 'cai-lady' ? { ...entry, spouseId: null }
+      : entry.id === 'liu-biao' ? { ...entry, spouseId: null } : entry),
+    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 }]
+  };
+  assert.equal(mixed.persons.find((entry) => entry.id === 'liu-biao')?.factionId, null);
+  assert.notEqual(mixed.persons.find((entry) => entry.id === 'cai-lady')?.factionId, null);
+  m21AssertAtomicReject(mixed, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/);
+
+  const ready = createMarriageReadyState(60);
+  const crossFaction: Liubiao196State = {
+    ...ready,
+    persons: ready.persons.map((entry) => entry.id === 'cai-lady' ? { ...entry, factionId: 'cao-cao' } : entry)
+  };
+  assert.notEqual(crossFaction.persons.find((entry) => entry.id === 'liu-biao')?.factionId,
+    crossFaction.persons.find((entry) => entry.id === 'cai-lady')?.factionId);
+  m21AssertAtomicReject(crossFaction, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/);
+});
+
+test('21.17 TC-5：执行者或被俘目标婚配均原子拒绝（FR-2）', () => {
+  const ready = createMarriageReadyState(60);
+  for (const personId of ['liu-biao', 'cai-lady']) {
+    const captiveState = m21Captive(ready, personId);
+    assert.notEqual(captiveState.persons.find((entry) => entry.id === personId)?.captive, null);
+    m21AssertAtomicReject(captiveState, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/);
+  }
+});
+
+test('21.17 TC-6：被俘妾室候选原子拒绝（FR-3）', () => {
+  const ready = createConcubineReadyState();
+  const captiveState = m21Captive(ready, 'test-concubine');
+  assert.deepEqual(captiveState.persons.find((entry) => entry.id === 'test-concubine')?.captive,
+    { byFactionId: 'cao-cao', cityId: 'xiangyang', sinceDate: ready.date });
+  m21AssertAtomicReject(captiveState, { type: 'take-concubine', targetPersonId: 'test-concubine' }, /concubine requirements/);
+});
+
+test('21.17 TC-7：浪人纳妾原子拒绝（FR-4，修复前 FAILED / 修复后 PASS 的判别用例）', () => {
+  const ronin = m21RoninConcubineState(60);
+  assert.equal(getLiubiao196PersonIdentity(ronin, 'liu-biao'), 'ronin');
+  assert.equal(ronin.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, 'cai-lady');
+  assert.equal(ronin.persons.find((entry) => entry.id === 'test-ronin-concubine')?.spouseId, null);
+  assert.equal(ronin.persons.find((entry) => entry.id === 'test-ronin-concubine')?.captive, null);
+  m21AssertAtomicReject(ronin, { type: 'take-concubine', targetPersonId: 'test-ronin-concubine' }, /concubine requirements/);
+
+  // 同一夹具仅把双方所属改为同一个非空势力，其余资格不变即成功，证明唯一阻断是 FR-4 守卫。
+  const sameQualificationsButOfficer: Liubiao196State = {
+    ...ronin,
+    persons: ronin.persons.map((entry) => entry.id === 'liu-biao' || entry.id === 'test-ronin-concubine'
+      ? { ...entry, factionId: 'liu-biao' } : entry)
+  };
+  const taken = applyLiubiao196Command(sameQualificationsButOfficer, { type: 'take-concubine', targetPersonId: 'test-ronin-concubine' });
+  assert.deepEqual(taken.persons.find((entry) => entry.id === 'liu-biao')?.concubineIds, ['test-ronin-concubine']);
+});
+
+test('21.17 TC-8：纳妾成功写入一条履历与记忆；三妾上限/好感 59 原子拒绝', () => {
+  const ready = createConcubineReadyState();
+  const taken = applyLiubiao196Command(ready, { type: 'take-concubine', targetPersonId: 'test-concubine' });
+  assert.deepEqual(taken.persons.find((entry) => entry.id === 'liu-biao')?.concubineIds, ['test-concubine']);
+  assert.equal(taken.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, 'cai-lady');
+  assert.equal(taken.persons.find((entry) => entry.id === 'test-concubine')?.spouseId, null);
+  assert.equal(taken.familyHistory.length, ready.familyHistory.length + 1);
+  assert.equal(taken.familyHistory.at(-1)!.kind, 'concubine');
+  assert.ok(taken.personMemories.some((memory) => memory.eventType === 'marriage' && memory.targetPersonId === 'test-concubine'));
+  assert.equal(taken.log.length, ready.log.length + 1);
+  m21AssertV24RoundTrip(taken);
+
+  const threeConcubines: Liubiao196State = {
+    ...ready,
+    persons: ready.persons.map((entry) => entry.id === 'liu-biao' ? { ...entry, concubineIds: ['one', 'two', 'three'] } : entry)
+  };
+  m21AssertAtomicReject(threeConcubines, { type: 'take-concubine', targetPersonId: 'test-concubine' }, /concubine requirements/);
+  const unliked: Liubiao196State = {
+    ...ready,
+    personRelations: [{ fromPersonId: 'test-concubine', toPersonId: 'liu-biao', favor: 59, trust: 50 }]
+  };
+  m21AssertAtomicReject(unliked, { type: 'take-concubine', targetPersonId: 'test-concubine' }, /concubine requirements/);
+});
+
+test('21.17 TC-9：配偶死亡后再婚新增履历、不覆盖历史、不改子女生父母（FR-7）', () => {
+  const ready = createMarriageReadyState(60);
+  const married = applyLiubiao196Command(ready, { type: 'marry-person', targetPersonId: 'cai-lady' });
+  const deathDate = { year: 196, month: 1, day: 2 };
+  const child = {
+    ...ready.persons.find((entry) => entry.id === 'cai-lady')!,
+    id: 'm21-child', name: '测试子女', sex: 'male' as const, birthYear: 190,
+    fatherId: 'liu-biao', motherId: 'cai-lady', birthOrder: 1, lineage: 'legitimate' as const,
+    educationFocus: null, spouseId: null, concubineIds: [], adoptiveParentId: null, adoptionDate: null, politicalBlocId: null
+  };
+  const widowed: Liubiao196State = {
+    ...married,
+    persons: [
+      ...married.persons.map((entry) => entry.id === 'liu-biao' ? { ...entry, spouseId: null }
+        : entry.id === 'cai-lady' ? { ...entry, status: 'deceased' as const, deathDate, captive: null, office: 'none' as const } : entry),
+      child
+    ],
+    familyHistory: married.familyHistory.map((entry) => entry.personAId === 'cai-lady' && entry.personBId === 'liu-biao'
+      ? { ...entry, endedDate: deathDate } : entry)
+  };
+  const firstRecord = widowed.familyHistory.find((entry) => entry.personAId === 'cai-lady' && entry.personBId === 'liu-biao')!;
+  assert.equal(widowed.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, null);
+  assert.deepEqual(firstRecord.endedDate, deathDate);
+  m21AssertV24RoundTrip(widowed);
+
+  const secondWife = {
+    ...ready.persons.find((entry) => entry.id === 'cai-lady')!,
+    id: 'second-wife', name: '继室', spouseId: null, concubineIds: [], politicalBlocId: null
+  };
+  const withSecondWife: Liubiao196State = {
+    ...widowed,
+    persons: [...widowed.persons, secondWife],
+    personRelations: [{ fromPersonId: secondWife.id, toPersonId: 'liu-biao', favor: 60, trust: 50 }]
+  };
+  const remarried = applyLiubiao196Command(withSecondWife, { type: 'marry-person', targetPersonId: secondWife.id });
+  assert.equal(remarried.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, secondWife.id);
+  assert.equal(remarried.familyHistory.length, withSecondWife.familyHistory.length + 1);
+  const newRecord = remarried.familyHistory.at(-1)!;
+  assert.equal(newRecord.kind, 'spouse');
+  assert.equal(newRecord.endedDate, null);
+  assert.deepEqual(remarried.familyHistory.find((entry) => entry.id === firstRecord.id), firstRecord);
+  const childAfter = remarried.persons.find((entry) => entry.id === child.id)!;
+  assert.equal(childAfter.fatherId, 'liu-biao');
+  assert.equal(childAfter.motherId, 'cai-lady');
+  assert.equal(remarried.log.length, withSecondWife.log.length + 1);
+  assert.ok(remarried.personMemories.length >= withSecondWife.personMemories.length);
+  m21AssertV24RoundTrip(remarried);
+});
+
+test('21.17 TC-10：拒绝重复执行原子一致，合法重复执行终态确定，日期/RNG/资源/通知不变', () => {
+  const ready = createMarriageReadyState(60);
+  const concubineReady = createConcubineReadyState();
+  const mixedBase = makeRoninPlayerState();
+  const mixed: Liubiao196State = {
+    ...mixedBase,
+    persons: mixedBase.persons.map((entry) => entry.id === 'cai-lady' || entry.id === 'liu-biao' ? { ...entry, spouseId: null } : entry),
+    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 }]
+  };
+  const rejections: readonly [Liubiao196State, Liubiao196Command, RegExp][] = [
+    [createMarriageReadyState(59), { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/],
+    [mixed, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/],
+    [m21Captive(ready, 'liu-biao'), { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/],
+    [m21Captive(ready, 'cai-lady'), { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/],
+    [m21Captive(concubineReady, 'test-concubine'), { type: 'take-concubine', targetPersonId: 'test-concubine' }, /concubine requirements/],
+    [m21RoninConcubineState(), { type: 'take-concubine', targetPersonId: 'test-ronin-concubine' }, /concubine requirements/]
+  ];
+  for (const [before, command, reason] of rejections) {
+    const snapshot = serializeLiubiao196State(before);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      m21AssertAtomicReject(before, command, reason);
+      assert.equal(serializeLiubiao196State(before), snapshot);
+    }
+  }
+
+  const marryCommand = { type: 'marry-person' as const, targetPersonId: 'cai-lady' };
+  const firstMarried = applyLiubiao196Command(ready, marryCommand);
+  const secondMarried = applyLiubiao196Command(createMarriageReadyState(60), marryCommand);
+  assert.equal(serializeLiubiao196State(firstMarried), serializeLiubiao196State(secondMarried));
+  const concubineCommand = { type: 'take-concubine' as const, targetPersonId: 'test-concubine' };
+  const firstTaken = applyLiubiao196Command(concubineReady, concubineCommand);
+  const secondTaken = applyLiubiao196Command(createConcubineReadyState(), concubineCommand);
+  assert.equal(serializeLiubiao196State(firstTaken), serializeLiubiao196State(secondTaken));
+  for (const [before, after] of [[ready, firstMarried], [concubineReady, firstTaken]] as const) {
+    assert.deepEqual(after.date, before.date);
+    assert.equal(after.rngState, before.rngState);
+    assert.deepEqual(after.notifications, before.notifications);
+    assert.deepEqual(after.factions, before.factions);
+    assert.deepEqual(after.cities, before.cities);
+    assert.deepEqual(after.personTransfers, before.personTransfers);
+    assert.deepEqual(after.transfers, before.transfers);
+  }
+});
+
+test('21.17 TC-11：正式婚配三身份皆可，纳妾仅君主/武将，身份不被旁路（§3 权限表）', () => {
+  for (const [state, label] of [
+    [createMarriageReadyState(60), 'ruler'],
+    [m21OfficerMarriageState(60), 'officer'],
+    [m21RoninMarriageState(60), 'ronin']
+  ] as const) {
+    const identity = getLiubiao196PersonIdentity(state, state.playerPersonId);
+    assert.ok(identity === 'ruler' || identity === 'officer' || identity === 'ronin');
+    assert.equal(identity, label);
+    const married = applyLiubiao196Command(state, { type: 'marry-person', targetPersonId: 'cai-lady' });
+    assert.equal(married.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, 'cai-lady');
+    assert.equal(getLiubiao196PersonIdentity(married, married.playerPersonId), identity);
+  }
+  for (const [state, targetId, label] of [
+    [createConcubineReadyState(), 'test-concubine', 'ruler'],
+    [m21OfficerConcubineState(60), 'test-officer-concubine', 'officer']
+  ] as const) {
+    assert.equal(getLiubiao196PersonIdentity(state, state.playerPersonId), label);
+    const taken = applyLiubiao196Command(state, { type: 'take-concubine', targetPersonId: targetId });
+    assert.deepEqual(taken.persons.find((entry) => entry.id === 'liu-biao')?.concubineIds, [targetId]);
+  }
+  const ronin = m21RoninConcubineState(60);
+  assert.equal(getLiubiao196PersonIdentity(ronin, ronin.playerPersonId), 'ronin');
+  m21AssertAtomicReject(ronin, { type: 'take-concubine', targetPersonId: 'test-ronin-concubine' }, /concubine requirements/);
+});
+
+test('21.17 TC-12：联姻条约/子女/收养与非婚配身份权限均不被本切片改变', () => {
+  const base = createConcubineReadyState();
+  const source = base.persons.find((entry) => entry.id === 'cai-lady')!;
+  const child = {
+    ...source, id: 'm21-child', name: '测试子女', sex: 'male' as const, birthYear: 190,
+    fatherId: 'liu-biao', motherId: 'cai-lady', birthOrder: 1, lineage: 'legitimate' as const,
+    educationFocus: null, spouseId: null, concubineIds: [], adoptiveParentId: null, adoptionDate: null, politicalBlocId: null
+  };
+  const adopted = {
+    ...child, id: 'm21-adopted', name: '测试养子', fatherId: null, motherId: null,
+    adoptiveParentId: 'liu-biao', adoptionDate: { ...base.date }, lineage: 'none' as const, birthOrder: null
+  };
+  const state: Liubiao196State = {
+    ...base,
+    persons: [...base.persons, child, adopted],
+    treaties: [...base.treaties, {
+      id: 'm21-marriage-treaty', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu', kind: 'marriage' as const, formedDate: { ...base.date }
+    }],
+    familyHistory: [...base.familyHistory, {
+      id: 'family-adoption-liu-biao-m21-adopted', personAId: 'liu-biao', personBId: 'm21-adopted',
+      kind: 'adoption' as const, formedDate: { ...base.date }, endedDate: null
+    }]
+  };
+  m21AssertV24RoundTrip(state);
+  const taken = applyLiubiao196Command(state, { type: 'take-concubine', targetPersonId: 'test-concubine' });
+  assert.deepEqual(taken.treaties, state.treaties);
+  // 记忆序号因同城见证自然递增；只核对子女生父母 / 收养关系与教育重点未被婚配动作改写。
+  const childAfter = taken.persons.find((entry) => entry.id === child.id)!;
+  const adoptedAfter = taken.persons.find((entry) => entry.id === adopted.id)!;
+  for (const field of ['fatherId', 'motherId', 'adoptiveParentId', 'adoptionDate', 'birthOrder', 'lineage', 'educationFocus', 'factionId', 'cityId'] as const) {
+    assert.deepEqual(childAfter[field], child[field]);
+    assert.deepEqual(adoptedAfter[field], adopted[field]);
+  }
+  assert.equal(taken.familyHistory.length, state.familyHistory.length + 1);
+  assert.deepEqual(taken.familyHistory.slice(0, state.familyHistory.length), state.familyHistory);
+  assert.equal(taken.familyHistory.at(-1)!.kind, 'concubine');
+  m21AssertV24RoundTrip(taken);
+  assert.equal(getLiubiao196PersonIdentity(makeRoninPlayerState(), 'liu-biao'), 'ronin');
+  m21AssertAtomicReject(makeRoninPlayerState(), {
+    type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'alliance'
+  }, /only the ruler/);
+});
+
+test('21.17 TC-14：v24 零 schema，成功往返深度相等且拒绝无可持久化差分', () => {
+  const ready = createMarriageReadyState(60);
+  const married = applyLiubiao196Command(ready, { type: 'marry-person', targetPersonId: 'cai-lady' });
+  const concubineReady = createConcubineReadyState();
+  const taken = applyLiubiao196Command(concubineReady, { type: 'take-concubine', targetPersonId: 'test-concubine' });
+  for (const state of [married, taken]) {
+    assert.equal(state.version, 24);
+    assert.deepEqual(Object.keys(state).sort(), Object.keys(ready).sort());
+    m21AssertV24RoundTrip(state);
+  }
+  const rejected = createMarriageReadyState(59);
+  const snapshot = serializeLiubiao196State(rejected);
+  m21AssertAtomicReject(rejected, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/);
+  assert.equal(serializeLiubiao196State(rejected), snapshot);
+  assert.deepEqual(deserializeLiubiao196State(snapshot), rejected);
+});
+

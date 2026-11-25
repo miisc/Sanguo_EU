@@ -7,4 +7,10 @@ map-check.png
 .env
 .env.*
 !.env.example
-.workbuddy/
+.workbuddy/*
+!.workbuddy/autonomous-loop/
+.workbuddy/autonomous-loop/*
+!.workbuddy/autonomous-loop/PRODUCT_GOAL.md
+!.workbuddy/autonomous-loop/CURRENT_STATE.md
+!.workbuddy/autonomous-loop/ASSUMPTIONS.md
+!.workbuddy/autonomous-loop/LOOP.md

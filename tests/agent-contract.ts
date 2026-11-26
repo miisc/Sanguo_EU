@@ -30,6 +30,44 @@ const ROLE_NAMES = Object.keys(ROLE_PATHS);
 const CORE_CHAIN = ['Orchestrator', 'Developer', 'Simulator', 'Reviewer', 'Orchestrator'];
 const REVIEWER_VERDICTS = ['PASS', 'FAIL', 'BLOCKED'];
 const SIMULATOR_STATES = ['PASS', 'FAILED', 'BLOCKED', 'NOT-RUN'];
+const SHARED_EXECUTION_POLICIES = {
+  authorizationPolicy: 'exact-command-plan-required-before-execution',
+  preflightPolicy: 'absolute-session-files-paths-and-read-write-access-before-gates',
+  undeclaredCommandPolicy: 'stop-before-execution-report-BLOCKED'
+} as const;
+const HANDOFF_MATRIX_POLICY =
+  'every-approved-ac-and-enumerated-edge-rejection-condition-mapped-to-scenario-and-test-assertion-before-handoff';
+const COMMAND_PLAN_FIELDS = [
+  'executable',
+  'arguments',
+  'workingDirectory',
+  'inputs',
+  'environment',
+  'stdin',
+  'purpose',
+  'AC-condition-scenario-ids',
+  'captureMethod',
+  'stdoutPath',
+  'stderrPath',
+  'exitPath',
+  'nestedInvocations'
+];
+const REVIEW_TRACEABILITY_FIELDS = [
+  'AC',
+  'edge-rejection-condition',
+  'scenario-id',
+  'test-assertion',
+  'command',
+  'authorized-command-match',
+  'raw-stdout',
+  'raw-stderr',
+  'numeric-exit-code',
+  'artifact-paths',
+  'spec-hash',
+  'HEAD',
+  'before-after-status',
+  'dirty-content-fingerprint'
+];
 
 const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   [ROOT_CONTRACT_PATH]: {
@@ -48,7 +86,9 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     simulatorFallback: 'explicit-general-purpose-full-file-session-only',
     reviewerVerdicts: REVIEWER_VERDICTS,
     reviewerMissingEvidence: 'BLOCKED',
-    maxCorrectionCycles: 2
+    maxCorrectionCycles: 2,
+    handoffMatrixPolicy: HANDOFF_MATRIX_POLICY,
+    ...SHARED_EXECUTION_POLICIES
   },
   [ROLE_PATHS.Orchestrator]: {
     kind: 'role',
@@ -65,7 +105,8 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     userQuestionThreshold: 'essential-missing-unresolvable-conflict-critical-undecidable-choice',
     maxCorrectionCycles: 2,
     dispositions: ['close', 'improve', 're-simulate', 'replan', 'blocked'],
-    simulatorFallback: 'explicit-general-purpose-full-file-session-only'
+    simulatorFallback: 'explicit-general-purpose-full-file-session-only',
+    ...SHARED_EXECUTION_POLICIES
   },
   [ROLE_PATHS.Planner]: {
     kind: 'role',
@@ -87,10 +128,12 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     canEdit: true,
     approvalGate: 'explicit-Approved-only',
     rulesAuthority: 'docs/rules/',
+    authoritativeRuleUpdateGate: 'explicit-gameplay-request-and-approved-listed-rule-differences-only',
     implementationOwner: 'Developer',
     readsFullRequirementAndSpec: true,
     simulatorReviewerWork: 'handoff-only',
-    specChangeOwner: 'Designer'
+    specChangeOwner: 'Designer',
+    handoffMatrixPolicy: HANDOFF_MATRIX_POLICY
   },
   [ROLE_PATHS.Simulator]: {
     kind: 'role',
@@ -118,7 +161,11 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     scenarioStates: SIMULATOR_STATES,
     simulatorFallback: 'explicit-general-purpose-full-file-session-only',
     preserveRawOutput: true,
-    leaveRepositoryUnchanged: true
+    leaveRepositoryUnchanged: true,
+    scenarioDerivationPolicy: 'independent-full-approved-spec-derivation',
+    ...SHARED_EXECUTION_POLICIES,
+    requiredCommandPlanFields: COMMAND_PLAN_FIELDS,
+    fingerprintMethod: 'node-git-sha256-path-size-per-file-manifest-v1'
   },
   [ROLE_PATHS.Reviewer]: {
     kind: 'role',
@@ -129,7 +176,8 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     verdicts: REVIEWER_VERDICTS,
     freshnessFields: ['HEAD', 'dirty-content-fingerprint', 'approved-spec-hash'],
     missingEvidenceVerdict: 'BLOCKED',
-    reviewMapping: 'gap-AC-scenario-evidence'
+    reviewMapping: 'gap-AC-scenario-evidence',
+    traceabilityFields: REVIEW_TRACEABILITY_FIELDS
   }
 };
 
@@ -163,7 +211,14 @@ const CROSS_FILE_FIELDS = [
   [ROOT_CONTRACT_PATH, 'simulatorFallback', ROLE_PATHS.Simulator, 'simulatorFallback'],
   [ROOT_CONTRACT_PATH, 'reviewerVerdicts', ROLE_PATHS.Reviewer, 'verdicts'],
   [ROOT_CONTRACT_PATH, 'reviewerMissingEvidence', ROLE_PATHS.Reviewer, 'missingEvidenceVerdict'],
-  [ROOT_CONTRACT_PATH, 'maxCorrectionCycles', ROLE_PATHS.Orchestrator, 'maxCorrectionCycles']
+  [ROOT_CONTRACT_PATH, 'maxCorrectionCycles', ROLE_PATHS.Orchestrator, 'maxCorrectionCycles'],
+  [ROOT_CONTRACT_PATH, 'authorizationPolicy', ROLE_PATHS.Orchestrator, 'authorizationPolicy'],
+  [ROOT_CONTRACT_PATH, 'preflightPolicy', ROLE_PATHS.Orchestrator, 'preflightPolicy'],
+  [ROOT_CONTRACT_PATH, 'undeclaredCommandPolicy', ROLE_PATHS.Orchestrator, 'undeclaredCommandPolicy'],
+  [ROOT_CONTRACT_PATH, 'authorizationPolicy', ROLE_PATHS.Simulator, 'authorizationPolicy'],
+  [ROOT_CONTRACT_PATH, 'preflightPolicy', ROLE_PATHS.Simulator, 'preflightPolicy'],
+  [ROOT_CONTRACT_PATH, 'undeclaredCommandPolicy', ROLE_PATHS.Simulator, 'undeclaredCommandPolicy'],
+  [ROOT_CONTRACT_PATH, 'handoffMatrixPolicy', ROLE_PATHS.Developer, 'handoffMatrixPolicy']
 ] as const;
 
 export function loadRepositoryContract(cwd = process.cwd()): ContractFiles {

@@ -4,7 +4,7 @@ import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { createJianglingSelectionState } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -352,7 +352,17 @@ test('supports keyboard shortcuts, right-click step-back, hover previews, and ex
     fireEvent.keyDown(window, { key: ' ' });
     assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
     fireEvent.keyDown(window, { key: '2' });
-    assert.equal(screen.getByRole('button', { name: '2×' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
+    fireEvent.keyDown(window, { key: '3' });
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+    fireEvent.keyDown(window, { key: '1' });
+    assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
+    fireEvent.keyDown(window, { key: '2' });
+    assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
+    fireEvent.keyDown(window, { key: '3' });
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+    fireEvent.keyDown(window, { key: '2' });
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
 
     fireEvent.keyDown(window, { key: 'q' });
     assert.ok(screen.getByRole('dialog', { name: '内政指令' }));
@@ -749,7 +759,12 @@ test('provides time controls, recruitment, campaign targeting, and three save sl
 
   assert.ok(screen.getByRole('button', { name: '暂停' }));
   assert.ok(screen.getByRole('button', { name: '1×' }));
-  assert.ok(screen.getByRole('button', { name: '2×' }));
+  assert.ok(screen.getByRole('button', { name: '3×' }));
+  assert.equal(screen.queryByRole('button', { name: '2×' }), null);
+  assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('aria-keyshortcuts'), '1');
+  assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-keyshortcuts'), '3');
+  assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('title'), '快捷键 1');
+  assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('title'), '快捷键 3');
   fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
   const cityPanel = inspectSelectedCity('襄阳');
   fireEvent.click(within(cityPanel).getByText('军事'));
@@ -786,7 +801,7 @@ test('displays a marching army and updates its map position as days advance', as
   assert.match(startingPosition ?? '', /left: 48%/);
   assert.ok(container.querySelector('.campaign-army-label')?.textContent?.includes('600'));
 
-  fireEvent.click(screen.getByRole('button', { name: '2×' }));
+  fireEvent.click(screen.getByRole('button', { name: '3×' }));
   await act(async () => new Promise((resolve) => window.setTimeout(resolve, 380)));
 
   const movingMarker = screen.getByRole('img', { name: /刘表军，刘表领军，襄阳至宛城，剩余2日/ });
@@ -806,7 +821,7 @@ test('displays a marching army and updates its map position as days advance', as
   assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
   fireEvent.click(within(battleNotice).getByRole('button', { name: '确认' }));
   assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
-  assert.equal(screen.getByRole('button', { name: '2×' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
   cleanup();
 });
 
@@ -1172,7 +1187,7 @@ test('TC-9 出征编组超额提交按兵种分别说明具体库存上限并拒
 });
 
 
-// ── 训练度切片 TC-9（UI；规格 spec/training-degree-implementation.md §10.2 / UI-MIL-005）──
+// ── 训练守军军事入口 TC-9（UI；规格 spec/garrison-training-military-menu.md）──
 // 数值一律以 §5 FR-1 的 [状态: 推断] 常量为验收口径；新增用例不使用 exact（避免基线 TS2769 新增）。
 type TrainingOverrides = {
   training?: number;
@@ -1182,6 +1197,7 @@ type TrainingOverrides = {
   food?: number;
   cooldown?: boolean;   // 置 lastTrainDate 为当日 → 冷却剩余 30 日
   noOfficer?: boolean;  // 本城驻守人物置重病 → 无合格执行者
+  playerPersonId?: string;
 };
 
 function installTrainingSave(overrides: TrainingOverrides = {}) {
@@ -1199,6 +1215,17 @@ function installTrainingSave(overrides: TrainingOverrides = {}) {
   const initial = createLiubiao196State(196);
   const saved: Liubiao196State = {
     ...initial,
+    playerPersonId: overrides.playerPersonId ?? initial.playerPersonId,
+    ambition: overrides.playerPersonId && overrides.playerPersonId !== initial.rulerPersonId
+      ? { id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null } : initial.ambition,
+    rulerAmbitions: overrides.playerPersonId && overrides.playerPersonId !== initial.rulerPersonId && 'holderPersonId' in initial.ambition
+      ? [...initial.rulerAmbitions, initial.ambition] : initial.rulerAmbitions,
+    intelligenceReports: overrides.playerPersonId && overrides.playerPersonId !== initial.rulerPersonId
+      ? [...initial.intelligenceReports, {
+        observerFactionId: null, observerPersonId: overrides.playerPersonId, cityId: 'xiangyang', observedDate: initial.date,
+        source: 'person-location' as const, ownerFactionName: '刘表', population: 12000, land: 8, fort: 70,
+        fixedGarrison: 300, movableGarrison: 0
+      }] : initial.intelligenceReports,
     factions: initial.factions.map((entry) => entry.id === 'liu-biao'
       ? { ...entry, resources: { gold: overrides.gold ?? entry.resources.gold, food: overrides.food ?? entry.resources.food } }
       : entry),
@@ -1225,15 +1252,44 @@ function installTrainingSave(overrides: TrainingOverrides = {}) {
   };
 }
 
-// UI-MIL-005 入口：城市详情 → 内政弹窗 → 训练守军（不另设军事弹窗入口）。
-function openTrainingInternalDialog() {
+function loadTrainingScenario() {
   fireEvent.click(screen.getByRole('button', { name: '暂停' }));
   fireEvent.click(screen.getByText('存档'));
   fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+}
+
+function openTrainingFromResidentMilitary() {
+  loadTrainingScenario();
+  const commandBar = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+  fireEvent.click(commandBar.getByRole('button', { name: '内政' }));
+  assert.equal(within(screen.getByRole('group', { name: '内政动作' })).queryByRole('button', { name: '训练守军' }), null);
+  fireEvent.click(within(screen.getByRole('dialog', { name: '内政指令' })).getByRole('button', { name: '襄阳' }));
+  fireEvent.click(commandBar.getByRole('button', { name: '军事' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '军事动作' })).getByRole('button', { name: '训练守军' }));
+  return screen.getByRole('dialog', { name: '襄阳军事' });
+}
+
+function openTrainingFromCityMenu() {
+  loadTrainingScenario();
   fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+  const cityMenu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+  fireEvent.click(within(cityMenu).getByRole('button', { name: '内政' }));
+  assert.equal(within(cityMenu).queryByRole('button', { name: '训练守军' }), null);
+  fireEvent.click(within(cityMenu).getByRole('button', { name: '军事' }));
+  fireEvent.click(within(cityMenu).getByRole('button', { name: '训练守军' }));
+  return screen.getByRole('dialog', { name: '襄阳军事' });
+}
+
+function openTrainingFromCityDetailsMilitaryShortcut() {
+  loadTrainingScenario();
+  fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+  const cityMenu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+  fireEvent.click(within(cityMenu).getByRole('button', { name: '城市详情' }));
   const cityPanel = inspectSelectedCity('襄阳');
-  fireEvent.click(within(cityPanel).getByText('内政'));
-  return screen.getByRole('dialog', { name: '襄阳内政' });
+  fireEvent.click(within(cityPanel).getByRole('button', { name: '军事' }));
+  const militaryDialog = screen.getByRole('dialog', { name: '襄阳军事' });
+  fireEvent.click(within(within(militaryDialog).getByRole('group', { name: '军事快捷动作' })).getByRole('button', { name: '训练守军' }));
+  return militaryDialog;
 }
 
 function trainingForm(dialog: HTMLElement) {
@@ -1242,32 +1298,96 @@ function trainingForm(dialog: HTMLElement) {
   return form;
 }
 
-test('训练度切片 TC-9 城市详情→内政弹窗→训练守军：推断标注与四项数值、合法提交经 train-troops', () => {
+test('训练守军 TC-9 三条军事入口复用同一表单与 train-troops，按入口显示在操作区或中央快捷对话框', () => {
+  const routes = [
+    { name: '常驻军事', open: openTrainingFromResidentMilitary, docked: true },
+    { name: '城市点击军事菜单', open: openTrainingFromCityMenu, docked: true },
+    { name: '城市详情军事快捷入口', open: openTrainingFromCityDetailsMilitaryShortcut, docked: false }
+  ] as const;
+  for (const route of routes) {
+    cleanup();
+    const restore = installTrainingSave();
+    try {
+      render(<Liubiao196 />);
+      const dialog = route.open();
+      let form = trainingForm(dialog);
+      assert.equal(dialog.classList.contains('command-workspace'), route.docked, route.name);
+      assert.equal(dialog.getAttribute('aria-modal') === 'true', !route.docked, route.name);
+      assert.match(dialog.textContent ?? '', /训练守军 · \[推断\]/, route.name);
+      assert.match(form.textContent ?? '', /当前训练度 50 \/ 100 \[推断\]/, route.name);
+      assert.match(form.textContent ?? '', /本次提升 \+5 \[推断\]（达上限将钳制至 100 \[推断\]）/, route.name);
+      assert.match(form.textContent ?? '', /冷却剩余 0 日 · 同城 30 日冷却 \[推断\]/, route.name);
+      assert.match(form.textContent ?? '', /成本：黄金 120 \[推断\] · 粮草 120 \[推断\]/, route.name);
+      assert.doesNotMatch(form.textContent ?? '', /已确认|来源核验通过|用户明确确认/, route.name);
+      assert.doesNotMatch(screen.getByRole('region', { name: '天下九州战略地图' }).textContent ?? '', /目标城|编组/, route.name);
+      if (!route.docked) {
+        const shortcuts = within(dialog).getByRole('group', { name: '军事快捷动作' });
+        fireEvent.click(within(shortcuts).getByRole('button', { name: '出征' }));
+        assert.ok(within(dialog).getByRole('region', { name: '出征' }), route.name);
+        fireEvent.click(within(shortcuts).getByRole('button', { name: '训练守军' }));
+        form = trainingForm(dialog);
+      }
+      const submit = within(form).getByRole('button', { name: '确认训练' }) as HTMLButtonElement;
+      assert.equal(submit.disabled, false, route.name);
+      assert.equal((form.querySelector('select[name="officer"]') as HTMLSelectElement).value, 'liu-biao', route.name);
+      fireEvent.submit(form);
+      const updated = trainingForm(screen.getByRole('dialog', { name: '襄阳军事' }));
+      assert.match(updated.textContent ?? '', /当前训练度 55 \/ 100 \[推断\]/, route.name);
+      assert.match(updated.textContent ?? '', /冷却剩余 30 日/, route.name);
+      assert.match(updated.textContent ?? '', /训练冷却未满：还需 30 日（同城 30 日冷却 \[推断\]）/, route.name);
+      assert.equal((within(updated).getByRole('button', { name: '确认训练' }) as HTMLButtonElement).disabled, true, route.name);
+    } finally {
+      restore();
+    }
+  }
+});
+
+test('训练守军 TC-4 未选己方城市时沿用常驻军事选城流程', () => {
   cleanup();
   const restore = installTrainingSave();
   try {
     render(<Liubiao196 />);
-    const dialog = openTrainingInternalDialog();
-    const form = trainingForm(dialog);
-    // 入口与呈现：当前训练度 / 本次提升 / 冷却 / 成本一律标「推断」，不得呈现为已确认或来源核验通过。
-    assert.match(dialog.textContent ?? '', /训练守军 · \[推断\]/);
-    assert.match(form.textContent ?? '', /当前训练度 50 \/ 100 \[推断\]/);
-    assert.match(form.textContent ?? '', /本次提升 \+5 \[推断\]（达上限将钳制至 100 \[推断\]）/);
-    assert.match(form.textContent ?? '', /冷却剩余 0 日 · 同城 30 日冷却 \[推断\]/);
-    assert.match(form.textContent ?? '', /成本：黄金 120 \[推断\] · 粮草 120 \[推断\]/);
-    assert.doesNotMatch(form.textContent ?? '', /已确认|来源核验通过|用户明确确认/);
-    const submit = within(form).getByRole('button', { name: '确认训练' }) as HTMLButtonElement;
-    assert.equal(submit.disabled, false);
-    // 执行者由表单提交并校验（本城君主刘表）。
-    const officer = form.querySelector('select[name="officer"]') as HTMLSelectElement;
-    assert.equal(officer.value, 'liu-biao');
-    // 提交 → 命令成功 → 训练度 50→55、冷却写当日、按钮转为禁用（冷却未满）。
-    fireEvent.submit(form);
-    const updated = trainingForm(screen.getByRole('dialog', { name: '襄阳内政' }));
-    assert.match(updated.textContent ?? '', /当前训练度 55 \/ 100 \[推断\]/);
-    assert.match(updated.textContent ?? '', /冷却剩余 30 日/);
-    assert.match(updated.textContent ?? '', /训练冷却未满：还需 30 日（同城 30 日冷却 \[推断\]）/);
-    assert.equal((within(updated).getByRole('button', { name: '确认训练' }) as HTMLButtonElement).disabled, true);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByRole('button', { name: '宛城' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '宛城城市菜单' })).getByRole('button', { name: '军事' }));
+    const commandBar = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    fireEvent.click(commandBar.getByRole('button', { name: '军事' }));
+    fireEvent.click(within(screen.getByRole('group', { name: '军事动作' })).getByRole('button', { name: '训练守军' }));
+    const cityPicker = screen.getByRole('dialog', { name: '军事指令' });
+    assert.match(cityPicker.textContent ?? '', /在地图上选择己方城市/);
+    fireEvent.click(within(cityPicker).getByRole('button', { name: '襄阳' }));
+    const dialog = screen.getByRole('dialog', { name: '襄阳军事' });
+    assert.ok(trainingForm(dialog));
+    assert.equal(dialog.classList.contains('command-workspace'), true);
+    assert.match(trainingForm(dialog).textContent ?? '', /当前训练度 50 \/ 100 \[推断\]/);
+  } finally {
+    restore();
+  }
+});
+
+test('训练守军 TC-5 非己方城市军事入口禁用且城市详情不提供军事快捷提交', () => {
+  cleanup();
+  render(<Liubiao196 />);
+  fireEvent.click(screen.getByRole('button', { name: '宛城' }));
+  const cityMenu = screen.getByRole('dialog', { name: '宛城城市菜单' });
+  fireEvent.click(within(cityMenu).getByRole('button', { name: '军事' }));
+  const trainingButton = within(cityMenu).getByRole('button', { name: '训练守军' }) as HTMLButtonElement;
+  assert.equal(trainingButton.disabled, true);
+  assert.equal(screen.queryByRole('form', { name: '训练守军表单' }), null);
+  fireEvent.click(within(cityMenu).getByRole('button', { name: '城市详情' }));
+  const cityDetails = inspectSelectedCity('宛城');
+  assert.equal(within(cityDetails).queryByRole('button', { name: '军事' }), null);
+  cleanup();
+});
+
+test('训练守军无权限身份可查看原因但不能提交', () => {
+  cleanup();
+  const restore = installTrainingSave({ playerPersonId: 'cai-lady' });
+  try {
+    render(<Liubiao196 />);
+    const form = trainingForm(openTrainingFromCityDetailsMilitaryShortcut());
+    assert.match(form.textContent ?? '', /当前身份无权发起训练/);
+    assert.equal((within(form).getByRole('button', { name: '确认训练' }) as HTMLButtonElement).disabled, true);
   } finally {
     restore();
   }
@@ -1286,7 +1406,7 @@ test('训练度切片 TC-9 训练守军五类禁用原因：上限/守军空/冷
     const restore = installTrainingSave(scenario.overrides);
     try {
       render(<Liubiao196 />);
-      const form = trainingForm(openTrainingInternalDialog());
+      const form = trainingForm(openTrainingFromCityDetailsMilitaryShortcut());
       assert.match(form.textContent ?? '', scenario.reason, scenario.label);
       assert.equal((within(form).getByRole('button', { name: '确认训练' }) as HTMLButtonElement).disabled, true, scenario.label);
     } finally {
@@ -1350,6 +1470,61 @@ test('commerce and agriculture are available from the resident bar, city details
     assert.equal(within(enemy).queryByText(/预计税收|粮草产出/), null);
     assert.doesNotMatch(enemy.textContent ?? '', /发展商业|发展农业|太守|资格/);
   } finally { cleanup(); }
+});
+
+test('governed cities expose focus controls but not manual commerce or agriculture controls, even for an ineligible governor', () => {
+  cleanup();
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  try {
+    const initial = createLiubiao196State(196);
+    const state: Liubiao196State = {
+      ...initial,
+      persons: initial.persons.map((person) => person.id === 'cai-mao'
+        ? { ...person, office: 'administrator', health: 'severe' } : person)
+    };
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(state));
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档', { exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '襄阳城市菜单' })).getByRole('button', { name: '城市详情' }));
+    const cityPanel = screen.getByRole('dialog', { name: '襄阳城市详情' });
+    const focus = within(cityPanel).getByRole('group', { name: '城市发展方向' });
+    assert.match(cityPanel.textContent ?? '', /已任命太守；所选方向在月初由合格太守自动发展/);
+    fireEvent.click(within(focus).getByRole('button', { name: '农业方向' }));
+    assert.equal(within(focus).getByRole('button', { name: '农业方向' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(within(cityPanel).queryByRole('button', { name: '发展商业' }), null);
+    assert.equal(within(cityPanel).queryByRole('button', { name: '发展农业' }), null);
+    assert.ok(within(cityPanel).getByRole('button', { name: '修筑城防' }));
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: '常驻指令栏' })).getByRole('button', { name: '内政' }));
+    const actions = within(screen.getByRole('group', { name: '内政动作' }));
+    assert.equal(actions.queryByRole('button', { name: '发展商业' }), null);
+    assert.equal(actions.queryByRole('button', { name: '发展农业' }), null);
+    assert.ok(actions.getByRole('button', { name: '修筑城防' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '取消指令' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const saved = deserializeLiubiao196State(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!);
+    assert.equal(saved.cities.find((city) => city.id === 'xiangyang')!.developmentFocus, 'agriculture');
+    assert.deepEqual(saved.date, state.date);
+    assert.deepEqual(saved.factions, state.factions);
+  } finally {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  }
 });
 
 
@@ -1442,20 +1617,32 @@ test('development UI allows the resident governor and blocks a remote ruler with
       const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, state);
       try {
         render(<Liubiao196 />);
-        const label = kind === 'commerce' ? '发展商业' : '发展农业';
-        const form = openDevelopmentFromSlotOne(label);
-        const submit = within(form).getByRole('button', { name: `确认${label}` }) as HTMLButtonElement;
         const before = structuredClone(state);
         if (role === 'governor') {
-          assert.match(form.textContent ?? '', /执行者：蔡瑁/);
-          assert.equal((within(form).getByRole('combobox', { name: '执行人物' }) as HTMLSelectElement).value, 'cai-mao');
-          const toolbar = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
-          assert.equal((toolbar.getByRole('button', { name: /军事/ }) as HTMLButtonElement).disabled, true);
-          assert.equal((toolbar.getByRole('button', { name: /外交/ }) as HTMLButtonElement).disabled, true);
-          assert.equal(submit.disabled, false);
-          fireEvent.click(submit);
-          assert.match(form.textContent ?? '', kind === 'commerce' ? /当前等级 9 → 目标等级 10/ : /当前等级 1 → 目标等级 2/);
+          fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+          fireEvent.click(screen.getByText('存档', { exact: true }));
+          fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+          fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+          const menu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+          fireEvent.click(within(menu).getByRole('button', { name: '城市详情' }));
+          const cityPanel = screen.getByRole('dialog', { name: '襄阳城市详情' });
+          const focus = within(cityPanel).getByRole('group', { name: '城市发展方向' });
+          fireEvent.click(within(focus).getByRole('button', { name: kind === 'commerce' ? '商业方向' : '农业方向' }));
+          assert.equal(within(cityPanel).queryByRole('button', { name: '发展商业' }), null);
+          assert.equal(within(cityPanel).queryByRole('button', { name: '发展农业' }), null);
+          assert.ok(within(cityPanel).getByRole('button', { name: '修筑城防' }));
+          fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+          const saved = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!);
+          const savedCity = saved.cities.find((item: { id: string }) => item.id === 'xiangyang');
+          assert.equal(savedCity.developmentFocus, kind);
+          assert.equal(savedCity.land, 8);
+          assert.equal(savedCity.agriculture, 0);
+          assert.deepEqual(saved.date, state.date);
+          assert.deepEqual(saved.factions, state.factions);
         } else {
+          const label = kind === 'commerce' ? '发展商业' : '发展农业';
+          const form = openDevelopmentFromSlotOne(label);
+          const submit = within(form).getByRole('button', { name: `确认${label}` }) as HTMLButtonElement;
           assert.equal(submit.disabled, true);
           assert.match(form.textContent ?? '', /无合格执行者.*驻城/);
           assert.equal(within(form).queryByText(/本次若成功升级的假设下月收入/), null);
@@ -1468,14 +1655,9 @@ test('development UI allows the resident governor and blocks a remote ruler with
           selector.value = 'liu-biao';
           fireEvent.submit(form);
           assert.match(screen.getByText(/操作失败：.*eligible resident/, { selector: '.command-modal-status' }).textContent ?? '', /eligible resident/);
-        }
-        fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
-        const saved = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!);
-        if (role === 'remote ruler') assert.deepEqual(saved, before);
-        else {
-          const city = saved.cities.find((item: { id: string }) => item.id === 'xiangyang');
-          assert.equal(kind === 'commerce' ? city.land : city.agriculture, kind === 'commerce' ? 9 : 1);
-          assert.deepEqual(city.cityWorks[kind === 'commerce' ? 'lastDevelopDate' : 'lastAgricultureDate'], base.date);
+          fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+          const saved = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!);
+          assert.deepEqual(saved, before);
         }
       } finally { restore(); }
     }

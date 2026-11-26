@@ -23,10 +23,10 @@ test('starts the daily clock at 1x and preserves manual pause across speed chang
   await page.clock.runFor(1400);
   expect(await gameDay(page)).toBe(paused);
 
-  await page.getByRole('button', { name: '2×' }).click();
-  await page.clock.runFor(349);
+  await page.getByRole('button', { name: '3×' }).click();
+  await page.clock.runFor(225);
   expect(await gameDay(page)).toBe(paused);
-  await page.clock.runFor(1);
+  await page.clock.runFor(20);
   expect(await gameDay(page)).toBe(paused + 1);
   await page.getByRole('button', { name: '暂停' }).click();
   await page.clock.runFor(1400);

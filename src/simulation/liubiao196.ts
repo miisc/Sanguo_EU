@@ -22,6 +22,7 @@ export type Liubiao196City = Readonly<{
   x: number; y: number; population: number; land: number; agriculture: number; fort: number;
   mobilizedPopulationPercent: number; movableGarrison: Liubiao196Troops; fixedGarrison: number;
   training: number; civicWorks: Liubiao196CivicWorks; cityWorks: Liubiao196CityWorks;
+  developmentFocus: 'commerce' | 'agriculture' | null;
 }>;
 export type Liubiao196Faction = Readonly<{
   id: string; name: string; doctrine: 'wangdao' | 'badao' | 'wodao' | 'local';
@@ -144,7 +145,7 @@ export type Liubiao196HistoricalEvent = Readonly<{
   checkedDate: Liubiao196Date | null; endsDate: Liubiao196Date | null;
 }>;
 export type Liubiao196State = Readonly<{
-  version: 24; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208'; playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
+  version: 25; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208'; playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
   rulerAmbitions: readonly Liubiao196Ambition[]; ambitionHistory: readonly Liubiao196AmbitionRecord[];
   historicalEvent: Liubiao196HistoricalEvent;
   historicalEvents: readonly Liubiao196HistoricalEventRecord[]; randomEventHistory: readonly Liubiao196RandomEventRecord[];
@@ -219,6 +220,7 @@ export type Liubiao196Command =
   | Readonly<{ type: 'appease-bloc'; blocId: Liubiao196BlocId }>
   | Readonly<{ type: 'recruit'; factionId: string; cityId: string; infantry: number; cavalry: number; officerId: string }>
   | Readonly<{ type: 'train-troops'; factionId: string; cityId: string; officerId: string }>
+  | Readonly<{ type: 'set-development-focus'; factionId: string; cityId: string; focus: Liubiao196City['developmentFocus'] }>
   | Readonly<{ type: 'develop-commerce' | 'develop-agriculture'; factionId: string; cityId: string; officerId: string }>
   | Readonly<{ type: 'fortify-city'; factionId: string; cityId: string; officerId: string }>
   | Readonly<{ type: 'recruit-muster'; factionId: string; allocations: readonly Liubiao196RecruitmentAllocation[] }>
@@ -247,7 +249,7 @@ export type Liubiao196Command =
   // R-MAP-005 主动谍报：探听接壤势力的非可见城市与道路（factionId = 目标势力）。
   | Readonly<{ type: 'scout-faction'; factionId: string }>;
 
-const cities: readonly Omit<Liubiao196City, 'agriculture' | 'cityWorks' | 'mobilizedPopulationPercent' | 'movableGarrison' | 'fixedGarrison' | 'training' | 'civicWorks'>[] = [
+const cities: readonly Omit<Liubiao196City, 'agriculture' | 'cityWorks' | 'mobilizedPopulationPercent' | 'movableGarrison' | 'fixedGarrison' | 'training' | 'civicWorks' | 'developmentFocus'>[] = [
   ['xiangyang', '襄阳', 'Jingzhou', 'liu-biao', 48, 65, 12000, 8, 70], ['xinye', '新野', 'Jingzhou', 'liu-biao', 43, 58, 7000, 5, 50],
   ['wancheng', '宛城', 'Jingzhou', 'zhang-xiu', 39, 48, 11000, 7, 70], ['jiangling', '江陵', 'Jingzhou', 'liu-biao', 48, 77, 9000, 7, 50],
   ['jiangxia', '江夏', 'Jingzhou', 'huang-zu', 58, 70, 8000, 6, 50], ['changsha', '长沙', 'Jingzhou', 'jingnan-gentry', 56, 88, 8500, 7, 50], ['wuling', '武陵', 'Jingzhou', 'jingnan-gentry', 41, 85, 6000, 5, 50],
@@ -485,6 +487,23 @@ export function getLiubiao196DevelopmentOfficers(state: Liubiao196State, faction
   return getLiubiao196CityActionPersons(state, factionId, cityId)
     .filter((item) => (item.office === 'administrator' && item.cityId === cityId) || item.id === owner?.rulerPersonId)
     .sort((first, second) => first.id.localeCompare(second.id));
+}
+
+// 任命关系不等同于当前行动资格：不合格的在任太守仍阻止玩家直接发展商业/农业。
+export function getLiubiao196IncumbentGovernor(state: Liubiao196State, cityId: string): Liubiao196Person | null {
+  const target = state.cities.find((item) => item.id === cityId);
+  if (!target) return null;
+  return state.persons
+    .filter((item) => item.office === 'administrator' && item.cityId === target.id && item.factionId === target.ownerFactionId)
+    .sort((first, second) => first.id.localeCompare(second.id))[0] ?? null;
+}
+
+function getEligibleIncumbentGovernor(state: Liubiao196State, cityId: string): Liubiao196Person | null {
+  const governor = getLiubiao196IncumbentGovernor(state, cityId);
+  if (!governor) return null;
+  const target = city(state, cityId);
+  return getLiubiao196DevelopmentOfficers(state, target.ownerFactionId, cityId).some((item) => item.id === governor.id)
+    ? governor : null;
 }
 
 export function getLiubiao196DevelopmentCooldownRemaining(state: Liubiao196State, city: Liubiao196City, kind: 'commerce' | 'agriculture') {
@@ -907,7 +926,7 @@ export function planLiubiao196Recruitment(
 export function createLiubiao196State(seed: number): Liubiao196State {
   const normalized = normalizeSeed(seed);
   const initial: Liubiao196State = {
-    version: 24, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196', playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
+    version: 25, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196', playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
     ambition: {
       holderPersonId: 'liu-biao', id: 'AMB-L-01', title: '据有一州', generatedIdentity: 'ruler',
       generatedDate: { year: 196, month: 1, day: 1 }, chain: 1, targetRegion: 'Jingzhou',
@@ -929,7 +948,7 @@ export function createLiubiao196State(seed: number): Liubiao196State {
           : item.id === 'huang-zu' || item.id === 'jingnan-gentry' ? { gold: 1000, food: 1800 }
           : { gold: 1000, food: 1500 }
     })),
-    cities: cities.map((item) => ({ ...item, agriculture: domesticDevelopmentParams.agriculture.initialLevel, mobilizedPopulationPercent: 0, movableGarrison: emptyTroops(), fixedGarrison: 300, training: liubiao196TrainingParams.initial, civicWorks: {}, cityWorks: {} })),
+    cities: cities.map((item) => ({ ...item, agriculture: domesticDevelopmentParams.agriculture.initialLevel, mobilizedPopulationPercent: 0, movableGarrison: emptyTroops(), fixedGarrison: 300, training: liubiao196TrainingParams.initial, civicWorks: {}, cityWorks: {}, developmentFocus: null })),
     persons: persons.map((item) => ({ ...item, concubineIds: [...item.concubineIds] })), personRelations: [], familyHistory: initialFamilyHistory.map((item) => ({ ...item })),
     personActionCooldowns: [], personMemories: [], armies: [], campaigns: [], transfers: [], personTransfers: [], intelligenceReports: [], scoutedRoads: [], proposals: [], treaties: [], notifications: [], log: ['196年1月1日：刘表势力开始经营。']
   };
@@ -1703,7 +1722,7 @@ function resolveCampaigns(state: Liubiao196State): Liubiao196State {
     );
     const cities = next.cities.map((item) => {
       if (item.id === target.id) return won
-        ? { ...item, ownerFactionId: campaign.factionId, fixedGarrison: 0, movableGarrison: attackerSurvivors }
+        ? { ...item, ownerFactionId: campaign.factionId, fixedGarrison: 0, movableGarrison: attackerSurvivors, developmentFocus: null }
         : { ...item, fixedGarrison: item.fixedGarrison - defenderFixedGarrison,
             movableGarrison: {
               infantry: item.movableGarrison.infantry - defenderMovableLosses[0]!,
@@ -2287,7 +2306,7 @@ function riseInArms(state: Liubiao196State): Liubiao196State {
       resources: { gold: actor.reputation, food: actor.reputation * 2 }
     }],
     cities: state.cities.map((item) => item.id === homeCity.id ? {
-      ...item, ownerFactionId: newFactionId, fixedGarrison: 0, movableGarrison: garrisonAfter
+      ...item, ownerFactionId: newFactionId, fixedGarrison: 0, movableGarrison: garrisonAfter, developmentFocus: null
     } : item),
     persons: state.persons.map((item) => item.id === actor.id ? { ...item, factionId: newFactionId } : item),
     rulerPersonId: actor.id
@@ -2324,7 +2343,7 @@ function declareIndependence(state: Liubiao196State): Liubiao196State {
       id: newFactionId, name: actor.name, doctrine: originalFaction.doctrine, rulerPersonId: actor.id, designatedHeirPersonId: null,
       resources: { gold: liubiao196IndependenceGold, food: liubiao196IndependenceFood }
     }],
-    cities: state.cities.map((item) => item.id === homeCity.id ? { ...item, ownerFactionId: newFactionId } : item),
+    cities: state.cities.map((item) => item.id === homeCity.id ? { ...item, ownerFactionId: newFactionId, developmentFocus: null } : item),
     // 必须先把执行者 factionId 改为新势力 id，使 §5.2 撤离谓词自然排除新君主（U8）。
     persons: state.persons.map((item) => item.id === actor.id ? { ...item, factionId: newFactionId, office: 'none' as const } : item),
     rulerPersonId: actor.id
@@ -2985,7 +3004,7 @@ function updateAdditionalHistoricalEvents(state: Liubiao196State): Liubiao196Sta
         // ① 先写城市归属与君主引用；persons 保持归属写入前状态，供 §5.2 撤离谓词使用。
         next = {
           ...next,
-          cities: next.cities.map((item) => item.id === 'wancheng' ? { ...item, ownerFactionId: 'cao-cao' } : item),
+          cities: next.cities.map((item) => item.id === 'wancheng' ? { ...item, ownerFactionId: 'cao-cao', developmentFocus: null } : item),
           factions: next.factions.map((item) => item.id === 'zhang-xiu' ? { ...item, rulerPersonId: null } : item)
         };
         // ② U7：撤离对象与 G9 helper 同谓词，逐字段复用 §5.2 口径。
@@ -3033,7 +3052,7 @@ function updateAdditionalHistoricalEvents(state: Liubiao196State): Liubiao196Sta
         // 事件固定结果：归属写入 + 黄祖死亡；黄祖本人由 helper 的 status==='alive' 过滤自然排除。
         next = {
           ...next,
-          cities: next.cities.map((item) => item.id === 'jiangxia' ? { ...item, ownerFactionId: 'sun-quan' } : item),
+          cities: next.cities.map((item) => item.id === 'jiangxia' ? { ...item, ownerFactionId: 'sun-quan', developmentFocus: null } : item),
           persons: next.persons.map((item) => item.id === 'huang-zu'
             ? { ...item, status: 'deceased', deathDate: eventDate, successorId: null, office: 'none' }
             : item),
@@ -3381,6 +3400,55 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
   return next;
 }
 
+function applyCityDevelopment(state: Liubiao196State, factionId: string, cityId: string, officerId: string, kind: 'commerce' | 'agriculture'): Liubiao196State {
+  const owner = faction(state, factionId);
+  const target = city(state, cityId);
+  const officer = person(state, officerId);
+  const params = domesticDevelopmentParams[kind];
+  if (target.ownerFactionId !== owner.id || officer.factionId !== owner.id) fail('development requires a friendly city and faction officer');
+  if (!getLiubiao196DevelopmentOfficers(state, owner.id, target.id).some((item) => item.id === officer.id)) {
+    fail('development requires an eligible resident city governor or faction ruler as executor');
+  }
+  const currentLevel = kind === 'commerce' ? target.land : target.agriculture;
+  if (currentLevel >= params.maxLevel) fail(`${kind} has reached the cap`);
+  if (getLiubiao196DevelopmentCooldownRemaining(state, target, kind) > 0) fail(`${kind} development cooldown has not elapsed`);
+  const cost = params.baseCostGold + params.costPerLevelGold * currentLevel;
+  if (owner.resources.gold < cost) fail(`insufficient gold for ${kind} development`);
+  const nextLevel = currentLevel + 1;
+  return {
+    ...state,
+    cities: state.cities.map((item) => item.id !== target.id ? item : kind === 'commerce'
+      ? { ...item, land: nextLevel, cityWorks: { ...item.cityWorks, lastDevelopDate: { ...state.date } } }
+      : { ...item, agriculture: nextLevel, cityWorks: { ...item.cityWorks, lastAgricultureDate: { ...state.date } } }),
+    factions: state.factions.map((item) => item.id === owner.id
+      ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item),
+    log: [...state.log, `${target.name}发展${kind === 'commerce' ? '商业' : '农业'}，等级由${currentLevel}提升至${nextLevel}，耗费${cost}金。`]
+  };
+}
+
+function runMonthlyPlayerAutoDevelopment(state: Liubiao196State): Liubiao196State {
+  const playerFactionId = getLiubiao196PlayerFactionId(state);
+  if (!playerFactionId) return state;
+  let next = state;
+  const targets = state.cities
+    .filter((item) => item.ownerFactionId === playerFactionId)
+    .sort((first, second) => first.id.localeCompare(second.id));
+  for (const target of targets) {
+    const current = city(next, target.id);
+    const kind = current.developmentFocus;
+    if (kind === null) continue;
+    const governor = getEligibleIncumbentGovernor(next, current.id);
+    if (!governor) continue;
+    try {
+      // 系统结算直接复用投资校验与状态变化，不伪装成玩家提交的手动发展命令。
+      next = applyCityDevelopment(next, playerFactionId, current.id, governor.id, kind);
+    } catch {
+      // 资源、冷却或等级条件不满足时原子跳过本城，继续其他城市与月初结算。
+    }
+  }
+  return next;
+}
+
 function advanceDay(state: Liubiao196State): Liubiao196State {
   if (state.notifications.some((notification) => isLiubiao196PlayerNotification(state, notification))) return state;
   // U5：加载已越过届满日的存档时，在推进日期前按当前状态日期扫描补释放（不改加载校验、不回溯历史）。
@@ -3448,7 +3516,9 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
     }), { gold: 0, food: 0 });
     return { ...current, resources: { gold: current.resources.gold + yields.gold, food: current.resources.food + yields.food } };
   });
-  const settled = { ...next, cities: grownCities, factions: updatedFactions, log: [...next.log, `${date.year}年${date.month}月：月度税收、人口增长已结算。`] };
+  const incomeSettled = { ...next, cities: grownCities, factions: updatedFactions };
+  const developed = runMonthlyPlayerAutoDevelopment(incomeSettled);
+  const settled = { ...developed, log: [...developed.log, `${date.year}年${date.month}月：月度税收、人口增长已结算。`] };
   const npcSettled = runMonthlyNpcStrategy(refreshLiubiao196Intelligence(settled));
   return settleDailyAmbitions(settleMonthlyPersonHealth(rollMonthlyRandomEvent(npcSettled)));
 }
@@ -3773,33 +3843,33 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     if (notification.eventChoices) fail('a random event requires a choice before it can be acknowledged');
     return { ...state, notifications: state.notifications.filter((notification) => notification.id !== command.notificationId) };
   }
+  if (command.type === 'set-development-focus') {
+    const owner = faction(state, command.factionId);
+    const target = city(state, command.cityId);
+    const playerCharacter = person(state, state.playerPersonId);
+    if (command.focus !== null && command.focus !== 'commerce' && command.focus !== 'agriculture') fail('development focus is invalid');
+    if (target.ownerFactionId !== owner.id || playerCharacter.factionId !== owner.id) fail("development focus requires the player faction's friendly city");
+    const playerIsRuler = owner.rulerPersonId === playerCharacter.id;
+    const playerIsGovernor = playerCharacter.office === 'administrator' && playerCharacter.cityId === target.id;
+    if (playerCharacter.status !== 'alive' || (!playerIsRuler && !playerIsGovernor)) {
+      fail('development focus requires the player to be the city governor or faction ruler');
+    }
+    return {
+      ...state,
+      cities: state.cities.map((item) => item.id === target.id ? { ...item, developmentFocus: command.focus } : item)
+    };
+  }
   if (command.type === 'develop-commerce' || command.type === 'develop-agriculture') {
     const owner = faction(state, command.factionId);
     const target = city(state, command.cityId);
-    const officer = person(state, command.officerId);
     const playerCharacter = person(state, state.playerPersonId);
     const kind = command.type === 'develop-commerce' ? 'commerce' : 'agriculture';
-    const params = domesticDevelopmentParams[kind];
     if (target.ownerFactionId !== owner.id || playerCharacter.factionId !== owner.id) fail("development requires the player faction's friendly city");
+    if (getLiubiao196IncumbentGovernor(state, target.id)) fail('manual development is unavailable for a city with an appointed governor');
     const playerIsRuler = owner.rulerPersonId === playerCharacter.id;
     const playerIsGovernor = playerCharacter.office === 'administrator' && playerCharacter.cityId === target.id;
     if (!playerIsRuler && !playerIsGovernor) fail('development requires the player to be the city governor or faction ruler');
-    if (!getLiubiao196DevelopmentOfficers(state, owner.id, target.id).some((item) => item.id === officer.id)) fail('development requires an eligible resident city governor or faction ruler as executor');
-    const currentLevel = kind === 'commerce' ? target.land : target.agriculture;
-    if (currentLevel >= params.maxLevel) fail(`${kind} has reached the cap`);
-    if (getLiubiao196DevelopmentCooldownRemaining(state, target, kind) > 0) fail(`${kind} development cooldown has not elapsed`);
-    const cost = params.baseCostGold + params.costPerLevelGold * currentLevel;
-    if (owner.resources.gold < cost) fail(`insufficient gold for ${kind} development`);
-    const nextLevel = currentLevel + 1;
-    return {
-      ...state,
-      cities: state.cities.map((item) => item.id !== target.id ? item : kind === 'commerce'
-        ? { ...item, land: nextLevel, cityWorks: { ...item.cityWorks, lastDevelopDate: { ...state.date } } }
-        : { ...item, agriculture: nextLevel, cityWorks: { ...item.cityWorks, lastAgricultureDate: { ...state.date } } }),
-      factions: state.factions.map((item) => item.id === owner.id
-        ? { ...item, resources: { ...item.resources, gold: item.resources.gold - cost } } : item),
-      log: [...state.log, `${target.name}发展${kind === 'commerce' ? '商业' : '农业'}，等级由${currentLevel}提升至${nextLevel}，耗费${cost}金。`]
-    };
+    return applyCityDevelopment(state, owner.id, target.id, command.officerId, kind);
   }
   if (command.type === 'fortify-city') {
     const owner = faction(state, command.factionId);
@@ -4259,9 +4329,9 @@ function scoutFaction(state: Liubiao196State, command: Extract<Liubiao196Command
 export function deserializeLiubiao196State(serialized: string): Liubiao196State {
   let parsed: unknown;
   try { parsed = JSON.parse(serialized); } catch { throw new Error('Invalid Liubiao 196 save: invalid JSON'); }
-  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
+  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
   const saveVersion = Number(parsed.version);
-  parsed.version = 24;
+  parsed.version = 25;
   // 23 -> 24：旧档没有主动谍报记录，注入空数组；v24 原生存档的字段交由后面的完整校验。
   if (saveVersion < 24) parsed.scoutedRoads = [];
   if (saveVersion < 19) parsed.intelligenceReports = [];
@@ -4502,9 +4572,17 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     factionIds.add(entry.id);
   }
 
+  // 24 -> 25：旧档为每座城市注入空方向，不推断历史选择。
+  if (saveVersion < 25) {
+    for (const entry of savedCities) {
+      if (!isRecord(entry)) invalid();
+      entry.developmentFocus = null;
+    }
+  }
   const cityIds = new Set<string>();
   for (const entry of savedCities) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || cityIds.has(entry.id) || typeof entry.name !== 'string') invalid();
+    if (entry.developmentFocus !== null && entry.developmentFocus !== 'commerce' && entry.developmentFocus !== 'agriculture') invalid();
     if (!['Jizhou', 'Qingzhou', 'Yanzhou', 'Yuzhou', 'Xuzhou', 'Yangzhou', 'Jingzhou', 'Yizhou', 'Liangzhou'].includes(String(entry.region)) || typeof entry.ownerFactionId !== 'string' || !factionIds.has(entry.ownerFactionId)) invalid();
     if (![entry.x, entry.y].every((value) => typeof value === 'number' && Number.isFinite(value))) invalid();
     if (!isIntegerInRange(entry.population, 0, Number.MAX_SAFE_INTEGER) || !isIntegerInRange(entry.land, 0, Number.MAX_SAFE_INTEGER) || !isIntegerInRange(entry.agriculture, domesticDevelopmentParams.agriculture.initialLevel, domesticDevelopmentParams.agriculture.maxLevel) || !isIntegerInRange(entry.fort, 0, 100)) invalid();
@@ -4922,7 +5000,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     const savedRulerAmbitions = Array.isArray(parsed.rulerAmbitions) ? parsed.rulerAmbitions : [];
     let migrated = {
       ...parsed,
-      version: 24,
+      version: 25,
       rulerAmbitions: savedRulerAmbitions.filter((entry) => isRecord(entry) && typeof entry.holderPersonId === 'string'
         && savedPersons.some((person) => isRecord(person) && person.id === entry.holderPersonId && person.status === 'alive')
         && savedFactions.some((faction) => isRecord(faction) && faction.rulerPersonId === entry.holderPersonId)),

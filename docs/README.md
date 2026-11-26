@@ -146,7 +146,7 @@
 | tasks | `13_campaign_march_food.md` | 按道路行军天数结算出征粮草任务 |
 | tasks | `14_friendly_campaign_arrival.md` | 出征抵达己方目标城时直接入城任务 |
 | tasks | `15_city_intelligence_fog.md` | 城市情报记录、视野与过期报告实现任务 |
-| tasks | `16_campaign_composition_snapshot.md` | 待执行：分兵种校验可先行；训练度初始化与快照数值切片等待来源核验 |
+| tasks | `16_campaign_composition_snapshot.md` | 待执行（部分切片落地）：分兵种切片、训练度快照切片已落地并通过验收（训练数值 `推断`）；整条 `R-MIL-001` / `R-MAP-002` 仍待 `21.21` 核验 |
 | tasks | `17_designated_heir_candidates.md` | 待执行：立嗣候选与资格校验完整覆盖 |
 | tasks | `18_document_numeric_sources.md` | 待执行（训练参数已按用户 2026-11-15 授权标 `推断` 落地；全量数值迁移、文档读取 / 生成入口与依赖切片仍待执行）：核验数值来源并按系统迁移权威文档数据 |
 | tasks | `19_automatic_spec_checks.md` | 待执行：动作规格结构、引用、覆盖与验收追踪自动自检 |
@@ -176,7 +176,6 @@
 - 推断条目 MUST 附来源与状态，格式为 `[状态: 推断][来源: 文档/指定参照游戏/史实/常理][依据: 可核对的来源与推导]`；`已确认` MUST 保留用户确认依据，`待确认` MUST 列出缺失依据或未裁定分歧。历史默认条目的标注改为 `推断` 不代表其精确数值已获得来源验证，MUST NOT 自动改动现有运行结果。
 - 规则层条目 SHOULD 使用稳定编号（例如 `R-TIME-001`、`R-ECO-012`）；同一编号在规则修订中 MUST 保持语义连续，废弃编号 MUST 标记为 `Deprecated`，MUST NOT 复用。
 - 每条规则 MUST 具备可追溯验收条件（Given / When / Then 或等价判定步骤），并可被实现与测试引用。
-- G13 / Increment-16 主动谍报文档集（`rules/02_map.md` §9、`design/04_actions.md` §39.1、`design/02_ui.md` §8.5、`design/05_flows.md` §20、`implementation/02_rule_map.md`、`implementation/03_data_contract.md` §1/§2.9/§2.11/§5/§6.5、`tasks/21_remaining_gaps.md`）已按本节 §4 逐条自检：规则层只含 MUST / MUST NOT 与判定条件、不写代码路径或测试位置；设计层只写形态与引用、不复制公式或数值；实现层按实际实现登记 v24 字段与迁移；未修改 `rules/` 既有 §7/§8 正文，未误标其它缺口完成。
 
 ## 5. 命名与编号
 
@@ -200,6 +199,7 @@
 | 规则与实现分叉 | 记录到实现层的差异记录；MUST NOT 靠修改规则来"对齐"实现 |
 | 规则条目新增编号或确认状态变更（推断 / 待确认 / 已确认） | 该条规则本身；引用该条的 `design/04_actions.md` 与 `design/05_flows.md`；`implementation/02_rule_map.md` 的对应映射行；确认状态 MUST NOT 冒充实现完成状态 |
 | 新增或修改任务工单 | `tasks/00_task_template.md` 的 ID 字段（R/UI/A/F）与自动门禁字段；`implementation/02_rule_map.md` 的状态与测试入口 |
+| 验证流程/agent 门禁策略 | `.github/copilot-instructions.md`（规范策略）；受影响的 `.github/agents/*.agent.md`、`.github/authorization-scope.md`、`tasks/00_task_template.md` 与 `spec/README.md`（按适用范围同步）；本任务的批准规格。纯流程任务 MUST NOT 因此更新游戏规则映射或其他玩法文档 |
 
 ## 7. 新增文档的准入
 
@@ -218,7 +218,7 @@
 
 ## 9. 任务门禁
 
-任务门禁（追踪 ID、文档同步、自动化命令、完成定义）由 `tasks/00_task_template.md` 定义，本文件不重复。
+任务门禁（追踪 ID、适用检查、文档同步、自动化命令、完成定义）由 `tasks/00_task_template.md` 定义，本文件不重复。每项任务 MUST 按变更行为及直接依赖、验收条件、共享契约影响与风险选择门禁；MUST 记录适用门禁及重要省略/扩大理由。文档或流程任务可将不适用的游戏追踪标为 `N/A` 并说明原因，不要求同步玩法映射。
 
 ## 10. 不在本目录的内容
 

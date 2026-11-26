@@ -122,6 +122,9 @@ test('runs at 1x by default, pauses only for event windows, and preserves manual
   const date = page.locator('.game-date');
   const runState = page.locator('.run-state');
   await expect(page.getByRole('button', { name: '1×' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '2×' })).toHaveCount(0);
+  await page.keyboard.press('2');
+  await expect(page.getByRole('button', { name: '1×' })).toHaveAttribute('aria-pressed', 'true');
   await page.clock.runFor(699);
   await expect(date).toContainText('196年 1月 1日');
   await page.clock.runFor(1);
@@ -158,7 +161,7 @@ test('runs at 1x by default, pauses only for event windows, and preserves manual
     ]
   });
   await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-2', value), queued);
-  await page.getByRole('button', { name: '2×' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
   await page.getByRole('button', { name: '读取槽位 2' }).click();
   const notice = page.getByRole('dialog', { name: '事件通知' });
   await expect(runState).toHaveText('已暂停');
@@ -170,10 +173,12 @@ test('runs at 1x by default, pauses only for event windows, and preserves manual
   await expect(date).toContainText('196年 1月 1日');
   await expect(runState).toHaveText('已暂停');
   await notice.getByRole('button', { name: '确认' }).click();
-  await expect(page.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true');
-  await page.clock.runFor(349);
+  await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('2');
+  await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.runFor(232);
   await expect(date).toContainText('196年 1月 1日');
-  await page.clock.runFor(1);
+  await page.clock.runFor(2);
   await expect(date).toContainText('196年 1月 2日');
 
   await page.getByRole('button', { name: '暂停' }).click();
@@ -185,11 +190,151 @@ test('runs at 1x by default, pauses only for event windows, and preserves manual
   await expect(runState).toHaveText('已暂停');
 });
 
+test('live 1× and 3× timers advance in a 1:3 ratio and ignore the old 2 key', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await expect(page.getByRole('button', { name: '2×' })).toHaveCount(0);
+
+  const stable = createLiubiao196State(19301);
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(stable));
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await expect(page.locator('.game-date')).toContainText('196年 1月 1日');
+
+  await page.keyboard.press('2');
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await expect(page.getByRole('button', { name: '1×' })).toHaveAttribute('aria-pressed', 'true');
+  await page.clock.runFor(2110);
+  await expect(page.locator('.game-date')).toContainText('196年 1月 4日');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: '保存槽位 2' }).click();
+  const oneX = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
+
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await page.getByRole('button', { name: '3×', exact: true }).click();
+  await page.clock.runFor(2110);
+  await expect(page.locator('.game-date')).toContainText('196年 1月 10日');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: '保存槽位 3' }).click();
+  const threeX = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-3')!)) as Liubiao196State;
+  expect(oneX.date).toEqual({ year: 196, month: 1, day: 4 });
+  expect(threeX.date).toEqual({ year: 196, month: 1, day: 10 });
+  expect(threeX.date.day - stable.date.day).toBe(3 * (oneX.date.day - stable.date.day));
+});
+
+test('live 3× matches 1× through monthly governor development and exposes only focus controls', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await page.goto('/');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+
+  const initial = createLiubiao196State(19302);
+  const base: Liubiao196State = {
+    ...initial,
+    date: { year: 196, month: 1, day: 31 },
+    historicalEvent: {
+      ...initial.historicalEvent, status: 'missed', checkedDate: { year: 196, month: 2, day: 1 }, endsDate: null
+    },
+    notifications: [],
+    randomEventHistory: [],
+    persons: initial.persons.map((person) => person.id === 'wen-pin'
+      ? { ...person, office: 'administrator' } : person)
+  };
+  let stable: Liubiao196State | undefined;
+  for (let seed = 1; seed <= 1000; seed += 1) {
+    const candidate: Liubiao196State = { ...base, seed, rngState: seed };
+    const outcome = applyLiubiao196Command(structuredClone(candidate), { type: 'advance-day' });
+    if (!outcome.notifications.some((notification) => notification.pause)) {
+      stable = candidate;
+      break;
+    }
+  }
+  expect(stable).toBeDefined();
+  expect(stable!.persons.find((person) => person.id === 'liu-biao')!.cityId).not.toBe('jiangling');
+  expect(stable!.persons.find((person) => person.id === 'wen-pin')!.office).toBe('administrator');
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(stable!));
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await expect(page.locator('.game-date')).toContainText('196年 1月 31日');
+
+  await page.getByRole('button', { name: '江陵', exact: true }).click();
+  const city = page.getByRole('dialog', { name: '江陵城市菜单' });
+  await city.getByRole('button', { name: '城市详情' }).click();
+  const details = page.getByRole('dialog', { name: '江陵城市详情' });
+  await expect(details).toContainText('文聘 · 太守');
+  const focus = details.getByRole('group', { name: '城市发展方向' });
+  await focus.getByRole('button', { name: '商业方向' }).click();
+  await expect(focus.getByRole('button', { name: '商业方向' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(details.getByRole('button', { name: '发展商业' })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '发展农业' })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '修筑城防' })).toBeVisible();
+  await page.getByRole('navigation', { name: '常驻指令栏' }).getByRole('button', { name: '内政', exact: true }).click();
+  const internalActions = page.getByRole('group', { name: '内政动作' });
+  await expect(internalActions.getByRole('button', { name: '发展商业' })).toHaveCount(0);
+  await expect(internalActions.getByRole('button', { name: '发展农业' })).toHaveCount(0);
+  await expect(internalActions.getByRole('button', { name: '修筑城防' })).toBeVisible();
+  await page.getByRole('button', { name: '取消指令' }).click();
+  await page.getByRole('button', { name: '保存槽位 1' }).click();
+  const configured = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-1')!)) as Liubiao196State;
+  const configuredCity = configured.cities.find((item) => item.id === 'jiangling')!;
+  expect(configuredCity.developmentFocus).toBe('commerce');
+
+  await page.getByRole('button', { name: '1×', exact: true }).click();
+  await page.clock.runFor(700);
+  await expect(page.locator('.game-date')).toContainText('196年 2月 1日');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: '保存槽位 2' }).click();
+  const oneX = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
+
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await page.getByRole('button', { name: '3×', exact: true }).click();
+  await page.clock.runFor(234);
+  await expect(page.locator('.game-date')).toContainText('196年 2月 1日');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.getByRole('button', { name: '保存槽位 3' }).click();
+  const threeX = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-3')!)) as Liubiao196State;
+  expect(oneX).toEqual(threeX);
+  const invested = oneX.cities.find((item) => item.id === 'jiangling')!;
+  expect(invested.land).toBe(configuredCity.land + 1);
+  expect(invested.cityWorks.lastDevelopDate).toEqual({ year: 196, month: 2, day: 1 });
+});
+
+test('a still-appointed but ineligible governor keeps manual development unavailable while focus remains selectable', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  const initial = createLiubiao196State(19303);
+  const state: Liubiao196State = {
+    ...initial,
+    persons: initial.persons.map((person) => person.id === 'cai-mao'
+      ? { ...person, office: 'administrator', health: 'severe' } : person)
+  };
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(state));
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await page.getByRole('button', { name: '襄阳', exact: true }).click();
+  const city = page.getByRole('dialog', { name: '襄阳城市菜单' });
+  await city.getByRole('button', { name: '城市详情' }).click();
+  const details = page.getByRole('dialog', { name: '襄阳城市详情' });
+  const focus = details.getByRole('group', { name: '城市发展方向' });
+  await expect(details).toContainText('已任命太守；所选方向在月初由合格太守自动发展');
+  await focus.getByRole('button', { name: '农业方向' }).click();
+  await expect(details.getByText('发展方向：农业')).toBeVisible();
+  await expect(details.getByRole('button', { name: '发展商业' })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '发展农业' })).toHaveCount(0);
+  await expect(details.getByRole('button', { name: '修筑城防' })).toBeVisible();
+  await page.getByRole('button', { name: '保存槽位 2' }).click();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
+  expect(saved.cities.find((item) => item.id === 'xiangyang')!.developmentFocus).toBe('agriculture');
+  expect(saved.persons.find((person) => person.id === 'cai-mao')!.health).toBe('severe');
+});
+
 test('centers city action dialogs and pauses until closed without losing speed or manual pause', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await page.goto('/');
-  await page.getByRole('button', { name: '2×' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
   await page.getByRole('button', { name: '襄阳', exact: true }).click();
   await page.getByRole('dialog', { name: '襄阳城市菜单' }).getByRole('button', { name: '城市详情' }).click();
   const city = page.getByRole('dialog', { name: '襄阳城市详情' });
@@ -231,11 +376,11 @@ test('centers city action dialogs and pauses until closed without losing speed o
     else await page.locator('.command-modal-backdrop').click({ position: { x: 2, y: 2 } });
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
-    await expect(page.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
   }
-  await page.clock.runFor(349);
+  await page.clock.runFor(232);
   await expect(date).toHaveText(initialDate!);
-  await page.clock.runFor(1);
+  await page.clock.runFor(2);
   await expect(date).toContainText('196年 1月 2日');
   await page.getByRole('button', { name: '暂停' }).click();
   await city.getByRole('button', { name: '内政', exact: true }).click();
@@ -338,14 +483,14 @@ test('city menus cascade beside the selected city and launch contextual actions 
   await expect(menu).toHaveCount(0);
 });
 
-test('standalone commands support map selection, target confirmation, cancellation and original time controls', async ({ page }) => {
+test('standalone commands support map selection, target confirmation, cancellation and 3× time controls', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await page.goto('/');
   const bar = page.getByRole('navigation', { name: '常驻指令栏' });
   const map = page.getByRole('region', { name: '天下九州战略地图' });
   const date = page.locator('.game-date');
-  await page.getByRole('button', { name: '2×' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
   await bar.getByRole('button', { name: '军事', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '军事指令' })).toBeVisible();
   await expect(map.getByRole('button', { name: '宛城', exact: true })).toBeDisabled();
@@ -392,7 +537,7 @@ test('standalone commands support map selection, target confirmation, cancellati
   await expect(bar.getByRole('button', { name: '取消指令' })).toHaveCount(0);
   await page.getByRole('button', { name: '保存槽位 2' }).click();
   expect(await page.evaluate(() => localStorage.getItem('sanguo-eu-liubiao196-slot-2'))).toBe(before);
-  await expect(page.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
 
   await bar.getByRole('button', { name: '军事', exact: true }).click();
   await map.getByRole('button', { name: '襄阳', exact: true }).click();
@@ -400,7 +545,7 @@ test('standalone commands support map selection, target confirmation, cancellati
   await map.getByRole('button', { name: '宛城', exact: true }).click();
   await page.getByRole('button', { name: '确认出征', exact: true }).click();
   await expect(page.getByTestId('campaign-army-marker')).toBeVisible();
-  await expect(page.getByRole('button', { name: '2×' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('button', { name: '暂停', exact: true }).click();
   await bar.getByRole('button', { name: '外交', exact: true }).click();
@@ -727,7 +872,7 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   await expect(wancheng).toBeEnabled();
   await expect(wancheng).toHaveAttribute('aria-description', /3日行军.*战力 1980 \/ 敌方守军 510.*预计胜利/);
   await wancheng.click();
-  await page.getByRole('button', { name: '2×' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
   const battleNotice = page.getByRole('dialog', { name: '事件通知' });
   await expect(battleNotice).toContainText('宛城已被刘表攻占。');
   const battleReport = battleNotice.getByRole('region', { name: '战斗结果详情' });
@@ -762,7 +907,7 @@ test('saves and restores three independent local slots', async ({ page }) => {
 
   const savedDates = [await date.textContent()];
   for (const slot of [2, 3]) {
-    await page.getByRole('button', { name: '2×' }).click();
+    await page.getByRole('button', { name: '3×' }).click();
     await expect(date).not.toHaveText(savedDates.at(-1)!);
     await page.getByRole('button', { name: '暂停' }).click();
     savedDates.push(await date.textContent());
@@ -779,7 +924,7 @@ test('saves and restores three independent local slots', async ({ page }) => {
 test('does not inject an incoming NPC diplomacy offer into the MVP scenario', async ({ page }) => {
   await page.goto('/');
   const date = page.locator('.game-date');
-  await page.getByRole('button', { name: '2×' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
   await expect.poll(async () => Number((await date.textContent())?.match(/月 (\d+)日/)?.[1]), { timeout: 5000 }).toBeGreaterThanOrEqual(5);
   await expect(page.getByRole('dialog', { name: '事件通知' })).toHaveCount(0);
   await expect(page.locator('.outliner-panel')).not.toContainText('曹操');
@@ -787,7 +932,7 @@ test('does not inject an incoming NPC diplomacy offer into the MVP scenario', as
 
 test('pauses for a diplomacy notice and records an NPC peace response', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '2×' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
   await page.getByRole('button', { name: '打开刘表势力面板' }).click();
   const playerPanel = page.getByRole('dialog', { name: '刘表势力详情' });
   await playerPanel.getByRole('button', { name: '外交', exact: true }).click();
@@ -819,7 +964,7 @@ test('a hardline NPC rejects an alliance proposal and pauses for the response', 
   await page.getByRole('dialog', { name: '刘表外交' }).getByRole('button', { name: '张绣' }).click();
   await page.getByRole('dialog', { name: '张绣外交' }).getByRole('button', { name: '提出结盟' }).click();
   await page.getByRole('dialog', { name: '事件通知' }).getByRole('button', { name: '确认' }).click();
-  await page.getByRole('button', { name: '2×' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
   const response = page.getByRole('dialog', { name: '事件通知' });
   await expect(response).toContainText('张绣拒绝了刘表提出的结盟请求。', { timeout: 10000 });
   await expect(response).toContainText('外交提议已处理');
@@ -847,7 +992,7 @@ test('shows Liu Biao and the initial personal ambition with progress and rewards
 test('triggers the first historical event on February 1 and omits seasonal harvest', async ({ page }) => {
   await page.goto('/');
   const date = page.locator('.game-date');
-  await page.getByRole('button', { name: '2×' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
   await expect(date).toContainText('196年 2月 1日', { timeout: 20000 });
   const eventNotice = page.getByRole('dialog', { name: '事件通知' });
   await expect(eventNotice).toContainText('荆州局势恶化');

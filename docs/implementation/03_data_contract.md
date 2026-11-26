@@ -18,7 +18,7 @@
 
 | 字段 | 类型 | 必填 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `version` | `24` | 是 | 当前格式版本；读档接受 4–24，按既有链逐级升级至 24；`23` 缺 `scoutedRoads` 时注入 `[]`，`24` 缺字段或非法报告/道路整档拒绝；`23` 缺 `captive`、非法俘虏引用/日期/未来日期/驻地不一致或非法非空 `factionId` 引用整档拒绝 | `rules/01_time.md` §8、`rules/02_map.md` §9 |
+| `version` | `25` | 是 | 当前格式版本；读档接受 4–25，按既有链逐级升级至 25；`23` 缺 `scoutedRoads` 时注入 `[]`；v25 原生存档缺 `developmentFocus` 或含非法值整档拒绝；v4–v24 经既有链及 24→25 迁移为每城注入 `developmentFocus: null`，不得推断旧方向 | `rules/01_time.md` §8、`rules/02_map.md` §9、`rules/03_economy.md` §8 |
 | `seed` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `rngState` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `date` | `{ year, month, day }` | 是 | 公历合法日期 | `rules/01_time.md` §2 |
@@ -66,6 +66,7 @@
 | `population` | `number` | 非负整数，`>= 0` |
 | `land` | `number` | 整数，`>= 0`；商业等级沿用此字段，历史范围保持不收紧 |
 | `agriculture` | `number` | 整数，`0..10`；新局初值 0；旧版本迁移注入 0 |
+| `developmentFocus` | `'commerce' \| 'agriculture' \| null` | v25 必填；新城市初值 `null`；城市易主后重置 `null`，太守更换后保留；旧版本迁移显式注入 `null` |
 | `cityWorks` | `{ lastDevelopDate?: 日期; lastAgricultureDate?: 日期; lastFortifyDate?: 日期 }` | v22 必填记录；商业、农业冷却分别存储，可选城防日期保留；日期合法且不晚于当前日期；易主随城保留 | `rules/03_economy.md` §8 |
 | `fort` | `number` | 整数，`0..100` |
 | `fixedGarrison` | `number` | 整数，`>= 0` |
@@ -208,6 +209,7 @@
 | `S-PER-OFFICE` | 人物 / 官职 | `Person.office` 枚举见 §2.3；太守辖城使用人物驻地，势力官职按同席唯一性查找 | 任命、同席替换、免职、死亡解除及健康限制见 `rules/06_npc.md` §3.1、§8、`rules/08_character.md` §4–§5；任免已接入，被俘边界待实现；§5.2 撤离切片消费该字段：有目的地时太守 `office='administrator'` 保持并随 `cityId` 迁出，使原城无该势力存活太守；无城/不可达时置 `'none'`；不新增免职/任命/去重规则，零 schema 变化；事件归属变化分支同样消费该字段（有城随城迁出、无城浪人置 `'none'`），v24 字段零 schema 变化；21.14 仕官成功写 `office='none'`、下野解除官职，字段/枚举/version 不变；21.15 自立成功后执行者 `office='none'`（官职解除），起兵不改浪人既有 `office='none'`，字段/枚举/version 不变 |
 | `S-PER-FAMILY` | 人物 / 家庭 | `spouseId`、`concubineIds`、亲子与收养字段、`familyHistory`、`educationFocus` | 婚配/纳妾/收养与死亡收尾、教育更新；`rules/08_character.md` §9–§11；同势力家庭循环已接入，浪人与被俘边界待实现 |
 | `S-CITY-CONTROL` | 城市 / 归属与资源 | `City.ownerFactionId`、固定守军（标量）、可调守军（步/骑/水军三兵种库存，总兵力派生求和）、人口与动员、`training`、`fort` | 征募、扣兵、入城、战斗占领或势力并入；`rules/03_economy.md` §5、`rules/02_map.md` §4、`rules/04_military.md` §1.1、§5、`rules/05_diplomacy.md` §9；分兵种库存、按兵种独立校验与守军增减全路径守恒已接入；训练度字段与战力 / 防御消费已按用户授权标 `[状态: 推断]` 落地；城防由修筑城防动作 `min(100, fort + 5)` 写入，只经既有防御公式放大固定守军，不改守军字段、归属或其它城市数值；21.15 起兵写目标城 `ownerFactionId`=新势力且固定守军清零、可调守军全部置步兵（名望×2），其余城市字段不变；自立只改 `ownerFactionId` 且守军逐字段保留，零字段/version（24）/迁移变化 |
+| `S-CITY-FOCUS` | 城市 / 发展方向 | `City.developmentFocus: 'commerce' \| 'agriculture' \| null` | 玩家按权限设置方向；月初按 `rules/01_time.md` §5、`rules/03_economy.md` §8 自动投资；太守替换保留，易主清空方向但保留等级与工程冷却；v25 必填、v24→25 旧档注入 `null`，非法值拒绝；方向由模拟状态保存并参与确定性 |
 | `S-CITY-WORKS` | 城市 / 训练、民生与发展冷却 | `training` / `civicWorks.lastTrainDate` 保留训练与民生字段；`cityWorks.lastDevelopDate` / `lastAgricultureDate` / `lastFortifyDate` 已记录商业、农业与城防冷却，字段随城且在 v22 加载时严格校验；城防动作已实现 | 训练、商业、农业与城防动作原子结算，易主保留已接入；城防冷却只读写 `lastFortifyDate`，不占用商业/农业/训练/民生冷却，成功仅追加一条 log、不耗天/RNG、不改通知与战报；民生仍由 `tasks/21_remaining_gaps.md` 子任务 `21.02` 跟进；本切片无字段、版本、迁移或加载校验结构变更 |
 | `S-FACTION-RULE` | 势力 / 君主与继承 | `rulerPersonId`、`designatedHeirPersonId`；玩家势力另有顶层镜像；资源来自 `Faction.resources` | 死亡继承、指定继承与无君主边界见 `rules/08_character.md` §6；继承与无君主 NPC 停止已接入，`designate-heir` 当前统一拒绝，立嗣待实现；21.14 下野复用 `clearFactionlessReferences` 清理势力级/顶层 `designatedHeirPersonId` 与 `rulerAmbitions` 指向执行者，顶层 `rulerPersonId` 与 `ambition` 不变、不触发继承，零 schema/version（24）/迁移/校验结构变化；21.15 起兵/自立同一步追加 `rebel-{personId}` 势力（起兵 `wodao`/金=名望、粮=名望×2；自立沿用原 `doctrine`、金 500/粮 1000），执行者任新势力君主且顶层镜像同一步写入、不触发继承、不改 `ambition`/`rulerAmbitions`/`ambitionHistory`，零 schema/version/迁移/校验结构变化 |
 | `S-CAMPAIGN-LIFE` | 出征 / 生命周期 | `campaigns` 集合中存在表示在途，`remainingDays` 到期后结算并移除，无独立 `status`；出征编组按步/骑/水军三兵种记录，按兵种独立校验与原子扣减；`trainingAtLaunch` 发起快照已建模 | 发起 → 在途 → 战斗或友军入城 → 终止；在途撤军由 `recall-campaign` 纯命令移除实体并把存活三兵种返入出发城，不新增字段、不写人物字段、不耗 RNG（`rules/04_military.md` §1.2，U1 仅记 `log` 为 `[状态: 推断]` 知悉项）；路线与到达见 `rules/02_map.md` §4；`trainingAtLaunch` 发起快照已按用户授权标 `[状态: 推断]` 落地；§5.1 攻方全军覆没战死已实现（出征先移除再复用 `resolvePersonDeaths`，副将不升任主将、存活返出发城不带兵），§5.2 撤离仍待实现；21.14 下野资格沿用 `isPersonInTransit` 并把 `campaigns` 主/副将引用单列为 `campaign-reference` 原子拒绝，在途出征实体不被删改，零结构变化；21.15 起兵/自立「在途目标」仅计 `campaigns[].targetCityId`（`transfers[].targetCityId` 与 `armies[].cityId` 不计入），撤离人物若仍被在途出征主副将引用按 §5 停止并报告（整笔不落库），零结构变化 |
@@ -265,6 +267,7 @@
 - `21 -> 22` 迁移（商业 / 农业发展）：`version` 由 21 升 22，读档接受 4–22；v4–v21 每个迁移路径对每个城市注入 `agriculture: 0` 与 `cityWorks: {}`，其中 4–18 仍按原顺序经过既有迁移链和扩城迁移；不得跳过或重写既有迁移语义。v22 缺少 `agriculture` / `cityWorks`、农业等级非整数或越界、冷却日期非法或晚于当前日期 MUST 整档拒绝；历史 `land` 非负整数范围不收紧。迁移与加载 MUST 保持其他数据、RNG、日志和通知不变；存读档及城市易主 MUST 保留发展冷却。
 - `22 -> 23` 迁移（最小俘虏字段与无所属人物表达，批准规格 `spec/diplomacy-remaining-gaps-21-07-to-21-10.md` §数据契约与迁移）：`version` 由 22 升 23，读档接受 4–23；对每名既存人物显式注入 `captive: null`，保留其余字段、顺序与状态，MUST NOT 推断旧档俘虏/浪人身份；v4–v22 全部既有链完成后再执行本迁移，不得跳过或重写旧迁移语义。v23 原生存档缺 `captive`、非法/悬挂的捕获势力、捕获城市或日期引用、未来日期、`captive.cityId` 与人物驻地不一致、非法非空 `factionId` 引用，或 `factionId: null` 身兼官职/势力君主/在途人物调动/出征主副将引用 MUST 整档拒绝；合法的空 `factionId` 只用于无所属人物。迁移后及每次加载重跑完整 v23 校验，拒绝保持当前状态不变且不得部分载入。迁移与加载 MUST NOT 改变 RNG、日志、通知、情报报告、资源或既有行为数据。本切片仅为基础设施，不实现任何玩法消费（撤离、俘虏动作、身份推导/权限、六类提议、停战、赠礼/劝降/借兵/断交与 UI 浪人显示均不在范围）。
 - `23 -> 24` 迁移（主动谍报，批准规格 `spec/active-scouting.md`）：`version` 由 23 升 24，读档接受 4–24；对 `saveVersion < 24` 显式注入 `scoutedRoads: []`，保留其余字段、顺序与状态，MUST NOT 推断旧档的谍报历史；v4–v23 全部既有链完成后再执行本迁移，不得跳过或重写旧迁移语义。v24 原生存档缺 `scoutedRoads`、非法势力/城市引用、端点非字典序或相等、`days` 非正整数或与 `liubiao196Roads` 权威天数不一致、`observedDate` 非法或晚于当前日期、键 `(observerFactionId, fromCityId, toCityId)` 重复或未排序 MUST 整档拒绝；情报报告 `source` 白名单扩为 `['own-city','adjacent-city','person-location','scouted']`。迁移与加载 MUST NOT 改变 RNG、日期、日志、通知、资源或既有行为数据；拒绝时保持当前状态不变。
+- `24 -> 25` 迁移（城市发展方向）：`version` 由 24 升 25，读档接受 4–25；对每座城市显式注入 `developmentFocus: null`，保留其他字段、数组顺序与规范状态，MUST NOT 推断旧档方向；v4–v23 先经既有迁移链升至 v24，再执行本迁移。v25 原生存档缺少 `developmentFocus` 或其值不是 `null`、`'commerce'`、`'agriculture'` 时 MUST 整档拒绝。迁移与加载 MUST NOT 改变 RNG、日期、日志、通知、资源、城市商业 / 农业等级或工程冷却；迁移失败时当前状态 MUST 保持不变。
 
 ## 6. 变更模板
 
@@ -321,3 +324,10 @@
 - 不变量影响：道路记录引用闭包与端点字典序、`days` 与权威道路表一致且为正整数、`observedDate` 合法且不晚于当前日期、键 `(observerFactionId, fromCityId, toCityId)` 唯一且按观察者/from/to 排序；情报来源白名单扩为 `['own-city','adjacent-city','person-location','scouted']`。成功只改 `intelligenceReports` / `scoutedRoads` / `log`，失败原子拒绝且深度不变，不改 date/RNG/资源/城市/人物/势力/通知/记忆。
 - 迁移方案：23→24 显式注入 `scoutedRoads: []`，4–23 先经既有链再注入；迁移后重跑完整 v24 校验；v24 缺字段或非法值整档拒绝且当前状态不变；MUST NOT 推断旧档谍报历史。
 - 测试覆盖：`tests/liubiao196.test.ts` G13 TC-1–TC-8、TC-10 与 `tests/liubiao196-ui.test.tsx` G13 TC-9；v23→v24 迁移、v24 往返与非法数据拒绝、接壤/拒绝/可见城市不覆盖/道路写入排序时效、原子/确定性/只读、UI 预览/按钮/来源标签/道路列表。本切片 MUST NOT 据此标 `21.11` / `21.13` / `21.19` / `21.21` / `21.22` 或其它未完成缺口完成。
+
+### 6.6 变更记录（24→25 太守城市自动发展方向）
+
+- 变更字段：`City.developmentFocus`（`'commerce' | 'agriculture' | null`，v25 必填）；`Liubiao196State.version` 由 24 升 25。
+- 不变量影响：每城仅有一个方向值；方向随保存 / 读档保留，更换太守不重置，城市易主重置为空；商业 / 农业等级与 `cityWorks` 冷却仍随城保留。
+- 迁移方案：24→25 为每座旧城显式注入 `developmentFocus: null`；v4–v23 先逐级迁移至 v24 后再执行。迁移与加载完整校验；缺字段、非法方向或迁移失败时整档拒绝且当前状态不变，不推断旧方向，亦不改 RNG、日期、资源、日志、通知、等级或冷却。
+- 测试覆盖：`tests/liubiao196.test.ts` 覆盖 v4–v24 迁移、v25 往返、缺失 / 非法字段拒绝及易主清除；其“city development focus is permission-checked persistent direction state” 用例明确验证非空方向在太守替换后保留、未授权的设置与清除均原子拒绝、合格在任太守城市的商业与农业直接命令均原子拒绝。月度自动发展跳过用例覆盖空方向、无在任太守、商业 / 农业等级封顶及两项各自的冷却，并以无方向的匹配结算结果比较完整规范状态；方向设置、自动发展与 UI 命令边界另由 `tests/liubiao196-ui.test.tsx` 及 `e2e/mvp.spec.ts` 覆盖。

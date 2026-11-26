@@ -106,6 +106,169 @@ export function runRejectionContractGroup() {
     expected: 'explicit-Approved-only'
   }]);
 
+  const rootPolicyRemoved = cloneFiles(valid);
+  changeContract(rootPolicyRemoved, ROOT_CONTRACT_PATH, contract => {
+    delete contract.authorizationPolicy;
+  });
+  assertDiagnostics(rootPolicyRemoved as ContractFiles, [{
+    id: 'CONTRACT_FIELD_MISSING',
+    path: ROOT_CONTRACT_PATH,
+    role: 'root',
+    key: 'authorizationPolicy',
+    expected: 'exact-command-plan-required-before-execution'
+  }]);
+
+  const wrongOrchestratorPolicy = cloneFiles(valid);
+  changeContract(wrongOrchestratorPolicy, ROLE_PATHS.Orchestrator, contract => {
+    contract.authorizationPolicy = 'commands-may-be-inferred';
+  });
+  assertDiagnostics(wrongOrchestratorPolicy as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Orchestrator,
+    role: 'Orchestrator',
+    key: 'authorizationPolicy',
+    expected: 'exact-command-plan-required-before-execution',
+    actual: 'commands-may-be-inferred'
+  }, {
+    id: 'CROSS_FILE_VALUE_MISMATCH',
+    path: ROLE_PATHS.Orchestrator,
+    role: 'Orchestrator',
+    key: 'authorizationPolicy',
+    expected: 'exact-command-plan-required-before-execution',
+    actual: 'commands-may-be-inferred'
+  }]);
+
+  const simulatorRootPolicyMismatch = cloneFiles(valid);
+  changeContract(simulatorRootPolicyMismatch, ROLE_PATHS.Simulator, contract => {
+    contract.preflightPolicy = 'preflight-is-optional';
+  });
+  assertDiagnostics(simulatorRootPolicyMismatch as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'preflightPolicy',
+    expected: 'absolute-session-files-paths-and-read-write-access-before-gates',
+    actual: 'preflight-is-optional'
+  }, {
+    id: 'CROSS_FILE_VALUE_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'preflightPolicy',
+    expected: 'absolute-session-files-paths-and-read-write-access-before-gates',
+    actual: 'preflight-is-optional'
+  }]);
+
+  const rootDeveloperMatrixMismatch = cloneFiles(valid);
+  changeContract(rootDeveloperMatrixMismatch, ROOT_CONTRACT_PATH, contract => {
+    contract.handoffMatrixPolicy = 'summary-is-enough';
+  });
+  assertDiagnostics(rootDeveloperMatrixMismatch as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROOT_CONTRACT_PATH,
+    role: 'root',
+    key: 'handoffMatrixPolicy',
+    expected: 'every-approved-ac-and-enumerated-edge-rejection-condition-mapped-to-scenario-and-test-assertion-before-handoff',
+    actual: 'summary-is-enough'
+  }, {
+    id: 'CROSS_FILE_VALUE_MISMATCH',
+    path: ROLE_PATHS.Developer,
+    role: 'Developer',
+    key: 'handoffMatrixPolicy',
+    expected: 'summary-is-enough',
+    actual: 'every-approved-ac-and-enumerated-edge-rejection-condition-mapped-to-scenario-and-test-assertion-before-handoff'
+  }]);
+
+  const simulatorCommandPlanMissing = cloneFiles(valid);
+  changeContract(simulatorCommandPlanMissing, ROLE_PATHS.Simulator, contract => {
+    delete contract.requiredCommandPlanFields;
+  });
+  assertDiagnostics(simulatorCommandPlanMissing as ContractFiles, [{
+    id: 'CONTRACT_FIELD_MISSING',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'requiredCommandPlanFields',
+    expected: [
+      'executable', 'arguments', 'workingDirectory', 'inputs', 'environment', 'stdin', 'purpose',
+      'AC-condition-scenario-ids', 'captureMethod', 'stdoutPath', 'stderrPath', 'exitPath', 'nestedInvocations'
+    ]
+  }]);
+
+  const simulatorCommandPlanIncomplete = cloneFiles(valid);
+  changeContract(simulatorCommandPlanIncomplete, ROLE_PATHS.Simulator, contract => {
+    contract.requiredCommandPlanFields = [
+      'executable', 'arguments', 'workingDirectory', 'inputs', 'environment', 'stdin', 'purpose',
+      'AC-condition-scenario-ids', 'captureMethod', 'stdoutPath', 'stderrPath', 'exitPath'
+    ];
+  });
+  assertDiagnostics(simulatorCommandPlanIncomplete as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'requiredCommandPlanFields',
+    expected: [
+      'executable', 'arguments', 'workingDirectory', 'inputs', 'environment', 'stdin', 'purpose',
+      'AC-condition-scenario-ids', 'captureMethod', 'stdoutPath', 'stderrPath', 'exitPath', 'nestedInvocations'
+    ],
+    actual: [
+      'executable', 'arguments', 'workingDirectory', 'inputs', 'environment', 'stdin', 'purpose',
+      'AC-condition-scenario-ids', 'captureMethod', 'stdoutPath', 'stderrPath', 'exitPath'
+    ]
+  }]);
+
+  const simulatorFingerprintMissing = cloneFiles(valid);
+  changeContract(simulatorFingerprintMissing, ROLE_PATHS.Simulator, contract => {
+    delete contract.fingerprintMethod;
+  });
+  assertDiagnostics(simulatorFingerprintMissing as ContractFiles, [{
+    id: 'CONTRACT_FIELD_MISSING',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'fingerprintMethod',
+    expected: 'node-git-sha256-path-size-per-file-manifest-v1'
+  }]);
+
+  const simulatorFingerprintWrong = cloneFiles(valid);
+  changeContract(simulatorFingerprintWrong, ROLE_PATHS.Simulator, contract => {
+    contract.fingerprintMethod = 'git-status-only';
+  });
+  assertDiagnostics(simulatorFingerprintWrong as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'fingerprintMethod',
+    expected: 'node-git-sha256-path-size-per-file-manifest-v1',
+    actual: 'git-status-only'
+  }]);
+
+  const simulatorDerivationMissing = cloneFiles(valid);
+  changeContract(simulatorDerivationMissing, ROLE_PATHS.Simulator, contract => {
+    delete contract.scenarioDerivationPolicy;
+  });
+  assertDiagnostics(simulatorDerivationMissing as ContractFiles, [{
+    id: 'CONTRACT_FIELD_MISSING',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'scenarioDerivationPolicy',
+    expected: 'independent-full-approved-spec-derivation'
+  }]);
+
+  const reviewerTraceabilityWrong = cloneFiles(valid);
+  changeContract(reviewerTraceabilityWrong, ROLE_PATHS.Reviewer, contract => {
+    contract.traceabilityFields = ['AC', 'scenario-id'];
+  });
+  assertDiagnostics(reviewerTraceabilityWrong as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Reviewer,
+    role: 'Reviewer',
+    key: 'traceabilityFields',
+    expected: [
+      'AC', 'edge-rejection-condition', 'scenario-id', 'test-assertion', 'command', 'authorized-command-match',
+      'raw-stdout', 'raw-stderr', 'numeric-exit-code', 'artifact-paths', 'spec-hash', 'HEAD',
+      'before-after-status', 'dirty-content-fingerprint'
+    ],
+    actual: ['AC', 'scenario-id']
+  }]);
+
   const internalApprovalRemoved = cloneFiles(valid);
   changeContract(internalApprovalRemoved, ROLE_PATHS.Orchestrator, contract => {
     delete contract.specApprovalPolicy;
@@ -116,6 +279,44 @@ export function runRejectionContractGroup() {
     role: 'Orchestrator',
     key: 'specApprovalPolicy',
     expected: 'internal-orchestrator-explicit-no-routine-user-confirmation'
+  }]);
+
+  const developerRuleUpdateGateRemoved = cloneFiles(valid);
+  changeContract(developerRuleUpdateGateRemoved, ROLE_PATHS.Developer, contract => {
+    delete contract.authoritativeRuleUpdateGate;
+  });
+  assertDiagnostics(developerRuleUpdateGateRemoved as ContractFiles, [{
+    id: 'CONTRACT_FIELD_MISSING',
+    path: ROLE_PATHS.Developer,
+    role: 'Developer',
+    key: 'authoritativeRuleUpdateGate',
+    expected: 'explicit-gameplay-request-and-approved-listed-rule-differences-only'
+  }]);
+
+  const developerRuleUpdateGateWithoutGameplayRequest = cloneFiles(valid);
+  changeContract(developerRuleUpdateGateWithoutGameplayRequest, ROLE_PATHS.Developer, contract => {
+    contract.authoritativeRuleUpdateGate = 'approved-listed-rule-differences-only';
+  });
+  assertDiagnostics(developerRuleUpdateGateWithoutGameplayRequest as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Developer,
+    role: 'Developer',
+    key: 'authoritativeRuleUpdateGate',
+    expected: 'explicit-gameplay-request-and-approved-listed-rule-differences-only',
+    actual: 'approved-listed-rule-differences-only'
+  }]);
+
+  const developerRuleUpdateGateAllowsUnlistedDifferences = cloneFiles(valid);
+  changeContract(developerRuleUpdateGateAllowsUnlistedDifferences, ROLE_PATHS.Developer, contract => {
+    contract.authoritativeRuleUpdateGate = 'explicit-gameplay-request-and-any-rule-differences';
+  });
+  assertDiagnostics(developerRuleUpdateGateAllowsUnlistedDifferences as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Developer,
+    role: 'Developer',
+    key: 'authoritativeRuleUpdateGate',
+    expected: 'explicit-gameplay-request-and-approved-listed-rule-differences-only',
+    actual: 'explicit-gameplay-request-and-any-rule-differences'
   }]);
 
   const blockerThresholdChanged = cloneFiles(valid);

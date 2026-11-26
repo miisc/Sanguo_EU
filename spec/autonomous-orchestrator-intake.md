@@ -8,7 +8,7 @@
 
 Specify the user-facing intake and internal task-spec approval behavior of the existing agent workflow. Preserve the existing role chain, role permissions, game-rule authority, evidence protocol, and two-correction-cycle limit in `.github/copilot-instructions.md` and the Approved `spec/closed-loop-agent-workflow.md`.
 
-The existing Approved workflow specification remains unchanged and is not reopened by this task. This specification is a separate task contract; it does not amend the gameplay slice appended to that file. `docs/rules/` remains authoritative for game behavior. Any conflict with an authoritative rule or the user requirement MUST be reported; the specification remains Draft until resolved.
+The existing Approved workflow specification remains unchanged and is not reopened by this task. This specification is a separate task contract; it does not amend the gameplay slice appended to that file. `docs/rules/` remains authoritative for game behavior. Any conflict with an authoritative rule or the user requirement MUST be reported and resolved before implementation; such a conflict does not change this specification's Approved status.
 
 **Minimum expected implementation/test touchpoints:** `.github/copilot-instructions.md`, `.github/agents/orchestrator.agent.md`, `.github/agents/designer.agent.md`, and the existing contract guard in `tests/agent-contract.ts` / `tests/agent-contract.test.ts`. Other files are out of scope unless the approved implementation demonstrates a necessary, narrowly scoped dependency and obtains a revised spec and renewed approval. Do not edit the existing Approved workflow spec, game code/rules, package scripts, dependencies, or unrelated agent contracts.
 
@@ -73,4 +73,4 @@ This task MUST NOT change the required chain **Orchestrator → Developer → Si
 
 ## Unresolved questions or conflicts
 
-None identified from the reviewed workflow instructions and project document hierarchy. Internal approval is compatible with the existing explicit `Approved` implementation gate; it changes who is asked to confirm (Orchestrator internally rather than the user), not the status gate or role permissions. The Orchestrator must resolve any conflict discovered during approval and keep this specification Draft until resolved.
+None identified from the reviewed workflow instructions and project document hierarchy. Internal approval is compatible with the existing explicit `Approved` implementation gate; it changes who is asked to confirm (Orchestrator internally rather than the user), not the status gate or role permissions. Any conflict discovered during approval must be reported and resolved before implementation; it does not change this specification's Approved status.

@@ -18,13 +18,22 @@
 - UI 入口在 `src/`，当前主界面为 `src/Liubiao196.tsx`；模拟与游戏状态逻辑位于 `src/simulation/`。MUST 将纯模拟逻辑与 UI 保持分离，并遵循现有模块边界。
 - 单元与 UI 测试位于 `tests/`，端到端测试位于 `e2e/`。MUST 在适当的现有测试位置覆盖变更行为。
 - MUST 按需使用已存在的 `package.json` 脚本：`npm test`、`npm run typecheck`、`npm run build`、`npm run test:e2e`。当前没有 lint 脚本；MUST NOT 假定或新增未配置的工具来代替验证。
-- `spec/` 中经 Orchestrator 批准的任务规格是该任务实现与评审的范围及验收依据；`docs/rules/` 仍是游戏规则的权威来源。二者冲突时 MUST 停止并报告，不得自行改写规则或规格来掩盖冲突。
+- 默认验证范围 MUST 覆盖本次变更行为及其直接依赖。Orchestrator MUST 根据已批准规格的验收条件、变更行为、直接依赖、共享契约影响与风险选择门禁，并记录适用门禁及任何重要省略门禁的理由。只有影响/风险、需要扩大诊断的定向检查失败、定向检查未充分覆盖的共享契约，或明确验收条件足以支持时才扩大验证；MUST NOT 盲目运行全套或用扩大范围掩盖定向失败。高风险行为与共享契约所需覆盖 MUST 保留。
+- 门禁/场景结果 MUST 区分 `PASS`、`FAILED`、`BLOCKED`、`NOT-RUN`。未运行或不可用 MUST NOT 计为通过；报告 MUST 说明每项必需但省略、不可用或未运行门禁的原因，并区分既有基线失败与本次失败及环境/工具限制。仅当相关依赖发生变化、证据过期、风险改变或验收条件要求时，才重跑已有且仍新鲜的全套结果。
+- `spec/` 中经 Orchestrator 批准的任务规格是该任务实现与评审的范围及验收依据；`docs/rules/` 仍是游戏规则的权威来源。除下述严格限定的规则先行修订外，二者冲突时 MUST 停止并报告，不得自行改写规则或规格来掩盖冲突。
 - Agent 的职责和工具权限由 `.github/agents/*.agent.md` 定义；实现任务 MUST 遵循下方已批准规格工作流与各角色权限，不得绕过批准门禁或冒充其他角色。
+- 任务的读取、写入与命令授权范围 MUST 由 agent 按 `.github/authorization-scope.md` 从任务本身推导并在开工前声明，MUST NOT 要求用户逐项说明。
 
 ## 已批准规格工作流
 
 - 核心执行链 MUST 是 **Orchestrator → Developer → Simulator → Reviewer → Orchestrator**，并实际调用各角色、传递其返回结果；仅在一个角色自评中提及其他角色不算执行。
 - Developer MUST 在实现前阅读原始需求和完整任务规格，并确认规格状态为 `Approved`。缺少明确批准、规格为 Draft 或规则/需求冲突未解决时 MUST 停止并报告。`docs/rules/` 始终是游戏行为权威。
+- Developer MUST 在交接前提交完整 AC/条件→稳定场景→具名测试与断言矩阵；每项 Approved AC 及其逐项列明的边界/拒绝条件均须有行，缺行、无具名断言或不可访问的矩阵均阻断交接。
+- Orchestrator MUST 在执行前声明每条命令及嵌套调用的精确可执行程序、参数、工作目录、输入、环境、stdin、目的、AC/条件/场景 ID、捕获方式及绝对 stdout/stderr/退出码路径，并先完成会话 `files/` 路径和读写权限预检；未声明命令 MUST 在执行前停止并报告 `BLOCKED`。
+- 若 Approved 规格要求捕获自检，Orchestrator MUST 在任何项目门禁前通过规格指定的唯一捕获方法运行固定自检，核验 stdout/stderr 隔离及子进程、外层捕获进程和数值退出工件一致；失败或不可用 MUST 阻断门禁，不得改用替代捕获/指纹方法。
+- Simulator MUST 独立通读 Approved 规格并自行推导完整场景；Developer 矩阵只能作索引。Reviewer MUST 独立逐 AC/条件核验矩阵、场景、授权命令、原始输出、数值退出码与状态/指纹证据，并直接检查未被契约测试加载的授权/模板/规格说明策略文件。
+- 仅当原始用户请求明确要求改变玩法，且 Orchestrator 已明确批准的规格逐项列出具体既存规则差异、对应权威规则条款及拟变更内容时，Developer 才可在实现前先更新 `docs/rules/`。规则编辑 MUST 限于列明的既存规则条款及 `docs/README.md` §6 要求且为该变更所必需的同步，并 MUST 在实现前完成。Developer MUST NOT 自行推断/创设规则、扩大规则或实现范围、把规格当作规则权威，或修改批准规格掩盖冲突；规则先行编辑不构成实现授权。更新后、实现前 MUST 复核原始请求、完整 Approved 规格和当前权威规则；发现额外/未列明差异、歧义或未解决冲突时 MUST 停止受影响的规则编辑与实现并报告 Orchestrator。既有批准门槛、授权声明与角色边界不变。
+- Orchestrator MUST 在实施前依上述门禁选择原则确定本任务的验证范围。Developer、Simulator 与 Reviewer MUST 分别如实说明其负责的门禁状态；Developer 的检查结果只是上下文而非 Simulator 证据。Simulator MUST 独立推导并实际执行已批准规格要求且与任务影响相关的正常及拒绝/边界场景；Reviewer MUST 独立审阅需求、规格、变更与 Simulator 原始证据。可共享简明证据索引，但 MUST NOT 以摘要或桌面推演替代原始执行证据；未变且新鲜的完整证据可复用，不得仅因交接而重复运行冗余全套。
 - 对未变化的现有 Approved 规格，Planner 与 Designer 可跳过。Planner 仅在需要分析或重新规划时使用；每个新建或变更规格都 MUST 由 Designer 负责，并经 Orchestrator 明确重新批准后才可继续实现。
 - Developer 只实现批准范围。任何范围或行为变化 MUST 交回 Designer 修订并经 Orchestrator 重新批准；不得修改批准规格以掩盖冲突。
 - Orchestrator 只协调、传递原始需求、批准规格/版本、范围、决定及角色输出并记录处置，MUST NOT 编辑文件。Developer 的检查汇报只是上下文，不是 Simulator 证据。
@@ -53,7 +62,11 @@
   "maxCorrectionCycles": 2,
   "intakePolicy": "outcome-first-orchestrator-determines-plan",
   "specApprovalPolicy": "internal-orchestrator-explicit-no-routine-user-confirmation",
-  "userQuestionThreshold": "essential-missing-unresolvable-conflict-critical-undecidable-choice"
+  "userQuestionThreshold": "essential-missing-unresolvable-conflict-critical-undecidable-choice",
+  "handoffMatrixPolicy": "every-approved-ac-and-enumerated-edge-rejection-condition-mapped-to-scenario-and-test-assertion-before-handoff",
+  "authorizationPolicy": "exact-command-plan-required-before-execution",
+  "preflightPolicy": "absolute-session-files-paths-and-read-write-access-before-gates",
+  "undeclaredCommandPolicy": "stop-before-execution-report-BLOCKED"
 }
 -->
 

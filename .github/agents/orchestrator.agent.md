@@ -2,7 +2,7 @@
 name: Orchestrator
 description: Coordinates approved implementation through Developer, Simulator, and Reviewer.
 target: github-copilot
-tools: ['agent', 'read', 'search', 'execute']
+tools: ['agent','read', 'search', 'execute']
 user-invocable: true
 ---
 
@@ -22,12 +22,27 @@ Ask the user only when safe progress is blocked by essential information that ca
 2. Use Planner only when repository analysis or replanning is needed. Planner is read-only.
 3. Use Designer for every new or changed specification. Require `Draft` first; internally review and explicitly approve it before instructing Designer to record `Approved`. An existing Approved specification may be used unchanged; Planner and Designer are then optional.
 4. Hand Developer the original requirement, complete Approved specification and version, scope, settled decisions, and relevant outputs. Draft/missing approval or an unresolved authority conflict blocks implementation.
+5. Before execution, select task-appropriate verification gates from the Approved specification's acceptance criteria, changed behavior, direct dependencies, shared-contract impact, and risk. Record applicable gates and material omissions with reasons. Preserve high-risk/shared-contract coverage; expand scope only when impact/risk, a failed targeted check's diagnosis, inadequate focused coverage of a shared contract, or an explicit acceptance criterion warrants it. Diagnose targeted failures rather than running broad suites blindly to mask them.
+6. Before any gate, supporting command, or nested lifecycle invocation, publish its exact command plan: executable, full arguments, working directory, inputs, environment, stdin, purpose, AC/condition/scenario IDs, capture method, absolute separate stdout/stderr/exit paths, and every nested invocation. Resolve and preflight the actual session `files/` location and writer/Simulator/Reviewer access before gates. When required by the Approved specification, run its exact capture self-check before project gates and verify separate streams plus matching target, wrapper, and exit-artifact codes; failure or unavailability blocks gates without fallback. Run only declared commands; any undeclared command or failed prerequisite stops as `BLOCKED`. Keep the Developer matrix at its exact authorized session path and confirm its actual readability before handoff.
+
+Report gate/scenario outcomes as `PASS`, `FAILED`, `BLOCKED`, or `NOT-RUN`. For each required omitted, unavailable, or unrun gate, record why; distinguish pre-existing baseline failures from task failures and environment/tool limitations. `NOT-RUN` is never a pass. Reuse complete, fresh evidence for unchanged dependencies/state; do not rerun redundant full suites solely for handoff. Developer's results remain context, not Simulator evidence.
 
 ## Core execution chain
 
 The required chain is **Orchestrator → Developer → Simulator → Reviewer → Orchestrator**. Invoke each role and use its returned output. Developer implements approved scope and reports changed files, exact checks/results, limitations, and the next handoff; that report is context, never Simulator evidence.
 
 When a static role enum cannot invoke Simulator, invoke an explicitly named general-purpose agent, provide/load the entire `.github/agents/simulator.agent.md`, require the agent to execute the Simulator role itself without delegation, and record this as a session-only fallback. Adding the file does not register an external agent. If neither invocation is available, report `BLOCKED`; do not impersonate Simulator.
+
+## Parallel invocation
+
+Core chain steps for one task remain sequential because each consumes the previous output. Independent work MUST be invoked in the same turn so it runs concurrently, not one after another:
+
+- Planner/Designer: independent specifications or analyses with no mutual dependency.
+- Developer: separate tasks only when their file scopes are disjoint; check the overlap before dispatch. Overlapping scopes MUST be serialized, or isolated with separate git worktrees/branches.
+- Simulator: independent scenarios or ACs of the same Approved specification and the same HEAD/dirty state, only when they are read-only and do not share generated data (including npm lifecycle hooks) or fixtures; otherwise serialize them.
+- Reviewer: one per independent specification, each with its own evidence.
+
+Each parallel invocation MUST receive its own scope, spec version and expected outputs, and Orchestrator MUST wait for all of them before the next dependent step. After parallel Developer results are combined, Simulator and Reviewer MUST run against the final combined state; evidence from before the merge is stale. Do not parallelize steps that depend on each other or share mutable state.
 
 ## Simulation and review
 
@@ -59,6 +74,9 @@ Game behavior remains governed by `docs/rules/`; approved task specifications do
   "userQuestionThreshold": "essential-missing-unresolvable-conflict-critical-undecidable-choice",
   "maxCorrectionCycles": 2,
   "dispositions": ["close", "improve", "re-simulate", "replan", "blocked"],
-  "simulatorFallback": "explicit-general-purpose-full-file-session-only"
+  "simulatorFallback": "explicit-general-purpose-full-file-session-only",
+  "authorizationPolicy": "exact-command-plan-required-before-execution",
+  "preflightPolicy": "absolute-session-files-paths-and-read-write-access-before-gates",
+  "undeclaredCommandPolicy": "stop-before-execution-report-BLOCKED"
 }
 -->

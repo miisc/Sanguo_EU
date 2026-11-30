@@ -12,6 +12,8 @@ import {
   getLiubiao196IntelligenceForObserver,
   getLiubiao196ScoutPreview,
   getLiubiao196ProposalPreview,
+  getLiubiao196InstantDiplomacyPreview,
+  getLiubiao196DiplomacyCooldownRemaining,
   liubiao196DiplomacyActions,
   liubiao196DiplomacyActionLabel,
   getLiubiao196ScoutedRoadsForObserver,
@@ -1154,6 +1156,21 @@ export default function Liubiao196() {
                   {!preview.available && <span className="disabled-reason">{preview.label}：{preview.disabledReason}</span>}
                 </Fragment>;
               })}
+              {(['gift', 'break-treaty'] as const).map((action) => {
+                const preview = getLiubiao196InstantDiplomacyPreview(state, action, selectedFaction.id);
+                return <Fragment key={action}>
+                  <button className="province-action" type="button" disabled={!preview.available}
+                    title={preview.disabledReason ?? `对${selectedFaction.name}办理${preview.label}`}
+                    aria-description={preview.disabledReason ?? undefined}
+                    onClick={() => {
+                      const command = action === 'gift'
+                        ? { type: 'gift-diplomacy' as const, fromFactionId: player.id, toFactionId: selectedFaction.id }
+                        : { type: 'break-treaty' as const, fromFactionId: player.id, toFactionId: selectedFaction.id };
+                      if (dispatch(command, { text: `已对${selectedFaction.name}办理${preview.label}。` })) closeCommands();
+                    }}>{preview.label}</button>
+                  {!preview.available && <span className="disabled-reason">{preview.label}：{preview.disabledReason}</span>}
+                </Fragment>;
+              })}
             </>}
             <p className="command-modal-status" role="status">{message}</p>
           </ActionDialog>}
@@ -1693,6 +1710,31 @@ export default function Liubiao196() {
                   {proposal.status === 'pending' && !incoming && <button type="button" aria-label={`撤回对${otherName}的${actionName}提议`} onClick={() => dispatch({ type: 'withdraw-diplomacy', proposalId: proposal.id })}>撤回</button>}
                 </div>;
               }) : <p className="outliner-empty">暂无待回应文书</p>}
+              {state.treaties.length > 0 && <div className="outliner-entry is-muted">永久条约</div>}
+              {state.treaties.map((treaty) => {
+                const first = state.factions.find((faction) => faction.id === treaty.fromFactionId)?.name ?? treaty.fromFactionId;
+                const second = state.factions.find((faction) => faction.id === treaty.toFactionId)?.name ?? treaty.toFactionId;
+                return <div className="outliner-entry" key={treaty.id}>
+                  <span>永久条约 · {first}与{second} · {liubiao196DiplomacyActionLabel(treaty.kind)}</span>
+                </div>;
+              })}
+              {state.truces.length > 0 && <div className="outliner-entry is-muted">停战</div>}
+              {state.truces.map((truce) => {
+                const first = state.factions.find((faction) => faction.id === truce.factionAId)?.name ?? truce.factionAId;
+                const second = state.factions.find((faction) => faction.id === truce.factionBId)?.name ?? truce.factionBId;
+                return <div className="outliner-entry" key={`truce-${truce.factionAId}-${truce.factionBId}`}>
+                  <span>停战 · {first}与{second} · 剩余 {truce.remainingDays}日 · 失效 {truce.expiresDate.year}-{truce.expiresDate.month}-{truce.expiresDate.day}</span>
+                </div>;
+              })}
+              {state.diplomacyCooldowns.length > 0 && <div className="outliner-entry is-muted">外交冷却</div>}
+              {state.diplomacyCooldowns.map((cooldown) => {
+                const first = state.factions.find((faction) => faction.id === cooldown.factionAId)?.name ?? cooldown.factionAId;
+                const second = state.factions.find((faction) => faction.id === cooldown.factionBId)?.name ?? cooldown.factionBId;
+                const remaining = getLiubiao196DiplomacyCooldownRemaining(state, cooldown.factionAId, cooldown.factionBId, cooldown.action);
+                return <div className="outliner-entry" key={`cooldown-${cooldown.factionAId}-${cooldown.factionBId}-${cooldown.action}`}>
+                  <span>{liubiao196DiplomacyActionLabel(cooldown.action as Liubiao196DiplomacyAction)}冷却 · {first}与{second} · 剩余 {remaining}日</span>
+                </div>;
+              })}
             </details>
             <details className="outliner-group" open>
               <summary>天下动态 <span>{worldNotifications.length}</span></summary>

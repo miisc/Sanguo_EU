@@ -140,3 +140,33 @@
 19. 断交后 30 日内向同一势力再次发起同类提议 MUST 失败。
 20. `s196` 中刘表向曹操提出联姻且不存在战争或同类条约时，提议 MUST 按第 7 日规则被接受并生成联姻条约；双方君主的个人配偶、妾室、家庭履历和子女 MUST 不变。
 21. `s196` 中劝降仅有北海的孔融势力并入刘表后，孔融势力作为观察者的情报记录 MUST 删除；其他观察者对其城市的旧报告 MUST 保留观测时的势力名称，且 MUST NOT 留下指向已消亡势力的引用。
+
+<!-- diplomacy-parameters:start -->
+| 参数 | 证据 | 值 |
+|---|---|---|
+| proposalDays | [状态: 已确认][来源: docs/rules/05_diplomacy.md:21][依据: 提议初始剩余天数 31 日] | 31 |
+| responseDay | [状态: 已确认][来源: docs/rules/05_diplomacy.md:29][依据: 第 7 日回应、剩余天数首次降为 24] | 7 |
+| favorMax | [状态: 已确认][来源: docs/rules/05_diplomacy.md:76][依据: 赠礼好感上限 100] | 100 |
+| favorMin | [状态: 已确认][来源: docs/rules/05_diplomacy.md:113][依据: 断交好感下限 0] | 0 |
+| giftCostGold | [状态: 已确认][来源: docs/rules/05_diplomacy.md:75][依据: 赠礼成本 200 金] | 200 |
+| giftFavorDelta | [状态: 已确认][来源: docs/rules/05_diplomacy.md:76][依据: 赠礼好感 +10] | 10 |
+| giftProtectionDays | [状态: 已确认][来源: docs/rules/05_diplomacy.md:77][依据: 赠礼保护期 30 日] | 30 |
+| giftCooldownDays | [状态: 已确认][来源: docs/rules/05_diplomacy.md:78][依据: 同一对势力 30 日至多赠礼一次] | 30 |
+| submissionMaxCities | [状态: 已确认][来源: docs/rules/05_diplomacy.md:11][依据: 劝降目标城池数至多 1] | 1 |
+| submissionFavorThreshold | [状态: 已确认][来源: docs/rules/05_diplomacy.md:43][依据: 劝降好感门槛 60] | 60 |
+| submissionForceDivisor | [状态: 已确认][来源: docs/rules/05_diplomacy.md:44][依据: 守军防御小于相邻可调守军的一半] | 2 |
+| submissionRejectFavorDelta | [状态: 已确认][来源: docs/rules/05_diplomacy.md:92][依据: 劝降被拒好感 −20] | -20 |
+| submissionCooldownDays | [状态: 已确认][来源: docs/rules/05_diplomacy.md:93][依据: 劝降 30 日冷却] | 30 |
+| mergedPersonLoyalty | [状态: 已确认][来源: docs/rules/05_diplomacy.md:87][依据: 并入人物忠诚 40] | 40 |
+| aidFavorThreshold | [状态: 已确认][来源: docs/rules/05_diplomacy.md:41][依据: 借兵好感门槛 50] | 50 |
+| aidGoldRatePercent | [状态: 已确认][来源: docs/rules/05_diplomacy.md:101][依据: 借兵金钱比例 25/100] | 25 |
+| aidGoldCap | [状态: 已确认][来源: docs/rules/05_diplomacy.md:101][依据: 借兵金钱上限 500] | 500 |
+| aidFoodRatePercent | [状态: 已确认][来源: docs/rules/05_diplomacy.md:102][依据: 借兵粮草比例 25/100] | 25 |
+| aidFoodCap | [状态: 已确认][来源: docs/rules/05_diplomacy.md:102][依据: 借兵粮草上限 1000] | 1000 |
+| aidRejectFavorDelta | [状态: 已确认][来源: docs/rules/05_diplomacy.md:104][依据: 借兵被拒好感 −10] | -10 |
+| aidCooldownDays | [状态: 已确认][来源: docs/rules/05_diplomacy.md:105][依据: 借兵 30 日冷却] | 30 |
+| truceDays | [状态: 已确认][来源: docs/rules/05_diplomacy.md:64][依据: 停战初始 60 日] | 60 |
+| breakFavorDelta | [状态: 已确认][来源: docs/rules/05_diplomacy.md:113][依据: 断交好感 −30] | -30 |
+| breakReputationDelta | [状态: 已确认][来源: docs/rules/05_diplomacy.md:114][依据: 断交名望 −10] | -10 |
+| breakCooldownDays | [状态: 已确认][来源: docs/rules/05_diplomacy.md:116][依据: 断交后 30 日不得再发起] | 30 |
+<!-- diplomacy-parameters:end -->

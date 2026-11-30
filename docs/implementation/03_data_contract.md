@@ -18,7 +18,7 @@
 
 | 字段 | 类型 | 必填 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `version` | `25` | 是 | 当前格式版本；读档接受 4–25，按既有链逐级升级至 25；`23` 缺 `scoutedRoads` 时注入 `[]`；v25 原生存档缺 `developmentFocus` 或含非法值整档拒绝；v4–v24 经既有链及 24→25 迁移为每城注入 `developmentFocus: null`，不得推断旧方向 | `rules/01_time.md` §8、`rules/02_map.md` §9、`rules/03_economy.md` §8 |
+| `version` | `26` | 是 | 当前格式版本；读档接受 4–26，按既有链逐级升级至 26；`23` 缺 `scoutedRoads` 时注入 `[]`；v25 原生存档缺 `developmentFocus` 或含非法值整档拒绝；v4–v24 经既有链及 24→25 迁移为每城注入 `developmentFocus: null`，不得推断旧方向；v4–v25 再经 25→26 注入 `truces: []`，v26 原生存档缺 `truces` 或含非法值整档拒绝 | `rules/01_time.md` §8、`rules/02_map.md` §9、`rules/03_economy.md` §8、`rules/05_diplomacy.md` §7 |
 | `seed` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `rngState` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `date` | `{ year, month, day }` | 是 | 公历合法日期 | `rules/01_time.md` §2 |
@@ -46,11 +46,14 @@
 | `transfers` | `Transfer[]` | 是 | 在途调兵，可空 | `rules/02_map.md` §4 |
 | `personTransfers` | `PersonTransfer[]` | 是 | 在途人物调动，可空 | `rules/02_map.md` §4 |
 | `proposals` | `Proposal[]` | 是 | 外交提议，可空 | `rules/05_diplomacy.md` |
-| `treaties` | `Treaty[]` | 是 | 条约，可空 | `rules/05_diplomacy.md` |
+| `treaties` | `Treaty[]` | 是 | 永久条约，可空；`kind` 仍仅 `peace` / `alliance` / `marriage`，停战不得写入本字段 | `rules/05_diplomacy.md` §1、§5 |
+| `truces` | `Truce[]` | 是（v26 起） | 有期限停战，可空；每条含规范化有序势力对、`effectiveDate`、`expiresDate`、`remainingDays`；同一对至多一条，详细约束见 §2.8 | `rules/05_diplomacy.md` §7 |
 | `intelligenceReports` | `IntelligenceReport[]` | 是 | 每个观察者/城市组合至多一条最新观测；详细结构见 §2.9 | `rules/02_map.md` §7、§9 |
 | `scoutedRoads` | `ScoutedRoad[]` | 是（v24 起） | 每个观察者/道路组合至多一条最新记录；详细结构见 §2.11 | `rules/02_map.md` §9 |
 | `notifications` | `Notification[]` | 是 | 当前 `kind` 取 `'battle-complete' \| 'diplomacy' \| 'event' \| 'ambition-complete' \| 'succession-choice' \| 'person-event'`；通知是否阻断以 `rules/01_time.md` §7 为准；被俘通知仍为实现差异 | `rules/01_time.md` §7 |
 | `log` | `string[]` | 是 | 最多 500 条，按时间顺序 | `implementation/01_architecture.md` §3.1 |
+
+**21.08/21.10 切片 A 增补（不覆盖上表历史口径）：**`version` 现行值为 `27`；读档接受 `4–27`，v4–v26 全部经既有链逐级迁移到 27（含 25→26 的 `truces: []`），并对 `saveVersion < 27` 注入顶层 `diplomacyCooldowns: []`；v27 原生存档缺该字段或含非法记录整档拒绝。上表 `version: 26` / 接受 4–26 是 21.09 时点记录，保留不改。
 
 ## 2. 实体契约
 
@@ -129,13 +132,15 @@
 
 | 字段 | 类型 | 约束 |
 |---|---|---|
-| `Proposal.action` | `'peace' \| 'alliance' \| 'marriage' \| 'truce' \| 'submission' \| 'aid'` | 21.07 发起侧按 `rules/05_diplomacy.md` §1 扩为六类（求和 / 结盟 / 联姻 / 停战 / 劝降 / 借兵）；仅为字符串值域扩大，字段形状、version（24）与迁移链不变，旧三类存档仍合法；新三类「发起可用、回应按未实现拒绝」，见 `implementation/02_rule_map.md` §2 |
-| `Treaty.kind` | `'peace' \| 'alliance' \| 'marriage'` | 仅三种永久条约；停战另存为有期限协议，劝降与借兵不生成条约 |
+| `Proposal.action` | `'peace' \| 'alliance' \| 'marriage' \| 'truce' \| 'submission' \| 'aid'` | 按 `rules/05_diplomacy.md` §1 恰为六类（求和 / 结盟 / 联姻 / 停战 / 劝降 / 借兵）；21.07 仅扩字符串值域，21.09 把 `truce` 的第 7 日回应改为按规则生成停战；劝降与借兵的接受判定仍待 `21.08` / `21.10`，不得新增第七类 |
+| `Treaty.kind` | `'peace' \| 'alliance' \| 'marriage'` | 仅三种永久条约；21.09 后仍为三类，停战存于独立顶层 `truces`，劝降与借兵不生成条约 |
 | `fromFactionId` / `toFactionId` | `string` | 均存在于 `factions` 且不相同 |
 | `Proposal.daysRemaining` | `number` | 整数，`0..31` |
 | `Proposal.createdDate` / `Proposal.expiresDate` | 日期 | 合法日期 |
 | `Proposal.status` | `'pending' \| 'withdrawn' \| 'expired' \| 'accepted' \| 'rejected'` | 枚举值限定 |
 | `Treaty.formedDate` | 日期 | 合法日期 |
+
+**21.08/21.10 切片 A 增补：**`Proposal.action` 六类与 `Treaty.kind` 三类枚举均不变；`submission` / `aid` 的第 7 日判定按 `05_diplomacy.md` §4 落地，两者接受时均**不生成条约**（永久条约仍三类、停战仍在 `truces`）。劝降接受时目标势力的永久条约（求和/结盟/联姻）全部解除，其提议（含本次已接受记录）随势力消亡一并清除、结果由一条 `pause=true` 的回应通知承载；被拒时仅扣好感并写冷却。
 
 ### 2.6 Transfer / PersonTransfer
 
@@ -166,12 +171,12 @@
 
 ### 2.8 规则要求但尚未完整建模的字段
 
-以下字段由 `rules/` 要求；其中 `training` / `civicWorks` / `trainingAtLaunch` 已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（见下表对应行与 §5–§6.2），`captive` 已按 v23 基础设施落地为显式字段与迁移、加载校验（见 §5、§6.4），21.06 最小切片已消费该字段（判定写入对象、届满一般释放与死亡清 `null`，零 schema/version 变化；处置命令与 NPC 俘玩家专门分支已实现，全面权限仍待 `21.13`），其余字段当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。本节 `:182` 为上一轮历史结论，保留不改。21.07 发起侧已把六类 `Proposal.action` 建模（仅扩字符串值域，零 schema/version/迁移）；§2.8 的 `truces`、`diplomacyCooldowns` 仍为未建模字段，新三类的接受判定、停战生效/到期与 30 日冷却仍待 `21.08`–`21.10`。
+以下字段由 `rules/` 要求；其中 `training` / `civicWorks` / `trainingAtLaunch` 已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（见下表对应行与 §5–§6.2），`captive` 已按 v23 基础设施落地为显式字段与迁移、加载校验（见 §5、§6.4），21.06 最小切片已消费该字段（判定写入对象、届满一般释放与死亡清 `null`，零 schema/version 变化；处置命令与 NPC 俘玩家专门分支已实现，全面权限仍待 `21.13`），其余字段当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。本节 `:182` 为上一轮历史结论，保留不改。21.07 发起侧已把六类 `Proposal.action` 建模（仅扩字符串值域，零 schema/version/迁移）；21.09 已把 `truces` 落地为 v26 顶层字段并实现停战发起去重、第 7 日接受生成、每日递减 / 失效、出征限制与只读预览；`diplomacyCooldowns` 及劝降 / 借兵的接受判定、30 日冷却仍待 `21.08` / `21.10`。
 
 | 字段 | 所属实体 | 类型 | 约束 | 规则来源 |
 |---|---|---|---|---|
 | `captive` | Person | `{ byFactionId: string; cityId: string; sinceDate: 日期 } \| null` | v23 已落地为显式必填字段；非空表示被俘，`byFactionId` / `cityId` 必须存在、`sinceDate` 合法且不晚于当前日期、`cityId` 等于人物驻地；v23 缺字段整档拒绝，v22→v23 迁移注入 `null` 且 MUST NOT 推断旧档身份；21.06 消费该字段：被俘时写对象、届满一般释放/死亡时清 `null`，零 schema 变化；处置命令与 NPC 俘玩家专门分支（无参 `pay-ransom` + 届满分叉）已实现，全面资格联动仍待 | `rules/04_military.md` §5.3 |
-| `truces` | 顶层 | `Truce[]` | 每条含双方势力 ID、`remainingDays`（整数 `>= 0`）与 `expiresDate`；同一对势力至多一条 | `rules/05_diplomacy.md` §7 |
+| `truces` | 顶层 | `Truce[]` | v26 起显式必填、初值 `[]`、旧档迁移注入 `[]`，缺字段整档拒绝；每条恰含 `factionAId` / `factionBId`（现存且不同、字典序规范化，唯一键为该有序对）、`effectiveDate`（合法且不晚于当前日期）、`expiresDate`（= `effectiveDate` + 60 日且严格晚于当前日期）、`remainingDays`（整数 `= expiresDate - 当前日期`，有效值 `>= 1`）；归零残留与重复键整档拒绝；失效由每日第 1 步移除并只写一条日志，不产生通知 / 暂停；60 日由单一带类型常量承载，属 `docs/tasks/18` 差异延续 | `rules/05_diplomacy.md` §7、`rules/01_time.md` §4、§7–§8 |
 | `cityWorks` | City | `{ lastDevelopDate?: 日期; lastAgricultureDate?: 日期; lastFortifyDate?: 日期 }` | 商业与农业分别冷却；保留可选城防日期；易主时随城保留，旧版本迁移注入 `{}` | `rules/03_economy.md` §8 |
 | `welfare` | City | `number` | 民生修正，整数 `-40..30`，开局 0；治安按 `100 + welfare - 2 × 动员 - 局势` 重算 | `rules/03_economy.md` §3、§9 |
 | `training` | City | `number` | 城市训练度，整数 `0..100`，开局 / 旧档注入 `50`，易主随城保留；已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（非来源核验通过、非用户明确确认，独立依据与局限见 `docs/tasks/18` §2.4） | `rules/04_military.md` §2、§2.1 |
@@ -188,6 +193,8 @@
 - `16 -> 17` 迁移 MUST 显式注入人物生命周期、身份和家庭字段并保持旧存档可读：旧存档的 `scenarioId` 固定为 `s196`；人物生卒年、性别、健康、声望、家庭关系与家庭履历按 `content/01_world.md` 与相关规则注入；亲子、出生序号和收养字段为空，`lineage` 为 `none`、`educationFocus` 为 `null`；势力君主与继承人按场景内容恢复；所有人物的 `nextMemorySequence` 初始化为 1；`personActionCooldowns` 与 `personMemories` 初始为空。`reputation` MUST 由 `rules/10_identity.md` §4 从既有属性计算；既有 `personRelations` MUST 保留。既有城市与出征字段按该版本已有迁移规则补齐；`Proposal.action` 的新枚举值只允许新命令使用，既有提议值保持不变。
 - `17 -> 18` 迁移 MUST 将旧玩家君主野望映射为 `AMB-L-01` 荆州目标，注入 `rulerAmbitions` 与 `ambitionHistory` 并为未记录野望的存活 NPC 君主生成一条野望；旧的已完成荆州占位记录 MUST 保留为已完成历史，其旧格式不含奖励时记录零奖励。旧非君主玩家的 `earn-merit` 占位 MUST 保留为 `LegacyAmbition`，不得冒充已实现的武将/浪人目标。
 - 本轮 `docs/tasks/18_document_numeric_sources.md` 训练参数来源核验与状态裁定切片结论仍 `待确认`（权威缺口登记，见其 §2 / §7）：§2.8 的 `training` / `civicWorks` / `trainingAtLaunch` 仍为「尚未完整建模 / 参数来源核验前不得固化草案值 / 待来源核验」，§2.10 的 `S-CITY-WORKS` / `S-CITY-CONTROL` / `S-CAMPAIGN-LIFE` 训练度维度仍「待实现」；口径不变，未写入任何数值、未标已实现，未改 §1 `version`、§5 迁移与 §6.1。
+
+**21.08/21.10 切片 A 增补（§2.8 落地状态）：**`diplomacyCooldowns` 由占位升级为 v27 顶层显式必填字段，形状沿用上表：`{ factionAId, factionBId, action, treatyKinds, lastUsedDate }[]`，双方字典序规范化，`action` 值域四类不变但本切片只写 `submission` / `aid`（`gift` / `break-treaty` 保留给切片 B），`treatyKinds` 对这两类恒为 `[]`。唯一键为 `(factionAId, factionBId, action)`，数组按势力对 + 动作排序；每条势力引用必须存在、端点不同且字典序、`lastUsedDate` 合法且不晚于当前日期，重复键/非法形状/非法动作/未来日期均整档拒绝。截止日由 `lastUsedDate + 30` 派生，不另存字段；剩余天数按日期序数差计算，`date >= 截止日` 恢复资格（D1）。数值均来自权威规则并以单一带类型常量承载，属 `docs/tasks/18` 差异延续，MUST NOT 宣称文档读取/生成入口已具备。
 
 ### 2.9 IntelligenceReport
 
@@ -215,7 +222,7 @@
 | `S-CAMPAIGN-LIFE` | 出征 / 生命周期 | `campaigns` 集合中存在表示在途，`remainingDays` 到期后结算并移除，无独立 `status`；出征编组按步/骑/水军三兵种记录，按兵种独立校验与原子扣减；`trainingAtLaunch` 发起快照已建模 | 发起 → 在途 → 战斗或友军入城 → 终止；在途撤军由 `recall-campaign` 纯命令移除实体并把存活三兵种返入出发城，不新增字段、不写人物字段、不耗 RNG（`rules/04_military.md` §1.2，U1 仅记 `log` 为 `[状态: 推断]` 知悉项）；路线与到达见 `rules/02_map.md` §4；`trainingAtLaunch` 发起快照已按用户授权标 `[状态: 推断]` 落地；§5.1 攻方全军覆没战死已实现（出征先移除再复用 `resolvePersonDeaths`，副将不升任主将、存活返出发城不带兵），§5.2 撤离仍待实现；21.14 下野资格沿用 `isPersonInTransit` 并把 `campaigns` 主/副将引用单列为 `campaign-reference` 原子拒绝，在途出征实体不被删改，零结构变化；21.15 起兵/自立「在途目标」仅计 `campaigns[].targetCityId`（`transfers[].targetCityId` 与 `armies[].cityId` 不计入），撤离人物若仍被在途出征主副将引用按 §5 停止并报告（整笔不落库），零结构变化 |
 | `S-TRANSFER-LIFE` | 调兵 / 人物调动 | `transfers` / `personTransfers` 中保存锁定 `route` 与 `remainingDays`，结算后移除；在途调兵按步/骑/水军三兵种记录，发起扣减与抵达入城逐兵种守恒 | 发起 → 在途 → 入城，人物死亡取消移动；`rules/02_map.md` §4、`rules/01_time.md` §4、`rules/08_character.md` §5；已接入，调兵执行者本人不因此移动 |
 | `S-DIP-PROPOSAL` | 外交提议 / 处理状态 | `Proposal.status: pending / withdrawn / expired / accepted / rejected`；`Proposal.action` 六类值域见 §2.5 | 待回应 → 撤回/超期/接受/拒绝，终态不可再次回应；`rules/05_diplomacy.md` §2–§4；现有三类的第 7 日唯一回应与联姻接受判定已按规则修正；21.07 发起侧已建模六类提议、发起前置（劝降目标 ≤1 城、借兵需生效盟约）、加载白名单与只读资格 helper（零 schema/version/迁移）；新三类第 7 日走既有 `accepted=false` 分支原子拒绝，属过渡安全而非回应实现；新三类接受判定待 `21.08`，停战与冷却待 `21.09`–`21.10` |
-| `S-DIP-TREATY` | 外交关系 / 条约、停战与冷却 | `treaties` 中存在表示条约有效；当前没有 `truces` 与外交冷却字段 | 接受生成、断交解除、势力并入清理，停战生效/到期；`rules/05_diplomacy.md` §5、§7–§11；扩展类型、停战与冷却待实现 |
+| `S-DIP-TREATY` | 外交关系 / 条约、停战与冷却 | `treaties` 表示永久条约有效（三类）；`truces` 为 v26 顶层有期限停战（有序势力对 + 生效日 / 失效日 / 剩余天数），外交冷却仍未建模 | 永久条约接受生成 / 断交解除仍按既有实现；21.09 停战发起去重、第 7 日接受生成、每日递减与失效、玩家 / NPC 出征限制及 UI 文书显示已落地；停战与永久条约共存互不影响，劝降并入保留（§9:88）、断交结算与 30 日冷却待 `21.10`；`rules/05_diplomacy.md` §5、§7–§11 |
 | `S-EVENT-LIFE` | 事件 / 检查与确认 | 历史记录 `unseen / triggered / missed`；荆州局势 `unseen / active / missed / ended`；随机记录 `pending / resolved`，选择后通知移除选项但保留结果 | 历史单次检查；随机待选择 → 已结算待确认 → 确认移除通知；`rules/07_events.md` §2–§4；已接入，随机无势力分支待实现 |
 | `S-AMB-LIFE` | 野望 / 进行与终止 | 当前野望 `active`，历史保留 `completed / failed`；非君主旧占位见 §2.7 | 生成 → 完成/失效 → 记录并接续；`rules/09_ambition.md` §2–§6；仅当前君主链完整接入 |
 | `S-PLAYER-SUCCESSION` | 玩家 / 接替等待 | 玩家死亡后 `succession-choice` 通知含候选；选择后更新 `playerPersonId` 并移除通知 | 已故待选 → 存活接替者及其身份/野望；`rules/08_character.md` §7；已接入，完整身份/被俘边界仍待实现 |
@@ -268,6 +275,9 @@
 - `22 -> 23` 迁移（最小俘虏字段与无所属人物表达，批准规格 `spec/diplomacy-remaining-gaps-21-07-to-21-10.md` §数据契约与迁移）：`version` 由 22 升 23，读档接受 4–23；对每名既存人物显式注入 `captive: null`，保留其余字段、顺序与状态，MUST NOT 推断旧档俘虏/浪人身份；v4–v22 全部既有链完成后再执行本迁移，不得跳过或重写旧迁移语义。v23 原生存档缺 `captive`、非法/悬挂的捕获势力、捕获城市或日期引用、未来日期、`captive.cityId` 与人物驻地不一致、非法非空 `factionId` 引用，或 `factionId: null` 身兼官职/势力君主/在途人物调动/出征主副将引用 MUST 整档拒绝；合法的空 `factionId` 只用于无所属人物。迁移后及每次加载重跑完整 v23 校验，拒绝保持当前状态不变且不得部分载入。迁移与加载 MUST NOT 改变 RNG、日志、通知、情报报告、资源或既有行为数据。本切片仅为基础设施，不实现任何玩法消费（撤离、俘虏动作、身份推导/权限、六类提议、停战、赠礼/劝降/借兵/断交与 UI 浪人显示均不在范围）。
 - `23 -> 24` 迁移（主动谍报，批准规格 `spec/active-scouting.md`）：`version` 由 23 升 24，读档接受 4–24；对 `saveVersion < 24` 显式注入 `scoutedRoads: []`，保留其余字段、顺序与状态，MUST NOT 推断旧档的谍报历史；v4–v23 全部既有链完成后再执行本迁移，不得跳过或重写旧迁移语义。v24 原生存档缺 `scoutedRoads`、非法势力/城市引用、端点非字典序或相等、`days` 非正整数或与 `liubiao196Roads` 权威天数不一致、`observedDate` 非法或晚于当前日期、键 `(observerFactionId, fromCityId, toCityId)` 重复或未排序 MUST 整档拒绝；情报报告 `source` 白名单扩为 `['own-city','adjacent-city','person-location','scouted']`。迁移与加载 MUST NOT 改变 RNG、日期、日志、通知、资源或既有行为数据；拒绝时保持当前状态不变。
 - `24 -> 25` 迁移（城市发展方向）：`version` 由 24 升 25，读档接受 4–25；对每座城市显式注入 `developmentFocus: null`，保留其他字段、数组顺序与规范状态，MUST NOT 推断旧档方向；v4–v23 先经既有迁移链升至 v24，再执行本迁移。v25 原生存档缺少 `developmentFocus` 或其值不是 `null`、`'commerce'`、`'agriculture'` 时 MUST 整档拒绝。迁移与加载 MUST NOT 改变 RNG、日期、日志、通知、资源、城市商业 / 农业等级或工程冷却；迁移失败时当前状态 MUST 保持不变。
+- `25 -> 26` 迁移（停战协议，批准规格 `spec/truce-21-09.md`，D5 日期口径）：`version` 由 25 升 26，读档接受 4–26；对 `saveVersion < 26` 显式注入顶层 `truces: []`，保留其他字段、数组顺序与规范状态，MUST NOT 推断旧档历史停战；v4–v24 先经完整既有链升 25 再执行本步，MUST NOT 跳过或重写旧迁移。`saveVersion < 18` 的最终迁移分支写 `version: 26`。v26 原生存档缺 `truces`、`truces` 非数组、非法 / 悬挂势力引用、端点相等或非字典序、`expiresDate ≠ effectiveDate + 60`、失效日不严格晚于当前日期、`remainingDays` 与失效日不一致、归零残留或同一对重复记录 MUST 整档拒绝且当前状态不变；校验独立于 `treaties`，永久条约与停战可共存。迁移与加载 MUST NOT 改变 RNG、日期、日志、通知、资源、提议、条约、情报与既有行为数据。D5：失效日按 §7:64 公式，`196-01-08 + 60 = 196-03-08`（196 闰年）；`05_diplomacy.md:129` 的 `196-03-09` 是验收示例笔误，本切片不改规则正文，后续文档修订另立任务。
+
+- `26 -> 27` 迁移（劝降 / 借兵回应、结算与冷却，批准规格 `spec/submission-aid-diplomacy-21-08-10.md`，SHA 初版 `79949ba3…c1656`，D10 修订后 `3b0f3264…86ff3c4`，D1/D2/D10/D11）：`version` 由 26 升 27，读档接受 `4–27`；对 `saveVersion < 27` 显式注入顶层 `diplomacyCooldowns: []`，不推断历史冷却；v4–v26 先经完整既有链（含 25→26 的 `truces: []`）再执行本步，MUST NOT 跳过或重写旧迁移；`saveVersion < 18` 的最终迁移分支写 `version: 27`。v27 原生存档缺字段、非数组、非法/悬挂势力引用、端点相等或非字典序、非法动作、非空 `treatyKinds`（submission/aid）、非法/未来日期、重复键、数组未按势力对+动作排序 MUST 整档拒绝且当前状态不变。迁移与加载 MUST NOT 改 RNG、日期、日志、通知、资源、城市、人物、提议、条约、停战与情报。读档不重置行动限制；截止日与剩余天数从持久化 `lastUsedDate` 派生，拒绝以拒绝日为起点、成功以结果日为起点。
 
 ## 6. 变更模板
 
@@ -331,3 +341,23 @@
 - 不变量影响：每城仅有一个方向值；方向随保存 / 读档保留，更换太守不重置，城市易主重置为空；商业 / 农业等级与 `cityWorks` 冷却仍随城保留。
 - 迁移方案：24→25 为每座旧城显式注入 `developmentFocus: null`；v4–v23 先逐级迁移至 v24 后再执行。迁移与加载完整校验；缺字段、非法方向或迁移失败时整档拒绝且当前状态不变，不推断旧方向，亦不改 RNG、日期、资源、日志、通知、等级或冷却。
 - 测试覆盖：`tests/liubiao196.test.ts` 覆盖 v4–v24 迁移、v25 往返、缺失 / 非法字段拒绝及易主清除；其“city development focus is permission-checked persistent direction state” 用例明确验证非空方向在太守替换后保留、未授权的设置与清除均原子拒绝、合格在任太守城市的商业与农业直接命令均原子拒绝。月度自动发展跳过用例覆盖空方向、无在任太守、商业 / 农业等级封顶及两项各自的冷却，并以无方向的匹配结算结果比较完整规范状态；方向设置、自动发展与 UI 命令边界另由 `tests/liubiao196-ui.test.tsx` 及 `e2e/mvp.spec.ts` 覆盖。
+
+### 6.7 变更记录（25→26 停战协议切片）
+
+- 变更字段：新增顶层 `truces`（`Truce[]`，显式必填，初值 `[]`），每条含 `factionAId` / `factionBId` / `effectiveDate` / `expiresDate` / `remainingDays`；`Liubiao196State.version` 由 25 升 26；`Treaty.kind` 仍三类，`Proposal.action` 仍六类，均不新增枚举值。
+- 不变量影响：同一对势力至多一条未到期停战；`expiresDate = effectiveDate + 60 日`（D5 公式口径）；有效停战 `remainingDays = expiresDate - 当前日期` 且 `>= 1`；每日结算第 1 步递减并在失效日移除、只写一条失效日志且不产生通知 / 暂停；停战与永久条约分离且可共存；玩家出征与 NPC 选敌均排除停战对方，调兵 / 第三方出征 / 外交提议不受影响。
+- 迁移方案：25→26 对所有 `saveVersion < 26` 旧档注入 `truces: []`，v4–v25 先经完整既有链升 25 再执行；迁移后重跑完整 v26 校验，缺字段或非法记录整档拒绝且当前状态不变，不推断历史停战，亦不改 RNG、日期、日志、通知、资源、提议、条约与情报。
+- 测试覆盖：`tests/liubiao196.test.ts` 21.09 TC-1–TC-11 覆盖迁移 / 整档校验 / 发起去重 / 第 7 日生成 / 接受判定 / 递减失效 / 出征原子拒绝 / 四处 NPC 选敌 / 存读往返 / 分离边界 / 无存活接受方；`tests/liubiao196-ui.test.tsx` TC-12 覆盖外交文书分组与剩余天数显示；`e2e/mvp.spec.ts` 覆盖 UI 发起→第 7 日生效→文书显示。60 日以单一带类型常量承载，属 `docs/tasks/18` 差异延续，MUST NOT 宣称文档读取 / 生成入口已具备。
+
+### 6.8 变更记录（26→27 劝降 / 借兵切片 A）
+
+- 变更字段：新增顶层 `diplomacyCooldowns`（`DiplomacyCooldown[]`，显式必填，初值 `[]`），每条含字典序势力对、`action`（本切片仅 `submission` / `aid`）、`treatyKinds`（恒 `[]`）、`lastUsedDate`；`Liubiao196State.version` 由 26 升 27；`Proposal.action` 六类、`Treaty.kind` 三类均不变。
+- 不变量影响：同一对势力同一动作至多一条冷却；截止日 = `lastUsedDate + 30` 派生，`date >= 截止日` 恢复资格（D1，发起与只读预览同判据）；拒绝以拒绝日、借兵成功以结果日为起点；劝降成功后目标势力消亡、其 ID 不再作为活动引用（D7，含其提议记录），但 `truces` 按规则保留继续递减；借兵双向库存转移且接受方非负、不生成条约；所有结果恰一条 `pause=true` 的回应通知（D4）。
+- 迁移方案：26→27 对所有 `saveVersion < 27` 旧档注入 `diplomacyCooldowns: []`，v4–v26 先经完整既有链升 26 再执行；迁移后重跑完整 v27 校验，缺字段或非法记录整档拒绝且当前状态不变，不推断历史冷却，亦不改 RNG、日期、日志、通知、资源、城市、人物、提议、条约、停战与情报。
+- 测试覆盖：`tests/liubiao196.test.ts` A-TC-1–A-TC-20 覆盖 v27 迁移 / 整档校验 / 第 7 日判定（好感、条件 2、无城、第三方结盟、共同拒绝）/ 发起前置 / 拒绝后果 / 劝降并入与引用清理 / 被俘例外 / 借兵转移 / 冷却跨档 / 原子性与通知；`tests/liubiao196-ui.test.tsx` A-TC-21 覆盖禁用原因派生与文书剩余显示；`e2e/mvp.spec.ts` A-TC-22 覆盖 UI 发起→第 7 日结果→文书冷却→存读档后仍受限。本切片数值全部来自权威规则、以单一带类型常量承载，属 `docs/tasks/18` 差异延续；D3 生成器义务归切片 B，MUST NOT 宣称整条完成或赠礼 / 断交已实现。
+- **D10 修订说明（Orchestrator 修订后裁定，追加不覆盖上文）：**上文「`truces` 按规则保留继续递减」现按 D10 收窄——`05_diplomacy.md:88`「停战不解除、继续递减」以停战双方均存续为前提；劝降使目标势力消亡且其 ID 不复用（D7）时，涉及该消亡势力的 `truces` 记录 MUST 随永久条约一并移除，否则 v27 整档校验（`factionIds.has(truce.factionAId/BId)`）会拒绝含悬挂引用的存档。仅移除指向消亡势力的停战，不涉及第三方的停战保留并继续递减（`mergeSubmissionState` 的 `truces` 过滤）。回归测试 `tests/liubiao196.test.ts` A-TC-23/AC-21 锁定该清理与整档往返。
+- **D11 修订说明（Orchestrator 确认）：**劝降成功时目标势力已消亡、ID 不复用（D7），故成功 MUST NOT 写冷却（写则以消亡 ID 为悬挂引用且再发起无对象），属 D7 引用闭包推论而非规则豁免；劝降被拒、借兵成功 / 被拒均按 D1/D2 写冷却。
+
+**21.05/21.06 被俘全面资格联动增补（不覆盖上文历史口径）：**批准规格 `spec/captive-command-guard-21-05-06.md` 只消费既有 `Person.captive`、命令字段与身份/野望结构：公开 `applyLiubiao196Command` 入口按被俘态拒绝无专用守卫的玩家面向命令，`advanceDay` 用起始快照令 `settleDailyAmbitions` 跳过被俘持有者的达成/失效判定；`version` 仍为 27，读档仍为 4–27，`captive` 约束、`rulerAmbitions` / `ambitionHistory` 形状、迁移链与整档校验结构均不变，不新增通知 kind、eventType、字段或枚举值。UI 层统一禁用提示与俘虏事件记忆分别归 `21.13`/`tasks/20` 与 `21.20`，本增补不宣称整条规则完成。上文冷却口径据此理解。
+
+**21.10 切片 B 增补（追加不覆盖上文历史口径）：**批准规格 `spec/gift-break-diplomacy-21-10-b.md` 把 `diplomacyCooldowns.action` 的四个预留值域全部落地：`gift` 与 `submission` / `aid` 一样 `treatyKinds` 恒空；`break-treaty` 必须含至少一类实际被解除的永久条约（`peace` / `alliance` / `marriage`，去重），空或重复 `treatyKinds` 与未来日期、悬挂势力引用、重复键一样整档拒绝。截止日仍由 `lastUsedDate + 30` 派生、不另存字段；`break-treaty` 冷却按 `treatyKinds` 冻结对应永久提议的再发起。赠礼保护期方向由玩家固定身份 `liu-biao` 派生，不新增方向或期限字段。`version` 仍为 27，读档仍为 4–27，迁移链与整档校验结构不变；本增补不宣称整条 `21.10` 或 `docs/tasks/18` 完成。

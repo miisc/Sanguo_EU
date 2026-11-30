@@ -219,6 +219,13 @@
 - **与 G10–G12/G17 严格区分**：pay-ransom 无参 / `×20` / 原势力付 / 俘获方不入账；`ransom-captive` 带参 / `×10` / 俘获方入账 / actor 为玩家俘获方君主；登用改所属与忠诚/好感且有 `recruitment` 记忆；玩家命令 `execute-captive` MUST NOT 顶替 NPC 分支届满处斩；非玩家被俘仍走 G10 一般释放。
 - **本切片无数值/字段/版本变化**：`1400`/`1399`/`700`/`699` 均为用例 18 的验收数值而非新玩法数值；只扩展命令联合类型，零 state 字段/version（现行 24）/迁移/加载校验结构变化；全面资格联动（21.13/21.17/21.18）与俘虏事件记忆（21.20）仍待，MUST NOT 据此标整条 `21.06`/`R-MIL-006`/`21.05` 完成，`docs/rules/**` 正文不变。
 
+#### 2.4.17 停战切片（21.09）的推断知悉项与差异延续
+
+- **60 日数值来源 `[状态: 推断]` 知悉项（差异延续，非新一轮推断）**：`docs/rules/05_diplomacy.md` §7:64 明写「停战初始剩余天数 MUST 为 60 日；生效日期为回应当日，失效日期 = 生效日期 + 60 日」，故 `60` 本身来自权威规则、不是本切片创设的新数值、也不是 `[状态: 推断]` 的平衡性默认值；但实现以单一带类型常量 `liubiao196TruceDurationDays` 承载、模拟与 UI 共用，**仍无文档读取 / 生成入口**，属 §2.4.7 与 `docs/implementation/01_architecture.md` §6.3 既有「手写玩法数值副本 / 无生成入口」差异的延续。MUST NOT 宣称完成文档读取 / 生成、MUST NOT 宣称差异已消除、MUST NOT 新增生成器或改 `package.json`；全量数值迁移仍由 `tasks/18` 后续切片承接。
+- **D5 日期口径知悉项**：`docs/rules/05_diplomacy.md` §7:64 公式与 §12 用例 8（`:129`）的示例日期在 196 闰年（`rules/01_time.md` §8:142，2 月 29 天）下相差一天；Orchestrator 裁定采用公式口径 `196-01-08 + 60 = 196-03-08`，示例 `196-03-09` 视为 off-by-one 笔误。本切片只改批准规格 `spec/truce-21-09.md` 并记录于其 §11 D5，**不改 `docs/rules/**` 正文**，后续是否修订规则验收示例由 Designer / Orchestrator 另立任务决定。
+- **U3/D1 log-only `[状态: 推断]` 知悉项**：停战生效与失效均只写 `log`、不追加第二条通知、不新增通知 kind / eventType、不改既有第 7 日回应通知 pause 语义；依据同型已批准口径（本文件 §2.4.4 / §2.4.8 / §2.4.9 / §2.4.12）。该分层解释为平衡性默认推断，非来源核验通过、非用户明确确认。
+- **本切片字段 / 版本变化**：新增 v26 顶层 `truces` 与 25→26 显式迁移（旧档注入 `[]`），零第七种提议 / 第四种 `Treaty.kind`；MUST NOT 据此标整条 `tasks/18`、`21.07`、`21.08`、`21.09` 完成，也不宣称 D2 永久条约差异或 D4 并入保留已处理。
+
 ## 3. 输入与验收
 
 - Given：权威文档中的一项已裁定数值及其代码消费者。
@@ -277,3 +284,13 @@
 ## 本切片进度补记（2026-11-16）
 
 已按 `spec/domestic-commerce-agriculture.md` 完成城市商业 / 农业参数生成的单一垂直切片：权威参数表位于 `docs/rules/03_economy.md` §8，生成入口为 `scripts/generate-domestic-development-params.ts`，生成结果供模拟与 UI 共用，并挂接 `pretest`、`pretypecheck`、`prebuild`、`pretest:e2e`。该结果不改变本任务整体状态「待执行（全量迁移）」；其他玩法数值、场景内容和历史副本迁移仍未完成，推断参数并非用户确认值。
+
+## 21.08/21.10 切片 A 数值差异登记（追加，2026-11-27）
+
+按批准规格 `spec/submission-aid-diplomacy-21-08-10.md`（SHA 初版 `79949ba3…c1656`，D10 修订后 `3b0f3264…86ff3c4`）§1 与 D3 登记：本切片消费的每个数值均逐项来自权威规则——`05_diplomacy.md:41`（借兵好感 50）、`:43`（劝降好感 60）、`:44` + `04_military.md:50/52/56`（条件 2 与防御公式）、`:92`/`:104`（−20/−10）、`:93`/`:105`（30 日）、`:101`–`:102` + `00_scale.md:31`（25% / 500 / 1000 与向下取整）、`:87`（忠诚 40）、`03_data_contract.md`（易主重置 `developmentFocus`、保留 `cityWorks`/`civicWorks`）。这些数值以单一带类型常量 `liubiao196DiplomacyParams` 承载，与 `liubiao196TruceDurationDays` 同属「无文档读取 / 生成入口」差异延续，**未新增推断数值、未新增生成器、未改 `package.json`**，MUST NOT 宣称该差异已消除。条件 2 的多城聚合口径按 D8 标 `[状态: 推断][依据: 05_diplomacy.md:44；04_military.md:50/52；规则未指定多城聚合方式]`，由 Orchestrator 裁定后实现，非来源核验通过。D3 所涉 `scripts/generate-diplomacy-params.ts` 与 pre* 钩子义务归切片 B（赠礼 / 断交），本切片不实施、不宣称整条 `tasks/18` 完成。
+
+## 21.10 切片 B 外交垂直生成义务闭合登记（追加，2026-11-29）
+
+按批准规格 `spec/gift-break-diplomacy-21-10-b.md`，上节 D3 预留的外交生成义务已闭合：`docs/rules/05_diplomacy.md` 末尾新增唯一机器可读参数表（25 项，全部 `[状态: 已确认]` 且逐项标注规则来源行号与依据），`scripts/generate-diplomacy-params.ts` 解析该表并生成 `src/simulation/generated/diplomacyParams.ts`；`pretypecheck` / `pretest` / `prebuild` / `pretest:e2e` 现并列调用国内发展参数与外交参数生成器。模拟与 UI 的外交数值（含切片 A 的劝降/借兵、停战 60 日及本切片的赠礼/断交）统一从生成模块派生，旧 `liubiao196DiplomacyParams` / `liubiao196TruceDurationDays` 导出名保留为兼容别名而非独立数字源。生成器对缺标记、缺项、重复、非法整数、非「已确认」状态与四类冷却不一致显式失败，同来源生成逐字节一致；对应 `tests/diplomacy-params.test.ts` GEN-TC-1–GEN-TC-5。
+
+**边界：**本登记只闭合大规格 §4 的外交垂直切片，不代表 `tasks/18` 全量迁移完成；城市工程城防参数、召回损失率、训练参数、事件权重等非外交数值的手写副本与无生成入口差异仍保留，MUST NOT 宣称「无文档读取/生成入口」差异整体消除。切片 A 的条件 2 多城聚合 `[状态: 推断]` 知悉项保持原登记。

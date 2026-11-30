@@ -4,7 +4,7 @@ import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { createJianglingSelectionState } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -2695,4 +2695,163 @@ test('21.07 TC-9 UI 六类发起入口与 helper 禁用态：两处入口、中�
   assert.match(within(menu).getByRole('button', { name: '外交' }).getAttribute('aria-description') ?? '', /停战/);
   assert.equal(serializeLiubiao196State(state), snapshot);
   cleanup();
+});
+
+test('21.09 TC-12 UI 外交文书：永久条约与停战分组可辨，停战显示双方与剩余天数', () => {
+  cleanup();
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  try {
+    const base = createLiubiao196State(196);
+    const state: Liubiao196State = {
+      ...base,
+      date: { year: 196, month: 1, day: 8 },
+      treaties: [{ id: 'ui-treaty-peace', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', kind: 'peace', formedDate: { year: 196, month: 1, day: 1 } }],
+      truces: [{ factionAId: 'liu-biao', factionBId: 'zhang-xiu', effectiveDate: { year: 196, month: 1, day: 8 }, expiresDate: { year: 196, month: 3, day: 8 }, remainingDays: 60 }]
+    };
+    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(state));
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档', { exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    const summary = screen.getByText('外交文书', { selector: 'summary' });
+    fireEvent.click(summary);
+    const group = summary.closest('.outliner-group') as HTMLElement | null;
+    assert.ok(group);
+    assert.match(group!.textContent ?? '', /永久条约/);
+    assert.match(group!.textContent ?? '', /永久条约 · 刘表与黄祖 · 求和/);
+    assert.match(group!.textContent ?? '', /停战 · 刘表与张绣 · 剩余 60日 · 失效 196-3-8/);
+    assert.doesNotMatch(group!.textContent ?? '', /条约 · 刘表与张绣/);
+  } finally {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  }
+});
+
+test('21.08/21.10 A-TC-21/AC-19 UI 冷却禁用原因由权威 helper 派生、文书显示剩余天数', () => {
+  const base = createLiubiao196State(196);
+  const state: Liubiao196State = {
+    ...base,
+    date: { year: 196, month: 1, day: 8 },
+    diplomacyCooldowns: [{ factionAId: 'liu-biao', factionBId: 'zhang-xiu', action: 'submission', treatyKinds: [], lastUsedDate: { year: 196, month: 1, day: 1 } }]
+  };
+  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
+  const snapshot = serializeLiubiao196State(state);
+  const preview = getLiubiao196ProposalPreview(state, 'zhang-xiu', 'submission');
+  assert.equal(preview.available, false);
+  assert.match(preview.disabledReason ?? '', /30日内已发起，冷却至196-1-31/);
+  assert.equal(getLiubiao196DiplomacyCooldownRemaining(state, 'liu-biao', 'zhang-xiu', 'submission'), 23);
+  assert.equal(serializeLiubiao196State(state), snapshot);
+
+  cleanup();
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  try {
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(state));
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档', { exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '刘表势力详情' })).getByRole('button', { name: '外交' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '刘表外交' })).getByRole('button', { name: '张绣' }));
+    const dialog = screen.getByRole('dialog', { name: '张绣外交' });
+    const submission = within(dialog).getByRole('button', { name: '提出劝降' }) as HTMLButtonElement;
+    assert.equal(submission.disabled, true);
+    assert.match(submission.getAttribute('title') ?? '', /冷却至196-1-31/);
+    assert.match(dialog.textContent ?? '', /劝降：30日内已发起，冷却至196-1-31/);
+    const summary = screen.getByText('外交文书', { selector: 'summary' });
+    fireEvent.click(summary);
+    const group = summary.closest('.outliner-group') as HTMLElement | null;
+    assert.ok(group);
+    assert.match(group!.textContent ?? '', /劝降冷却 · 刘表与张绣 · 剩余 23日/);
+    assert.equal(JSON.parse(storage.get('sanguo-eu-liubiao196-slot-1') ?? '{}').diplomacyCooldowns.length, 1);
+  } finally {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  }
+});
+
+test('21.10 B-TC-8/AC-5/AC-6 UI：赠礼/断交入口与权威禁用原因一致，读档后断交即时生效', () => {
+  const base = createLiubiao196State(196);
+  assert.equal(getLiubiao196InstantDiplomacyPreview(base, 'gift', 'zhang-xiu').available, true);
+  assert.equal(getLiubiao196InstantDiplomacyPreview(base, 'break-treaty', 'zhang-xiu').available, false);
+
+  cleanup();
+  render(<Liubiao196 />);
+  const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+  fireEvent.click(commands.getByRole('button', { name: '外交' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '刘表外交' })).getByRole('button', { name: '张绣' }));
+  const diplomacy = screen.getByRole('dialog', { name: '张绣外交' });
+  const gift = within(diplomacy).getByRole('button', { name: '赠礼' }) as HTMLButtonElement;
+  const breakButton = within(diplomacy).getByRole('button', { name: '断交' }) as HTMLButtonElement;
+  assert.equal(gift.disabled, false);
+  assert.equal(breakButton.disabled, true);
+  assert.match(breakButton.getAttribute('title') ?? '', /没有可解除的永久条约/);
+  fireEvent.click(breakButton);
+  assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+  fireEvent.click(gift);
+  assert.ok(screen.getByRole('dialog', { name: '事件通知' }));
+  cleanup();
+
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  try {
+    const state: Liubiao196State = {
+      ...base,
+      treaties: [{ id: 'ui-break-treaty', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu', kind: 'peace', formedDate: base.date }]
+    };
+    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(state));
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档', { exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    const commands2 = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    fireEvent.click(commands2.getByRole('button', { name: '外交' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '刘表外交' })).getByRole('button', { name: '张绣' }));
+    const diplomacy2 = screen.getByRole('dialog', { name: '张绣外交' });
+    const breakReady = within(diplomacy2).getByRole('button', { name: '断交' }) as HTMLButtonElement;
+    assert.equal(breakReady.disabled, false);
+    fireEvent.click(breakReady);
+    assert.ok(screen.getByRole('dialog', { name: '事件通知' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('button', { name: '确认' }));
+    const summary = screen.getByText('外交文书', { selector: 'summary' });
+    fireEvent.click(summary);
+    assert.doesNotMatch(summary.closest('.outliner-group')?.textContent ?? '', /永久条约 · 刘表与张绣/);
+  } finally {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  }
 });

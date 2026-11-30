@@ -949,7 +949,8 @@ test('pauses for a diplomacy notice and records an NPC peace response', async ({
 
   const diplomacyGroup = page.locator('.outliner-group').filter({ hasText: '外交文书' });
   await diplomacyGroup.locator('summary').click();
-  const peaceEntry = diplomacyGroup.locator('.outliner-entry').filter({ hasText: '黄祖 · 求和' });
+  // 21.09 外交文书新增「永久条约 · 刘表与黄祖 · 求和」条目，故用「致黄祖」精确指向玩家外发提案。
+  const peaceEntry = diplomacyGroup.locator('.outliner-entry').filter({ hasText: '致黄祖 · 求和' });
   await expect(peaceEntry).toContainText('已接受', { timeout: 10000 });
   await expect(page.getByRole('dialog', { name: '事件通知' })).toContainText('黄祖接受了刘表提出的求和请求。');
   await expect(page.getByRole('dialog', { name: '事件通知' })).toContainText('外交提议已处理');
@@ -972,6 +973,64 @@ test('a hardline NPC rejects an alliance proposal and pauses for the response', 
   const diplomacyGroup = page.locator('.outliner-group').filter({ hasText: '外交文书' });
   await expect(diplomacyGroup.locator('.outliner-entry').filter({ hasText: '张绣 · 结盟' })).toContainText('已拒绝');
   await expect(page.getByRole('dialog', { name: '张绣势力详情' }).getByRole('heading', { name: '张绣' })).toBeVisible();
+});
+
+test('21.09 停战：UI 发起→第 7 日生效→外交文书显示停战与剩余天数', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开刘表势力面板' }).click();
+  const playerPanel = page.getByRole('dialog', { name: '刘表势力详情' });
+  await playerPanel.getByRole('button', { name: '外交', exact: true }).click();
+  await page.getByRole('dialog', { name: '刘表外交' }).getByRole('button', { name: '张绣' }).click();
+  await page.getByRole('dialog', { name: '张绣外交' }).getByRole('button', { name: '提出停战' }).click();
+
+  const notice = page.getByRole('dialog', { name: '事件通知' });
+  await expect(notice).toContainText('已向张绣提出停战请求');
+  await notice.getByRole('button', { name: '确认' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
+  await expect(notice).toContainText('张绣接受了刘表提出的停战请求。', { timeout: 10000 });
+  await expect(page.locator('.run-state')).toHaveText('已暂停');
+  // 回应通知的 pause 语义按 D1/U3 保留；需先确认，否则 backdrop 拦截后续文书点击。
+  await notice.getByRole('button', { name: '确认' }).click();
+
+  const diplomacyGroup = page.locator('.outliner-group').filter({ hasText: '外交文书' });
+  await diplomacyGroup.locator('summary').click();
+  await expect(diplomacyGroup.locator('.outliner-entry').filter({ hasText: '致张绣 · 停战' })).toContainText('已接受');
+  await expect(diplomacyGroup.locator('.outliner-entry').filter({ hasText: '停战 · 刘表与张绣' })).toContainText('剩余 60日');
+  await expect(diplomacyGroup.locator('.outliner-entry').filter({ hasText: '停战 · 刘表与张绣' })).toContainText('失效 196-3-8');
+  await expect(diplomacyGroup.locator('.outliner-entry').filter({ hasText: '停战 · 刘表与张绣' })).not.toContainText('条约');
+});
+
+test('21.08/21.10 A-TC-22/AC-20 劝降发起→第7日拒绝→文书冷却→存读档后仍受限', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开刘表势力面板' }).click();
+  await page.getByRole('dialog', { name: '刘表势力详情' }).getByRole('button', { name: '外交', exact: true }).click();
+  await page.getByRole('dialog', { name: '刘表外交' }).getByRole('button', { name: '张绣', exact: true }).click();
+  await page.getByRole('dialog', { name: '张绣外交' }).getByRole('button', { name: '提出劝降' }).click();
+  const notice = page.getByRole('dialog', { name: '事件通知' });
+  await expect(notice).toContainText('已向张绣提出劝降请求');
+  await notice.getByRole('button', { name: '确认' }).click();
+  await page.getByRole('button', { name: '3×' }).click();
+  await expect(notice).toContainText('张绣拒绝了刘表提出的劝降请求。', { timeout: 10000 });
+  await expect(page.locator('.run-state')).toHaveText('已暂停');
+  // D4：回应通知 pause 保留；先确认再点文书，否则 backdrop 拦截点击。
+  await notice.getByRole('button', { name: '确认' }).click();
+  const diplomacyGroup = page.locator('.outliner-group').filter({ hasText: '外交文书' });
+  await diplomacyGroup.locator('summary').click();
+  await expect(diplomacyGroup.locator('.outliner-entry').filter({ hasText: '致张绣 · 劝降' })).toContainText('已拒绝');
+  const cooldownEntry = diplomacyGroup.locator('.outliner-entry').filter({ hasText: '劝降冷却 · 刘表与张绣' });
+  await expect(cooldownEntry).toContainText('剩余 30日');
+
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  await page.getByRole('button', { name: '暂停' }).click();
+  await page.getByRole('button', { name: '打开刘表势力面板' }).click();
+  await page.getByRole('dialog', { name: '刘表势力详情' }).getByRole('button', { name: '外交', exact: true }).click();
+  await page.getByRole('dialog', { name: '刘表外交' }).getByRole('button', { name: '张绣', exact: true }).click();
+  const reloaded = page.getByRole('dialog', { name: '张绣外交' });
+  const submission = reloaded.getByRole('button', { name: '提出劝降' });
+  await expect(submission).toBeDisabled();
+  await expect(submission).toHaveAttribute('title', /冷却至/);
+  await expect(reloaded).toContainText(/劝降：30日内已发起，冷却至/);
 });
 
 test('shows Liu Biao and the initial personal ambition with progress and rewards', async ({ page }) => {
@@ -1207,4 +1266,35 @@ test('修筑城防 21.01：内政栏提交后存档写入城防与 lastFortifyDa
   const reloaded = page.getByRole('form', { name: '修筑城防表单' });
   await expect(reloaded).toContainText('冷却剩余 30 日');
   await expect(reloaded.getByRole('button', { name: '确认修筑城防' })).toBeDisabled();
+});
+
+test('21.10 切片 B：赠礼即时结算，30 日冷却经读档持续', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  const fixture = createLiubiao196State(196);
+  const goldBefore = fixture.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold;
+  await page.goto('/');
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(fixture));
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  const bar = page.getByRole('navigation', { name: '常驻指令栏' });
+  await bar.getByRole('button', { name: '外交', exact: true }).click();
+  await page.getByRole('dialog', { name: '刘表外交' }).getByRole('button', { name: '张绣' }).click();
+  const diplomacy = page.getByRole('dialog', { name: '张绣外交' });
+  await expect(diplomacy.getByRole('button', { name: '赠礼' })).toBeEnabled();
+  await diplomacy.getByRole('button', { name: '赠礼' }).click();
+  const notice = page.getByRole('dialog', { name: '事件通知' });
+  await expect(notice).toContainText('赠礼');
+  await notice.getByRole('button', { name: '确认' }).click();
+  await page.getByRole('button', { name: '保存槽位 2' }).click();
+  const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
+  expect(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold).toBe(goldBefore - 200);
+  expect(saved.diplomacyCooldowns.some((entry) => entry.action === 'gift'
+    && [entry.factionAId, entry.factionBId].includes('liu-biao')
+    && [entry.factionAId, entry.factionBId].includes('zhang-xiu'))).toBe(true);
+  await page.getByRole('button', { name: '读取槽位 2' }).click();
+  await bar.getByRole('button', { name: '外交', exact: true }).click();
+  await page.getByRole('dialog', { name: '刘表外交' }).getByRole('button', { name: '张绣' }).click();
+  await expect(page.getByRole('dialog', { name: '张绣外交' }).getByRole('button', { name: '赠礼' })).toBeDisabled();
 });

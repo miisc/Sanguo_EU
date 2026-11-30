@@ -283,6 +283,71 @@
 - **编排状态入库（支持远程接手）**：`.gitignore` 增例外，仅纳入 `PRODUCT_GOAL.md` / `CURRENT_STATE.md` / `ASSUMPTIONS.md` / `LOOP.md` 四个编排文件；证据目录 `evidence/**` 与 `memory/**` 仍按 gitignore 不入库（远程可依 `LOOP.md` 摘要了解每轮结论，但无原始工件；如需完整审计证据需另行拷贝）。
 - **远程推进说明**：本 agent 会话绑定本地工作区，不能自动迁移到云端机器；但代码与编排状态已在 Codeup，任意环境 clone/pull 后可从此状态继续。当前会话亦可继续本地推进并持续 push。下一待办为 21.08（六类回应判定），承接 21.07 已发起的新三类。
 
+## v25 切片独立交接 + 文档统一（2026-11-27，"retry" 续接，Reviewer PASS 后可关闭）
+
+| 命令 | 数值 Exit | 实测结果 | 来源 |
+|---|---|---|---|
+| `npm run typecheck` | **0** | 0 诊断（含 pretypecheck 生成参数） | 本会话 Simulator 复用 |
+| `npm test` | **0** | **480✓ / 0✗** | 本会话 Simulator 复用 |
+| `npm run build` | **0** | 32 modules / vite | 本会话 Simulator 复用 |
+| `npm run test:e2e` | 1（两次） | Playwright 瞬态（page.goto 30s 超时 / ERR_ABORTED frame detached / locator 超时 / safe-delete bulk guard），非功能断言失败 | Simulator e2e.exit / e2e-rerun.exit |
+| `npm run test:e2e` | **0** | **38 passed**（含本切片相关用例 16/17/18/19/21） | Orchestrator 独立基线 `e2e-orchestrator-baseline.log` |
+
+- **v25 切片（太守城市自动发展方向 / 3× 速度）**：Approved 规格 `spec/governor-auto-development-speed-3x.md`（SHA `804e185f…5fcdd`）；实现在 HEAD `10ec308…` 之前已提交，但缺独立交接。本轮补齐：Simulator（session-only general-purpose fallback）30/30 场景 PASS、探针 `probe-v25.ts` Exit 0；Reviewer 初判 FAIL（文档越界）、回退后复审 **PASS（修正后可关闭）**。AC-1..AC-10 全部有 gap→AC→scenario→evidence 映射，Simulator 独立性成立（未改实现/测试、未委派、未把 Developer 自报或 Orchestrator E2E 基线当自己执行）。0 次实现纠正循环。
+- **文档统一（spec/unify-documentation-gaps.md）**：当前工作区 6 个 unstaged 文档文件全部落在 §1.1 允许范围（README.md、docs/design/04_actions.md、docs/implementation/01_architecture.md、docs/implementation/02_rule_map.md、docs/tasks/21_remaining_gaps.md、spec 自身顶部校正注释）；当前存档版本统一为 **25（读档 4–25）**，历史切片口径标「实施时 24」，城防/训练入口描述对齐当前代码，不把最小切片写成整条完成。§1.2 只读的 `docs/implementation/03_data_contract.md` 曾被越界改 1 行，已回退（Reviewer 首轮 FAIL 原因）。
+- **证据**：`evidence/iter-25/`（SIMULATION.md、HASHES.md、evidence.sha256、probe-v25.ts/.stdout/.stderr/.exit、门禁原始工件、指纹 before/after/after-revert、e2e-orchestrator-baseline.log）。最终哈希校验 41 OK / 0 FAILED、Exit 0。指纹：回退前 before=after=`d830403e…47fee`（7 文件），回退后 `fp-after-revert` = `0437011a…123b6`（6 文件 / 12 条目）；指纹变化源于单个文档回退，v25 功能输入（src/tests/e2e/spec/generated 模块 SHA `d580c9bc…c19404`）始终未变，Reviewer 裁定不需 re-simulate。
+- **当前基线**：`npm test` **480✓/0✗**、typecheck/build Exit 0；E2E 38 passed（Orchestrator 基线，Simulator 自身 E2E NOT-RUN）。未宣称全项目缺口完成：21.21、`21.02` 等既有缺口及 E2E 基线刷新仍按原任务状态继续。
+
+## 21.09 停战切片（2026-11-27，"retry" 续接，Designer→Developer→Simulator→Reviewer 全闭环，Reviewer PASS 可关闭）
+
+| 命令 | 数值 Exit | 实测结果 | 来源 |
+|---|---|---|---|
+| `npm run typecheck` | **0** | 0 诊断 | Orchestrator 独立复跑（Developer 同） |
+| `npm test` | **0** | **492✓ / 0✗**（21.09 具名 13 项全过） | Orchestrator 独立复跑 |
+| `npm run build` | **0** | 32 modules / vite | Orchestrator 独立复跑 |
+| `npm run test:e2e` | 1 → 1 | 首跑 34/5（2 测试选择器问题 + 3 Jiangling 瞬态）；Developer 修复后重跑 37/2、定向 4/2（仅剩 Jiangling 1024px/1280px 的 `page.goto` ERR_ABORTED/30s 瞬态） | Orchestrator + Developer，非 Simulator 亲自执行 |
+
+- **21.09 停战切片闭合**：Approved 规格 `spec/truce-21-09.md`（SHA `f0aba768…0f75f4`，经 D5 日期冲突修订后重新批准）。实现：顶层 `truces`（有序势力对 + 生效日/失效日/剩余天数）、version **25→26** 迁移（旧档注入 `truces: []`，不推断历史停战）、v26 整档校验与往返、发起去重、第 7 日接受生成停战（60 日、生效 01-08、失效 **196-03-08**）、每日第 1 步递减与失效日志、玩家出征原子拒绝 + 四处 NPC 选敌独立判据、外交文书分组显示剩余天数；永久条约三类与 `Treaty.kind` 不变。AC-1..AC-12 全数有独立证据。
+- **Orchestrator 裁定 D1–D5**：D1 回应暂停分层（生效只写日志、不追加第二条通知，回应本身仍暂停）；D2 求和/结盟永久条约阻止玩家出征与规则 §5:53/§12 用例 6 不符——既有差异，本切片不修、如实登记待 21.21；D3 大规格 v22→v23 保留历史口径；D4 并入保留归 21.10；**D5 规则内部矛盾**——§7:64 公式（+60 日，196 闰年 → 196-03-08）与 §12:8 验收示例（196-03-09）差一天，采用规范性公式口径，改规格测试、不改规则正文。
+- **独立验证**：Simulator（session-only fallback）3 探针 `probe-1/2/3` 共 **25/25 PASS**、Exit 0，AC-1..AC-12 全覆盖，指纹 before=after=`1f43c397…d5f7` 恒定；Reviewer 独立复算指纹、断言行号、E2E 瞬态归因、文档联动范围，**唯一裁决 PASS**（授权覆盖非越界：spec §6「Orchestrator 后续执行」通道已由 Developer prompt 授权文档联动），0 次产品实现纠正循环，无需 re-simulate。
+- **证据**：`evidence/iter-25-09/`（SIMULATION.md、HASHES.md、evidence.sha256、3 探针 .ts + stdout/stderr/exit、指纹 before/after、门禁归档、E2E 归档）；`files/iter-25-09/handoff-matrix.md`（241 行交接矩阵，AC/TC/数值/边界全覆盖）。最终哈希校验 31 OK / 0 FAILED / Exit 0。
+- **文档联动**：当前存档版本统一为 **26（读档 4–26）**，历史切片「现行 24/25」标为实施时点；改动文件 README、design/02_ui、design/04_actions、implementation/01/02/03、tasks/18、tasks/21、spec/unify-documentation-gaps、e2e/mvp.spec.ts，均在授权范围；未宣称整条 21.07/21.08/21.10/tasks/18 完成。
+- **当前基线**：`npm test` **492✓/0✗**、typecheck/build Exit 0；E2E 环境稳定时 37/2（剩 2 江陵瞬态，非功能）。工作树 dirty 16 文件（含前序文档统一 6 + 本切片实现/测试/文档 + 新 spec），**均未提交**（用户未要求）。外交链下一片：**21.08 六类回应判定**（承接 21.07 发起侧与 21.09 停战），随后 21.10 结算。
+
+## 21.08/21.10 切片 A（劝降 + 借兵，2026-11-27，Designer→Developer→Simulator→Reviewer 全闭环，Reviewer PASS 可关闭）
+
+| 命令 | 数值 Exit | 实测结果 | 来源 |
+|---|---|---|---|
+| `npm run typecheck` | **0** | 0 诊断 | Orchestrator 独立复跑 |
+| `npm test` | **0** | **514✓ / 0✗**（21.08 相关具名测试全过） | Orchestrator 独立复跑 |
+| `npm run build` | **0** | 32 modules / vite | Orchestrator 独立复跑 |
+| `npm run test:e2e` | **0** | **40 passed**（本轮无 Playwright 瞬态） | Developer（归档） |
+
+- **范围决策（用户确认）**：劝降+借兵先行（切片 A），赠礼/断交/30 日冷却及参数生成器留切片 B；授权 v26→v27。规格 `spec/submission-aid-diplomacy-21-08-10.md`（Approved，最终 SHA `3b0f3264…86ff3c4`，演进：初版 `79949ba3…c1656` → D10 修订 `d4fe1227…eac3a` → Reviewer 文档一致性修订 `3b0f3264…`）。
+- **设计裁定 D1–D11**：D1 冷却 30 日当日恢复；D2 冷却按 `03_data_contract:181` 占位形状 + 截止日派生；D3 生成器归切片 B；D4 单回应通知承载结果；D5 好感 clamp 0–100；D6 `developmentFocus` 重置 null / `cityWorks`-`civicWorks` 保留；D7 活动无 ID 复用、墓碑 Draft 不并入；**D8** 劝降条件 2 = `defense < floor(相邻可调守军合计/2)`（解除 U8 阻断）；D9 同类条约对两类恒不成立但互攻仍拒绝；**D10**（缺陷修复新增）劝降并入清理涉消亡势力停战；**D11**（确认）劝降成功不写冷却。
+- **实现**：v27 顶层 `diplomacyCooldowns`（26→27 迁移注入空、整档校验、往返、读档不重置）；劝降第 7 日 §4 判定 + §9 原子并入全后果（城市字段不变/D6/钱粮/势力消亡/人物忠诚40/永久条约全删/D10 truces 清理/在途解散/情报清理/被俘转浪人）；借兵 §10 公式与门槛 + 双向守恒；发起与只读预览共用冷却判据；UI 最小接入。AC-1..AC-21 全有独立证据。
+- **D10 真实缺陷闭环**：Developer 初版按 §9:88 保留全部 truces，导致劝降后含已消亡 ID 的 truce 被 v27 整档校验（`:5205`）拒绝。Orchestrator 裁定 D10（§9:88 以双方存续为前提），Developer 修复 `mergeSubmissionState:3005` 过滤涉消亡势力停战，新增回归 A-TC-23（`:9782`，含整档往返）。**1 次缺陷修复**，未超二次循环。
+- **独立验证**：Simulator（fallback）5 探针 **35/35 PASS**、Exit 0，D10 含负向对照（注入悬挂 truce 被拒），指纹归一化前后恒等；Reviewer（fallback）独立复核 21/21 AC、D10/D11/TC-4 落实、文档联动范围，**唯一裁决 PASS**（可关闭，无需 re-simulate）。Reviewer 三条非阻断建议（规格 §13 措辞、truces 表述随 D10 收窄、4 处初版哈希引用）已由 Orchestrator 文档收尾修复。
+- **证据**：`evidence/iter-25-08/`（SIMULATION.md、HASHES.md、evidence.sha256、5 探针 .ts + stdout/stderr/exit 含 .first/.second 透明审计、指纹、门禁归档）；`files/iter-25-08/handoff-matrix.md`（100 行，AC-1..21/TC-1..23/D1..D11）。哈希校验 45/45 OK / Exit 0。
+- **文档联动**：当前存档版本统一为 **27（读档 4–27）**，历史时点（21.09 的 26/4–26）保留；六份文档均为追加，未宣称整条 21.08/21.10/tasks/18 完成。
+- **当前基线**：`npm test` **514✓/0✗**、typecheck/build Exit 0、E2E 40 passed。工作树 dirty 16 文件（未提交）。**整条 21.05–21.10 仍按各自原状态**（本切片闭合的是 21.08/21.10 切片 A，非整条）。待续：切片 B（赠礼/断交/冷却/生成器）、身份链 21.05/06 全面资格联动 + 21.20、待核验 21.21/21.22/21.23。
+
+## 待核验三项处理（2026-11-28，Orchestrator + 独立 Reviewer PASS）
+
+用户指令「按 21.21 → 21.22 → 21.23 顺序处理」。三项均为有界文档核验、零实现代码改动。HEAD 全程 `10ec308`，generated module SHA `d580c9bc…c19404` 恒定。
+
+| 项 | 处理前 → 后 | 结论 | 证据 |
+|---|---|---|---|
+| 21.21 | 已核验 → 已核验（证据刷新） | 刷新过期计数 442/35 → 当前 514/37；Jiangling 六例参数化等价；历史工件路径不可访问如实登记；九项分类与 rule-map 待实现不变，未写"规则已实现" | `evidence/iter-21-21/`、21_remaining_gaps.md 末尾证据刷新记录 |
+| 21.22 | 待核验 → 已核验 | 三处历史失败点（phase0 时钟 / 外国通知分类 / 野望 UI）当前实测全 PASS；野望点瞬态 `ERR_ABORTED` 经串行 `--workers=1` 重跑 Exit 0；断言未降低；属过期历史记录 | `evidence/iter-21-22/`、21_remaining_gaps.md 末尾 21.22 核验记录 |
+| 21.23 | 待核验 → 已核验（差异登记） | 菜单层级与设计页面树/参照锚点同构，无当场可改差异；三处差异归属 21.12/21.20/tasks/20 并保持原状态；未改 UI | `evidence/iter-21-23/`、21_remaining_gaps.md 末尾 21.23 核验记录 |
+
+- 同步文档：`docs/tasks/21_remaining_gaps.md`（§3 表 52–54 行、§5 第 67 行、末尾三段记录）、`docs/implementation/02_rule_map.md`（§2 第 103–104 行）。
+- 门禁：typecheck/test/build Exit 0（514✓/0✗）；E2E full 37/3（3 个 Jiangling 视口瞬态 `ERR_ABORTED`）、targeted 2/1、ambition 串行 1 passed Exit 0。
+- 证据哈希：`.workbuddy/autonomous-loop/evidence/verify-2123.sha256` 17 项全 OK。
+- 独立 Reviewer 裁决 **PASS**：三项可关闭、无需 re-verify；明确不得据此宣称九条规则 / R-TIME-002 / R-TIME-005 / R-AMB-002 / R-IDN-001 / 21.12 / 21.20 / tasks/20 完成——它们保持各自原状态。
+- 会话临时门禁工件在 `/tmp/wb-verify-2123/`，长期归档副本在三个 evidence 目录。
+
 ## 循环记录
 
 见 `LOOP.md`。每轮 Evidence 存于 `evidence/iter-N/`。仓库根 `test-results*` Playwright 临时输出已按用户授权全部删除；正式证据保留。

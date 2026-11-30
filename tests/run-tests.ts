@@ -5,6 +5,7 @@ await installDom();
 await import('./core.test');
 await import('./gameState.test');
 await import('./liubiao196.test');
+await import('./diplomacy-params.test');
 await import('./liubiao196-ui.test');
 await import('./timeController.test');
 await import('./agent-contract.test');

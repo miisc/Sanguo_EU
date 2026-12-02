@@ -45,8 +45,14 @@ export async function installDom() {
 
 export async function runRegisteredTests() {
   let failures = 0;
+  // TEST_FILTER runs only tests whose name contains the keyword, so agents can check one item quickly.
+  const filter = process.env.TEST_FILTER?.trim().toLowerCase();
+  const selected = filter ? tests.filter(({ name }) => name.toLowerCase().includes(filter)) : tests;
+  if (filter && selected.length === 0) {
+    throw new Error(`TEST_FILTER "${filter}" matched no tests`);
+  }
 
-  for (const { name, fn } of tests) {
+  for (const { name, fn } of selected) {
     try {
       await fn();
       console.log(`✓ ${name}`);

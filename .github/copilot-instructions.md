@@ -17,63 +17,53 @@
 - 项目是基于 Vite、React 18 和 TypeScript 的桌面浏览器 web demo；MUST 保持现有架构，不引入或迁移到其他框架。
 - UI 入口在 `src/`，当前主界面为 `src/Liubiao196.tsx`；模拟与游戏状态逻辑位于 `src/simulation/`。MUST 将纯模拟逻辑与 UI 保持分离，并遵循现有模块边界。
 - 单元与 UI 测试位于 `tests/`，端到端测试位于 `e2e/`。MUST 在适当的现有测试位置覆盖变更行为。
-- MUST 按需使用已存在的 `package.json` 脚本：`npm test`、`npm run typecheck`、`npm run build`、`npm run test:e2e`。当前没有 lint 脚本；MUST NOT 假定或新增未配置的工具来代替验证。
-- 默认验证范围 MUST 覆盖本次变更行为及其直接依赖。Orchestrator MUST 根据已批准规格的验收条件、变更行为、直接依赖、共享契约影响与风险选择门禁，并记录适用门禁及任何重要省略门禁的理由。只有影响/风险、需要扩大诊断的定向检查失败、定向检查未充分覆盖的共享契约，或明确验收条件足以支持时才扩大验证；MUST NOT 盲目运行全套或用扩大范围掩盖定向失败。高风险行为与共享契约所需覆盖 MUST 保留。
-- 门禁/场景结果 MUST 区分 `PASS`、`FAILED`、`BLOCKED`、`NOT-RUN`。未运行或不可用 MUST NOT 计为通过；报告 MUST 说明每项必需但省略、不可用或未运行门禁的原因，并区分既有基线失败与本次失败及环境/工具限制。仅当相关依赖发生变化、证据过期、风险改变或验收条件要求时，才重跑已有且仍新鲜的全套结果。
-- `spec/` 中经 Orchestrator 批准的任务规格是该任务实现与评审的范围及验收依据；`docs/rules/` 仍是游戏规则的权威来源。除下述严格限定的规则先行修订外，二者冲突时 MUST 停止并报告，不得自行改写规则或规格来掩盖冲突。
-- Agent 的职责和工具权限由 `.github/agents/*.agent.md` 定义；实现任务 MUST 遵循下方已批准规格工作流与各角色权限，不得绕过批准门禁或冒充其他角色。
-- 各角色的读取、写入与命令范围以 `.github/authorization-scope.md` 的角色权限表为唯一参照，agent 据此从任务本身推导，MUST NOT 要求用户逐项说明。范围内的只读操作无需事先声明；只有写操作、超出角色范围的操作和高风险命令才须停止并确认。
-- `canEdit` 与 frontmatter `edit` 只界定仓库文件编辑能力，不授权任意外部写入，也不禁止 `execute` 角色把已授权证据写入事前声明的当前会话 `files/` 父目录精确路径。Orchestrator MUST NOT 编辑仓库；Developer 仅编辑 Approved 范围；Simulator/Reviewer MUST NOT 编辑仓库实现、测试、夹具或生成数据。Planner/Designer 不得因证据流程获得 `execute`。
-- 角色声明、任务授权、工具实际加载与宿主正常权限是互不替代的前提。执行前 MUST 核实真实可调用工具；缺少某类工具不等于全局无写权限。缺工具记为不可用；宿主实际拒绝时保留原始操作与错误，并停止依赖步骤，MUST NOT 重试、换工具/壳/路径、提权或关闭审批。
-- 验证命令运行前 MUST 留意 npm lifecycle hooks 是否会改写仓库（`pretest` 等会运行数据生成器）；只读角色优先用无 lifecycle 的直接入口，不得运行会改写仓库数据的命令。确需生成数据时由 Developer 在 Approved 范围内准备。
-- 只读 Git（`status`、`diff`、`log`、`show`、`rev-parse`、`ls-files`）属于所有执行角色的默认范围，无需逐条声明；`commit`、`push`、`reset`、`checkout`、`clean`、`stash` 等改变历史或丢弃改动的命令不在范围内。
-- 需要会话证据时，Orchestrator 解析一次当前会话 `files/` 父路径并告知相关角色；矩阵仅须在 Developer 交接时存在，Simulator/Reviewer 各自读取所需工件。
+- `spec/` 中经 Orchestrator 批准的规格与完成清单是该任务的范围和完成依据；`docs/rules/` 仍是游戏规则权威。二者冲突时 MUST 停止并交回 Designer，不得改写规则或规格来掩盖冲突。
 
-## 已批准规格工作流
+## 验证：少而准
 
-- 核心执行链 MUST 是 **Orchestrator → Developer → Simulator → Reviewer → Orchestrator**，并实际调用各角色、传递其返回结果；仅在一个角色自评中提及其他角色不算执行。
-- Developer MUST 在实现前阅读原始需求和完整任务规格，并确认规格状态为 `Approved`。缺少明确批准、规格为 Draft 或规则/需求冲突未解决时 MUST 停止并报告。`docs/rules/` 始终是游戏行为权威。
-- Developer MUST 在交接前提交完整 AC/条件→稳定场景→具名测试与断言矩阵；每项 Approved AC 及其逐项列明的边界/拒绝条件均须有行，缺行、无具名断言或不可访问的矩阵均阻断交接。
-- Orchestrator 只需向各角色传递其任务所需的最小输入（原始需求、Approved 规格路径、上一角色的产出路径），并说明所选验证门禁与理由。命令按风险比例控制：直接入口的只读检查无需逐条声明；会写文件、改变历史或超出角色范围的命令才须先确认。出现越界尝试时记录为流程偏差，不因无害的只读操作整体 BLOCKED。
-- Simulator MUST 独立通读 Approved 规格并自行推导场景；Developer 矩阵只能作索引。Reviewer MUST 独立逐 AC/条件核验矩阵、场景、命令输出、退出码与变更文件清单。
-- 仅当原始用户请求明确要求改变玩法，且 Orchestrator 已明确批准的规格逐项列出具体既存规则差异、对应权威规则条款及拟变更内容时，Developer 才可在实现前先更新 `docs/rules/`。规则编辑 MUST 限于列明的既存规则条款及 `docs/README.md` §6 要求且为该变更所必需的同步，并 MUST 在实现前完成。Developer MUST NOT 自行推断/创设规则、扩大规则或实现范围、把规格当作规则权威，或修改批准规格掩盖冲突；规则先行编辑不构成实现授权。更新后、实现前 MUST 复核原始请求、完整 Approved 规格和当前权威规则；发现额外/未列明差异、歧义或未解决冲突时 MUST 停止受影响的规则编辑与实现并报告 Orchestrator。既有批准门槛、授权声明与角色边界不变。
-- Orchestrator MUST 在实施前依上述门禁选择原则确定本任务的验证范围。Developer、Simulator 与 Reviewer MUST 分别如实说明其负责的门禁状态；Developer 的检查结果只是上下文而非 Simulator 证据。Simulator MUST 独立推导并实际执行已批准规格要求且与任务影响相关的正常及拒绝/边界场景；Reviewer MUST 独立审阅需求、规格、变更与 Simulator 原始证据。可共享简明证据索引，但 MUST NOT 以摘要或桌面推演替代原始执行证据；未变且新鲜的完整证据可复用，不得仅因交接而重复运行冗余全套。
-- 对未变化的现有 Approved 规格，Planner 与 Designer 可跳过。Planner 仅在需要分析或重新规划时使用；每个新建或变更规格都 MUST 由 Designer 负责，并经 Orchestrator 明确重新批准后才可继续实现。
-- Developer 只实现批准范围。任何范围或行为变化 MUST 交回 Designer 修订并经 Orchestrator 重新批准；不得修改批准规格以掩盖冲突。
-- Orchestrator 只协调、传递原始需求、批准规格/版本、范围、决定及角色输出并记录处置，MUST NOT 编辑文件。Developer 的检查汇报只是上下文，不是 Simulator 证据。
-- 用户只需说明期望结果；Orchestrator MUST 自行分析并确定任务拆分、文件、测试和角色，不得要求用户做常规规划或逐项批准任务规格。每个新建或变更规格由 Designer 先标为 `Draft`；Orchestrator 审阅需求、规格和适用权威文档并自行作出明确批准决定，批准后明确指示 Designer 将该版本记录为 `Approved`。MUST NOT 要求用户进行常规规格审阅或批准；未变化的 Approved 规格可直接复用。
-- Orchestrator 仅在以下情况阻止安全推进时才可向用户提问：必要信息无法从请求或项目文档推断；适用要求/权威来源冲突且无法按权威顺序解决；或分析后仍有多个实质不同的选择、无适用来源可裁定且选择会改变关键结果或范围。问题 MUST 说明缺失决定、阻断原因及可用的简明选项。非阻断歧义 MUST 按需求和项目惯例解决，或记录假设/边缘情况而不打扰用户。必需角色或工具不可用导致工作流步骤无法执行时 MUST 如实报告 `BLOCKED`，不得假称已完成；仅当用户决定能解除阻断时才询问。
-- Simulator 独立阅读规格并推导场景、实际运行正常与拒绝/边界命令；MUST NOT 编辑实现或委派。证据 MUST 记录规格哈希、AC/场景、命令、预期/实际、数值退出码、原始输出工件与 HEAD；执行后用只读 `git status` 确认仓库无意外变化。使用 `PASS`、`FAILED`、`BLOCKED`、`NOT-RUN` 区分场景；未执行或不可用不是通过或已观察到的失败。Validator 不得改变仓库或夹具；需识别 npm 生命周期钩子引起的数据生成并如实归因。
-- 若工具的静态角色枚举不能调用 Simulator，Orchestrator MUST 显式调用一个通用 agent，提供/加载完整 `.github/agents/simulator.agent.md` 并要求其自身执行 Simulator，不得再委派；记录这是仅限本次会话的 fallback。添加文件不代表外部 agent 已注册。两种调用均不可用时 MUST 报告 `BLOCKED`，不得冒充执行。
-- Reviewer 独立阅读原始需求、完整规格、变更文件、测试和 Simulator 工件；可运行验证，但 MUST NOT 编辑或委派。Reviewer MUST 返回且只返回一个总体结论：`PASS`、`FAIL` 或 `BLOCKED`，并按 gap → AC → scenario → evidence 映射。必须核对 HEAD、变更文件清单、规格哈希的新鲜度，以及正常/拒绝覆盖、原始输出、退出码和独立性。缺失、过期或不可访问证据阻止 PASS；除非独立证实违规，此时为 FAIL。每项 FAIL 必须写出具体差异、影响、修复和责任人。
-- Orchestrator 每轮 MUST 记录一个处置：证据完整且 Reviewer PASS 才可 close；或 improve、re-simulate、replan、blocked。实现变更后 MUST 重新经过 Simulator 与 Reviewer；规格变更 MUST 经 Designer 和重新批准。初始模拟/审查后最多两次修正循环（包括仅补证据），重新规划不重置计数；第二次仍未解决则 BLOCKED，并记录责任人、原因与下一步。
-- Simulator 与 Reviewer MUST 使用会话/外部工件保存证据，不得新增跟踪的 Markdown 报告。缺失工件、命令失败、工具不可用及环境限制必须如实区分。
+- 测试只为证明清单项成立，MUST NOT 为凑覆盖而加测试。每个清单项一般对应一个具名测试；同一行为不在单元、UI、E2E 三层重复测试。
+- 开发中只跑定向测试：`TEST_FILTER=<测试名关键字>` 让 `tests/run-tests.ts` 只运行名称匹配的测试。
+- 收尾各门禁最多运行一次：改动 TypeScript 时运行类型检查；全量单元/UI 测试运行一次；`npm run build` 与 `npm run test:e2e` 只在改动了 UI 流程、存档或构建配置时运行。
+- npm 的 `pretest`、`pretypecheck`、`prebuild`、`pretest:e2e` 会运行数据生成器并改写 `src/simulation/generated/**`。Verifier 只用直接入口：`npx tsx tests/run-tests.ts`、`npx tsc --noEmit`、`npx vite build`、`npx playwright test`。
+- 没运行的不能说通过。失败的测试与本任务改动无关时，记录为既有问题，不阻塞完成，也不借机修复。
+- 当前没有 lint 脚本；MUST NOT 假定或新增未配置的工具。
+
+## 多 Agent 工作流
+
+目标：agent 只凭用户的简短描述就能自主完成任务，并且在需求仍有未实现部分时不会自认为完成。手段是**结构化完成清单**、**独立找漏**和**缺口驱动的修正循环**。
+
+| 角色 | 职责 | 可写 |
+|---|---|---|
+| Orchestrator | 理解目标、调用角色、审批规格与清单、按清单状态决定继续或完成 | 不改仓库 |
+| Designer | 把描述拆成规格 `spec/<task>.md` 和完成清单 `spec/<task>.checklist.json` | 只写 `spec/` |
+| Developer | 按清单实现，并填写每项的实现位置与测试 | 清单涉及的实现、测试与 `docs/README.md` §6 联动文档；清单的实现字段 |
+| Verifier | 独立找漏并逐项核实；按 `layer` 可分逻辑与 UI 两个实例并行 | 只写清单的核查字段 |
+
+1. **拆解**：用户只说明期望结果。Orchestrator 读需求与相关文档，确定任务；只有无法从需求或文档推断、且会改变关键结果的决定才提问。
+2. **清单**：Designer 写规格（`Draft`）和完成清单，格式见 `spec/README.md`。每项必须有规则或设计出处、可判定的 `then`。Orchestrator 核对清单是否覆盖需求与相关规则的每个要点，批准后由 Designer 标为 `Approved`。已批准且未变化的清单可直接复用；清单范围变化须重新批准。
+3. **实现**：Developer 按依赖顺序实现，每项填写 `implementedIn`、`test`，状态改为 `done`。不得自行增删清单项；发现规格缺漏或与规则冲突时交回 Orchestrator。
+4. **核查**：Verifier 从原始需求和规则出发，先找清单没覆盖的要求，再逐项核实 `done` 项。结果为 `verified`（附 `evidence`）或 `gap`（附 `note`）。发现的漏项以 `gap` 状态追加为新项，`source` 写明出处，由 Orchestrator 确认属于需求范围。
+5. **循环**：存在 `gap` 时交 Developer 修正，Verifier 只复核相关项。全部 `verified` 且清单校验通过才算完成。同一项连续两次修正仍为 `gap`、需要用户决定或必需工具不可用时，停止并说明原因和下一步。
+
+### 核查方法
+
+- **逻辑项**（`logic`、`save`）：读实现，确认测试断言真正覆盖 `then`（包括拒绝时状态不变），再运行定向测试。只看测试通过不够。
+- **UI 项**（`ui`）：确认存在从完整应用渲染、经玩家可见入口操作的组件测试并运行它；绕过入口直接渲染子组件或调用处理函数的测试不算覆盖。每个任务最多做一次浏览器冒烟，只针对本次新增的主要入口。
+- **文档项**（`doc`）：直接阅读并核对内容。
+- 证据直接写进 Verifier 的返回内容和清单 `evidence` 字段：命令、退出码、关键输出。不依赖其他 agent 写在会话目录里的文件。
+
+### 权限
+
+权限只约束会造成损害的写操作，具体见 `.github/authorization-scope.md`。读取、搜索、运行测试和只读 Git 无需声明。
 
 <!-- workflow-contract:v1
 {
   "kind": "root",
-  "roles": ["Orchestrator", "Planner", "Designer", "Developer", "Simulator", "Reviewer"],
-  "coreChain": ["Orchestrator", "Developer", "Simulator", "Reviewer", "Orchestrator"],
-  "approvalGate": "explicit-Approved-only",
+  "roles": ["Orchestrator", "Designer", "Developer", "Verifier"],
+  "coreChain": ["Orchestrator", "Designer", "Developer", "Verifier", "Orchestrator"],
   "rulesAuthority": "docs/rules/",
-  "implementationOwner": "Developer",
-  "orchestratorMayEdit": false,
-  "plannerUsage": "optional-analysis-or-replanning",
-  "designerUsage": "required-for-new-or-changed-spec",
-  "simulatorFallback": "explicit-general-purpose-full-file-session-only",
-  "reviewerVerdicts": ["PASS", "FAIL", "BLOCKED"],
-  "reviewerMissingEvidence": "BLOCKED",
-  "maxCorrectionCycles": 2,
-  "evidenceOutputPolicy": "execute-only-to-predeclared-current-session-files; separate-from-repository-edit",
-  "evidenceRoles": ["Orchestrator", "Developer", "Simulator", "Reviewer"],
-  "repositoryEditBoundary": "canEdit-and-frontmatter-edit-govern-repository-files-only",
-  "intakePolicy": "outcome-first-orchestrator-determines-plan",
-  "specApprovalPolicy": "internal-orchestrator-explicit-no-routine-user-confirmation",
-  "userQuestionThreshold": "essential-missing-unresolvable-conflict-critical-undecidable-choice",
-  "handoffMatrixPolicy": "every-approved-ac-and-enumerated-edge-rejection-condition-mapped-to-scenario-and-test-assertion-before-handoff",
-  "authorizationPolicy": "role-scope-table-and-risk-proportional-commands",
-  "preflightPolicy": "declare-session-files-path-once; matrix-and-artifacts-read-at-role-handoff",
-  "undeclaredCommandPolicy": "in-scope-readonly-allowed-out-of-scope-write-or-risky-command-stops"
+  "checklist": "spec/<task>.checklist.json",
+  "completion": "all-checklist-items-verified"
 }
 -->
 

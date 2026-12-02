@@ -4,7 +4,7 @@ import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { createJianglingSelectionState } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196CivicParams, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -1524,6 +1524,156 @@ test('governed cities expose focus controls but not manual commerce or agricultu
     cleanup();
     if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
     else Reflect.deleteProperty(window, 'localStorage');
+  }
+});
+
+function openCivicFromResidentBar(label: '安抚民心' | '开仓赈济' | '临时征税') {
+  const toolbar = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+  fireEvent.click(toolbar.getByRole('button', { name: /内政/ }));
+  const actions = within(screen.getByRole('group', { name: '内政动作' }));
+  fireEvent.click(actions.getByRole('button', { name: label }));
+  const picker = screen.getByRole('dialog', { name: '内政指令' });
+  fireEvent.click(within(picker).getByRole('button', { name: '襄阳' }));
+  return screen.getByRole('form', { name: `${label}表单` });
+}
+
+test('civic actions are available from the resident bar, city details, and context menu with shared previews', () => {
+  cleanup();
+  render(<Liubiao196 />);
+  try {
+    const form = openCivicFromResidentBar('安抚民心');
+    assert.match(form.textContent ?? '', /治安 \d+ → \d+/);
+    assert.match(form.textContent ?? '', /民生修正 0 → 8/);
+    assert.match(form.textContent ?? '', new RegExp(`成本：金钱 ${liubiao196CivicParams.pacifyCostGold}`));
+    assert.match(form.textContent ?? '', new RegExp(`冷却剩余 0 日 · 本项冷却 ${liubiao196CivicParams.pacifyCooldownDays} 日`));
+    assert.ok(within(form).getByLabelText('执行人物'));
+    assert.equal(getLiubiao196CivicActionPreview(createLiubiao196State(196).cities.find((city) => city.id === 'xiangyang')!, 'pacify-city').welfare, 8);
+    fireEvent.click(within(form).getByRole('button', { name: '确认安抚' }));
+    assert.match(screen.getByText(/安抚民心，民生修正由0变为8/, { selector: '.log-ticker' }).textContent ?? '', /安抚民心/);
+    cleanup();
+
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const menu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+    fireEvent.click(within(menu).getByRole('button', { name: '城市详情' }));
+    const details = screen.getByRole('dialog', { name: '襄阳城市详情' });
+    assert.ok(within(details).getByText('民生修正', { selector: 'dt' }));
+    fireEvent.click(within(details).getByRole('button', { name: '开仓赈济' }));
+    const relief = screen.getByRole('form', { name: '开仓赈济表单' });
+    assert.match(relief.textContent ?? '', new RegExp(`成本：粮草 ${liubiao196CivicParams.relieveCostFood}`));
+    fireEvent.click(within(relief).getByRole('button', { name: '确认赈济' }));
+    cleanup();
+
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const context = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+    fireEvent.click(within(context).getByRole('button', { name: '内政' }));
+    fireEvent.click(within(context).getByRole('button', { name: '临时征税' }));
+    const tax = screen.getByRole('form', { name: '临时征税表单' });
+    assert.match(tax.textContent ?? '', /收益：\d+ 金（计入势力共同库存）/);
+    assert.match(tax.textContent ?? '', /民生修正 0 → -12/);
+    fireEvent.click(within(tax).getByRole('button', { name: '确认征税' }));
+    cleanup();
+  } finally { cleanup(); }
+});
+
+test('civic UI gives an accessible insufficient-resource reason and hides welfare details for enemy cities', () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const constrained: Liubiao196State = {
+    ...base,
+    factions: base.factions.map((faction) => faction.id === 'liu-biao'
+      ? { ...faction, resources: { ...faction.resources, gold: 0 } } : faction)
+  };
+  const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, constrained);
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档'));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    const form = openCivicFromResidentBar('安抚民心');
+    const reason = within(form).getByText(/金钱不足：需/);
+    const confirm = within(form).getByRole('button', { name: '确认安抚' });
+    assert.equal((confirm as HTMLButtonElement).disabled, true);
+    assert.equal(confirm.getAttribute('aria-describedby'), reason.getAttribute('id'));
+    fireEvent.click(screen.getByRole('button', { name: '取消指令' }));
+    fireEvent.click(screen.getByRole('button', { name: '宛城' }));
+    const enemyMenu = screen.getByRole('dialog', { name: '宛城城市菜单' });
+    assert.equal(within(enemyMenu).queryByRole('button', { name: '安抚民心' }), null);
+    assert.equal(within(enemyMenu).queryByRole('button', { name: '开仓赈济' }), null);
+    assert.equal(within(enemyMenu).queryByRole('button', { name: '临时征税' }), null);
+    const enemy = inspectSelectedCity('宛城');
+    assert.equal(within(enemy).queryByText('民生修正', { selector: 'dt' }), null);
+    assert.equal(within(enemy).queryByRole('button', { name: '安抚民心' }), null);
+    assert.equal(within(enemy).queryByRole('button', { name: '开仓赈济' }), null);
+    assert.equal(within(enemy).queryByRole('button', { name: '临时征税' }), null);
+    assert.doesNotMatch(enemy.textContent ?? '', /民生修正|开仓赈济|临时征税/);
+  } finally { restore(); }
+});
+
+test('civic UI disables capped, cooling, unauthorized, resource-short, and officerless actions with accessible reasons', () => {
+  const base = createLiubiao196State(196);
+  const playerPermissionState: Liubiao196State = {
+    ...base,
+    playerPersonId: 'cai-mao',
+    ambition: { id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null },
+    rulerAmbitions: 'holderPersonId' in base.ambition ? [...base.rulerAmbitions, base.ambition] : base.rulerAmbitions,
+    intelligenceReports: [...base.intelligenceReports, {
+      observerFactionId: null, observerPersonId: 'cai-mao', cityId: 'xiangyang', observedDate: base.date,
+      source: 'person-location', ownerFactionName: '刘表', population: 12000, land: 8, fort: 70,
+      fixedGarrison: 300, movableGarrison: 0
+    }],
+    persons: base.persons.map((person) => person.id === 'cai-mao' ? { ...person, office: 'none' as const } : person)
+  };
+  const scenarios: Array<{
+    label: string;
+    action: '安抚民心' | '开仓赈济' | '临时征税';
+    state: Liubiao196State;
+    reason: RegExp;
+  }> = [
+    { label: 'pacify cap', action: '安抚民心', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: liubiao196CivicParams.maxWelfare } : city) }, reason: /民生修正已达上限/ },
+    { label: 'relief cap', action: '开仓赈济', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: liubiao196CivicParams.maxWelfare } : city) }, reason: /民生修正已达上限/ },
+    { label: 'levy floor', action: '临时征税', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: liubiao196CivicParams.minWelfare } : city) }, reason: /民生修正已达下限/ },
+    { label: 'pacify cooldown', action: '安抚民心', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastPacifyDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
+    { label: 'relief cooldown', action: '开仓赈济', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastRelieveDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
+    { label: 'levy cooldown', action: '临时征税', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastLevyDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
+    { label: 'relief food shortage', action: '开仓赈济', state: { ...base, factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, resources: { ...faction.resources, food: 0 } } : faction) }, reason: /粮草不足：需/ },
+    { label: 'player permission', action: '安抚民心', state: playerPermissionState, reason: /玩家权限不足/ },
+    { label: 'no qualified officer', action: '安抚民心', state: { ...base, persons: base.persons.map((person) => person.factionId === 'liu-biao' && person.cityId === 'xiangyang' ? { ...person, health: 'severe' as const } : person) }, reason: /无合格执行者.*未被俘.*未在途调动或出征/ }
+  ];
+  for (const scenario of scenarios) {
+    cleanup();
+    if (scenario.label === 'player permission') {
+      const persisted = deserializeLiubiao196State(serializeLiubiao196State(scenario.state));
+      assert.equal(persisted.playerPersonId, 'cai-mao', 'non-ruler player must survive save deserialization');
+      assert.notEqual(persisted.playerPersonId, persisted.rulerPersonId, 'permission fixture must not load as the ruler');
+      assert.equal(persisted.persons.find((person) => person.id === 'cai-mao')?.office, 'none', 'player must have no office');
+    }
+    const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, scenario.state);
+    try {
+      render(<Liubiao196 />);
+      fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+      fireEvent.click(screen.getByText('存档'));
+      fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+      if (scenario.label === 'player permission') {
+        const commandbar = screen.getByRole('navigation', { name: '常驻指令栏' });
+        assert.match(commandbar.textContent ?? '', /蔡瑁 · 指令/);
+      }
+      let form: HTMLElement;
+      if (scenario.label === 'player permission') {
+        fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+        const cityDetails = inspectSelectedCity('襄阳');
+        fireEvent.click(within(cityDetails).getByRole('button', { name: scenario.action }));
+        form = screen.getByRole('form', { name: `${scenario.action}表单` });
+      } else {
+        form = openCivicFromResidentBar(scenario.action);
+      }
+      const reason = within(form).getByText(scenario.reason, { selector: 'p.disabled-reason[role="status"]' });
+      const confirm = within(form).getByRole('button', { name: scenario.action === '安抚民心' ? '确认安抚' : scenario.action === '开仓赈济' ? '确认赈济' : '确认征税' });
+      assert.match(reason.textContent ?? '', scenario.reason, scenario.label);
+      assert.equal((confirm as HTMLButtonElement).disabled, true, scenario.label);
+      assert.equal(confirm.getAttribute('aria-describedby'), reason.getAttribute('id'), scenario.label);
+    } finally { restore(); }
   }
 });
 

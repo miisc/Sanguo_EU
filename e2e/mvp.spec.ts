@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { applyLiubiao196Command, createLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196CityYields, liubiao196Roads, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196CityYields, liubiao196CivicParams, liubiao196Roads, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
 import { createJianglingSelectionState } from '../tests/jiangling-fixture';
 
 async function openJianglingCampaign(page: Page, state: Liubiao196State, draftFood?: number) {
@@ -1297,4 +1297,35 @@ test('21.10 切片 B：赠礼即时结算，30 日冷却经读档持续', async 
   await bar.getByRole('button', { name: '外交', exact: true }).click();
   await page.getByRole('dialog', { name: '刘表外交' }).getByRole('button', { name: '张绣' }).click();
   await expect(page.getByRole('dialog', { name: '张绣外交' }).getByRole('button', { name: '赠礼' })).toBeDisabled();
+});
+
+test('civic pacification is available in the internal command flow and persists its welfare change', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  const initial = createLiubiao196State(196);
+  const gold = initial.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold;
+  await page.goto('/');
+  await page.getByRole('button', { name: '暂停' }).click();
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(initial));
+  await page.getByText('存档').click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
+  const bar = page.getByRole('navigation', { name: '常驻指令栏' });
+  await bar.getByRole('button', { name: '内政' }).click();
+  await page.getByRole('group', { name: '内政动作' }).getByRole('button', { name: '安抚民心' }).click();
+  const picker = page.getByRole('dialog', { name: '内政指令' });
+  await picker.getByRole('button', { name: '襄阳' }).click();
+  const form = page.getByRole('form', { name: '安抚民心表单' });
+  await expect(form).toContainText(`民生修正 0 → ${liubiao196CivicParams.pacifyIncrement}`);
+  await expect(form).toContainText(`成本：金钱 ${liubiao196CivicParams.pacifyCostGold}`);
+  await expect(form.getByRole('button', { name: '确认安抚' })).toBeEnabled();
+  await form.getByRole('button', { name: '确认安抚' }).click();
+  await expect(page.locator('.log-ticker')).toContainText('安抚民心');
+  await page.getByRole('button', { name: '保存槽位 2' }).click();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
+  const city = saved.cities.find((item) => item.id === 'xiangyang')!;
+  expect(city.welfare).toBe(liubiao196CivicParams.pacifyIncrement);
+  expect(city.civicWorks.lastPacifyDate).toEqual(initial.date);
+  expect(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold)
+    .toBe(gold - liubiao196CivicParams.pacifyCostGold);
+  expect(saved.date).toEqual(initial.date);
 });

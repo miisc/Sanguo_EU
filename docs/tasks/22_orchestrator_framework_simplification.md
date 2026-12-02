@@ -1,51 +1,40 @@
-# 任务：多 Agent 框架权限与上下文精简
+# 任务：多 Agent 框架精简
 
-**用途** 记录框架权限与上下文精简的实施范围、已落地项与剩余项 ｜ **读者** 框架维护者、Orchestrator 及各角色 agent ｜ **上游** `.github/copilot-instructions.md`、`.github/authorization-scope.md`、`spec/orchestrator-three-step-simplification.md`
+**用途** 记录多 Agent 框架从“证据审计”转向“结构化完成清单”的范围与结果 ｜ **读者** 框架维护者、Orchestrator 及各角色 agent ｜ **上游** `.github/copilot-instructions.md`、`.github/authorization-scope.md`、`spec/README.md`
 
 ## 0. 基本信息
 
-- 负责人：框架维护者；目标分支：执行时确定；状态：执行中。
-- 范围只含 `.github/`、`tests/agent-contract*`、`docs/tasks/00_task_template.md`、`spec/README.md` 与本计划；不涉及游戏代码、`docs/rules/`、全局设置与依赖。
+- 负责人：框架维护者；状态：已完成。
+- 范围只含 `.github/`、`tests/agent-contract*`、`tests/test-harness.ts`、`docs/tasks/00_task_template.md`、`spec/README.md` 与本记录；不涉及游戏代码、`docs/rules/`、全局设置与依赖。
 
 ## 1. 追踪 ID
 
-- 规则 ID / 交互 ID / 动作 ID / 流程 ID：`N/A`，纯框架/流程任务，不涉及玩法。
+- 规则 ID / 交互 ID / 动作 ID / 流程 ID：`N/A`，纯框架任务，不涉及玩法。
 
-## 2. 需求边界
+## 2. 背景与目标
 
-- In-Scope：
-  1. 权限单一来源：`.github/authorization-scope.md` 的角色权限表是读取/写入/命令范围的唯一参照，各角色文件与根指引引用它。
-  2. 上下文与交接精简：各角色只读必要输入、只写自有产物；去掉逐命令声明、全量指纹、捕获自检等仪式，改为风险比例控制。
-  3. Planner 可写自己的计划到 `docs/tasks/`；契约同步为 `task-plan-only`。
-- Non-Goals：引入路径沙箱；修改用户或全局设置；关闭审批；改动游戏规则或代码。
-- 依赖前提：`docs/README.md` §3 索引、§6 联动表。
+- 旧框架的重点是证明“已运行的东西有记录”：规格哈希、工作区指纹、逐条命令声明、会话目录证据和 Simulator/Reviewer 交接。`21.02` 中代码与测试基本完成，却因 Reviewer 读不到另一个 agent 写在会话目录里的证据而 `BLOCKED`。
+- 新目标：agent 根据用户的简短描述自主完成任务，并且在需求仍有未实现部分时不会自认为完成。
 
-## 3. 实施任务
+## 3. 实施结果
 
-| 序号 | 任务 | 影响文件 | 状态 |
-|---|---|---|---|
-| 1 | 角色权限表与风险比例原则 | `.github/authorization-scope.md` | 已完成 |
-| 2 | 根指引与各角色文件移除仪式、引用权限表 | `.github/copilot-instructions.md`、`.github/agents/*.agent.md` | 已完成 |
-| 3 | Planner 获得 `edit` 并限定为任务计划 | `.github/agents/planner.agent.md` | 已完成 |
-| 4 | 契约与测试同步（Planner、策略值、证据字段） | `tests/agent-contract.ts`、`tests/agent-contract.test.ts` | 已完成 |
-| 5 | 模板、规格说明与索引同步 | `docs/tasks/00_task_template.md`、`spec/README.md`、`docs/README.md` §3 | 已完成 |
-| 6 | 不采用 hooks；路径范围只靠文字约束与事后审计（用户决定） | — | 已取消 |
+| 序号 | 变更 | 影响文件 |
+|---|---|---|
+| 1 | 角色由 6 个减为 4 个：Orchestrator、Designer、Developer、Verifier；Planner 并入 Orchestrator/Designer，Simulator 与 Reviewer 合并为 Verifier | `.github/agents/*.agent.md` |
+| 2 | 结构化完成清单 `spec/<task>.checklist.json`：每项有出处、可判定结果、层级、依赖与状态；全部 `verified` 才算完成 | `spec/README.md`、`.github/copilot-instructions.md` |
+| 3 | Verifier 先找清单漏项再逐项核实；按 `layer` 分逻辑与 UI 两个实例；证据写在清单内，不依赖跨 agent 文件 | `.github/agents/verifier.agent.md` |
+| 4 | 缺口驱动循环替代“两轮修正后 BLOCKED”：同一项连续两次修正仍为 `gap` 才停止 | `.github/copilot-instructions.md`、`.github/agents/orchestrator.agent.md` |
+| 5 | 权限只约束写操作；删除哈希、指纹、逐条命令声明、会话证据路径预检 | `.github/authorization-scope.md` |
+| 6 | 测试少而准：`TEST_FILTER` 定向运行；收尾各门禁最多一次；无关失败记录但不阻塞 | `tests/test-harness.ts`、`.github/copilot-instructions.md` |
+| 7 | 契约测试缩为 4 个：角色文件一致、拒绝违规角色、仓库清单结构、清单校验规则 | `tests/agent-contract.ts`、`tests/agent-contract.test.ts` |
 
-## 4. 风险与边界
+## 4. 边界
 
-- 工具清单只管角色是否拥有某类工具，路径级约束靠权限表文字与评审审计，不是沙箱。
-- hooks 不采用；路径范围靠文字约束与评审审计，不是沙箱。
-- 声明 `edit` 不等于子会话实际加载该工具；Planner 子会话缺写工具时，计划只能由具备写入能力的调用环境产出，不得用 shell 变通。
-- 旧 Approved 规格（`spec/framework-permission-boundaries.md` 等）不修改；本次只替换通用默认要求。
+- 旧 Approved 规格与历史任务记录中的 Simulator/Reviewer 表述作为历史保留，不改写。
+- 清单校验只检查结构；行为是否正确由 Verifier 判断。
+- 路径范围靠文字约束和核查时对照 `git status`，不采用 hooks 或沙箱。
 
-## 5. 测试与门禁
+## 5. 验证
 
-- `node node_modules\tsx\dist\cli.mjs tests\agent-contract.test.ts normal` 与 `... rejection`：覆盖契约字段、frontmatter 工具与策略一致性。
-- 默认不运行 `npm test` / `npm run typecheck`（其 `pre*` 钩子会运行数据生成器，且本任务不改应用代码）。没有 lint 脚本。
-- 契约测试不解析权限表等散文文件，评审须直接阅读。
-
-## 6. 完成定义
-
-- 契约正常与拒绝两组测试通过；`docs/README.md` §3 含本计划条目。
-- 权限表、根指引与各角色文件在读取/写入/命令范围上互不矛盾；不再要求逐命令声明、全量指纹或捕获自检。
-- 路径范围由文字约束与评审审计保证，无硬性拦截。
+- `npx tsx tests/agent-contract.test.ts`：框架契约与清单校验。
+- `npx tsc --noEmit`：类型检查。

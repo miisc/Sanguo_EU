@@ -152,6 +152,7 @@
 | tasks | `19_automatic_spec_checks.md` | 待执行：动作规格结构、引用、覆盖与验收追踪自动自检 |
 | tasks | `20_player_action_coverage.md` | 待执行：玩家入口与动作规格双向覆盖核对 |
 | tasks | `21_remaining_gaps.md` | 剩余已知缺口子任务、未核验覆盖与历史门禁清单 |
+| tasks | `22_orchestrator_framework_simplification.md` | 多 Agent 框架权限与上下文精简实施计划 |
 
 ## 4. 写作约定
 

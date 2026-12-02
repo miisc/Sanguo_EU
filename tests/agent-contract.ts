@@ -30,43 +30,26 @@ const ROLE_NAMES = Object.keys(ROLE_PATHS);
 const CORE_CHAIN = ['Orchestrator', 'Developer', 'Simulator', 'Reviewer', 'Orchestrator'];
 const REVIEWER_VERDICTS = ['PASS', 'FAIL', 'BLOCKED'];
 const SIMULATOR_STATES = ['PASS', 'FAILED', 'BLOCKED', 'NOT-RUN'];
+const EVIDENCE_OUTPUT_POLICY = 'execute-only-to-predeclared-current-session-files; separate-from-repository-edit';
+const REPOSITORY_EDIT_BOUNDARY = 'canEdit-and-frontmatter-edit-govern-repository-files-only';
+const PREFLIGHT_POLICY = 'declare-session-files-path-once; matrix-and-artifacts-read-at-role-handoff';
+const EVIDENCE_ROLES = ['Orchestrator', 'Developer', 'Simulator', 'Reviewer'];
 const SHARED_EXECUTION_POLICIES = {
-  authorizationPolicy: 'exact-command-plan-required-before-execution',
-  preflightPolicy: 'absolute-session-files-paths-and-read-write-access-before-gates',
-  undeclaredCommandPolicy: 'stop-before-execution-report-BLOCKED'
+  authorizationPolicy: 'role-scope-table-and-risk-proportional-commands',
+  preflightPolicy: PREFLIGHT_POLICY,
+  undeclaredCommandPolicy: 'in-scope-readonly-allowed-out-of-scope-write-or-risky-command-stops'
 } as const;
 const HANDOFF_MATRIX_POLICY =
   'every-approved-ac-and-enumerated-edge-rejection-condition-mapped-to-scenario-and-test-assertion-before-handoff';
-const COMMAND_PLAN_FIELDS = [
-  'executable',
-  'arguments',
-  'workingDirectory',
-  'inputs',
-  'environment',
-  'stdin',
-  'purpose',
-  'AC-condition-scenario-ids',
-  'captureMethod',
-  'stdoutPath',
-  'stderrPath',
-  'exitPath',
-  'nestedInvocations'
-];
 const REVIEW_TRACEABILITY_FIELDS = [
   'AC',
-  'edge-rejection-condition',
   'scenario-id',
   'test-assertion',
   'command',
-  'authorized-command-match',
-  'raw-stdout',
-  'raw-stderr',
-  'numeric-exit-code',
+  'exit-code',
   'artifact-paths',
   'spec-hash',
-  'HEAD',
-  'before-after-status',
-  'dirty-content-fingerprint'
+  'HEAD'
 ];
 
 const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
@@ -87,6 +70,9 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     reviewerVerdicts: REVIEWER_VERDICTS,
     reviewerMissingEvidence: 'BLOCKED',
     maxCorrectionCycles: 2,
+    evidenceOutputPolicy: EVIDENCE_OUTPUT_POLICY,
+    evidenceRoles: EVIDENCE_ROLES,
+    repositoryEditBoundary: REPOSITORY_EDIT_BOUNDARY,
     handoffMatrixPolicy: HANDOFF_MATRIX_POLICY,
     ...SHARED_EXECUTION_POLICIES
   },
@@ -94,7 +80,9 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     kind: 'role',
     role: 'Orchestrator',
     canEdit: false,
+    canExecute: true,
     canDelegate: true,
+    evidenceOutputPolicy: EVIDENCE_OUTPUT_POLICY,
     coreChain: CORE_CHAIN,
     approvalGate: 'explicit-Approved-only',
     rulesAuthority: 'docs/rules/',
@@ -111,7 +99,7 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
   [ROLE_PATHS.Planner]: {
     kind: 'role',
     role: 'Planner',
-    canEdit: false,
+    canEdit: 'task-plan-only',
     usage: 'optional-analysis-or-replanning'
   },
   [ROLE_PATHS.Designer]: {
@@ -130,6 +118,8 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     rulesAuthority: 'docs/rules/',
     authoritativeRuleUpdateGate: 'explicit-gameplay-request-and-approved-listed-rule-differences-only',
     implementationOwner: 'Developer',
+    canExecute: true,
+    evidenceOutputPolicy: EVIDENCE_OUTPUT_POLICY,
     readsFullRequirementAndSpec: true,
     simulatorReviewerWork: 'handoff-only',
     specChangeOwner: 'Designer',
@@ -139,33 +129,25 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     kind: 'role',
     role: 'Simulator',
     canEdit: false,
+    canExecute: true,
     canDelegate: false,
+    evidenceOutputPolicy: EVIDENCE_OUTPUT_POLICY,
     independent: true,
     requiredEvidenceFields: [
       'spec-hash',
       'AC-scenario-ids',
-      'inputs',
       'command',
-      'working-directory',
       'expected-actual',
       'exit-code',
-      'invariants',
       'artifact-paths',
-      'invocation-identity',
-      'execution-time',
-      'HEAD',
-      'dirty-inventory',
-      'dirty-content-hash',
-      'before-after-fingerprints'
+      'HEAD'
     ],
     scenarioStates: SIMULATOR_STATES,
     simulatorFallback: 'explicit-general-purpose-full-file-session-only',
     preserveRawOutput: true,
     leaveRepositoryUnchanged: true,
     scenarioDerivationPolicy: 'independent-full-approved-spec-derivation',
-    ...SHARED_EXECUTION_POLICIES,
-    requiredCommandPlanFields: COMMAND_PLAN_FIELDS,
-    fingerprintMethod: 'node-git-sha256-path-size-per-file-manifest-v1'
+    ...SHARED_EXECUTION_POLICIES
   },
   [ROLE_PATHS.Reviewer]: {
     kind: 'role',
@@ -173,8 +155,9 @@ const REQUIRED_FIELDS: Readonly<Record<string, Readonly<Record<string, unknown>>
     canEdit: false,
     canDelegate: false,
     canExecute: true,
+    evidenceOutputPolicy: EVIDENCE_OUTPUT_POLICY,
     verdicts: REVIEWER_VERDICTS,
-    freshnessFields: ['HEAD', 'dirty-content-fingerprint', 'approved-spec-hash'],
+    freshnessFields: ['HEAD', 'changed-files', 'approved-spec-hash'],
     missingEvidenceVerdict: 'BLOCKED',
     reviewMapping: 'gap-AC-scenario-evidence',
     traceabilityFields: REVIEW_TRACEABILITY_FIELDS
@@ -190,11 +173,11 @@ const FRONTMATTER_PERMISSIONS: Readonly<Record<string, {
   readonly requiredTools?: readonly string[];
   readonly forbiddenTools?: readonly string[];
 }>> = {
-  [ROLE_PATHS.Orchestrator]: { forbiddenTools: ['edit'] },
-  [ROLE_PATHS.Planner]: { forbiddenTools: ['edit', 'execute', 'agent'] },
+  [ROLE_PATHS.Orchestrator]: { requiredTools: ['execute'], forbiddenTools: ['edit'] },
+  [ROLE_PATHS.Planner]: { requiredTools: ['edit'], forbiddenTools: ['execute', 'agent'] },
   [ROLE_PATHS.Designer]: { requiredTools: ['edit'], forbiddenTools: ['execute', 'agent'] },
-  [ROLE_PATHS.Developer]: { requiredTools: ['edit'] },
-  [ROLE_PATHS.Simulator]: { forbiddenTools: ['agent', 'edit'] },
+  [ROLE_PATHS.Developer]: { requiredTools: ['edit', 'execute'] },
+  [ROLE_PATHS.Simulator]: { requiredTools: ['execute'], forbiddenTools: ['agent', 'edit'] },
   [ROLE_PATHS.Reviewer]: { requiredTools: ['execute'], forbiddenTools: ['agent', 'edit'] }
 };
 
@@ -218,7 +201,11 @@ const CROSS_FILE_FIELDS = [
   [ROOT_CONTRACT_PATH, 'authorizationPolicy', ROLE_PATHS.Simulator, 'authorizationPolicy'],
   [ROOT_CONTRACT_PATH, 'preflightPolicy', ROLE_PATHS.Simulator, 'preflightPolicy'],
   [ROOT_CONTRACT_PATH, 'undeclaredCommandPolicy', ROLE_PATHS.Simulator, 'undeclaredCommandPolicy'],
-  [ROOT_CONTRACT_PATH, 'handoffMatrixPolicy', ROLE_PATHS.Developer, 'handoffMatrixPolicy']
+  [ROOT_CONTRACT_PATH, 'handoffMatrixPolicy', ROLE_PATHS.Developer, 'handoffMatrixPolicy'],
+  [ROOT_CONTRACT_PATH, 'evidenceOutputPolicy', ROLE_PATHS.Orchestrator, 'evidenceOutputPolicy'],
+  [ROOT_CONTRACT_PATH, 'evidenceOutputPolicy', ROLE_PATHS.Developer, 'evidenceOutputPolicy'],
+  [ROOT_CONTRACT_PATH, 'evidenceOutputPolicy', ROLE_PATHS.Simulator, 'evidenceOutputPolicy'],
+  [ROOT_CONTRACT_PATH, 'evidenceOutputPolicy', ROLE_PATHS.Reviewer, 'evidenceOutputPolicy']
 ] as const;
 
 export function loadRepositoryContract(cwd = process.cwd()): ContractFiles {
@@ -300,6 +287,7 @@ export function validateWorkflowContract(files: ContractFiles): ContractDiagnost
       ? 'root'
       : Object.entries(ROLE_PATHS).find(([, rolePath]) => rolePath === path)?.[0];
     const text = files[path as WorkflowFilePath];
+    let frontmatterHasExecute: boolean | undefined;
 
     if (text === undefined) {
       diagnostics.push({ id: 'ROLE_FILE_MISSING', path, role });
@@ -317,6 +305,7 @@ export function validateWorkflowContract(files: ContractFiles): ContractDiagnost
         });
       } else {
         const frontmatter = frontmatterResult.frontmatter;
+        frontmatterHasExecute = frontmatter.tools.includes('execute');
         if (frontmatter.name !== role) {
           diagnostics.push({
             id: 'FRONTMATTER_ROLE_MISMATCH',
@@ -368,6 +357,21 @@ export function validateWorkflowContract(files: ContractFiles): ContractDiagnost
     }
 
     contracts.set(path, result.contract);
+    if (
+      path !== ROOT_CONTRACT_PATH &&
+      frontmatterHasExecute !== undefined &&
+      Object.hasOwn(result.contract, 'canExecute') &&
+      result.contract.canExecute !== frontmatterHasExecute
+    ) {
+      diagnostics.push({
+        id: 'EXECUTION_TOOL_CONTRACT_MISMATCH',
+        path,
+        role,
+        key: 'canExecute',
+        expected: frontmatterHasExecute,
+        actual: result.contract.canExecute
+      });
+    }
     const expectedFields = REQUIRED_FIELDS[path];
     for (const [key, expected] of Object.entries(expectedFields)) {
       if (!Object.hasOwn(result.contract, key)) {

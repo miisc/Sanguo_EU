@@ -72,7 +72,11 @@ ID 的权威定义位置分别为：规则 ID 在 `docs/implementation/02_rule_m
 
 > 门禁规则：Orchestrator MUST 按本节列明选择门禁，并记录重要省略/扩大验证的理由；高风险行为及未被定向检查充分覆盖的共享契约 MUST 保留必要覆盖。定向检查失败时先诊断，并仅在原因/影响需要时扩大验证，MUST NOT 盲目运行全套掩盖失败。`NOT-RUN` / 不可用 MUST NOT 算通过；每项必需而省略、不可用或未运行的门禁 MUST 说明原因。
 
-执行前，授权声明 MUST 为每个命令及嵌套调用列出精确可执行程序/参数、工作目录、输入、环境、stdin、目的、AC/条件/场景 ID、捕获方式和绝对 stdout/stderr/退出码工件路径；MUST 解析并预检实际会话 `files/` 路径及所需角色读写权限。未声明命令或失败的前置检查 MUST 停止并报告 `BLOCKED`。Developer 的完整矩阵 MUST 在交接前写入授权会话路径；Simulator 独立推导场景，Reviewer 核验矩阵、测试断言与原始执行证据。
+各角色权限范围以 `.github/authorization-scope.md` 为准；范围内的只读命令无需逐条声明，写操作、越界命令和高风险命令须先确认。会话证据路径由 Orchestrator 解析一次并告知相关角色。Developer 的完整矩阵 MUST 在交接前写入会话路径；Simulator 独立推导场景，Reviewer 核验矩阵、测试断言与原始执行证据。
+
+`canEdit`/frontmatter `edit` 描述仓库文件编辑边界，不代表任意外部写入，也不禁止获准 `execute` 角色将其职责证据写入事前声明的当前会话 `files/` 父目录精确路径。Orchestrator 不编辑仓库；Developer 仅编辑 Approved 范围；Simulator/Reviewer 不编辑仓库实现、测试、夹具或生成数据。角色声明、实际加载工具和宿主正常权限须分别核对。缺工具记为不可用；真实宿主拒绝须保留原始操作/错误并阻断依赖步骤，不得换工具、壳、路径、权限或审批重试。
+
+运行前须留意 npm lifecycle hooks 与生成副作用。只读角色不得运行会改写仓库数据的验证命令，可选择相关且无 lifecycle 的现有直接入口；矩阵须在 Developer 交接时存在，Simulator 与 Reviewer 各自读取矩阵及所需原始工件。证据只需命令、预期/实际、退出码、原始输出位置与 HEAD。
 
 执行时 MUST 先读取 `docs/README.md` §1–§2、§6 和本任务引用的规则、内容、设计及实现文档；可按 `docs/README.md` §1.1 推断的内容 MUST 直接按该流程落文档并标为 `推断`，不得回抛确认，也不得冒充用户已确认。任一 `docs/README.md` §1.2 所列阻断条件成立时，MUST 标为待确认并说明阻断点。
 

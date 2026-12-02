@@ -61,6 +61,153 @@ function setFrontmatterTools(
   });
 }
 
+function contractAt(files: ContractFiles, path: WorkflowFilePath): Record<string, unknown> {
+  const text = files[path];
+  assert.ok(text, `fixture is missing ${path}`);
+  const match = text.match(/<!-- workflow-contract:v1\s*([\s\S]*?)\s*-->/);
+  assert.ok(match, `fixture has no contract block at ${path}`);
+  return JSON.parse(match[1]) as Record<string, unknown>;
+}
+
+function toolsAt(files: ContractFiles, path: WorkflowFilePath): readonly string[] {
+  const text = files[path];
+  assert.ok(text, `fixture is missing ${path}`);
+  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  assert.ok(match, `fixture has no frontmatter at ${path}`);
+  const tools = match[1].match(/^tools:\s*\[([^\]]*)\]\s*$/m);
+  assert.ok(tools, `fixture has no tools declaration at ${path}`);
+  return tools[1].split(',').map(value => value.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+}
+
+function assertCrossFieldEvidenceBoundary(files: ContractFiles) {
+  const root = contractAt(files, ROOT_CONTRACT_PATH);
+  const developer = contractAt(files, ROLE_PATHS.Developer);
+  assert.deepEqual(root.evidenceRoles, ['Orchestrator', 'Developer', 'Simulator', 'Reviewer'], 'evidence-without-repository-edit-is-valid: root names only execute evidence roles');
+  assert.equal(root.repositoryEditBoundary, 'canEdit-and-frontmatter-edit-govern-repository-files-only', 'evidence-without-repository-edit-is-valid: repository edit is a separate resource boundary');
+  for (const path of [ROLE_PATHS.Orchestrator, ROLE_PATHS.Simulator, ROLE_PATHS.Reviewer]) {
+    const role = contractAt(files, path);
+    assert.equal(role.canEdit, false, `evidence-without-repository-edit-is-valid: ${path} must not edit repository files`);
+    assert.equal(role.canExecute, true, `evidence-without-repository-edit-is-valid: ${path} may produce authorized evidence`);
+    assert.ok(!toolsAt(files, path).includes('edit'), `evidence-without-repository-edit-is-valid: ${path} must not load edit`);
+    assert.ok(toolsAt(files, path).includes('execute'), `evidence-without-repository-edit-is-valid: ${path} must declare execute`);
+    assert.equal(role.evidenceOutputPolicy, root.evidenceOutputPolicy, `evidence-without-repository-edit-is-valid: ${path} must share the root evidence boundary`);
+  }
+  assert.equal(developer.canEdit, true, 'evidence-without-repository-edit-is-valid: Developer retains scoped repository edit');
+  assert.equal(developer.canExecute, true, 'evidence-without-repository-edit-is-valid: Developer may execute authorized checks');
+  const planner = contractAt(files, ROLE_PATHS.Planner);
+  const designer = contractAt(files, ROLE_PATHS.Designer);
+  assert.equal(planner.canExecute, undefined, 'evidence-without-repository-edit-is-valid: Planner gains no execute contract');
+  assert.equal(designer.canExecute, undefined, 'evidence-without-repository-edit-is-valid: Designer gains no execute contract');
+  assert.ok(!toolsAt(files, ROLE_PATHS.Planner).includes('execute'), 'evidence-without-repository-edit-is-valid: Planner has no execute tool');
+  assert.ok(!toolsAt(files, ROLE_PATHS.Designer).includes('execute'), 'evidence-without-repository-edit-is-valid: Designer has no execute tool');
+}
+
+function assertCrossFieldExecutionCapability(files: ContractFiles) {
+  for (const path of Object.values(ROLE_PATHS)) {
+    const role = contractAt(files, path);
+    const declared = role.canExecute === true;
+    const loadedByContract = toolsAt(files, path).includes('execute');
+    assert.equal(loadedByContract, declared, `cross-field-execution-capability: ${path} frontmatter execute must match machine canExecute`);
+  }
+}
+
+function assertCrossFileBootstrapHandoffStage(files: ContractFiles) {
+  const root = contractAt(files, ROOT_CONTRACT_PATH);
+  const orchestrator = contractAt(files, ROLE_PATHS.Orchestrator);
+  const developer = contractAt(files, ROLE_PATHS.Developer);
+  const simulator = contractAt(files, ROLE_PATHS.Simulator);
+  assert.equal(orchestrator.preflightPolicy, root.preflightPolicy, 'cross-file-bootstrap-handoff-stage: Orchestrator shares root bootstrap/handoff timing');
+  assert.equal(simulator.preflightPolicy, root.preflightPolicy, 'cross-file-bootstrap-handoff-stage: Simulator shares root bootstrap/handoff timing');
+  assert.equal(developer.handoffMatrixPolicy, root.handoffMatrixPolicy, 'cross-file-bootstrap-handoff-stage: Developer matrix remains a handoff requirement');
+}
+
+function assertMissingExecuteDiagnostics(
+  files: ContractFiles,
+  path: WorkflowFilePath,
+  role: string
+) {
+  assertDiagnostics(files, [{
+    id: 'FRONTMATTER_TOOL_REQUIRED',
+    path,
+    role,
+    key: 'tools',
+    expected: 'execute',
+    actual: 'missing'
+  }, {
+    id: 'EXECUTION_TOOL_CONTRACT_MISMATCH',
+    path,
+    role,
+    key: 'canExecute',
+    expected: false,
+    actual: true
+  }]);
+}
+
+function rejectEvidenceWithoutExecute() {
+  const files = cloneFiles(loadRepositoryContract());
+  setFrontmatterTools(files, ROLE_PATHS.Simulator, ['read', 'search']);
+  assertMissingExecuteDiagnostics(files as ContractFiles, ROLE_PATHS.Simulator, 'Simulator');
+}
+
+function rejectRepositoryEditExpansion() {
+  const files = cloneFiles(loadRepositoryContract());
+  changeContract(files, ROLE_PATHS.Simulator, contract => {
+    contract.canEdit = true;
+  });
+  assertDiagnostics(files as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'canEdit',
+    expected: false,
+    actual: true
+  }]);
+}
+
+function rejectExecutionCapabilityMismatch() {
+  const files = cloneFiles(loadRepositoryContract());
+  changeContract(files, ROLE_PATHS.Simulator, contract => {
+    contract.canExecute = false;
+  });
+  assertDiagnostics(files as ContractFiles, [{
+    id: 'EXECUTION_TOOL_CONTRACT_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'canExecute',
+    expected: true,
+    actual: false
+  }, {
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'canExecute',
+    expected: true,
+    actual: false
+  }]);
+}
+
+function rejectBootstrapHandoffDivergence() {
+  const files = cloneFiles(loadRepositoryContract());
+  changeContract(files, ROLE_PATHS.Simulator, contract => {
+    contract.preflightPolicy = 'matrix-required-before-bootstrap';
+  });
+  assertDiagnostics(files as ContractFiles, [{
+    id: 'CONTRACT_VALUE_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'preflightPolicy',
+    expected: 'declare-session-files-path-once; matrix-and-artifacts-read-at-role-handoff',
+    actual: 'matrix-required-before-bootstrap'
+  }, {
+    id: 'CROSS_FILE_VALUE_MISMATCH',
+    path: ROLE_PATHS.Simulator,
+    role: 'Simulator',
+    key: 'preflightPolicy',
+    expected: 'declare-session-files-path-once; matrix-and-artifacts-read-at-role-handoff',
+    actual: 'matrix-required-before-bootstrap'
+  }]);
+}
+
 function assertDiagnostics(files: ContractFiles, expected: readonly ContractDiagnostic[]) {
   const before = cloneFiles(files);
   const first = validateWorkflowContract(files);
@@ -75,6 +222,9 @@ export function runNormalContractGroup() {
   const repositorySnapshot = cloneFiles(actualRepository);
   assert.deepEqual(validateWorkflowContract(actualRepository), []);
   assert.deepEqual(actualRepository, repositorySnapshot, 'normal validation must not mutate repository inputs');
+  assertCrossFieldEvidenceBoundary(actualRepository);
+  assertCrossFieldExecutionCapability(actualRepository);
+  assertCrossFileBootstrapHandoffStage(actualRepository);
 
   const narrativeVariant = cloneFiles(actualRepository);
   const simulatorPath = ROLE_PATHS.Simulator;
@@ -115,7 +265,7 @@ export function runRejectionContractGroup() {
     path: ROOT_CONTRACT_PATH,
     role: 'root',
     key: 'authorizationPolicy',
-    expected: 'exact-command-plan-required-before-execution'
+    expected: 'role-scope-table-and-risk-proportional-commands'
   }]);
 
   const wrongOrchestratorPolicy = cloneFiles(valid);
@@ -127,14 +277,14 @@ export function runRejectionContractGroup() {
     path: ROLE_PATHS.Orchestrator,
     role: 'Orchestrator',
     key: 'authorizationPolicy',
-    expected: 'exact-command-plan-required-before-execution',
+    expected: 'role-scope-table-and-risk-proportional-commands',
     actual: 'commands-may-be-inferred'
   }, {
     id: 'CROSS_FILE_VALUE_MISMATCH',
     path: ROLE_PATHS.Orchestrator,
     role: 'Orchestrator',
     key: 'authorizationPolicy',
-    expected: 'exact-command-plan-required-before-execution',
+    expected: 'role-scope-table-and-risk-proportional-commands',
     actual: 'commands-may-be-inferred'
   }]);
 
@@ -147,14 +297,14 @@ export function runRejectionContractGroup() {
     path: ROLE_PATHS.Simulator,
     role: 'Simulator',
     key: 'preflightPolicy',
-    expected: 'absolute-session-files-paths-and-read-write-access-before-gates',
+    expected: 'declare-session-files-path-once; matrix-and-artifacts-read-at-role-handoff',
     actual: 'preflight-is-optional'
   }, {
     id: 'CROSS_FILE_VALUE_MISMATCH',
     path: ROLE_PATHS.Simulator,
     role: 'Simulator',
     key: 'preflightPolicy',
-    expected: 'absolute-session-files-paths-and-read-write-access-before-gates',
+    expected: 'declare-session-files-path-once; matrix-and-artifacts-read-at-role-handoff',
     actual: 'preflight-is-optional'
   }]);
 
@@ -178,68 +328,6 @@ export function runRejectionContractGroup() {
     actual: 'every-approved-ac-and-enumerated-edge-rejection-condition-mapped-to-scenario-and-test-assertion-before-handoff'
   }]);
 
-  const simulatorCommandPlanMissing = cloneFiles(valid);
-  changeContract(simulatorCommandPlanMissing, ROLE_PATHS.Simulator, contract => {
-    delete contract.requiredCommandPlanFields;
-  });
-  assertDiagnostics(simulatorCommandPlanMissing as ContractFiles, [{
-    id: 'CONTRACT_FIELD_MISSING',
-    path: ROLE_PATHS.Simulator,
-    role: 'Simulator',
-    key: 'requiredCommandPlanFields',
-    expected: [
-      'executable', 'arguments', 'workingDirectory', 'inputs', 'environment', 'stdin', 'purpose',
-      'AC-condition-scenario-ids', 'captureMethod', 'stdoutPath', 'stderrPath', 'exitPath', 'nestedInvocations'
-    ]
-  }]);
-
-  const simulatorCommandPlanIncomplete = cloneFiles(valid);
-  changeContract(simulatorCommandPlanIncomplete, ROLE_PATHS.Simulator, contract => {
-    contract.requiredCommandPlanFields = [
-      'executable', 'arguments', 'workingDirectory', 'inputs', 'environment', 'stdin', 'purpose',
-      'AC-condition-scenario-ids', 'captureMethod', 'stdoutPath', 'stderrPath', 'exitPath'
-    ];
-  });
-  assertDiagnostics(simulatorCommandPlanIncomplete as ContractFiles, [{
-    id: 'CONTRACT_VALUE_MISMATCH',
-    path: ROLE_PATHS.Simulator,
-    role: 'Simulator',
-    key: 'requiredCommandPlanFields',
-    expected: [
-      'executable', 'arguments', 'workingDirectory', 'inputs', 'environment', 'stdin', 'purpose',
-      'AC-condition-scenario-ids', 'captureMethod', 'stdoutPath', 'stderrPath', 'exitPath', 'nestedInvocations'
-    ],
-    actual: [
-      'executable', 'arguments', 'workingDirectory', 'inputs', 'environment', 'stdin', 'purpose',
-      'AC-condition-scenario-ids', 'captureMethod', 'stdoutPath', 'stderrPath', 'exitPath'
-    ]
-  }]);
-
-  const simulatorFingerprintMissing = cloneFiles(valid);
-  changeContract(simulatorFingerprintMissing, ROLE_PATHS.Simulator, contract => {
-    delete contract.fingerprintMethod;
-  });
-  assertDiagnostics(simulatorFingerprintMissing as ContractFiles, [{
-    id: 'CONTRACT_FIELD_MISSING',
-    path: ROLE_PATHS.Simulator,
-    role: 'Simulator',
-    key: 'fingerprintMethod',
-    expected: 'node-git-sha256-path-size-per-file-manifest-v1'
-  }]);
-
-  const simulatorFingerprintWrong = cloneFiles(valid);
-  changeContract(simulatorFingerprintWrong, ROLE_PATHS.Simulator, contract => {
-    contract.fingerprintMethod = 'git-status-only';
-  });
-  assertDiagnostics(simulatorFingerprintWrong as ContractFiles, [{
-    id: 'CONTRACT_VALUE_MISMATCH',
-    path: ROLE_PATHS.Simulator,
-    role: 'Simulator',
-    key: 'fingerprintMethod',
-    expected: 'node-git-sha256-path-size-per-file-manifest-v1',
-    actual: 'git-status-only'
-  }]);
-
   const simulatorDerivationMissing = cloneFiles(valid);
   changeContract(simulatorDerivationMissing, ROLE_PATHS.Simulator, contract => {
     delete contract.scenarioDerivationPolicy;
@@ -261,11 +349,7 @@ export function runRejectionContractGroup() {
     path: ROLE_PATHS.Reviewer,
     role: 'Reviewer',
     key: 'traceabilityFields',
-    expected: [
-      'AC', 'edge-rejection-condition', 'scenario-id', 'test-assertion', 'command', 'authorized-command-match',
-      'raw-stdout', 'raw-stderr', 'numeric-exit-code', 'artifact-paths', 'spec-hash', 'HEAD',
-      'before-after-status', 'dirty-content-fingerprint'
-    ],
+    expected: ['AC', 'scenario-id', 'test-assertion', 'command', 'exit-code', 'artifact-paths', 'spec-hash', 'HEAD'],
     actual: ['AC', 'scenario-id']
   }]);
 
@@ -392,7 +476,7 @@ export function runRejectionContractGroup() {
     path: ROLE_PATHS.Reviewer,
     role: 'Reviewer',
     key: 'freshnessFields',
-    expected: ['HEAD', 'dirty-content-fingerprint', 'approved-spec-hash'],
+    expected: ['HEAD', 'changed-files', 'approved-spec-hash'],
     actual: ['HEAD', 'approved-spec-hash']
   }]);
 
@@ -486,14 +570,7 @@ export function runRejectionContractGroup() {
 
   const reviewerCannotExecute = cloneFiles(valid);
   setFrontmatterTools(reviewerCannotExecute, ROLE_PATHS.Reviewer, ['read', 'search']);
-  assertDiagnostics(reviewerCannotExecute as ContractFiles, [{
-    id: 'FRONTMATTER_TOOL_REQUIRED',
-    path: ROLE_PATHS.Reviewer,
-    role: 'Reviewer',
-    key: 'tools',
-    expected: 'execute',
-    actual: 'missing'
-  }]);
+  assertMissingExecuteDiagnostics(reviewerCannotExecute as ContractFiles, ROLE_PATHS.Reviewer, 'Reviewer');
 
   const developerCannotEdit = cloneFiles(valid);
   setFrontmatterTools(developerCannotEdit, ROLE_PATHS.Developer, ['read', 'search', 'execute']);
@@ -506,15 +583,15 @@ export function runRejectionContractGroup() {
     actual: 'missing'
   }]);
 
-  const plannerCanEdit = cloneFiles(valid);
-  setFrontmatterTools(plannerCanEdit, ROLE_PATHS.Planner, ['read', 'search', 'edit']);
-  assertDiagnostics(plannerCanEdit as ContractFiles, [{
-    id: 'FRONTMATTER_TOOL_FORBIDDEN',
+  const plannerCannotEdit = cloneFiles(valid);
+  setFrontmatterTools(plannerCannotEdit, ROLE_PATHS.Planner, ['read', 'search']);
+  assertDiagnostics(plannerCannotEdit as ContractFiles, [{
+    id: 'FRONTMATTER_TOOL_REQUIRED',
     path: ROLE_PATHS.Planner,
     role: 'Planner',
     key: 'tools',
-    expected: 'absent',
-    actual: 'edit'
+    expected: 'edit',
+    actual: 'missing'
   }]);
 
   const designerCanExecute = cloneFiles(valid);
@@ -527,8 +604,21 @@ export function runRejectionContractGroup() {
     expected: 'absent',
     actual: 'execute'
   }]);
+
+  rejectEvidenceWithoutExecute();
+  rejectRepositoryEditExpansion();
+  rejectExecutionCapabilityMismatch();
+  rejectBootstrapHandoffDivergence();
 }
 
+test('evidence-without-repository-edit-is-valid', () => assertCrossFieldEvidenceBoundary(loadRepositoryContract()));
+test('evidence-requires-declared-execute', rejectEvidenceWithoutExecute);
+test('repository-edit-boundary-cannot-expand', rejectRepositoryEditExpansion);
+test('cross-field-execution-capability', () => assertCrossFieldExecutionCapability(loadRepositoryContract()));
+test('cross-field-execution-capability-rejects-mismatch', rejectExecutionCapabilityMismatch);
+test('cross-file-bootstrap-handoff-stage', () => assertCrossFileBootstrapHandoffStage(loadRepositoryContract()));
+test('cross-file-bootstrap-handoff-stage-rejects-mismatch', rejectBootstrapHandoffDivergence);
+test('deterministic-nonmutating-regressions', runRejectionContractGroup);
 test('agent workflow normal contract validates repository files and allows narrative variation', runNormalContractGroup);
 test('agent workflow rejection contracts return precise deterministic diagnostics', runRejectionContractGroup);
 

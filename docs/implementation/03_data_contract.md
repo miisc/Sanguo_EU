@@ -6,6 +6,16 @@
 
 ## 0. 契约边界
 
+Agent configuration is a v1, non-save migration. `.github/model-tool-mapping.md`
+contains the model alias, logical operation, and actual tool table; it is not
+stored in `Liubiao196State`. Authorization is checked before mapping, and
+mapping, alias, tool, or handshake rejection is atomic: no tool call, file
+write, game-state change, or silent fallback. Mapping failures use the fixed
+`model tool mapping failed` message and include role, operation, model, path,
+and mappings loaded from the Markdown configuration. Configuration schema
+validation rejects unknown, duplicate, or conflicting rows before exposing a
+partial mapping set.
+
 - 规范状态是唯一权威数据源；UI 临时状态不得写入存档。
 - 城市执行资格从人物驻地、年龄、存活、健康、势力与在途集合派生；`move-garrison` 命令要求 `officerId`，仅用于发起时校验、不写入在途调兵实体（该实体本轮已按 §2.6 由 `troops` 合计改为步/骑/水军三兵种结构）。旧存档的出征将领即使仍记录原城，也按出征集合排除，结算后更新实际驻地（`rules/03_economy.md` §1.1；实现入口 `src/simulation/liubiao196.ts`）。
 - 实体状态维度与转换落点见 §2.10；各维度独立检查，不引入状态机框架，不增加组合状态字段。状态表是现有字段与规则的映射；本轮分兵种切片的字段变更与 19→20 迁移见 §5–§6；被俘状态已由 v23 字段/迁移/校验基础设施与 21.06 切片建模（判定/释放/届满、索赎/登用/处斩与 NPC 俘玩家专门分支已实现，全面资格联动与俘虏事件记忆仍待，见 §2.10、§6.4），其余尚未建模的浪人等状态仍须显式标为差异。

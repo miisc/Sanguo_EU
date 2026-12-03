@@ -18,6 +18,25 @@
 | Developer | 清单涉及的实现与测试文件、`docs/README.md` §6 要求联动的文档；清单项的 `implementedIn`、`test`、`status`（`todo` → `done`） |
 | Verifier | 清单项的 `status`（`verified` / `gap`）、`evidence`、`note`，以及追加 `gap` 状态的漏项；临时脚本只写在仓库外的临时目录 |
 
+## 3. 规范化 role/path 表
+
+路径均为仓库相对路径前缀；`*` 表示仓库内任意路径。所有角色均可读，
+但写入必须同时匹配角色和 `write=true` 的行。`Reviewer` 不在表内，入口必须
+规范化为 `Verifier`。
+
+| role | pathPrefix | read | write |
+|---|---|---:|---:|
+| Orchestrator | * | true | false |
+| Designer | * | true | false |
+| Designer | spec/ | true | true |
+| Developer | * | true | false |
+| Developer | .github/ | true | true |
+| Developer | src/ | true | true |
+| Developer | tests/ | true | true |
+| Developer | docs/ | true | true |
+| Verifier | * | true | false |
+| Verifier | spec/ | true | false |
+
 ## 3. 须用户明确提出的操作
 
 - 修改 `docs/rules/`；仅当用户请求明确要求改变玩法，且批准的规格列出拟修改的规则条款时，Developer 才可修改所列条款及必要同步。

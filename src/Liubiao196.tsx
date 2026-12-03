@@ -212,7 +212,6 @@ export default function Liubiao196() {
   const previousResourcesRef = useRef<{ gold: number; food: number } | null>(null);
   const worldNotificationTimersRef = useRef(new Map<string, number>());
   mapViewRef.current = { zoom: mapZoom, pan: mapPan };
-
   const pushFloater = (cityId: string, text: string) => {
     floaterIdRef.current += 1;
     const id = floaterIdRef.current;

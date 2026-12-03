@@ -10,6 +10,27 @@
 
 ## 1. 系统架构
 
+Agent capability requests use a separate boundary: the request path is
+normalized and authorized first, then the model alias and logical operation
+are resolved, then the registered actual tool is called. Startup performs a
+capability handshake over the Markdown-loaded mapping rows, registered tools,
+and canonical role/path rows. Until it is ready, requests fail closed with
+`model tool mapping failed`. `Reviewer` is normalized to `Verifier` only at
+the request boundary; mapping configuration is not part of game state.
+
+### 1.3 Capability acceptance matrix
+
+| AC | scenario | named test | assertion |
+|---|---|---|---|
+| authorization precedes mapping | unauthorized path | MTM-12 authorization-before-mapping | `AUTHORIZATION_DENIED`, zero mapping/tool calls |
+| canonical roles and paths | Reviewer and role matrix | MTM-03 / MTM-04 | Reviewer becomes Verifier; read/write rows match |
+| no path escape | absolute or parent path | MTM-05 normalized path rejection and unchanged state | rejection and unchanged snapshot |
+| exact mapping | six logical operations | MTM-06 logical-to-actual mapping | exact actual tools |
+| fail closed | missing/unavailable model tool | MTM-07 / MTM-08 | no default, fallback, or tool call |
+| structured failure | mapping failure | MTM-09 mapping error schema | fixed message and configured mappings |
+| startup gate | complete/incomplete capability set | MTM-10 / MTM-11 | ready only after handshake; otherwise blocked |
+| configuration separation | mapping configuration and game state | MTM-13 implementation documentation sync | mapping is loaded separately and is not stored in saves |
+
 ### 1.1 分层
 
 ```mermaid

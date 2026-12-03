@@ -1,0 +1,333 @@
+{
+  "task": "model-tool-mapping",
+  "request": "用户实际请求只要求两张表统一 role/path 权限与 model/tool 映射，并在映射失败时统一报错；授权先于映射、handshake、Reviewer 兼容、配置拒绝原子性及实现/测试/文档同步。",
+  "spec": "spec/model-tool-mapping.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/model-tool-mapping.md §Key decisions 1–2；.github/authorization-scope.md §1–§3；.github/model-tool-mapping.md",
+      "given": "两份 Markdown 配置存在且可读取",
+      "when": "加载并检查配置布局",
+      "then": "authorization-scope.md 是唯一 role|pathPrefix|read|write 权威表，model-tool-mapping.md 是独立的 schemaVersion 1 alias|operation|tool 表，且逻辑操作与实际工具分离",
+      "test": "MTM-01 configuration authority and schema",
+      "dependsOn": [],
+      "implementedIn": [
+        ".github/authorization-scope.md",
+        ".github/model-tool-mapping.md",
+        "src/agentFramework/authorization.ts",
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=MTM-; exit 0; MTM-01 passed. Direct inspection confirms both loaders read the two Markdown files."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 2,6；.github/model-tool-mapping.md",
+      "given": "mapping 文件缺失、未知值、重复或冲突映射",
+      "when": "框架启动或解析请求",
+      "then": "运行时从该文件读取并拒绝配置，不使用硬编码默认值、不调用工具，且配置与请求状态不产生部分更新",
+      "test": "MTM-02 mapping file load and atomic schema rejection",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "note": "",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=MTM-; exit 0; MTM-02 proves conflicting aliases and same canonical model plus operation with different tools are rejected during load."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": ".github/authorization-scope.md §1–§3；spec/model-tool-mapping.md §Key decisions 1",
+      "given": "role 为四个 canonical role 或兼容输入 Reviewer",
+      "when": "规范化 role",
+      "then": "Reviewer 唯一规范化为 Verifier；不存在独立 Reviewer 授权行或执行上下文",
+      "test": "MTM-03 canonical roles and Reviewer alias",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts"
+      ],
+      "status": "verified",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=MTM-; exit 0; MTM-03 passed. authorizePath normalizes Reviewer to Verifier and the authorization parser rejects Reviewer rows."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": ".github/authorization-scope.md §1–§3；spec/model-tool-mapping.md §Key decisions 1",
+      "given": "每个 canonical role 访问表内外路径并分别执行读或写",
+      "when": "检查 role/path",
+      "then": "所有角色的读写结果逐行等于授权表；未匹配前缀、未授权写和规范化失败均拒绝",
+      "test": "MTM-04 role path permission matrix",
+      "dependsOn": [
+        "C-03"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts"
+      ],
+      "status": "verified",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts; exit 0. MTM-04 derives every canonical role/path-prefix/read/write expectation from loaded authorization Markdown, checks unmatched and normalization failures, and proves an injected loader change is observed."
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": ".github/authorization-scope.md §1、§3；spec/model-tool-mapping.md §Key decisions 3",
+      "given": "路径为空、绝对、含 ..、仓库外或越过授权前缀",
+      "when": "规范化并授权",
+      "then": "返回 AUTHORIZATION_DENIED，不调用 mapping resolver 或实际工具，且请求、配置、目标文件和状态快照不变",
+      "test": "MTM-05 normalized path rejection and unchanged state",
+      "dependsOn": [
+        "C-04"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "note": "MTM-05 covers only ../secret and an absolute Windows path, and its snapshot has no resolver/config/target state. It does not prove the complete invalid-path matrix or that the mapping resolver is not called.",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=MTM-; exit 0; MTM-05 covers empty, absolute, traversal, repeated-separator, dot, and Windows paths, zero resolver/tool calls, and unchanged snapshot."
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": ".github/model-tool-mapping.md；spec/model-tool-mapping.md §Key decisions 2",
+      "given": "role/path 已授权且 operation 在已加载 mapping 中",
+      "when": "解析 logical operation",
+      "then": "解析出的 actual tool 与配置表逐项相等；逻辑名不被当作工具名，也不调用猜测工具",
+      "test": "MTM-06 logical-to-actual mapping",
+      "dependsOn": [
+        "C-02",
+        "C-04"
+      ],
+      "implementedIn": [
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=MTM-06; exit 0; MTM-06 passed. resolveMapping returns the six configured actual tools and never treats the logical operation as the tool. MTM-14 passes with TEST_FILTER=MTM-14 and changes injected loader content; resolveMapping observes the changed tool."
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 4；.github/model-tool-mapping.md",
+      "given": "请求使用声明 alias、未知模型或未声明 alias",
+      "when": "解析 model alias",
+      "then": "声明 alias 解析为配置 canonicalModel；未知或冲突 alias 不选默认模型并进入统一 mapping failure，且状态不变",
+      "test": "MTM-07 model alias resolution and ambiguity",
+      "dependsOn": [
+        "C-02",
+        "C-06"
+      ],
+      "implementedIn": [
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts; exit 0. MTM-07 constructs a same-alias/different-model conflict, asserts atomic rejection, and deep-compares loaded mappings before and after."
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 4；.github/model-tool-mapping.md",
+      "given": "operation 缺失、工具未注册或工具不可用",
+      "when": "解析并执行请求",
+      "then": "统一返回 MODEL_TOOL_MAPPING_FAILED 和精确 message，不降级、不调用其他工具，配置、上下文、目标文件和状态保持不变",
+      "test": "MTM-08 missing and unavailable mapping rejection",
+      "dependsOn": [
+        "C-06",
+        "C-07"
+      ],
+      "implementedIn": [
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts; exit 0. MTM-08 covers missing operation, unavailable model mapping, and unregistered actual tool with exact unified fields, exact availableMappings, zero calls, and unchanged state."
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 4；.github/model-tool-mapping.md",
+      "given": "发生 alias、mapping、tool 或 handshake 失败",
+      "when": "生成错误",
+      "then": "错误含固定 message、role、operation、model、规范化 path、availableMappings；availableMappings 逐项来自已加载配置且不含猜测替代工具",
+      "test": "MTM-09 mapping error schema",
+      "dependsOn": [
+        "C-08"
+      ],
+      "implementedIn": [
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts; exit 0. MTM-09 unconditionally checks failure code, fixed message, exact fields, and deep equality of availableMappings with every loaded Markdown row."
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 5；.github/authorization-scope.md §3；.github/model-tool-mapping.md",
+      "given": "启动配置、工具注册及授权表均可用",
+      "when": "执行 capability handshake",
+      "then": "handshake 枚举该 role 的全部允许 logical operations 并确认每项实际工具可用；写操作仅在 ready 后执行",
+      "test": "MTM-10 successful capability handshake",
+      "dependsOn": [
+        "C-03",
+        "C-04",
+        "C-06",
+        "C-07"
+      ],
+      "implementedIn": [
+        "src/agentFramework/capabilityHandshake.ts"
+      ],
+      "status": "verified",
+      "note": "",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=MTM-10; exit 0; MTM-10 proves each role/path boundary, including Designer spec-only writes, Developer implementation-only writes, and read-only Verifier/Reviewer."
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 5",
+      "given": "handshake 未完成或任一 capability 检查失败",
+      "when": "任一 role 发起读或写请求",
+      "then": "读写均不调用实际工具；写请求不落盘并返回统一 mapping failure，不降级执行",
+      "test": "MTM-11 handshake execution gate",
+      "dependsOn": [
+        "C-10"
+      ],
+      "implementedIn": [
+        "src/agentFramework/capabilityHandshake.ts",
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts; exit 0. MTM-11 blocks both read and write without a completed context, checks zero calls and unchanged target, and checks failed handshake failure."
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 3；.github/authorization-scope.md §1、§3",
+      "given": "role/path 未授权但 model/operation 映射有效",
+      "when": "提交读或写请求",
+      "then": "先返回 AUTHORIZATION_DENIED，不解析 model、不调用 actual tool，并保持所有可变输入不变",
+      "test": "MTM-12 authorization-before-mapping",
+      "dependsOn": [
+        "C-05",
+        "C-06"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "status": "verified",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts; exit 0. MTM-12 separately exercises normalized valid-path read and write overreach, asserts authorization before mapping, zero resolver/tool calls, and unchanged request state."
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "docs/implementation/01_architecture.md §1、§1.3；docs/implementation/03_data_contract.md §0；docs/README.md §6",
+      "given": "实现与测试已完成",
+      "when": "核对同步文档",
+      "then": "两份 implementation 文档准确记录表加载、授权→映射→工具边界、handshake、固定错误、配置与存档分离及原子拒绝；未改 rules/content 或无关玩法文档",
+      "test": "MTM-13 implementation documentation sync",
+      "dependsOn": [
+        "C-02",
+        "C-10",
+        "C-11",
+        "C-12"
+      ],
+      "implementedIn": [
+        "docs/implementation/01_architecture.md",
+        "docs/implementation/03_data_contract.md"
+      ],
+      "status": "verified",
+      "evidence": "Direct document review of docs/implementation/01_architecture.md §1/§1.3 and docs/implementation/03_data_contract.md §0 confirms Markdown loading, authorization-before-mapping, handshake, fixed failure fields, atomic rejection, and separation from save state; npx vite build exit 0."
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 5; .github/authorization-scope.md §3",
+      "given": "A role performs a handshake",
+      "when": "The capability set is enumerated",
+      "then": "The handshake reports exactly that role's allowed logical operations, including the role-specific read/write boundary, rather than one global operation list",
+      "status": "verified",
+      "implementedIn": [
+        "src/agentFramework/capabilityHandshake.ts",
+        "src/agentFramework/authorization.ts"
+      ],
+      "test": "MTM-10 successful capability handshake",
+      "note": "",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=MTM-10; exit 0; MTM-10 passes with role/path-derived operation sets for all canonical roles and Reviewer normalization."
+    },
+    {
+      "id": "C-15",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 2,5",
+      "given": "The mapping configuration contains the same alias/operation under different canonical models",
+      "when": "The configuration is loaded",
+      "then": "The conflicting configuration is rejected atomically before any request can resolve or execute",
+      "status": "verified",
+      "implementedIn": [
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "test": "MTM-02 mapping file load and atomic schema rejection",
+      "note": "",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=MTM-; exit 0; MTM-02 proves alias/model and model/operation tool conflicts reject atomically."
+    },
+    {
+      "id": "C-16",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 4",
+      "given": "A mapping failure is returned",
+      "when": "The caller inspects the result",
+      "then": "The test unconditionally proves MODEL_TOOL_MAPPING_FAILED, the fixed message, all required fields, and availableMappings sourced from the loaded file",
+      "status": "verified",
+      "implementedIn": [
+        "src/agentFramework/modelToolMapping.ts",
+        "tests/model-tool-mapping.test.ts"
+      ],
+      "test": "MTM-09 mapping error schema",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts; exit 0. MTM-09 deep-compares availableMappings to all loaded Markdown mappings and MTM-08 repeats the exact assertion across each failure source."
+    },
+    {
+      "id": "C-17",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 1,3; .github/authorization-scope.md §3",
+      "given": "The authorization Markdown table changes at runtime",
+      "when": "A request is authorized",
+      "then": "The request observes the loaded Markdown role/path table rather than a hard-coded permission matrix, and rejection leaves state unchanged",
+      "status": "verified",
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "tests/model-tool-mapping.test.ts"
+      ],
+      "test": "MTM-04 role path permission matrix",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts; exit 0. MTM-04 passes actual Markdown-derived rows and a controlled changed Markdown loader input into authorizePath, proving runtime provenance."
+    },
+    {
+      "id": "C-18",
+      "layer": "logic",
+      "source": "spec/model-tool-mapping.md §Key decisions 5",
+      "given": "A write request is submitted",
+      "when": "The caller supplies readiness",
+      "then": "Writing is possible only after the completed handshake for that role, model, and capability set; a caller cannot bypass the gate with an unrelated readiness flag",
+      "status": "verified",
+      "implementedIn": [
+        "src/agentFramework/capabilityHandshake.ts",
+        "src/agentFramework/modelToolMapping.ts",
+        "tests/model-tool-mapping.test.ts"
+      ],
+      "test": "MTM-18 handshake binds the exact tool capability set",
+      "note": "",
+      "evidence": "TEST_FILTER=MTM-18 npx tsx tests/run-tests.ts; exit 0. MTM-18 proves the exact handshake registry object is required (an otherwise identical shallow clone is rejected), the original registry remains executable, and non-function/undefined capabilities are rejected during handshake and execution with the complete mapping-failure fields and unchanged state."
+    }
+  ]
+}

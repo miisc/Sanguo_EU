@@ -9,5 +9,6 @@ await import('./diplomacy-params.test');
 await import('./liubiao196-ui.test');
 await import('./timeController.test');
 await import('./agent-contract.test');
+await import('./model-tool-mapping.test');
 
 await runRegisteredTests();

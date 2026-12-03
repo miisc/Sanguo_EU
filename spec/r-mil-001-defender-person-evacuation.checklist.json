@@ -1,0 +1,198 @@
+{
+  "task": "R-MIL-001 C-07 defender person evacuation",
+  "request": "修复 R-MIL-001 C-07：占领结算时原守方人物不得留在目标城，并补齐 R-MIL-001-TIE-ARRIVAL-01 回归断言；范围严格限定于人物驻地/所属状态、既有数据契约与具名测试。",
+  "spec": "spec/r-mil-001-defender-person-evacuation.md",
+  "expectedSpecSha256": "DA77EB189CDC51C28CDF28C58795B231C8F7CE4F3A627EDEB0FC8FC5589D40CC",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.2；spec/r-mil-001-exact-tie-arrival-regression.md C-07",
+      "given": "R-MIL-001-TIE-ARRIVAL-01 的 exact-tie 到达结算，原势力仍控制至少一座城市，且守方结算后仍有存活人物。",
+      "when": "真实占领结算完成。",
+      "then": "每名结算前属于原守方且驻在目标城的存活人物，其 cityId 不再等于被占领目标城的 cityId，并离开该目标城。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "The named exact-tie arrival test runs applyLiubiao196Command followed by three advance-day commands and directly asserts each original Zhang Xiu defender leaves wancheng for xinye."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.2；docs/implementation/03_data_contract.md §2.10（S-PER-LOCATION、S-PER-IDENTITY）",
+      "given": "原守方仍控制至少一座城市，且撤离目标按 §5.2 可确定。",
+      "when": "占领结算处置原守方人物。",
+      "then": "每名原守方人物的 cityId 都等于 §5.2 按最短道路天数、并列按城市 ID 字典序选出的唯一撤离城市，且人物的 factionId 保持原守方。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "The named exact-tie arrival test directly asserts the unique §5.2 destination xinye and factionId zhang-xiu for every original defender."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.2、§7 用例 12；docs/implementation/03_data_contract.md §2.3、§2.10（S-PER-IDENTITY）",
+      "given": "占领后原守方已无控制城市。",
+      "when": "占领结算处置原守方人物。",
+      "then": "每名原守方人物的 factionId 为 null、office 为 none、cityId 仍为被占领目标城，且忠诚、好感及人物关系不变。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "撤离 TC-4 用例12：原势力无城转浪人、忠良好感不变、存档往返通过 v23",
+      "status": "verified",
+      "evidence": "The named TC-4 test directly asserts factionId=null, office=none, cityId=wancheng, ronin identity, unchanged loyalty, health, personRelations, and favor, then performs the v23 round trip."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.2、§5.3；spec/r-mil-001-exact-tie-arrival-regression.md C-07",
+      "given": "占领结算后，被占领目标城与 §5.2 可选的原势力控制城市均可枚举。",
+      "when": "回归测试检查每名原守方人物的 cityId。",
+      "then": "断言排除被占领目标城的 cityId，并验证每名原守方人物的 cityId 是 §5.2 选定的唯一合法撤离城市；不要求排除所有其他城市。",
+      "dependsOn": [
+        "C-02",
+        "C-03"
+      ],
+      "implementedIn": [
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "The named exact-tie arrival test explicitly excludes wancheng by asserting each original defender's cityId is xinye, the unique §5.2 destination, and preserves factionId."
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.2、§7 用例 14；docs/implementation/03_data_contract.md §2.3、§2.10（S-PER-CAPTIVE、S-PER-OFFICE）",
+      "given": "守方结算合计大于 0，原守方人物有撤离目标。",
+      "when": "人物完成撤离。",
+      "then": "人物保持 alive、deathDate、属性、health、loyalty、人物关系和 captive 原值；有撤离目标时原 office 保持不变，且目标城无原守方太守。",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "撤离 TC-3 用例14：不被俘、官职与所属保持、captive 显式为 null",
+      "status": "verified",
+      "evidence": "The named TC-3 test directly asserts identity, health, loyalty, captive, personRelations, favor, office, faction, and the explicit null captive field."
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.2；docs/implementation/03_data_contract.md §2.10（S-PER-OFFICE）",
+      "given": "守方结算合计大于 0，原守方太守撤离到规则选定的原势力城市。",
+      "when": "人物完成撤离。",
+      "then": "被占领目标城不存在原守方的 administrator 人物。",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "撤离 TC-6 太守清理：原城无原势力存活太守，有城官职保持/无城置 none",
+      "status": "verified",
+      "evidence": "Named test in tests/liubiao196.test.ts; verifies removal of the original defender governor from the captured city and office handling."
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.2、§5.3；docs/implementation/03_data_contract.md §2.10",
+      "given": "目标城守军结算合计为 0。",
+      "when": "占领结算进入既有 §5.3 判定。",
+      "then": "本任务不把该分支改成普通撤离或额外转移；既有被俘/其余人物处置仍由 §5.3 决定，规范状态满足 captive 与 cityId 引用不变量。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "撤离 TC-11 用例15交接：守军合计0 时由 21.06 俘1撤离2、G9 的 >0 分支不介入",
+      "status": "verified",
+      "evidence": "The named TC-11 handoff test directly asserts exactly one captive, two evacuation logs, no evacuation log for hu-che-er, and the remaining two persons' faction/office/captive fields."
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "docs/README.md §2.4；docs/implementation/03_data_contract.md §0、§2.10",
+      "given": "提交不合法或状态不满足本次人物处置前置条件的命令。",
+      "when": "命令被拒绝而非进入合法占领结算。",
+      "then": "规范游戏状态保持不变；本修复不新增人物转移、浪人转换或存档写入作为拒绝副作用。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "撤离 C-08 非法军事命令被拒绝且规范状态不变",
+      "status": "verified",
+      "evidence": "The named C-08 test submits the existing launch-campaign command with an own-city target, asserts rejection, and compares the serialized state before and after."
+    },
+    {
+      "id": "C-09",
+      "layer": "save",
+      "source": "docs/implementation/03_data_contract.md §0、§1、§2.3、§2.10；spec/r-mil-001-defender-person-evacuation.md §Scope",
+      "given": "修复后的规范状态被序列化并重新加载。",
+      "when": "执行现有存档往返校验。",
+      "then": "Person 的既有 cityId/factionId/office/captive 表达保持可加载且满足引用不变量；不新增字段、版本号或迁移。",
+      "dependsOn": [
+        "C-02",
+        "C-03",
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "撤离 TC-13 v23 引用闭包与存档往返：君主/继承人/在途/野望清理且 playerPersonId 不变",
+      "status": "verified",
+      "evidence": "The named TC-13 test round-trips the resolved state, compares every person's cityId/factionId/office/captive, and checks city/faction reference closure after deserialization."
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "docs/README.md §6；docs/implementation/02_rule_map.md §§0–1；docs/tasks/21_remaining_gaps.md §7；docs/implementation/03_data_contract.md §2.10",
+      "given": "C-01 through C-09 are implemented and verified after conflict approval.",
+      "when": "同步实现追踪、数据契约差异记录和既有 21.21 审计记录。",
+      "then": "相关文档准确记录 C-07 的具名测试、实际实现状态和未覆盖范围；不修改 docs/rules/04_military.md，不创建新的 tracker。",
+      "dependsOn": [
+        "C-09"
+      ],
+      "implementedIn": [
+        "docs/implementation/02_rule_map.md",
+        "docs/tasks/21_remaining_gaps.md §7"
+      ],
+      "test": "撤离 TC-13 v23 引用闭包与存档往返：君主/继承人/在途/野望清理且 playerPersonId 不变",
+      "status": "verified",
+      "evidence": "Read docs/implementation/02_rule_map.md R-MIL-001/R-MIL-004 rows and docs/tasks/21_remaining_gaps.md §7: the exact-tie and C-07 slices are recorded without changing docs/rules/04_military.md or creating a tracker; implementation docs are synchronized."
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "spec/README.md; approved spec freshness requirement",
+      "given": "The approved defender-evacuation specification is the verification baseline.",
+      "when": "Its expected SHA-256 is compared with the current file.",
+      "then": "A recorded expected hash exists and matches the current approved specification.",
+      "implementedIn": [
+        "spec/r-mil-001-defender-person-evacuation.checklist.json"
+      ],
+      "status": "verified",
+      "evidence": "Top-level expectedSpecSha256 records DA77EB189CDC51C28CDF28C58795B231C8F7CE4F3A627EDEB0FC8FC5589D40CC for the approved specification."
+    }
+  ]
+}

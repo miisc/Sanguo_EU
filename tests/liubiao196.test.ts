@@ -1836,6 +1836,84 @@ test('a supplied campaign travels by road, resolves automatically, and captures 
   assert.equal(deserializeLiubiao196State(JSON.stringify(corrupted)).notifications[0]!.battleReport, undefined);
 });
 
+test('R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]', () => {
+  const initial = createLiubiao196State(8108);
+  const prepared: Liubiao196State = {
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === 'liu-biao'
+      ? { ...faction, resources: { ...faction.resources, food: 1800 } }
+      : faction.id === 'zhang-xiu'
+        ? { ...faction, rulerPersonId: null }
+        : faction),
+    persons: initial.persons.map((person) => person.id === 'liu-biao'
+      ? { ...person, leadership: 0 }
+      : person),
+    cities: initial.cities.map((city) => city.id === 'xiangyang'
+      ? { ...city, movableGarrison: garrison(600, 0, 0) }
+      : city.id === 'wancheng'
+        ? { ...city, ownerFactionId: 'zhang-xiu', fort: 20, fixedGarrison: 500, movableGarrison: garrison(0, 0, 0) }
+        : city.id === 'xinye'
+          ? { ...city, ownerFactionId: 'zhang-xiu' }
+        : city)
+  };
+  const launched = applyLiubiao196Command(prepared, {
+    type: 'launch-campaign',
+    factionId: 'liu-biao',
+    fromCityId: 'xiangyang',
+    targetCityId: 'wancheng',
+    commanderId: 'liu-biao',
+    deputyId: 'cai-mao',
+    infantry: 600,
+    cavalry: 0,
+    navy: 0,
+    food: 1800
+  });
+  assert.equal(launched.campaigns[0]?.remainingDays, 3);
+
+  const resolved = Array.from({ length: 3 }).reduce<Liubiao196State>(
+    (current) => applyLiubiao196Command(current, { type: 'advance-day' }),
+    launched
+  );
+  const report = resolved.notifications.find((notification) => notification.kind === 'battle-complete')?.battleReport;
+  assert.ok(report);
+  assert.equal(report.attackPower, report.defensePower);
+  assert.equal(report.won, true);
+  assert.equal(report.attackerFactionId, 'liu-biao');
+  assert.equal(resolved.cities.find((city) => city.id === 'wancheng')?.ownerFactionId, report.attackerFactionId);
+  assert.equal(resolved.cities.find((city) => city.id === 'wancheng')?.fixedGarrison, 0);
+  assert.deepEqual(report.casualties, {
+    attackerInfantry: 150,
+    attackerCavalry: 0,
+    attackerNavy: 0,
+    defenderFixedGarrison: 300,
+    defenderMovableGarrison: 0
+  });
+  assert.equal(garrisonTotal(resolved.cities.find((city) => city.id === 'wancheng')!), 450);
+
+  const targetBefore = prepared.cities.find((city) => city.id === 'wancheng')!;
+  const defendingSurvivors = targetBefore.fixedGarrison - report.casualties.defenderFixedGarrison;
+  assert.equal(defendingSurvivors, 200);
+  const defendingPersonIds = prepared.persons
+    .filter((person) => person.status === 'alive' && person.factionId === 'zhang-xiu' && person.cityId === 'wancheng')
+    .map((person) => person.id);
+  assert.deepEqual(defendingPersonIds, ['zhang-xiu', 'jia-xu', 'hu-che-er']);
+  assert.ok(defendingPersonIds.length > 0);
+  for (const personId of defendingPersonIds) {
+    const resolvedPerson = resolved.persons.find((person) => person.id === personId);
+    assert.ok(resolvedPerson);
+    assert.equal(resolvedPerson.cityId, 'xinye');
+    assert.equal(resolvedPerson.factionId, 'zhang-xiu');
+  }
+  for (const city of resolved.cities) {
+    if (city.id === 'wancheng' || city.id === 'xiangyang') continue;
+    const before = prepared.cities.find((candidate) => candidate.id === city.id)!;
+    assert.deepEqual(city.fixedGarrison, before.fixedGarrison);
+    assert.deepEqual(city.movableGarrison, before.movableGarrison);
+  }
+  assert.equal(garrisonTotal(resolved.cities.find((city) => city.id === 'xiangyang')!), 0);
+  assert.equal(resolved.campaigns.length, 0);
+});
+
 test('a deceased campaign commander without a deputy resolves with zero effective leadership', () => {
   const initial = {
     ...createLiubiao196State(52),
@@ -4442,12 +4520,20 @@ test('撤离 TC-2 并列字典序：同天数取城市ID字典序最小且与遍
 test('撤离 TC-3 用例14：不被俘、官职与所属保持、captive 显式为 null', () => {
   const state = makeEvacuationState({ defenderCityIds: ['xinye'] });
   const before = personOf(state, 'zhang-xiu');
+  const beforeIdentity = getLiubiao196PersonIdentity(state, 'zhang-xiu');
+  const beforeRelations = state.personRelations;
+  const beforeFavor = getLiubiaoPersonRelation(state, 'liu-biao', 'zhang-xiu').favor;
   const resolved = applyLiubiao196Command(state, { type: 'advance-day' });
   const after = personOf(resolved, 'zhang-xiu');
   assert.ok(Object.prototype.hasOwnProperty.call(after, 'captive'));
   assert.equal(after.captive, null);
   assert.equal(after.factionId, before.factionId);
   assert.equal(after.office, before.office);
+  assert.equal(getLiubiao196PersonIdentity(resolved, 'zhang-xiu'), beforeIdentity);
+  assert.equal(after.loyalty, before.loyalty);
+  assert.equal(after.health, before.health);
+  assert.deepEqual(resolved.personRelations, beforeRelations);
+  assert.equal(getLiubiaoPersonRelation(resolved, 'liu-biao', 'zhang-xiu').favor, beforeFavor);
   assert.equal('captives' in resolved, false);
   assert.equal(resolved.log.some((entry) => entry.includes('被俘')), false);
 });
@@ -4460,6 +4546,9 @@ test('撤离 TC-4 用例12：原势力无城转浪人、忠良好感不变、存
       ? { ...person, office: 'administrator' as const, loyalty: 77 }
       : person)
   };
+  const beforeIdentity = getLiubiao196PersonIdentity(withAdministrator, 'zhang-xiu');
+  const beforeRelations = withAdministrator.personRelations;
+  const beforeFavor = getLiubiaoPersonRelation(withAdministrator, 'liu-biao', 'zhang-xiu').favor;
   const loyaltyBefore = personOf(withAdministrator, 'zhang-xiu').loyalty;
   const resolved = applyLiubiao196Command(withAdministrator, { type: 'advance-day' });
   const after = personOf(resolved, 'zhang-xiu');
@@ -4467,7 +4556,12 @@ test('撤离 TC-4 用例12：原势力无城转浪人、忠良好感不变、存
   assert.equal(after.office, 'none');
   assert.equal(after.cityId, 'wancheng');
   assert.equal(after.loyalty, loyaltyBefore);
+  assert.equal(getLiubiao196PersonIdentity(resolved, 'zhang-xiu'), 'ronin');
+  assert.notEqual(getLiubiao196PersonIdentity(resolved, 'zhang-xiu'), beforeIdentity);
+  assert.equal(after.health, personOf(withAdministrator, 'zhang-xiu').health);
   assert.equal(after.captive, null);
+  assert.deepEqual(resolved.personRelations, beforeRelations);
+  assert.equal(getLiubiaoPersonRelation(resolved, 'liu-biao', 'zhang-xiu').favor, beforeFavor);
   assert.deepEqual(personOf(resolved, 'jia-xu').factionId, null);
   const restored = deserializeLiubiao196State(serializeLiubiao196State(resolved));
   assert.deepEqual(restored, resolved);
@@ -4606,6 +4700,25 @@ test('撤离 TC-11 用例15交接：守军合计0 时由 21.06 俘1撤离2、G9 
   });
 });
 
+test('撤离 C-08 非法军事命令被拒绝且规范状态不变', () => {
+  const state = createLiubiao196State(8108);
+  const invalidCommand: Liubiao196Command = {
+    type: 'launch-campaign',
+    factionId: 'liu-biao',
+    fromCityId: 'xiangyang',
+    targetCityId: 'xiangyang',
+    commanderId: 'liu-biao',
+    deputyId: 'cai-mao',
+    infantry: 0,
+    cavalry: 0,
+    navy: 0,
+    food: 0
+  };
+  const before = serializeLiubiao196State(state);
+  assert.throws(() => applyLiubiao196Command(state, invalidCommand));
+  assert.equal(serializeLiubiao196State(state), before);
+});
+
 test('撤离 TC-12 事件归属变化触发撤离（U6 契约迁移）与只读查询隔离', () => {
   const eventState = {
     ...createLiubiao196State(19),
@@ -4655,6 +4768,15 @@ test('撤离 TC-13 v23 引用闭包与存档往返：君主/继承人/在途/野
   }
   const restored = deserializeLiubiao196State(serializeLiubiao196State(resolved));
   assert.deepEqual(restored, resolved);
+  for (const person of resolved.persons) {
+    const restoredPerson = personOf(restored, person.id);
+    assert.equal(restoredPerson.cityId, person.cityId);
+    assert.equal(restoredPerson.factionId, person.factionId);
+    assert.equal(restoredPerson.office, person.office);
+    assert.deepEqual(restoredPerson.captive, person.captive);
+    if (person.cityId !== null) assert.ok(restored.cities.some((city) => city.id === person.cityId));
+    if (person.factionId !== null) assert.ok(restored.factions.some((faction) => faction.id === person.factionId));
+  }
 });
 
 test('撤离 U7 有城但不可达：按无可用目的地转浪人并注明无可达目的地', () => {

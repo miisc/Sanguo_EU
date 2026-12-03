@@ -3,7 +3,7 @@ name: Designer
 description: Breaks a short goal into a task specification and a structured, verifiable completion checklist under /spec.
 target: github-copilot
 tools: ['edit', 'read', 'search']
-user-invocable: true
+user-invocable: false
 disable-model-invocation: false
 ---
 

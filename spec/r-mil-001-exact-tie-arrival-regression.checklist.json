@@ -1,0 +1,173 @@
+{
+  "task": "R-MIL-001 exact tie at battle arrival regression",
+  "request": "Continue the narrowly scoped, test-only R-MIL-001 exact attackPower == defensePower tie regression at real battle arrival through applyLiubiao196Command and advance-day. Assert exact equality in the battle report, won true, target ownership, and survivor consequences; synchronize the direct rule-map note and the existing docs/tasks/21_remaining_gaps.md §7 audit record; perform a cross-document consistency check without creating a tracker. No production changes unless the test demonstrates conflict; if it does, stop and report, do not fix. Keep unrelated route/map, casualty allocation, eligibility, UI/E2E, schema, and rules work out of scope.",
+  "spec": "spec/r-mil-001-exact-tie-arrival-regression.md",
+  "status": "Approved",
+  "expectedSpecSha256": "669E311B3AFFCB37040F30D7DA8872279CEFC463A4B9CD883C5301F9E7411B86",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §1; docs/implementation/01_architecture.md §§1.1, 2.1–2.2",
+      "given": "Scenario R-MIL-001-TIE-ARRIVAL-01 has a legal campaign on its final march day before arrival.",
+      "when": "The named test advances the state through applyLiubiao196Command with advance-day.",
+      "then": "The real arrival produces the battle-complete report in that returned state; the test does not call a battle helper directly or synthesize the report.",
+      "dependsOn": [],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival npx tsx tests/run-tests.ts → exit 0, ✓ R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]; test invokes applyLiubiao196Command for launch and three advance-day commands, then reads the returned battle-complete report."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §3; §7 item 3; spec/rule-coverage-audit-21-21.md §4, AC-MIL-001",
+      "given": "The battle-complete report from C-01.",
+      "when": "The test checks the report's attackPower and defensePower.",
+      "then": "The report's attackPower is exactly equal to its defensePower.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival npx tsx tests/run-tests.ts → exit 0, ✓; assertion report.attackPower === report.defensePower."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §3; §7 item 3",
+      "given": "The exact-tie battle report from C-02.",
+      "when": "The test checks the report's won field.",
+      "then": "The report has won equal to true.",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival npx tsx tests/run-tests.ts → exit 0, ✓; assertion report.won === true."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5",
+      "given": "The resolved exact-tie battle from C-03.",
+      "when": "The test checks the target city.",
+      "then": "The target city's ownerFactionId is the attacking faction recorded in the battle report.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival npx tsx tests/run-tests.ts → exit 0, ✓; assertion target.ownerFactionId === report.attackerFactionId."
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5",
+      "given": "The resolved exact-tie battle from C-03.",
+      "when": "The test checks the target city's fixed garrison.",
+      "then": "The target city's fixed garrison is zero.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival npx tsx tests/run-tests.ts → exit 0, ✓; assertion target.fixedGarrison === 0."
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5",
+      "given": "The resolved exact-tie battle from C-03 and its reported attacker casualties.",
+      "when": "The test checks the target city's movable garrison.",
+      "then": "The target city's movable garrison contains exactly the attacking survivors, as determined from the launched force and the battle report's casualty fields.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival npx tsx tests/run-tests.ts → exit 0, ✓; report casualties are 150 infantry and target movable garrison equals launched 600 minus attacker casualties = 450; campaigns is empty."
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.2",
+      "given": "Scenario R-MIL-001-TIE-ARRIVAL-01 leaves defending survivors after the battle; unrelated daily activity is isolated.",
+      "when": "The test checks the resolved target and other cities.",
+      "then": "Defending persons do not remain in the captured target city; when the original defending faction still controls a city, each goes to the unique evacuation city selected under §5.2; when it controls no city, each becomes a ronin and remains in the original city; a rule-permitted evacuation city is not misclassified as a failure.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival npx tsx tests/run-tests.ts → exit 0, ✓ R-MIL-001 exact attackPower equals defensePower tie wins at actual advance-day arrival [R-MIL-001-TIE-ARRIVAL-01]; the real wancheng→xinye exact-tie arrival asserts all defending survivors zhang-xiu, jia-xu, and hu-che-er leave wancheng and arrive in xinye while retaining faction zhang-xiu, so the §5.2-permitted evacuation city is accepted rather than treated as failure."
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "docs/README.md §6; docs/implementation/02_rule_map.md §§0–1",
+      "given": "C-01 through C-07 pass without a rule/implementation conflict.",
+      "when": "The direct R-MIL-001 rule-map row is synchronized.",
+      "then": "The R-MIL-001 row names the stable regression scenario/test and records only this exact-tie arrival slice; its status remains 待实现 and its broader unverified scope remains explicitly unverified.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-07"
+      ],
+      "implementedIn": ["docs/implementation/02_rule_map.md"],
+      "status": "verified",
+      "evidence": "Read docs/implementation/02_rule_map.md §1: the R-MIL-001 row names R-MIL-001-TIE-ARRIVAL-01 and the exact-tie arrival slice while retaining status 待实现 and broader unverified scope."
+    },
+    {
+      "id": "C-09",
+      "layer": "doc",
+      "source": "docs/README.md §6; docs/tasks/21_remaining_gaps.md §7（R-MIL-001 审计记录）",
+      "given": "C-01 through C-08 pass and the exact-tie test evidence is available.",
+      "when": "The existing R-MIL-001 audit record in tasks §7 is synchronized.",
+      "then": "The existing R-MIL-001 audit record names this exact-tie arrival evidence, keeps the whole rule classified as partially verified/整条未验证, and does not create a new task-tracker entry.",
+      "dependsOn": [
+        "C-08"
+      ],
+      "implementedIn": ["docs/tasks/21_remaining_gaps.md"],
+      "status": "verified",
+      "evidence": "Read docs/tasks/21_remaining_gaps.md §7 R-MIL-001 record: it names the exact-tie arrival evidence, retains partial/whole-rule-unverified wording, and adds no tracker entry."
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "docs/README.md §6; docs/implementation/02_rule_map.md §§0–1; docs/tasks/21_remaining_gaps.md §7; docs/tasks/16_campaign_composition_snapshot.md §§0, 6–7",
+      "given": "C-08 and C-09 are synchronized.",
+      "when": "The cross-document consistency check compares the rule-map row, the §7 R-MIL-001 audit record, and task 16.",
+      "then": "The check records that the three documents agree on the exact-tie slice, the R-MIL-001 status remains 待实现/整条未验证, and no new tracker is created; task 16 is left unchanged unless a contradiction is found.",
+      "dependsOn": [
+        "C-09"
+      ],
+      "implementedIn": ["docs/implementation/02_rule_map.md", "docs/tasks/21_remaining_gaps.md", "docs/tasks/16_campaign_composition_snapshot.md"],
+      "status": "verified",
+      "evidence": "Cross-read docs/implementation/02_rule_map.md §1, docs/tasks/21_remaining_gaps.md §7, and docs/tasks/16_campaign_composition_snapshot.md §§0, 6–7: all retain 待实现 / whole-rule-unverified status and task 16 is unchanged."
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "spec/README.md; spec/r-mil-001-exact-tie-arrival-regression.md",
+      "given": "The approved specification and checklist are the claimed verification baseline.",
+      "when": "Specification freshness is checked by hash.",
+      "then": "A recorded expected hash must exist and match the current approved specification.",
+      "implementedIn": [
+        "spec/r-mil-001-exact-tie-arrival-regression.checklist.json"
+      ],
+      "status": "verified",
+      "evidence": "This exact-tie checklist records expectedSpecSha256=669E311B3AFFCB37040F30D7DA8872279CEFC463A4B9CD883C5301F9E7411B86, which matches the current SHA-256 of spec/r-mil-001-exact-tie-arrival-regression.md."
+    }
+  ]
+}

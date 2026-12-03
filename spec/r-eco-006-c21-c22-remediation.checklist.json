@@ -1,0 +1,118 @@
+{
+  "task": "R-ECO-006 C-21/C-22 remediation",
+  "request": "Remediate the two open gaps in the existing R-ECO-006 review: test important monthly auto-development skip/continue cases for C-21 and test invalid developmentFocus rejection through the complete player-visible save-slot load flow for C-22, including visible feedback and unchanged complete live state. Synchronize the review records after verification. Keep the scope narrow; derive costs from authoritative generated parameters, do not add migration permutations, and allow only the smallest separately traceable rule-required code fix if tests prove a mismatch.",
+  "spec": "spec/r-eco-006-c21-c22-remediation.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §1.1、§8、§10；docs/rules/01_time.md §5；docs/tasks/21_remaining_gaps.md §21.21「R-ECO-006」C-21",
+      "given": "A player city has a non-empty development focus and an officially appointed governor who is ineligible under §1.1, such as a governor in severe health; prepare an otherwise equivalent no-focus control.",
+      "when": "Advance both states through the same monthly settlement.",
+      "then": "The focused city's automatic development is skipped: its development level, relevant cooldown, and development log do not change, and the focused run has no development-attributable resource or RNG change versus the control; monthly settlement and its summary still complete.",
+      "dependsOn": [],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-ECO-006 C-21 skips ineligible incumbent governor atomically and completes settlement",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-ECO-006 C-21 npx tsx tests/run-tests.ts → exit 0; ✓ R-ECO-006 C-21 skips ineligible incumbent governor atomically and completes settlement. Assertions compare the focused settlement to a no-focus control after normalizing focus, including development levels/cooldowns/log, faction resources, RNG, full state, date, and monthly summary."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §8、§10；docs/rules/01_time.md §5；docs/implementation/03_data_contract.md §6.3；docs/tasks/21_remaining_gaps.md §21.21「R-ECO-006」C-21",
+      "given": "Two eligible focused player cities have governors meeting §1.1; the earlier-by-city-ID city's derived investment cost is greater than the later city's, and shared funds can pay the later cost but not the earlier cost.",
+      "when": "Advance through monthly settlement with investment costs derived from authoritative generated parameters.",
+      "then": "The earlier city is skipped without partial resource, level, cooldown, or development-log changes; the later city invests successfully; settlement and the monthly summary complete.",
+      "dependsOn": [],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-ECO-006 C-21 skips unaffordable earlier city and invests in later affordable city",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-ECO-006 C-21 npx tsx tests/run-tests.ts → exit 0; ✓ R-ECO-006 C-21 skips unaffordable earlier city and invests in later affordable city. Test derives costs from domesticDevelopmentParams, proves generated earlier cost exceeds later cost and post-income funds exactly cover the later cost, then asserts earlier city level/cooldown/log unchanged, later investment and monthly summary."
+    },
+    {
+      "id": "C-03",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.1；docs/design/04_actions.md §36；docs/design/05_flows.md §6；docs/implementation/01_architecture.md §2.3；docs/implementation/03_data_contract.md §2.1、§5、§6.6",
+      "given": "The complete application is running and a save slot contains a save with an invalid `developmentFocus` value.",
+      "when": "The player opens the top-bar save menu and loads that slot through the visible entry.",
+      "then": "The player receives visible load-failure feedback; the flow does not silently fall back to a new game or report a successful load.",
+      "dependsOn": [],
+      "implementedIn": ["tests/liubiao196-ui.test.tsx"],
+      "test": "R-ECO-006 C-22 player-visible invalid focus load preserves complete live state",
+      "status": "verified",
+      "evidence": "Executed `npx tsx tests/run-tests.ts` from the repository root with `TEST_FILTER=R-ECO-006 C-22`; exit code 0; stdout: `✓ R-ECO-006 C-22 player-visible invalid focus load preserves complete live state`. The test renders the full `<Liubiao196 />` app, opens the visible top-bar 存档 menu, saves the live state through 保存槽位 2, confirms before load that the invalid slot-1 candidate differs from that live snapshot in date, Liu Biao gold, and Xiangyang population, then clicks the visible 读取槽位 1 entry. It asserts visible 读取失败 feedback and no 已读取槽位 success message. The complete `load` handler deserializes/validates before `setState`; validation errors are caught and surfaced, with no fallback/reset branch. The revised candidate/live differences resolve the previous snapshot-sensitivity concern.",
+      "note": ""
+    },
+    {
+      "id": "C-04",
+      "layer": "save",
+      "source": "docs/rules/03_economy.md §8；docs/implementation/03_data_contract.md §2.1、§5、§6.6；docs/design/04_actions.md §36；docs/design/05_flows.md §6；docs/implementation/01_architecture.md §2.3",
+      "given": "A running application has a canonical live state and the selected slot contains the invalid-focus save used in C-03.",
+      "when": "Capture an independent player save snapshot before the attempted load, perform the player-visible load, then capture an independent player save snapshot afterward.",
+      "then": "The pre-load and post-load snapshots of the entire live canonical state are equal; invalid focus rejection has not partially replaced the current state.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "implementedIn": ["tests/liubiao196-ui.test.tsx"],
+      "test": "R-ECO-006 C-22 player-visible invalid focus load preserves complete live state",
+      "status": "verified",
+      "evidence": "Ran executable `npx` via PATH with args `tsx tests/run-tests.ts`, cwd repository root, `TEST_FILTER=R-ECO-006 C-22`; exit 0; stdout: `✓ R-ECO-006 C-22 player-visible invalid focus load preserves complete live state`. In tests/liubiao196-ui.test.tsx, invalid candidate has valid date 196-01-02, Liu Biao gold +100, Xiangyang population +1000, and `developmentFocus: 'invalid-focus'`; before load assertions `notDeepEqual(candidateSnapshot.date, liveSnapshot.date)` and `notEqual` for gold and population prove all three differ. After the visible `读取槽位 1` rejection, separate player-visible saves to slots 2 and 3 are compared with `deepEqual(JSON.parse(afterSnapshot), JSON.parse(beforeSnapshot))`; slot 1 is also asserted to retain `'invalid-focus'`. `src/Liubiao196.tsx` deserializes before setting state and catches errors without changing state. This verifies C-04 only; it does not claim full R-ECO-006 closure.",
+      "note": ""
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §1.1、§8；docs/tasks/21_remaining_gaps.md §21.21「R-ECO-006」C-21；docs/implementation/03_data_contract.md §6.3、§6.6",
+      "given": "A focused C-01 or C-02 assertion demonstrates an implementation mismatch with its cited rule.",
+      "when": "Correct the mismatch and rerun the corresponding focused test.",
+      "then": "Only the smallest rule-required implementation change is made, and its location and test are separately traceable; if no mismatch is found, the evidence records that no production fix was needed.",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "R-ECO-006 C-21 skips ineligible incumbent governor atomically and completes settlement; R-ECO-006 C-21 skips unaffordable earlier city and invests in later affordable city; no production fix was needed",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-ECO-006 C-21 npx tsx tests/run-tests.ts → exit 0; both named C-21 tests pass. Reviewed the automatic-development implementation in src/simulation/liubiao196.ts:3801–3811; the focused assertions show no rule mismatch, and no production implementation change is present/required."
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md §21.21「R-ECO-006」C-21/C-22；docs/implementation/02_rule_map.md §1「R-ECO-006」；docs/tasks/18_document_numeric_sources.md §2.4.10",
+      "given": "C-01 through C-05 have been implemented and their focused tests have passed.",
+      "when": "Before handoff to the independent Verifier, update the current C-21/C-22 review record and R-ECO-006 mapping.",
+      "then": "Both records accurately reflect the Developer's implementation and focused-test evidence and any remaining conditions, without claiming independent Verifier completion or full R-ECO-006 closure; the separate numeric-source issue remains separately recorded if unresolved.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05"
+      ],
+      "implementedIn": ["docs/tasks/21_remaining_gaps.md", "docs/implementation/02_rule_map.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "Read docs/tasks/21_remaining_gaps.md §21.21 C-21/C-22 and Developer supplement, plus docs/implementation/02_rule_map.md R-ECO-006 row. Both label the C-21/C-22 evidence as Developer-provided and pending independent review; they retain R-ECO-006 as partial, do not claim 21.21/full-rule closure, and keep the numeric-source limitation in tasks/18 §2.4.10. npx tsx tests/agent-contract.test.ts → exit 0; ✓ every repository completion checklist is structurally valid."
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md §21.21「R-ECO-006」C-21/C-22；docs/implementation/02_rule_map.md §1「R-ECO-006」；docs/tasks/18_document_numeric_sources.md §2.4.10",
+      "given": "C-01 through C-04 have been independently verified and C-06 records the pre-handoff Developer evidence checkpoint.",
+      "when": "Synchronize the review records after independent verification.",
+      "then": "Both docs/tasks/21_remaining_gaps.md §21.21 and docs/implementation/02_rule_map.md §1 record independent pass evidence for C-21 and C-22; R-ECO-006 remains partial, and the separate fortification numeric-source limitation remains open in docs/tasks/18_document_numeric_sources.md §2.4.10.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-06"
+      ],
+      "implementedIn": ["docs/tasks/21_remaining_gaps.md", "docs/implementation/02_rule_map.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "Directly read docs/tasks/21_remaining_gaps.md §21.21, including the Developer C-21/C-22 checkpoint and the separate Independent Verifier follow-up, and docs/implementation/02_rule_map.md §1 R-ECO-006 row. Both record C-01–C-04 as independently verified and include focused C-21/C-22 pass evidence. The earlier Developer-pending checkpoint is preserved as historical; R-ECO-006 remains partial/not fully closed; the fortification numeric-source limitation remains separately open at docs/tasks/18_document_numeric_sources.md §2.4.10. The records do not claim full R-ECO-006 or 21.21 closure."
+    }
+  ]
+}

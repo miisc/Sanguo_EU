@@ -1,0 +1,131 @@
+{
+  "task": "21.10 B GEN-TC-2 diplomacy generator newline normalization",
+  "request": "Create a new Draft spec and checklist for fixing the existing 21.10 B GEN-TC-2 failure: generated diplomacy params output differs from generator output only due to LF/CRLF newline normalization on Windows. Scope narrowly to making the generator's deterministic output and checked-in generated file byte-identical across Windows/Unix, without changing gameplay values, rules, or broad test behavior. Include acceptance for reproducing the current mismatch, fixing the root cause, deterministic repeated generation, and required documentation sync if applicable. Do not edit implementation/tests.",
+  "spec": "spec/r-diplomacy-generator-newline.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "tests/diplomacy-params.test.ts §21.10 B GEN-TC-2; scripts/generate-diplomacy-params.ts §CLI write path",
+      "given": "The source rule document and checked-in generated module are read on Windows using the repository's current line-ending behavior",
+      "when": "GEN-TC-2 compares freshly rendered output with the checked-in generated file",
+      "then": "The pre-fix Windows-only LF/CRLF mismatch is reproducible and is shown to be byte-level newline difference rather than a parameter-value difference",
+      "dependsOn": [],
+      "implementedIn": ["tests/diplomacy-params.test.ts §21.10 B GEN-TC-2"],
+      "test": "21.10 B GEN-TC-2：相同来源逐字节可重复生成",
+      "status": "verified",
+      "evidence": "Inspected the independent historical artifact C:\\Users\\jine\\.copilot\\session-state\\e2445de2-ef85-4409-b584-2aea5e6d7f0d\\files\\r-eco-remediation-developer-full-suite.stderr.txt: lines 1-3 show GEN-TC-2 failing, and line 82 shows expected CRLF while the assertion actual side is LF; parameter values are otherwise identical. The paired exit-code artifact records exit code 1. This proves the pre-fix byte-level newline mismatch; the checklist's cited focused post-fix regression evidence covers GEN-TC-1/3/4/5."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "scripts/generate-diplomacy-params.ts §renderDiplomacyModule and §CLI write path; spec/r-diplomacy-generator-newline.md §Key decisions",
+      "given": "The same parsed diplomacy parameters are rendered and written on Windows or Unix",
+      "when": "The generator produces the module text",
+      "then": "Rendering and writing use one explicit platform-independent newline representation, with no host-dependent newline conversion",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": ["scripts/generate-diplomacy-params.ts §canonicalNewline and CLI write path"],
+      "test": "21.10 B GEN-TC-2：相同来源逐字节可重复生成",
+      "status": "verified",
+      "evidence": "Reviewed scripts/generate-diplomacy-params.ts: renderDiplomacyModule uses explicit CRLF for joins and JSON indentation, and the CLI writes UTF-8 bytes with Buffer.from; focused test command exited 0."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "tests/diplomacy-params.test.ts §21.10 B GEN-TC-1 and GEN-TC-2; src/simulation/generated/diplomacyParams.ts",
+      "given": "The generator runs from the unchanged authority source",
+      "when": "The generated module is compared byte-for-byte with the checked-in generated file on Windows and Unix",
+      "then": "The comparison succeeds with identical bytes, including newline bytes",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["src/simulation/generated/diplomacyParams.ts"],
+      "test": "21.10 B GEN-TC-2：相同来源逐字节可重复生成",
+      "status": "verified",
+      "evidence": "21.10 B GEN-TC-2 asserts exact string equality against src/simulation/generated/diplomacyParams.ts; TEST_FILTER focused run exited 0. Independent byte scan found 1,505 bytes with 30 CRLF pairs, 0 bare LF; generated artifact remains byte-identical to the checked-in file."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "tests/diplomacy-params.test.ts §21.10 B GEN-TC-1 and GEN-TC-3; docs/rules/05_diplomacy.md §machine-readable diplomacy parameter table",
+      "given": "The rule table is unchanged",
+      "when": "The fixed generator parses and renders it",
+      "then": "The generated parameter object remains equal to the existing generated parameter object and no gameplay value or parser validation result changes",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["scripts/generate-diplomacy-params.ts §parseDiplomacyParameters and renderDiplomacyModule"],
+      "test": "21.10 B GEN-TC-1：生成模块与权威规则表逐项一致; 21.10 B GEN-TC-3：规则值改动反映在输出，不经代码回退",
+      "status": "verified",
+      "evidence": "Reviewed parser and generated values: parseDiplomacyParameters is unchanged, and GEN-TC-1/GEN-TC-3 focused assertions passed (exit 0), including deep equality and source-driven value change."
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "tests/diplomacy-params.test.ts §21.10 B GEN-TC-2; scripts/generate-diplomacy-params.ts §renderDiplomacyModule",
+      "given": "The same unchanged source is used repeatedly on one host",
+      "when": "Generation is performed at least twice",
+      "then": "Each generated byte sequence is identical to the other and to the checked-in generated file",
+      "dependsOn": [
+        "C-03"
+      ],
+      "implementedIn": ["tests/diplomacy-params.test.ts §21.10 B GEN-TC-2"],
+      "test": "21.10 B GEN-TC-2：相同来源逐字节可重复生成",
+      "status": "verified",
+      "evidence": "GEN-TC-2 renders the unchanged source twice and asserts both exact equality and equality to the checked-in module; focused command exited 0."
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md §验证：少而准; spec/r-diplomacy-generator-newline.md §Out of scope",
+      "given": "The newline fix is applied",
+      "when": "The focused diplomacy-generator checks are run",
+      "then": "The focused checks pass without changing unrelated gameplay assertions or requiring broad test-behavior changes",
+      "dependsOn": [
+        "C-03",
+        "C-04",
+        "C-05"
+      ],
+      "implementedIn": ["scripts/generate-diplomacy-params.ts", "tests/diplomacy-params.test.ts"],
+      "test": "21.10 B GEN-TC-1..GEN-TC-5 focused generator checks",
+      "status": "verified",
+      "evidence": "npx tsx tests/run-tests.ts with TEST_FILTER=\"21.10 B GEN-TC-\" exited 0; all five focused checks printed ✓, with no implementation/test broadening required for this fix."
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "docs/README.md §6 变更联动; docs/implementation/01_architecture.md §6.3; docs/implementation/02_rule_map.md §21.10 切片 B",
+      "given": "The implementation's generator newline contract or generated-artifact status changes as part of this fix",
+      "when": "The task is completed",
+      "then": "The applicable implementation tracking documentation records the platform-independent generated-output contract and remains consistent with the code, while rules and gameplay values remain unchanged",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["docs/implementation/01_architecture.md §6.3", "docs/implementation/02_rule_map.md §21.10 切片 B"],
+      "status": "verified",
+      "evidence": "Reviewed docs/implementation/01_architecture.md §6.3 and docs/implementation/02_rule_map.md §21.10: both state the generated-output CRLF contract, source→generator→artifact chain, and unchanged gameplay scope."
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "Original request: \"no unrelated files/behavior were changed\"; spec/r-diplomacy-generator-newline.md §Out of scope",
+      "given": "The newline fix is reviewed in the repository worktree",
+      "when": "Changed files and diffs are compared with the narrow task scope",
+      "then": "Only the generator, generated artifact, applicable implementation documentation, and checklist verification fields are changed; unrelated implementation, rule, test, or task files remain untouched",
+      "dependsOn": [],
+      "implementedIn": [
+        "scripts/generate-diplomacy-params.ts",
+        "src/simulation/generated/diplomacyParams.ts",
+        "docs/implementation/01_architecture.md",
+        "docs/implementation/02_rule_map.md",
+        "spec/r-diplomacy-generator-newline.checklist.json"
+      ],
+      "test": "baseline worktree status and git diff scope review",
+      "status": "verified",
+      "evidence": "Inspected baseline artifact r-eco-remediation-baseline.stdout.txt: HEAD was 91dcdea7e75d621dbfd69b10127156e11657cc7e and the pre-task status already contained docs/implementation/03_data_contract.md, docs/rules/03_economy.md, docs/tasks/21_remaining_gaps.md, tests/liubiao196-ui.test.tsx, tests/liubiao196.test.ts, and existing spec files. Those prior dirty paths are baseline, not this task. Reviewed the task changes in scripts/generate-diplomacy-params.ts, src/simulation/generated/diplomacyParams.ts, and the relevant 21.10 documentation entries: they are limited to the explicit CRLF rendering/write contract and its tracking; no unrelated gameplay values or parser behavior is introduced."
+    }
+  ]
+}

@@ -93,6 +93,8 @@
 
 范围仅为 `spec/r-scale-001.md`（Approved）和 `docs/rules/00_scale.md` §5.1–§5.6。下表区分已由真实入口测试证明的行为与部分/未验证行为；状态不代表关闭 `21.21` 或整条 `R-SCALE-001`。
 
+**历史口径（2026-12-03 superseded）：**本节至“第二轮 Reviewer FAIL 修正与验证（2026-11-18）”保留当时测试与门禁记录，不作为当前覆盖声明。骑兵端点/小数、全境征募、迁移链、加载原子性和事件资源/兵力下界的当前事实以本文件“修正循环 2：R-SCALE-001 最终定向修正”及其公式清单为准。
+
 | 权威规则 | 实际运行代码位置 | 准确测试标题 / 入口 | 状态与限制 |
 |---|---|---|---|
 | §5.1 数量单位、基础产出、月金/月粮 | `src/simulation/liubiao196.ts`: `getLiubiao196CityYields`（466–470）、`getLiubiao196NextMonthCityProjection`（810–816）、月初按 `ownerFactionId` 入共同库存（2009–2018） | `tests/liubiao196.test.ts`: `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`; `R-SCALE-001 monthly settlement credits city yields to its current faction, not a city or former owner`; `next-month projection uses grown population across a thousand-person threshold and matches settlement` | **已测通过**：999/9,999/10,000 的人口基础产出为 0/9/10；12,000 人、土地 3、农业 2 的金粮为 15/14；增长后人口用于产出；结算只进当时所属势力共同库存，被测易主城市无 `gold` / `food` 副本。未改农业参数。 |
@@ -148,6 +150,42 @@
 - 每条 npm 命令运行前均只读调用现有生成器的解析/渲染函数，将权威参数的预期输出与现有模块作 Buffer 逐字节比较，一致后才运行脚本；每条命令前后保存并核对完整 `git status --short --untracked-files=all`（21 个 tracked 修改、8 个 untracked 文件）及所有已列文件 SHA256，均未变化。生成模块 `src/simulation/generated/domesticDevelopmentParams.ts` 前后 SHA256 均为 `D580C9BCF60CE6B3726F6B75CEEF1549563D33D5B76729C79B87CA7E05C19404`。
 - 本轮仅补单元 UI 测试与证据记录，未涉及构建实现或扩展浏览器路径，未重跑 `npm run build`、`npm run test:e2e`；无 lint 脚本。未验证项仍按上表保留，不能宣称整条 R-SCALE 已完成。
 
+### Approved R-SCALE-001 implementation update (2026-12-03)
+
+本次只实施 `spec/r-scale-001.md` 与 Approved checklist。当前生产链为 `src/main.tsx` → `src/Liubiao196.tsx` → `src/simulation/liubiao196.ts`；历史 `core.ts` / `gameState.ts` 不作为实现或测试证据。以下按 checklist ID 记录实现与具名测试；共享测试只引用其直接断言覆盖的行为。
+
+| Checklist | 实现位置 | 具名测试 / 状态 |
+|---|---|---|
+| C-01, C-02, C-33 | `src/simulation/liubiao196.ts`：`getLiubiao196CityYields`、月初增长后投影与 `advanceDay` | `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`; `R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates` |
+| C-03 | `src/simulation/liubiao196.ts`：月初按结算时 `ownerFactionId` 汇入势力资源 | `R-SCALE-001 monthly settlement credits city yields to its current faction, not a city or former owner` |
+| C-04–C-06, C-35, C-36 | `deserializeLiubiao196State` 完整校验及完整应用玩家可见加载入口 | `R-SCALE-001 accepts zero city and report population and rejects invalid population saves atomically`; `R-SCALE-001 player-visible save loading rejects invalid city and report populations without replacing live state`（每次失败前/后分别保存槽位 2/3，反序列化比较完整规范状态） |
+| C-07 | `deserializeLiubiao196State` 既有版本迁移及迁移后完整校验；本切片未增加字段、版本或迁移步骤 | `R-SCALE-001 preserves zero population and rejects invalid population after every supported save migration`：v4–v28 城市零人口保留及负数/小数拒绝；v19–v28 已有报告字段同样覆盖。v4–v18 不注入不存在的历史报告字段，迁移从合法城市刷新情报。 |
+| C-08, C-09, C-34 | 随机事件 `applyEventEffect`：人口下限钳制到 0 | `R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds` |
+| C-10, C-11, C-20 | `recruit` / `recruit-muster` 的零人口分母前拒绝；兵力状态和征募输入以人计 | `R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons` |
+| C-12 | 随机事件城防钳制；`fortify-city` 实际工程写入与满级拒绝 | `R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds`; `R-SCALE-001 actual fortification command keeps every written fort value an integer within zero and one hundred` |
+| C-13, C-19 | 单城与全境征募比例 / 容量 / 上限计算；骑兵占比规划 | `R-SCALE-001 recruitment percentages retain person units and reject requests above the 20 percent cap atomically`; `R-SCALE-001 all-city muster uses legal mobilization capacity and floors cavalry share endpoints and fractions`（19.5%、19.93%、0/100/33.3% 与原子超限拒绝）。其余精度限制见当前公式清单。 |
+| C-14, C-15 | `getLiubiao196CityMonthlyPopulationGrowthRate`、`getLiubiao196NextMonthCityProjection` 与月初 `advance-day` 结算 | `R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates` |
+| C-16, C-17 | 真实战斗伤亡率与战损结算；其他百分数按下方当前公式清单逐项记录 | `R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement`; `R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates`; `R-SCALE-001 all-city muster uses legal mobilization capacity and floors cavalry share endpoints and fractions` |
+| C-18 | `getLiubiao196CityPublicOrder` 的生产 `Math.round` 路径 | `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`（输入产生 89.5，期望 90） |
+| C-21 | 不扩展 UI；零人口征募预览显示有限数值并禁用 | `tests/liubiao196-ui.test.tsx`: `zero-population city recruitment previews stay finite and disabled` |
+| C-23–C-25 | `docs/rules/03_economy.md` §10 用例 2；`docs/implementation/03_data_contract.md` §2.1 / §2.9；`docs/implementation/01_architecture.md` §2.3；`docs/rules/07_events.md` 原有零人口条款已合规，无需改写 | 文档核对；`R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`;加载 / 迁移测试见上 |
+| C-26–C-30 | `docs/implementation/01_architecture.md` §6；`docs/implementation/02_rule_map.md` §1；本节 | 文档核对；追踪保持部分实现，未验证项不升级为已验证 |
+| C-31 | 既有完整应用战报显示 | `tests/liubiao196-ui.test.tsx`: `R-SCALE-001 battle report displays 1,000 soldiers as 1,000 persons without thousand-person conversion` |
+| C-32 | 实际战斗结算与战报兵力字段 | `R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement`; UI 战报用例见 C-31 |
+
+规则 §5 文本同步仅修正 `docs/rules/03_economy.md` §10 用例 2，使人口 12,000、土地等级 3、农业等级 2 的金粮示例与月粮公式一致。`docs/rules/00_scale.md` §5.1 与 `docs/rules/07_events.md` §4、§5 用例 7 原本已允许 0 人口，本次不改写或增补其条款；不修改农业参数、事件效果数值、事件目录或城防工程规则。
+
+**明确未验证，不能记为通过：**
+- 治安为 0 不是当前合法输入域：民生修正最低 -40、动员比例最高 20、局势扣减最高 10，治安公式的最小可达值为 10；治安 0 的增长边界因此未验证，未用非法状态代替。
+- `cavalrySharePercent` 的 0/100 两端、33.3% 与 7 人非整除分配已由真实规划及全境征募测试覆盖；100.1 非法占比被拒绝。任意至少六位小数精度边界仍未验证，不能从这些输出外推。
+- 战斗公式当前通过规则数值例验证伤亡结果；非整数中间值的至少六位精度、不同战力/城防组合的小数边界、伤亡率半整数的 `ceil` 边界未验证。
+- UI 只验证 0 人口预览有限与 1,000 人战报格式；非零百分比 UI 格式未验证。未扩展到 NPC 月度征募等本任务不能独立裁定或无相应验收证据的比例路径。
+- 迁移当前覆盖 v4–v28 的城市零人口、负数/小数，以及 v19–v28 存在历史报告字段时的报告零人口、负数/小数；v4–v18 仅检查由迁移刷新出的零人口情报，不宣称不存在的历史报告人口输入已验证。
+
+**初次实施历史执行结果（2026-12-03；最终修正结果见后）：**`TEST_FILTER=R-SCALE-001` 的直接 `tsx tests/run-tests.ts` 退出码 0，11 项聚焦用例通过；直接 `tsc --noEmit` 退出码 0。直接全量 `tsx tests/run-tests.ts` 有 571 项通过、1 项失败，退出码 1；唯一失败 `21.10 B GEN-TC-2：相同来源逐字节可重复生成`（`tests/diplomacy-params.test.ts:20`）是外交生成器预期 CRLF 与实际 LF 的字节差异，与本任务无关，未改动。`git diff --check` 结果由交接报告记录。该执行记录不构成独立核查或整条规则通过声明。
+
+除已列实现以外，本次未发现可复现的本范围生产规则冲突；不创建额外功能、不处理 `R-TIME` 或后续队列项。Verifier 仍需独立核查。
+
 ## R-TIME-001 日历推进与闰年核验记录（2026-11-18）
 
 范围仅为 `spec/r-time-001.md`（Approved）、`docs/rules/01_time.md` §2 与 §9.1–§9.4 的日历行为，以及月界触发时点所引用的 `docs/rules/01_time.md` §4–§5、`docs/rules/03_economy.md` §2–§3。收入预期使用当前城市投影入口及推进时城市归属，不重裁经济口径。此记录只完成 `R-TIME-001` 切片，不关闭 `21.21`，也不核验 `R-TIME-002`。
@@ -192,10 +230,61 @@ TC-1–TC-9 均有本轮运行的真实测试结果：最终重跑中，既有 T
 ### 逐规则证据矩阵
 
 #### `R-SCALE-001` — 尺度、精度与边界
+以下 2026-11-25 实际运行与分类保留为历史；当前 R-SCALE 覆盖以随后 2026-12-03 修正记录为准，不能将历史“未列边界”解释为否定新增具名测试。
 - **权威：** `docs/rules/00_scale.md` §1–§5；消费者另见 `docs/rules/03_economy.md` §1–§5、`docs/rules/04_military.md` §2–§4、`docs/rules/07_events.md` §4。
 - **当前入口：** `src/simulation/liubiao196.ts` 的 `getLiubiao196CityYields`、城市投影、征募与战斗结算、存档加载；`src/Liubiao196.tsx` 战报呈现。
 - **本轮实际测试（`npm test`，各项 PASS）：** `tests/liubiao196.test.ts` 的 `R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition`、`R-SCALE-001 monthly settlement credits city yields to its current faction, not a city or former owner`、`R-SCALE-001 accepts zero city and report population and rejects invalid population saves atomically`、`R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds`、`R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons`、`R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement`；`tests/liubiao196-ui.test.tsx` 的 `R-SCALE-001 battle report displays 1,000 soldiers as 1,000 persons without thousand-person conversion`。
 - **分类：** 已验证（部分）；整条仍未验证。既有 §7 R-SCALE 详细记录、公式边界和限制保持原文。当前运行再次证明列出的单测及 UI 测试通过；百分数字段全面精度/小数取整、城防工程精度及其他未列边界仍未验证。无确认缺口。
+
+### 修正循环 2：R-SCALE-001 最终定向修正（2026-12-03）
+
+本节 supersedes 修正循环 1 的当前覆盖声明。本轮仅修正 C-05、C-06、C-07、C-13、C-17、C-19、C-35、C-36、C-37；C-21/C-38 已独立通过，本轮不修改其测试或清单项。生产规则、存档版本和既有玩家流程均未改变。以下为测试断言与代码映射，不是 Developer 的独立核查结论。
+
+**精度口径（适用于下表每一项）：**规则要求中间至少六位小数、不得提前取整。乘除消费者当前使用 JS Number，保留中间值至下表指定取整点；这只是实现事实，不能据此声称任意六位精度已验证。各行测试仅证明所列输入/输出，未列小数/不可构造边界一律未验证。整数概率阈值没有小数中间值，不需 `/100` 或人数取整。下表的非 R-SCALE 测试只作已有证据引用，本轮不运行、不修改。
+
+| 百分数字段 / 公式与权威 | 运行换算、精度与取整 | 实际测试与边界结论 |
+|---|---|---|
+| 动员比例；`docs/rules/03_economy.md` §5、§10 用例 4–7 | 单城与全境征募均以人数 / 当时人口 × 100 累加；上限 20；`planLiubiao196Recruitment` 剩余容量为 `floor(人口 × 剩余百分点 / 100 + 1e-8)`（既有浮点误差补偿，不是新的规则）。比例不提前取整，招募人数为整数。 | `R-SCALE-001 recruitment percentages retain person units and reject requests above the 20 percent cap atomically` 覆盖单城人数单位及 20% 拒绝；`R-SCALE-001 all-city muster uses legal mobilization capacity and floors cavalry share endpoints and fractions` 经规划与真实 `recruit-muster`，覆盖人口 10,000、动员 19.5% 剩 50 人、19.93% 剩 7 人至 20%，以及非法超限整笔原子拒绝。 |
+| 月增长率与人口增量；`docs/rules/03_economy.md` §3、§10 用例 3 | 增长率为百分数值 `0.15 × 治安 / 100`；增量为结算前人口 × 增长率 / 100 后向下取整，只在结果处取整。 | `R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates` 覆盖 0.135%、人口 12,000 增 16，以及 0.15% 增 18。治安 0 无法由现存合法状态构造（民生下限、动员上限及荆州扣减后仍大于 0），该边界未验证，不以非法状态替代。 |
+| 攻防公式中的统率、训练度、城防；`docs/rules/04_military.md` §2、§7 | 统率 / 100、(训练度−50) / 100、城防 / 100 按公式各换算一次；战力与可调守军加成按规则向下取整，固定守军城防加成向下取整。 | `R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement` 经真实到达战斗覆盖规则示例的攻防与守城加成值。所有训练度输入/中间浮点边界未逐项覆盖，仍未验证。 |
+| 战斗伤亡率与兵种分摊；`docs/rules/04_military.md` §4、§7 | 规则百分数公式的 /100 在实现中已合并为 `0.05 + 0.4 × 对方战力/合计` 或 `0.3 + 0.6 × 对方战力/合计` 的内部归一化中间值（非持久化百分数字段）；`allocateBattleLosses` 为 `ceil(总兵力 × rate)`，不再次 /100，胜方受上限限制；兵种份额先 floor，再按步、骑、水补余数。JS Number 中间伤亡率不提前取整。 | `R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement` 证明规则例的 165、365、73 人结果。其他战力比值、各兵种余数竞争边界和完整中间精度未逐项构造，明确未验证。 |
+| 行军粮草局势修正；`docs/rules/03_economy.md` §6 | 基础兵力 × 路线天数后，荆州局势增加 10%，对应实现为基础需求 + 向上取整(基础需求 / 10)；不做提前取整基础人数。 | `campaign food requirements scale with route duration and Jingzhou tension` 覆盖真实路线天数与局势加成。无法由现有可达路线构造的分数基础需求边界未验证。 |
+| 召回损失；`docs/rules/04_military.md` §1.2、§4、§7 用例 16 | 总兵力 × 10 / 100 后向上取整，并受至少保留 1 人上限约束；兵种按比例向下取整后补余数。 | `召回 TC-1 用例16主体：1000兵撤军损失100/返900/粮草不退/出征移除/仅追加一条log` 与 `召回 TC-2 用例16单兵：1兵损失0、返还1人、粮草不退` 覆盖真实入口；`召回 TC-3 分摊余数：步兵11/骑兵10/水军9 → 损失3（步2骑1水0）→ 返9/9/9` 已有混合余数例，其他组合与任意中间精度仍未验证。 |
+| 骑兵份额；`docs/rules/00_scale.md` §2–§3、`docs/rules/03_economy.md` §5 | 份额是 0–100 的百分数值；规划时骑兵人数按总征募人数 × 份额 / 100 向下取整，步兵为余数；分享比例保留小数。`recruit-muster` 命令只接受整数步/骑人数分配，本身不接收份额。 | `R-SCALE-001 all-city muster uses legal mobilization capacity and floors cavalry share endpoints and fractions` 覆盖 0%、100%、33.3% 的 7 人输入向下取整为 2 骑 / 5 步，并以生成的整数分配执行实际命令；UI 数字输入配置步长为 5，非 5 倍数的玩家键盘输入边界未由 UI 测试覆盖。 |
+| 借兵资源比例；`docs/rules/05_diplomacy.md` §10 | 权威百分数值 25 经 / 100 后参与资源转移，向下取整并应用上限。 | `A-TC-10/AC-15 借兵转移：1000/3000→250/750，2500/5000→500/1000，双向守恒、不生成条约` 覆盖两个实际资源边界。 |
+| 健康属性修正；`docs/rules/08_character.md` §4、§8 用例 6 | `getLiubiao196EffectiveAttribute` 患病原属性 × 0.8、重病 × 0.5 后 floor；此处为规则指定倍率，不再额外 /100。 | `person age, health transitions, and effective attributes follow life rules` 覆盖患病 80→64、重病 81→40；其他组合未逐项覆盖。 |
+| NPC 月征募 2% / 局势 3%、临战增援 2%；`docs/rules/06_npc.md` §1–§2、§7 | `runMonthlyNpcStrategy` 使用 `floor(人口 × 0.02)` 或 `floor(人口 × 0.03)`；`reinforceNpcCampaignTargets` 使用 `floor(人口 × 0.02)`；常量为已归一化倍率，分别等价于 2/100、3/100，不再转换。容量另按剩余百分点 /100 floor。 | 有 `NPC recruitment and appointments never borrow officers from a different city` 等真实策略测试，但未验证 2%/3% 的精确数量与中间精度边界；保留未验证。 |
+| 随机事件 30% 抽取；`docs/rules/07_events.md` §3、§5 | `rollMonthlyRandomEvent` 以 `randomInt(100)` 结果小于 30 判定，采用 0–99 整数阈值而非浮点 /100 公式；事件权重比例是权重系数，不当作百分数字段。 | `monthly random events are deterministic, pause for a choice, and persist resolution` 覆盖真实抽取链，但未断言 29/30 边界，故概率边界未验证。 |
+| 健康转移概率（万分点，非百分数字段）；`docs/rules/08_character.md` §3 | `getLiubiao196HealthOutcome` 将 0–9999 整数与规则万分点阈值比较；不 /100，无浮点或人数取整。 | `person age, health transitions, and effective attributes follow life rules` 有 59/60 等边界；`monthly health checks each living person once in ID order after the daily and event RNG draws` 有实际月初入口。所有年龄/寿限阈值未逐项覆盖。 |
+| 生育 1% 与性别抽取；`docs/rules/08_character.md` §7–§8 | `settleLiubiao196MonthlyBirths` 以 0–9999 整数 `<100` 判定生育，`<5000` 决定性别；无 /100、无小数取整。子女属性平均值另 floor，非百分数字段。 | `monthly births draw eligible mothers in ID order and create deterministic children and relationships`; `advance-day integrates births after the monthly health step deterministically` 为已有入口证据；完整性别阈值边界未验证，不扩展本切片。 |
+
+**当前未验证边界摘要（逐项依据为上表对应消费者记录）：**
+
+- 月增长：治安为 0 的边界无法由现存合法状态构造，仍未验证；不得以非法状态测试替代。
+- 百分数精度：任意六位小数精度及上表未列的小数边界仍未验证；JS 中间值实现描述不构成验证，也不单独证明实现缺陷。
+- 战斗攻防：训练度输入及相关中间精度未逐项验证。
+- 战斗伤亡：其他战力比值、兵种余数竞争边界及完整中间精度未逐项验证。
+- 行军粮草：现有可达路线无法构造的分数基础需求边界未验证。
+- 召回：已测主体、单兵与一个混合分摊例以外的兵种组合，以及任意中间精度未验证。
+- 骑兵份额：规划器已测端点和 33.3% 小数份额；非 UI 步长倍数的玩家键盘输入边界未由 UI 测试覆盖。
+- NPC 征募/增援：月征募及临战增援的精确数量边界和中间精度未验证；资格或排序断言不等同精确数量断言。
+- 随机事件：30% 抽取阈值 29/30 两侧没有断言，概率边界未验证。
+- 健康：未逐项覆盖的健康转移概率、年龄/寿限阈值及其他健康属性组合仍未验证。
+- 生育：完整性别抽取阈值边界未验证。
+- 除上述从当前消费者记录得出的分类外，其他未列边界仍未验证；不另行推造边界。
+
+**不得误列为未验证的已有证据：**零人口合法值、非法存档拒绝且完整状态不变、支持迁移链、负资源/兵力拒绝、真实事件效果下界、零人口月界结算、零人口全境征募入口、城防写入边界及兵力以人为单位均由上文所列具名测试映射。尤其加载、迁移、玩家可见加载原子性及兵力单位证据见本节「存档加载 / UI 原子性」「迁移」「全境征募 UI」「兵力与资源负值」记录；它们不改变上述未验证边界，也不改变 `R-SCALE-001` 的“部分实现”状态。
+
+其他适用消费者核对：伤亡率、攻防倍率、固定守军城防项、健康倍率/概率、借兵资源比例、NPC 2%/3%、随机事件 30%、生育/性别抽取均已列。动员比例是持久化百分数字段；人口增长率是导出百分数值，骑兵分享是规划输入；训练度/统率/城防是有持久化与快照的数值属性，其倍率换算已列，不新增字段。伤亡率内部使用归一化中间系数，不重复 /100；健康 `0.8` / `0.5` 是规则明示倍率，事件权重和万分点阈值不误标为百分数字段。
+
+- **存档加载 / UI 原子性：** parser 检查保留于 `R-SCALE-001 accepts zero city and report population and rejects invalid population saves atomically`。完整应用测试 `R-SCALE-001 player-visible save loading rejects invalid city and report populations without replacing live state` 对城市 / 报告分别输入 -1、1.5、JSON `1e309`（解析为非有限值）；每次玩家可见读槽位 1 前保存槽位 2、失败反馈后保存槽位 3，反序列化对象深比较完整规范状态（含所有资源、人口、兵力、冷却、日志、通知、RNG 等），不是仅比较日期/城市文案。
+- **迁移：** `R-SCALE-001 preserves zero population and rejects invalid population after every supported save migration` 覆盖 v4–v28 各入口的合法零城市人口及迁移后负数/小数城市人口拒绝；v19–v28 字段存在时同样测试报告人口。v4–v18 无历史报告字段，既有迁移从城市刷新当前报告并保留零人口，不虚构历史报告输入；v28 当前存档另做往返检查。
+- **全境征兵 UI：** `R-SCALE-001 full-app muster entry shows zero capacity and keeps zero-population allocations unchanged` 经完整应用、读取合法零人口存档和玩家可见“颁布全境征兵令”入口，检查零上限、禁用滑块/确认、有限显示及无状态改变。
+- **兵力与资源负值：** `R-SCALE-001 negative troop and resource save values are rejected atomically on actual persisted fields` 覆盖实际城市守军、势力金粮存档字段和单城/全境征募负人数拒绝；真实 `launch-campaign` 命令写入的在途兵力/粮草存档值也验证负数整档拒绝。`Liubiao196Army` 的 `armies` 数组初始化为空，当前无新增/修改军队记录的命令写入路径（仅在势力移除时过滤），因此不虚构军队写入行为；其加载校验仍拒绝负兵力/粮草。
+- **实际事件写入下界（C-37）：** `R-SCALE-001 real random-event catalog effects clamp gold food and soldiers at and below zero` 遍历真实 `randomEventCatalog` 所有含金/粮/可调守军负效果的选项，直接使用原目录效果，以合法可解析状态分别构造数学结果 0 和 -1，通过 `resolve-random-event` 证明资源与三兵种始终非负、被减字段归零，结果整档可解析。未增加事件/效果数值、未修改产品规则。上述 persisted 拒绝测试与 `armies` 无写入路径说明保留。
+- **零人口月界：** `R-SCALE-001 zero population stays zero and all month-boundary output remains finite` 经真实 `advance-day` 从 196-01-31 到 196-02-01，断言零人口保持 0、所有数值字段有限，并以完整存档解析证明结算输出仍合法。
+
+**最终修正执行记录（2026-12-03）：**按授权使用 PowerShell `Start-Process` 各运行一次：`TEST_FILTER=R-SCALE-001` 的 `tsx.cmd tests/run-tests.ts` exit 0（17 项），`tsc.cmd --noEmit` exit 0（无诊断）。stdout/stderr/exit-code 证据位于 `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\`，分别为 `r-scale-final-focused`、`r-scale-final-typecheck` 的 `.stdout.txt` / `.stderr.txt` / `.exit-code.txt`。最终 `git --no-pager diff --check` 与 `r-scale-final-diff-check` 同名证据的退出码由交接报告给出。沿用最新全套 exit 1 的唯一既有 `21.10 B GEN-TC-2` CRLF/LF 失败记录，本轮不重跑全套、不修复该无关失败；未运行 npm/generator/build/E2E/install 或其他命令。无生产/UI 流程/schema/build config 改动，非 R-SCALE 范围保持。此记录仅为 Developer 执行结果，等待 Verifier 独立复核。
 
 #### `R-TIME-002` — 速度只影响实时推进频率
 - **权威：** `docs/rules/01_time.md` §3。
@@ -266,6 +355,38 @@ TC-1–TC-9 均有本轮运行的真实测试结果：最终重跑中，既有 T
 - **历史工件可访问性限制：** 上方引用的原始输出路径 `C:\Users\jine\.copilot\session-state\…\21-21-rule-coverage-audit\` 属另一用户目录，本会话环境不可访问，无法重新逐字节核验其哈希；其存在性由当时的审计记录陈述，本轮不冒充已复核。当前时点门禁工件在本会话 `/tmp/wb-verify-2123/`，供本次核对使用。
 - **E2E 计数口径：** 本轮完整 E2E（2026-11-28）为 **37 passed / 3 failed**，3 项失败均为 Jiangling 视口用例 `page.goto net::ERR_ABORTED`（Playwright 并发瞬态，与历史基线同类），非九条规则功能失败；历史审计时点的 35 passed 为其当时结果，两者不同时点不互相覆盖。
 - **结论不变：** 未发现可复现规则冲突，无确认缺口；九项保持"已验证（部分）/ 整条未验证"分类，九个 rule-map 状态继续 `待实现`。本轮不创建修复任务，不把"审计完成"写成"规则已实现"。
+
+### 2026-12-03 Verifier 复核结果（当前结论）
+
+本节只更新本次批准范围的当前复核结果；2026-11-25 审计及 2026-11-28 证据刷新中的 Simulator 参与/交接措辞仍为历史记录，未改写。以下区分 fresh run 与复用的既有 Verifier 工件；本 Developer 未运行任何命令。R-SCALE 清单、分类及 `R-SCALE-001` 的 `部分实现` 状态均保持不变。
+
+| 规则 / checklist | 逐条件与具名证据 | 当前核查结果 |
+|---|---|---|
+| `R-SCALE-001` C-13 | 聚焦命令 `TEST_FILTER=R-SCALE-001; & 'C:\Users\jine\Downloads\local-dev\Others\Sanguo_EU\node_modules\.bin\tsx.cmd' 'tests\run-tests.ts'` → exit 0，stdout 记录 17 项匹配测试通过。包括 `R-SCALE-001 accepts zero city and report population and rejects invalid population saves atomically`、`R-SCALE-001 player-visible save loading rejects invalid city and report populations without replacing live state`、`R-SCALE-001 preserves zero population and rejects invalid population after every supported save migration`、`R-SCALE-001 negative troop and resource save values are rejected atomically on actual persisted fields`、`R-SCALE-001 real random-event catalog effects clamp gold food and soldiers at and below zero`、`R-SCALE-001 zero population stays zero and all month-boundary output remains finite`、`R-SCALE-001 full-app muster entry shows zero capacity and keeps zero-population allocations unchanged`、城防范围及兵力单位测试。 | 复用 checklist C-13 的 Verifier 记录；退出码 `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-rscale.exit-code.txt`，stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-rscale.stdout.txt`（含具名 ✓ 结果），stderr `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-rscale.stderr.txt` 为空。R-SCALE 仍为部分实现；其它未验证边界维持原清单。 |
+| `R-TIME-002` C-14、C-16、C-35、C-17 | 仅依据 `rules/01_time.md` §3 和当前 live 路径：具名 E2E 覆盖开局 1×、暂停/1×/3× 可见档、旧 2× 控件/按键不可用及实际 1:3 日期推进频率。`live 3× matches 1× through monthly governor development and exposes only focus controls` 在 196-01-31→196-02-01 对两个完整 `Liubiao196State` 作相等比较（包含该 fixture 的土地及 `lastDevelopDate`）；ratio 测试只比较日期/频率。不得外推到所有状态或操作序列。 | 复用 fresh E2E 记录：既有直接 Playwright 定向运行 exit 0、7 passed，stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-e2e.stdout.txt`。R-TIME-002 覆盖为`部分实现`，不足以声称普遍全状态等价；§7 暂停、通知和对话框观察全部排除在本规则结论外。 |
+| `R-ECO-006` C-18 | `TEST_FILTER=development` → exit 0；`development boundaries allow exact cost and qualified governors; all focused rejections preserve complete state` 深比较精确费用成功与资源不足、太守资格/远程君主/行军资格拒绝后的完整状态；同一聚焦运行还覆盖封顶、冷却与具名 UI development tests。 | 复用 checklist C-18 Verifier 记录；既有运行工件：stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-development.stdout.txt`、exit code `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-development.exit-code.txt`。E2E 未作为 C-18 命令证据，亦不声称本次重跑。 |
+| `R-ECO-006` C-19 | Fresh direct focused runs：`TEST_FILTER=R-SCALE-001` → exit 0，城防实际命令范围测试通过；`TEST_FILTER=修筑城防 TC-` → exit 0，TC-3–TC-10 通过，含费用/封顶/冷却原子性、TC-5 工程冷却独立、TC-6 资格拒绝深比较不变状态、TC-8 存读档/易主冷却保持。 | 第二个聚焦运行的工件：exit `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-fortify-tc.exit-code.txt`（0），stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-fortify-tc.stdout.txt`（TC-1–TC-10 ✓），stderr `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-fortify-tc.stderr.txt` 为空。复用同一既有 7-passed UI/E2E 工件 `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-e2e.stdout.txt`：完整应用内政入口提交城防、存档/重载后冷却持续且按钮禁用；不将其外推为整条 R-ECO-006 完成。 |
+| `R-ECO-006` C-20 | Fresh `TEST_FILTER=monthly investment competition` → exit 0，`monthly investment competition is city-ID ordered and atomically skips later cities after inventory is consumed` 通过：反转城市数组后江陵仍先投资，襄阳库存耗尽后跳过且资源/等级/日期/log 不变。另复用既有 `TEST_FILTER=monthly automatic investments` exit 0 结果核对收入后、摘要及 NPC 战略前结算、合格太守、玩家位置独立与 RNG 比较；既有月度 governor E2E 同在 7-passed 运行中。 | fresh 聚焦运行工件：exit `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-investment-competition.exit-code.txt`（0），stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-investment-competition.stdout.txt`（含具名 ✓），stderr `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-investment-competition.stderr.txt` 为空；复用的自动投资运行工件：stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-monthly-auto.stdout.txt`、exit code `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-monthly-auto.exit-code.txt`。 |
+| `R-ECO-006` C-21 | 已有原子跳过测试覆盖空方向、缺太守、封顶、冷却；非玩家城市不投资测试通过；C-20 的竞争例覆盖城市 ID 顺序及后城因库存耗尽被跳过。 | 历史 Verifier 复核记录当时判为 gap。Developer fresh `TEST_FILTER=R-ECO-006 C-21` → exit 0：`R-ECO-006 C-21 skips ineligible incumbent governor atomically and completes settlement` 证明仍在任的重病太守被跳过，城市等级、冷却、发展日志、势力资源和 RNG 对比无差异且月结摘要完成；`R-ECO-006 C-21 skips unaffordable earlier city and invests in later affordable city` 以生成参数计算费用，证明 ID 较早但不可支付的城市原子跳过，后续可支付城市投资并完成摘要。无生产代码修复必要；两项实现证据待独立 Verifier 复核。 |
+| `R-ECO-006` C-22 | 复用 `TEST_FILTER=development` exit 0 的方向持久状态、太守更换保留、易主清方向并保留等级/冷却、v4–v21 迁移/v25 字段校验与往返证据；fresh `TEST_FILTER=v24 migration preserves all other data and resets each city focus to null` → exit 0，具名测试逐字段比较 v24 迁移结果与除方向清空外的完整当前状态。此前 development 运行工件：stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-development.stdout.txt`、exit code `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-development.exit-code.txt`。 | 历史 Verifier 复核记录当时判为 gap。Developer fresh `TEST_FILTER=R-ECO-006 C-22` → exit 0：`R-ECO-006 C-22 player-visible invalid focus load preserves complete live state` 从应用顶部“存档”菜单操作可见槽位读取，断言读档失败反馈，并深比较玩家分别保存到槽位 2/3 的完整规范状态快照；无效槽位仍保持无效。开发中首次聚焦运行因测试暂时嵌套、未注册而 exit 1（0 匹配）；修正注册位置后同一过滤器重跑 exit 0。该开发失败已修正，不是生产代码缺陷；C-22 实现证据待独立 Verifier 复核。 |
+| `R-ECO-006` C-23 | 完整应用 E2E：从 `/` 打开城市详情，以可见控件设置商业方向、核对太守提示/手动工程可见性、保存方向并检查月结；商业/农业与城防 E2E 也经玩家可见内政入口检查预览、执行、结算及冷却。另定向运行 `a still-appointed but ineligible governor keeps manual development unavailable while focus remains selectable`，通过完整 app 与可见控件覆盖在任但不合格太守的手动发展禁用、焦点仍可选择。 | 新定向 E2E 使用 repo `node_modules\.bin\playwright.cmd`，参数 `test --workers=1 --grep="a still-appointed but ineligible governor keeps manual development unavailable while focus remains selectable"`，exit 0；stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-c23-e2e-retry.stdout.txt`，stderr `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-c23-e2e-retry.stderr.txt` 为空，numeric exit `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-c23-e2e-retry.exit-code.txt` 为 0。既有完整应用 E2E 的 7 passed 工件 `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-e2e.stdout.txt` 作为其他具名场景的复用证据保留。孤立组件/处理函数不作为依据。 |
+| `R-ECO-006` C-24 | Fresh `TEST_FILTER=修筑城防 TC-` → exit 0，TC-5 证明工程冷却独立，TC-6 证明在任太守时手动商业/农业拒绝保持完整状态不变、合格驻城太守仍可修城防；复用 `TEST_FILTER=development` exit 0 的在任太守手动命令拒绝深比较及 `TEST_FILTER=monthly automatic investments` exit 0 的非玩家城市不投资测试。 | fresh 聚焦的 exit `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-fortify-tc.exit-code.txt`、stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-fortify-tc.stdout.txt`、stderr `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\r-scale-verifier-gate-verifier-fortify-tc.stderr.txt`；复用的 development 工件：stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-development.stdout.txt`、exit code `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-development.exit-code.txt`；复用的自动投资工件：stdout `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-monthly-auto.stdout.txt`、exit code `C:\Users\jine\.copilot\session-state\e2445de2-ef85-4409-b584-2aea5e6d7f0d\files\verifier-gate-monthly-auto.exit-code.txt`；分别核对完整状态拒绝断言，不将 UI 禁用替代模拟证据。 |
+| `R-ECO-006` C-25 | 汇总 C-18–C-24：商业/农业/城防命令、自动发展与完整应用 UI 切片有证据；在下方 Developer checkpoint 时 C-21/C-22 的 focused evidence 已补充、独立复核仍待；随后 C-21/C-22 独立通过的记录见本节末尾。 | `部分实现`是当前实现覆盖的准确状态，不能标`已实现`。C-17/C-25 的 Verifier findings 已按证据落实到 rule map；C-21/C-22 的独立通过不闭合整条 R-ECO-006，城市工程数值手写来源差异仍单独登记于 `tasks/18_document_numeric_sources.md` §2.4.10。 |
+
+#### §7 / `R-TIME-005` 暂停观察交接（文档记录；独立任务待批准）
+
+本交接对应**先前获批的时间复核** C-15、C-31–C-33；这些编号在该先前复核中指向暂停观察，不是本文件 R-SCALE 清单中的同号项目。本节仅记录待处理发现，不是 `R-TIME-002` §3 的验收，也不改变 `R-TIME-005` 映射状态。
+
+- 手动暂停后切换速度的既有 E2E 观察到时间重新推进；这可能与 `docs/rules/01_time.md` §7.3「此前手动暂停则保持暂停」冲突，仍未验证。
+- 通知测试中的通用 `pause:false` 事件仍进入阻断对话框并使日期停止；该测试不能证明真实“不暂停天下动态”不会阻断时间。此行为仍未验证，可能与 §7.1 冲突。
+- 对话框打开时暂停、关闭后恢复原速度及手动暂停状态的既有观察仍未验证；不得将其视为本任务的成功结论。
+- 是否存在规则/实现冲突、如何处理这些行为，均留待单独获批任务；本任务不授权任何代码或测试行为修改。不得把范围外观察或 E2E 失败计作通过。
+
+**当前执行边界与文档自检（截至 2026-12-03 Verifier 复核时点；该段为历史口径）：**当前范围记录中的活动 Simulator-only gate 已替换为 Verifier 复核结论；历史审计与证据刷新中的 Simulator 参与/交接内容保持不动。`R-SCALE-001` 仍为`部分实现`；R-TIME-002 与 R-ECO-006 均按实际覆盖为`部分实现`，其中 C-21、C-22 在该 Verifier 检查点保持 gap 并待复查。未改变 R-TIME-005 或其他规则映射状态。§7/R-TIME-005 handoff 独立保留未验证与可能规则冲突状态，等待另行批准，不属于 R-TIME-002 §3 结论。按 `docs/README.md` §2，自检确认本节仍是实现追踪/任务记录，不重新定义规则；按 §6，该检查点仅更新复核结果，没有触发规则、设计、内容或代码联动。既有工作流已指定 Verifier；未增添角色或修改政策。本 Developer 在该 Verifier 复核阶段未运行命令（历史口径）。Verifier 运行的四个 fresh 聚焦单元过滤器 `R-SCALE-001`、`monthly investment competition`、`v24 migration preserves all other data and resets each city focus to null`、`修筑城防 TC-` 均 exit 0；Orchestrator 捕获了精确命令回放工件，路径见本表，未将其误记为 Verifier 创建。既有 `development` 与 `monthly automatic investments` 结果复用自 `verifier-gate-development.*` / `verifier-gate-monthly-auto.*`（stdout 与 exit-code 路径已列入 C-18/C-20/C-21/C-22/C-24）。C-23 定向 E2E 已运行并通过（exit 0；工件见 C-23 行）；先前 7-passed E2E 组继续作为其他具名场景的复用证据，不代表该定向 E2E 或完整 E2E suite。该 Verifier 检查点未运行完整 E2E suite、typecheck、完整单元/UI suite 与 build。
+
+**Developer 2026-12-03 C-21/C-22 补充：**C-21/C-22 两项历史 gap 已提交 Developer 实现与 focused test evidence，清单状态为 `done`，等待独立 Verifier 逐项核查；不变更任何 Verifier 的 `gap` 结果，也不宣称整条 `R-ECO-006` 或 `21.21` 完成。C-01/C-02 断言未发现生产实现不匹配，因此没有源代码修复。C-21/C-22 命令、精确测试名、失败/修正说明与 exit code 见上表对应行及交接报告。独立 numeric-source limitation（`tasks/18_document_numeric_sources.md` §2.4.10）仍未解决并继续单独登记。
+
+**独立 Verifier 2026-12-03 后续记录（C-01–C-04）：**Verifier 独立将 C-01 至 C-04 标记为 `verified`。`TEST_FILTER=R-ECO-006 C-21 npx tsx tests/run-tests.ts` 退出码为 0，两个具名 C-21 测试均通过：不合格的在任太守跳过/对照测试并完成月度结算；以及较早城市因资金不足而跳过、随后较晚且可负担的城市成功投资。`TEST_FILTER=R-ECO-006 C-22 npx tsx tests/run-tests.ts` 退出码为 0，`R-ECO-006 C-22 player-visible invalid focus load preserves complete live state` 通过：完整应用的可见存档槽位读取入口报告读取失败；无效候选存档与当前状态快照在日期、刘表金钱和襄阳人口上不同；分别在操作前后通过玩家存档获得的完整规范状态快照彼此相等。此记录仅将上文较早 Developer 检查点中 C-21/C-22 的待复核状态更新为已独立通过；它不代表整条 `R-ECO-006` 或 `21.21` 已闭合。城防数值来源限制仍未解决，并继续单独登记于 `docs/tasks/18_document_numeric_sources.md` §2.4.10。
 
 ## 21.22 历史 E2E 失败核验记录（2026-11-28，Orchestrator 实测）
 

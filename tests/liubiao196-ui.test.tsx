@@ -126,6 +126,7 @@ test('shows stale city reports without exposing the current city state', () => {
       clear: () => storage.clear()
     }
   });
+
   try {
     const initial = createLiubiao196State(196);
     const outOfSight = {
@@ -153,6 +154,76 @@ test('shows stale city reports without exposing the current city state', () => {
     assert.match(cityPanel.textContent ?? '', new RegExp(report.population.toLocaleString()));
     assert.doesNotMatch(cityPanel.textContent ?? '', new RegExp(currentPopulation));
     assert.equal(within(cityPanel).queryByText('驻守人物'), null);
+  } finally {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  }
+});
+
+test('R-ECO-006 C-22 player-visible invalid focus load preserves complete live state', () => {
+  cleanup();
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  try {
+    const initialCandidate = createLiubiao196State(196);
+    const candidateState = {
+      ...initialCandidate,
+      date: { year: 196, month: 1, day: 2 },
+      factions: initialCandidate.factions.map((faction) => faction.id === 'liu-biao'
+        ? { ...faction, resources: { ...faction.resources, gold: faction.resources.gold + 100 } }
+        : faction),
+      cities: initialCandidate.cities.map((city) => city.id === 'xiangyang'
+        ? { ...city, population: city.population + 1000 }
+        : city)
+    };
+    const invalidSave = JSON.parse(serializeLiubiao196State(candidateState));
+    invalidSave.cities.find((city: { id: string }) => city.id === 'xiangyang').developmentFocus = 'invalid-focus';
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', JSON.stringify(invalidSave));
+    render(<Liubiao196 />);
+
+    fireEvent.click(screen.getByText('存档', { exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const beforeSnapshot = window.localStorage.getItem('sanguo-eu-liubiao196-slot-2');
+    assert.ok(beforeSnapshot, 'the player-visible save action captures the pre-load canonical state');
+    const candidateSnapshot = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-1')!);
+    const liveSnapshot = JSON.parse(beforeSnapshot);
+    assert.notDeepEqual(candidateSnapshot.date, liveSnapshot.date, 'the rejected candidate has a later valid date than the live state');
+    assert.notEqual(
+      candidateSnapshot.factions.find((faction: { id: string }) => faction.id === 'liu-biao').resources.gold,
+      liveSnapshot.factions.find((faction: { id: string }) => faction.id === 'liu-biao').resources.gold,
+      'the rejected candidate has different Liu Biao gold than the live state'
+    );
+    assert.notEqual(
+      candidateSnapshot.cities.find((city: { id: string }) => city.id === 'xiangyang').population,
+      liveSnapshot.cities.find((city: { id: string }) => city.id === 'xiangyang').population,
+      'the rejected candidate has different Xiangyang population than the live state'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    const failure = screen.getByText(/读取失败：/);
+    assert.match(failure.textContent ?? '', /读取失败：/);
+    assert.doesNotMatch(failure.textContent ?? '', /已读取槽位/);
+
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 3' }));
+    const afterSnapshot = window.localStorage.getItem('sanguo-eu-liubiao196-slot-3');
+    assert.ok(afterSnapshot, 'a separate player-visible save action captures the post-load live state');
+    assert.deepEqual(
+      JSON.parse(afterSnapshot),
+      JSON.parse(beforeSnapshot),
+      'the complete canonical player-save snapshots from separate slots are unchanged after rejecting invalid focus'
+    );
+    assert.equal(JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-1')!).cities
+      .find((city: { id: string }) => city.id === 'xiangyang').developmentFocus, 'invalid-focus', 'the rejected slot remains invalid and was not silently rewritten');
   } finally {
     cleanup();
     if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
@@ -1865,6 +1936,116 @@ test('zero-population city recruitment previews stay finite and disabled', () =>
     assert.doesNotMatch(recruitment.textContent ?? '', /NaN|Infinity/);
     assert.match(recruitment.textContent ?? '', /动员 0\.0% → 0\.0%/);
     assert.equal((within(recruitment).getByRole('button', { name: '确认征兵' }) as HTMLButtonElement).disabled, true);
+  } finally { restore(); }
+});
+
+test('R-SCALE-001 player-visible save loading rejects invalid city and report populations without replacing live state', () => {
+  cleanup();
+  const initial = createLiubiao196State(196);
+  const xiangyang = initial.cities.find((city) => city.id === 'xiangyang')!;
+  const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, initial);
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const cityMenu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+    fireEvent.click(within(cityMenu).getByRole('button', { name: '城市详情' }));
+    const details = screen.getByRole('dialog', { name: '襄阳城市详情' });
+    assert.match(details.textContent ?? '', new RegExp(`人口\\s*${xiangyang.population.toLocaleString()}`));
+
+    const invalidCases = [
+      { kind: 'city', value: -1 },
+      { kind: 'city', value: 1.5 },
+      { kind: 'city', value: 'non-finite' },
+      { kind: 'report', value: -1 },
+      { kind: 'report', value: 1.5 },
+      { kind: 'report', value: 'non-finite' }
+    ] as const;
+    for (const invalidCase of invalidCases) {
+      // Snapshot the complete live canonical state through the player's save path,
+      // independently of both the corrupt input slot and the after-load snapshot.
+      fireEvent.click(screen.getByText('存档'));
+      fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+      const beforeRaw = window.localStorage.getItem('sanguo-eu-liubiao196-slot-2');
+      assert.ok(beforeRaw);
+      const beforeLoad = deserializeLiubiao196State(beforeRaw);
+      const saved: any = JSON.parse(serializeLiubiao196State({
+        ...initial,
+        date: { year: 196, month: 3, day: 1 },
+        factions: initial.factions.map((faction) => faction.id === 'liu-biao'
+          ? { ...faction, resources: { ...faction.resources, gold: faction.resources.gold + 777 } } : faction),
+        cities: initial.cities.map((city) => city.id === 'xiangyang'
+          ? { ...city, population: 54321 } : city)
+      }));
+      const target = invalidCase.kind === 'city'
+        ? saved.cities.find((city: any) => city.id === 'xiangyang')
+        : saved.intelligenceReports.find((report: any) => report.cityId === 'xiangyang');
+      assert.ok(target, `${invalidCase.kind} population save fixture exists`);
+      target.population = invalidCase.value === 'non-finite' ? 54321 : invalidCase.value;
+      let raw = JSON.stringify(saved);
+      if (invalidCase.value === 'non-finite') {
+        const sectionStart = raw.indexOf(invalidCase.kind === 'city' ? '"cities":' : '"intelligenceReports":');
+        const populationPosition = raw.indexOf('"population":54321', sectionStart);
+        assert.ok(populationPosition >= sectionStart, `${invalidCase.kind} non-finite target found`);
+        raw = raw.slice(0, populationPosition) + raw.slice(populationPosition).replace('"population":54321', '"population":1e309');
+      }
+      window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', raw);
+      fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+      assert.match(screen.getByText(/读取失败：/).textContent ?? '', /读取失败：/);
+      assert.match(screen.getByText(/建安 196年/).textContent ?? '', /建安 196年 1月 1日/);
+      assert.match(screen.getByRole('dialog', { name: '襄阳城市详情' }).textContent ?? '',
+        new RegExp(`人口\\s*${xiangyang.population.toLocaleString()}`));
+      fireEvent.click(screen.getByRole('button', { name: '保存槽位 3' }));
+      const afterRaw = window.localStorage.getItem('sanguo-eu-liubiao196-slot-3');
+      assert.ok(afterRaw);
+      assert.deepEqual(deserializeLiubiao196State(afterRaw), beforeLoad,
+        `${invalidCase.kind} ${invalidCase.value}: failed player-visible load preserves the complete live state`);
+      fireEvent.click(screen.getByText('存档'));
+    }
+  } finally { restore(); }
+});
+
+test('R-SCALE-001 full-app muster entry shows zero capacity and keeps zero-population allocations unchanged', () => {
+  cleanup();
+  const initial = createLiubiao196State(81061);
+  const zeroPlayerCities: Liubiao196State = {
+    ...initial,
+    cities: initial.cities.map((city) => city.ownerFactionId === 'liu-biao' ? { ...city, population: 0 } : city),
+    intelligenceReports: initial.intelligenceReports.map((report) => report.cityId === 'xiangyang'
+      ? { ...report, population: 0 } : report)
+  };
+  const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, zeroPlayerCities);
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档'));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    const playerResources = zeroPlayerCities.factions.find((faction) => faction.id === 'liu-biao')!.resources;
+    const initialLog = zeroPlayerCities.log.at(-1)!;
+
+    fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+    const factionPanel = screen.getByRole('dialog', { name: '刘表势力详情' });
+    fireEvent.click(within(factionPanel).getByRole('button', { name: /颁布全境征兵令/ }));
+    const muster = screen.getByRole('dialog', { name: '全境征兵令' });
+    const cityOption = within(muster).getByRole('checkbox', { name: '将襄阳纳入征兵分配' }).closest('.muster-city-option') as HTMLElement;
+    const slider = within(cityOption).getByRole('slider', { name: '襄阳征兵人数' }) as HTMLInputElement;
+    assert.equal(slider.value, '0');
+    assert.equal(slider.max, '0');
+    assert.equal(slider.disabled, true);
+    assert.match(cityOption.textContent ?? '', /可征 20\.0%（0人）/);
+    assert.match(cityOption.textContent ?? '', /人口上限 0 人/);
+    assert.match(cityOption.textContent ?? '', /本城最多可征 0 人/);
+    assert.doesNotMatch(muster.textContent ?? '', /NaN|Infinity/);
+    const confirm = within(muster).getByRole('button', { name: '确认颁布征兵令' }) as HTMLButtonElement;
+    assert.equal(confirm.disabled, true);
+    fireEvent.click(within(muster).getByRole('checkbox', { name: '将襄阳纳入征兵分配' }));
+    fireEvent.click(confirm);
+    assert.equal(confirm.disabled, true);
+    assert.ok(screen.getByRole('dialog', { name: '全境征兵令' }));
+    assert.match(muster.textContent ?? '', /本次征兵人数为零/);
+    assert.ok(muster.textContent?.includes(`势力共用国库：黄金 ${playerResources.gold.toLocaleString()} · 粮草 ${playerResources.food.toLocaleString()}。步军每人各耗 1，马军每人各耗 3。`));
+    assert.equal(screen.getByLabelText('战报栏').querySelector('.log-ticker')?.textContent, initialLog);
+    assert.doesNotMatch(muster.textContent ?? '', /NaN|Infinity/);
   } finally { restore(); }
 });
 

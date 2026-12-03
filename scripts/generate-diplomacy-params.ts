@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const sourcePath = new URL('docs/rules/05_diplomacy.md', root);
 const outputPath = new URL('src/simulation/generated/diplomacyParams.ts', root);
+const canonicalNewline = '\r\n';
 
 // 21.10 切片 B / 大规格 §4：只覆盖 Six-proposal + 四项即时外交动作实际消费的规则数值。
 // 权威来源必须为 docs/rules/05_diplomacy.md 末尾的唯一机器可读表；不得用代码常量回退。
@@ -73,11 +74,16 @@ export function parseDiplomacyParameters(markdown: string): DiplomacyParameters 
 
 export function renderDiplomacyModule(parameters: DiplomacyParameters): string {
   const typeBody = diplomacyParameterKeys.map((key) => `${key}: number`).join('; ');
-  return `// Generated from docs/rules/05_diplomacy.md; do not edit by hand.\nexport type DiplomacyParameters = Readonly<{ ${typeBody} }>;\n\nexport const diplomacyParams: DiplomacyParameters = ${JSON.stringify(parameters, null, 2)};\n`;
+  return [
+    '// Generated from docs/rules/05_diplomacy.md; do not edit by hand.',
+    `export type DiplomacyParameters = Readonly<{ ${typeBody} }>;`,
+    '',
+    `export const diplomacyParams: DiplomacyParameters = ${JSON.stringify(parameters, null, 2).replace(/\n/g, canonicalNewline)};`,
+  ].join(canonicalNewline) + canonicalNewline;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const source = readFileSync(sourcePath, 'utf8');
   const parameters = parseDiplomacyParameters(source);
-  writeFileSync(outputPath, renderDiplomacyModule(parameters), 'utf8');
+  writeFileSync(outputPath, Buffer.from(renderDiplomacyModule(parameters), 'utf8'));
 }

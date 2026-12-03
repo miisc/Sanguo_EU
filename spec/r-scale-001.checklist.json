@@ -1,0 +1,493 @@
+{
+  "task": "R-SCALE-001",
+  "request": "仅处理 docs/tasks/21_remaining_gaps.md §3 的 21.21 第一项 R-SCALE-001：对齐权威尺度规则并逐项核验；月粮按增长后人口基础产出加当前农业等级；人口允许为 0，负值只能拒绝或钳制到 0；核验比例、精度、取整、资源归属、兵力人单位及城防范围；不得推进 R-TIME 或其他队列项。",
+  "spec": "spec/r-scale-001.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §2、§10 用例 12；spec/r-scale-001.md §5 AC 1",
+      "given": "使用已批准农业状态和权威参数",
+      "when": "执行月初结算",
+      "then": "人口为 12,000、土地等级 land=3、农业等级 2 时，月初增长后人口基础产出参与结算，月金收入为 15。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ monthly settlement test asserts growth-first population and gold 15."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §2、§10 用例 1；docs/rules/00_scale.md §5.1；spec/r-scale-001.md §5 AC 2",
+      "given": "人口取规则验收中列出的基础产出边界及人口示例",
+      "when": "计算基础产出及月初金粮",
+      "then": "基础产出分别为人口 999→0、9,999→9、10,000→10、12,000→12；不得改变农业参数或等级边界。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ boundary test asserts 999/9,999/10,000 floors and the 12,000 example."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §4–§5.1；docs/rules/03_economy.md §1–§2；spec/r-scale-001.md §5 AC 3",
+      "given": "城市在结算前已易主",
+      "when": "该城市完成月收入结算",
+      "then": "金粮只计入结算时 ownerFactionId 对应势力的共同库存，原势力库存不增加，且城市没有独立金粮库存。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 monthly settlement credits city yields to its current faction, not a city or former owner",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ settlement credits current owner only, with no city resource fields."
+    },
+    {
+      "id": "C-04",
+      "layer": "save",
+      "source": "docs/rules/00_scale.md §1、§5.5；docs/implementation/03_data_contract.md §2.1、§2.9；spec/r-scale-001.md §3 FR-2、§5 AC 4",
+      "given": "城市人口及情报报告人口均为零",
+      "when": "加载完整状态",
+      "then": "城市与情报报告人口为零的状态均成功解析。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 accepts zero city and report population and rejects invalid population saves atomically",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ zero city/report population serialize-loads and projections remain valid."
+    },
+    {
+      "id": "C-05",
+      "layer": "save",
+      "source": "docs/rules/00_scale.md §1、§5.5；docs/implementation/03_data_contract.md §2.1、§2.9；docs/implementation/01_architecture.md §2.3；spec/r-scale-001.md §3 FR-2、§5 AC 4、AC 11",
+      "given": "城市人口为负数，其他存档内容有效",
+      "when": "尝试加载存档",
+      "then": "城市人口为负值时，整份存档被拒绝，当前完整规范状态保持不变。",
+      "dependsOn": [],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx", "docs/tasks/21_remaining_gaps.md"],
+      "test": "tests/liubiao196-ui.test.tsx :: R-SCALE-001 player-visible save loading rejects invalid city and report populations without replacing live state",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ player-visible load rejects city -1 and full-state save snapshots remain equal."
+    },
+    {
+      "id": "C-06",
+      "layer": "save",
+      "source": "docs/rules/00_scale.md §1、§5.5；docs/implementation/03_data_contract.md §2.1、§2.9；spec/r-scale-001.md §3 FR-2、§5 AC 4",
+      "given": "城市人口为非整数或非有限值，其他存档内容有效",
+      "when": "尝试加载存档",
+      "then": "城市人口为非整数或非有限值时，整份存档被拒绝，当前完整规范状态保持不变，且人口值不被静默修复。",
+      "dependsOn": [],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx", "docs/tasks/21_remaining_gaps.md"],
+      "test": "tests/liubiao196-ui.test.tsx :: R-SCALE-001 player-visible save loading rejects invalid city and report populations without replacing live state",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ player-visible load rejects city fractional/non-finite values and preserves full state."
+    },
+    {
+      "id": "C-07",
+      "layer": "save",
+      "source": "docs/implementation/01_architecture.md §2.3、§3.1；docs/implementation/03_data_contract.md §5–§6；spec/r-scale-001.md §3 FR-2、§6",
+      "then": "人口尺度边界校验不引入无规则依据的存档版本或迁移；既有迁移链对合法零人口保持接受，并在迁移后执行完整状态校验。",
+      "dependsOn": [
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-35",
+        "C-36"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/tasks/21_remaining_gaps.md"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 preserves zero population and rejects invalid population after every supported save migration",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ migration test covers v4–v28 zero population and invalid post-migration rejection."
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §1、§5.5；docs/rules/07_events.md §4；docs/rules/03_economy.md §3；spec/r-scale-001.md §3 FR-2、§5 AC 5",
+      "given": "使用真实可产生人口负向效果的事件转换，输入使数学结果为负",
+      "when": "结算该转换",
+      "then": "结果被拒绝或限制为零，人口不为负，且不得设置高于零的人口下限。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ real negative population event clamps to zero."
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §1；docs/rules/03_economy.md §3；spec/r-scale-001.md §3 FR-2、§4、§5 AC 5",
+      "given": "人口转换的数学结果恰为零",
+      "when": "结算该转换",
+      "then": "零人口结果合法保留，后续转换不会使人口成为负数。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ event result exactly zero is retained."
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §1、§3；docs/rules/03_economy.md §5；spec/r-scale-001.md §3 FR-2、§4、§5 AC 6",
+      "given": "人口为零；逐一使用现有按人口作分母或由人口计算比例的可调用命令",
+      "when": "提交每个适用命令",
+      "then": "分别验证现有单城征募与全境征募这两种按人口计算动员比例的命令：零人口时均不得产生除零错误、NaN、Infinity 或非法状态；不合法操作明确拒绝并返回失败结果，不增加其他命令。",
+      "dependsOn": [
+        "C-04"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ single-city and all-city zero-population recruit commands reject."
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3、§5.6；docs/rules/03_economy.md §5；spec/r-scale-001.md §3 FR-2、§5 AC 10",
+      "then": "兵力命令输入与规范状态存储均以人为单位，不进行隐含倍率转换。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ command inputs/state count soldiers as persons, without a multiplier."
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §2、§5.5；docs/rules/03_economy.md §8；docs/rules/07_events.md §4–§5；spec/r-scale-001.md §3 FR-2、§4、§5 AC 10",
+      "then": "每一种现存城防写入路径的结果均为规则规定范围内的整数；超出两端的写入按适用规则限制或拒绝，不新增城防工程。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds; R-SCALE-001 actual fortification command keeps every written fort value an integer within zero and one hundred",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ event and fortification writes remain integer 0–100."
+    },
+    {
+      "id": "C-13",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3；docs/rules/03_economy.md §3、§5；spec/r-scale-001.md §3 FR-4、§5 AC 9",
+      "then": "逐项核验现存适用的百分数字段使用百分数值而非 0–1 比例；动员比例继续遵守经济规则限定的范围和小数精度。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/tasks/21_remaining_gaps.md", "docs/implementation/02_rule_map.md"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates; R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement; R-SCALE-001 all-city muster uses legal mobilization capacity and floors cavalry share endpoints and fractions",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; monthly/combat/muster tests pass; docs/tasks/21_remaining_gaps.md records field inventory and unverified boundaries."
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3；docs/rules/03_economy.md §3；spec/r-scale-001.md §3 FR-4、§5 AC 7、AC 9",
+      "then": "月人口增长率按百分数值参与公式，公式显式规定的百分数换算恰好执行一次，增长率不得被重复按 0–1 比例换算。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ growth test asserts 0.135% is converted once and yields +16."
+    },
+    {
+      "id": "C-15",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3；docs/rules/03_economy.md §3、§5；spec/r-scale-001.md §3 FR-4、§5 AC 7、AC 9",
+      "then": "实际月结算入口必须测试合法状态/输入下的常规边界：动员比例为 5 且无局势扣减时治安为 90、增长率为 0.135、人口 12,000 的增量为 16；治安为 100 时增长率为 0.15、人口 12,000 的增量为 18，结果符合规则公式和取整位置。仅当治安=0可由合法当前状态/输入产生时才要求实测该边界；若不可产生，核验记录必须明确标为未验证，不得以非法状态测试替代或记为通过。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ legal monthly inputs assert 0.135%/+16 and 0.15%/+18."
+    },
+    {
+      "id": "C-16",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3；docs/rules/04_military.md §2、§4；spec/r-scale-001.md §3 FR-4、§5 AC 9",
+      "then": "战斗伤亡率的真实战斗结算入口按规则百分数值计算，公式的换算、至少六位小数中间精度及伤亡取整位置均准确。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ actual battle settlement asserts the rule-example casualties."
+    },
+    {
+      "id": "C-17",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3；docs/rules/04_military.md §2、§4；spec/r-scale-001.md §3 FR-4、§5 AC 8–9",
+      "then": "每个可从实际规则及当前状态契约确认的其他现存百分比公式均记录其 /100 换算、中间精度和规定取整点；实际战斗、征募或月结算入口覆盖可验证的适用关键边界；无法访问或构造证据的边界/精度项明确记录为未验证，不得记为通过。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/tasks/21_remaining_gaps.md", "docs/implementation/02_rule_map.md"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement; R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates; R-SCALE-001 all-city muster uses legal mobilization capacity and floors cavalry share endpoints and fractions",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; docs/tasks/21_remaining_gaps.md lists consumers, conversions, rounding and unverified boundaries."
+    },
+    {
+      "id": "C-18",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3、§5.4；spec/r-scale-001.md §3 FR-4、§5 AC 8",
+      "given": "使用规则 round(...) 的真实生产计算边界",
+      "when": "输入规则验收所规定的 .5 边界值",
+      "then": "生产计算在舍入中点按 half-up 得出规则要求的结果；若不能直接注入该值，测试覆盖同一生产计算的真实边界而非孤立数学 helper。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ production public-order calculation tests 89.5 → 90."
+    },
+    {
+      "id": "C-19",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3；docs/rules/03_economy.md §5；spec/r-scale-001.md §3 FR-4、§5 AC 9",
+      "then": "征募实际入口上的动员比例换算、小数精度、上限校验及可征人数取整符合经济规则；超出规则上限的征募请求整体拒绝。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/tasks/21_remaining_gaps.md", "docs/implementation/02_rule_map.md"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 all-city muster uses legal mobilization capacity and floors cavalry share endpoints and fractions",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ all-city path tests 19.5%→50, 19.93%→7, cavalry share floors and atomic over-limit rejection."
+    },
+    {
+      "id": "C-20",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §3、§5.5；docs/rules/03_economy.md §1–§2、§5；docs/rules/04_military.md §1.1、§4；spec/r-scale-001.md §3 FR-5、§5 AC 11",
+      "given": "零人口命令拒绝或人口非法命令拒绝",
+      "when": "提交该命令",
+      "then": "规范状态深度不变，包括资源、人口、兵力、城防、冷却、日志、通知及该命令路径可触及的 RNG。",
+      "dependsOn": [
+        "C-05",
+        "C-10"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 zero-population recruitment commands reject atomically and troop counts remain persons",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ both zero-population command rejections compare serialized state unchanged."
+    },
+    {
+      "id": "C-21",
+      "layer": "ui",
+      "source": "spec/r-scale-001.md §4 UI 行为；docs/implementation/01_architecture.md §1.2、§2.3",
+      "then": "不新增界面、入口、文案体系或交互流程；若现有零人口城市 UI 展示或计算比例，其显示值有限且遵循现有呈现约定；若无该 UI 路径则记录不适用且不扩展 UI。",
+      "dependsOn": [
+        "C-04",
+        "C-10"
+      ],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "tests/liubiao196-ui.test.tsx :: R-SCALE-001 full-app muster entry shows zero capacity and keeps zero-population allocations unchanged",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ full-app player entry 全境征兵令 shows finite zero capacity, disables confirmation and preserves state."
+    },
+    {
+      "id": "C-23",
+      "layer": "doc",
+      "source": "docs/rules/00_scale.md §5.1；docs/rules/03_economy.md §2、§10；spec/r-scale-001.md §1、§3 FR-3、§6",
+      "then": "所需权威规则文字同步月粮农业项与既有验收示例，使其与增长后人口基础产出加当前农业等级一致；不改农业参数、等级边界、成本、冷却、生成器数据或秋收公式。",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "implementedIn": ["docs/rules/03_economy.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "docs/rules/03_economy.md §2, §10 case 2: monthly grain is population base + agriculture; 12,000/land 3/agriculture 2 yields gold 15, food 14."
+    },
+    {
+      "id": "C-24",
+      "layer": "doc",
+      "source": "docs/rules/07_events.md §4–§5；spec/r-scale-001.md §1、§3 FR-2、§6",
+      "then": "按已批准的人口边界裁定同步相关事件人口下限文字，使其允许零且不要求最低为一；不更改事件效果内容数值。",
+      "dependsOn": [
+        "C-08",
+        "C-09"
+      ],
+      "implementedIn": ["docs/rules/07_events.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "docs/rules/07_events.md §4 and §5 case 7: event population result is nonnegative; the example clamps 3,000−5,000 to 0."
+    },
+    {
+      "id": "C-25",
+      "layer": "doc",
+      "source": "docs/implementation/03_data_contract.md §2.1、§2.9；docs/implementation/01_architecture.md §2.3；spec/r-scale-001.md §1、§3 FR-2、§6",
+      "then": "城市人口与情报报告人口契约、加载拒绝语义及架构记录彼此一致：零合法；城市或报告人口为负数、非整数或非有限值时分别拒绝整份存档，完整当前状态不变；不静默修复或部分替换状态。",
+      "dependsOn": [
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-35",
+        "C-36"
+      ],
+      "implementedIn": ["docs/implementation/03_data_contract.md", "docs/implementation/01_architecture.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "docs/implementation/03_data_contract.md §2.1, §2.9 and docs/implementation/01_architecture.md §2.3: zero accepted; invalid population rejects whole save without replacement/repair."
+    },
+    {
+      "id": "C-26",
+      "layer": "doc",
+      "source": "docs/implementation/01_architecture.md §6；spec/r-scale-001.md §2 In scope、§6",
+      "then": "架构文档仅同步本切片已核验的运行链差异和实际实现落点，不将历史 core.ts / gameState.ts 当作当前实现或测试证据。",
+      "dependsOn": [],
+      "implementedIn": ["docs/implementation/01_architecture.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "docs/implementation/01_architecture.md §2.3, §3.1, §6.1: current load chain, v4–v28 migration/validation and partial R-SCALE status are documented."
+    },
+    {
+      "id": "C-27",
+      "layer": "doc",
+      "source": "docs/implementation/02_rule_map.md §0–§1；spec/r-scale-001.md §2 In scope、§5 AC 12、§6",
+      "then": "规则追踪映射记录 R-SCALE-001 本切片的逐项实现位置、准确可执行测试及通过/失败/未验证状态；未验证覆盖不得标为已实现。",
+      "dependsOn": [],
+      "implementedIn": ["docs/implementation/02_rule_map.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "docs/implementation/02_rule_map.md §1 R-SCALE-001: current code/test mapping and unverified limits are explicit; rule remains partial."
+    },
+    {
+      "id": "C-28",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md §3 21.21；spec/r-scale-001.md §2 In scope、§5 AC 12、§8",
+      "then": "只更新 21.21 中 R-SCALE-001 的本切片核验记录；保留未验证项及基线失败归因，不推进 R-TIME 或其他队列项。",
+      "dependsOn": [
+        "C-27"
+      ],
+      "implementedIn": ["docs/tasks/21_remaining_gaps.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "docs/tasks/21_remaining_gaps.md §3 21.21, “修正循环 2”: current R-SCALE evidence, remaining boundaries and unrelated baseline attribution are retained; no R-TIME advancement."
+    },
+    {
+      "id": "C-29",
+      "layer": "doc",
+      "source": "docs/README.md §6；.github/copilot-instructions.md §项目指引、§文档改动流程；spec/r-scale-001.md §2 In scope、§5 AC 12、§6",
+      "then": "按文档联动表同步本切片实际受影响的规则追踪、架构差异、数据契约与任务核验记录；设计文档仅在确有必要时作最小引用级同步，不复制公式。",
+      "dependsOn": [
+        "C-23",
+        "C-24",
+        "C-25",
+        "C-26",
+        "C-27",
+        "C-28"
+      ],
+      "implementedIn": ["docs/rules/03_economy.md", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md", "docs/implementation/03_data_contract.md", "docs/tasks/21_remaining_gaps.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "docs/rules/03_economy.md §10; docs/implementation/01_architecture.md §2.3/§6.1; 02_rule_map.md §1; 03_data_contract.md §2.1/§2.9; docs/tasks/21_remaining_gaps.md §3 21.21."
+    },
+    {
+      "id": "C-30",
+      "layer": "doc",
+      "source": "docs/rules/00_scale.md §5.1–§5.6；docs/implementation/02_rule_map.md §1；spec/r-scale-001.md §3 FR-1、§5 AC 12、§8",
+      "then": "§5.1–§5.6 每一项均有对应实现位置、准确测试名称或入口及通过/失败/未验证记录；无法访问或构造边界/精度证据的项目明确保持未验证并报告，不得记为通过，也不得宣称 R-SCALE-001 全项通过。",
+      "dependsOn": [
+        "C-27",
+        "C-28"
+      ],
+      "implementedIn": ["docs/implementation/02_rule_map.md", "docs/tasks/21_remaining_gaps.md"],
+      "test": "",
+      "status": "verified",
+      "evidence": "docs/implementation/02_rule_map.md §1 and docs/tasks/21_remaining_gaps.md §3 21.21: §5.1–§5.6 map tests and explicitly retain unverified cases."
+    },
+    {
+      "id": "C-31",
+      "layer": "ui",
+      "source": "docs/rules/00_scale.md §1、§3、§5.6；docs/rules/04_military.md §1.1、§2、§4；spec/r-scale-001.md §3 FR-2、§5 AC 10",
+      "then": "适用 UI 显示的兵力按人呈现，规则示例不发生千人倍率转换。",
+      "dependsOn": [
+        "C-11"
+      ],
+      "implementedIn": ["src/Liubiao196.tsx"],
+      "test": "tests/liubiao196-ui.test.tsx :: R-SCALE-001 battle report displays 1,000 soldiers as 1,000 persons without thousand-person conversion",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ full-app battle report displays 1,000 as “1,000 人”."
+    },
+    {
+      "id": "C-32",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §1、§3、§5.6；docs/rules/03_economy.md §5、§6；docs/rules/04_military.md §1–§4；spec/r-scale-001.md §3 FR-2、§5 AC 10",
+      "then": "适用结算按人计算兵力，规则示例不发生千人倍率转换。",
+      "dependsOn": [
+        "C-11"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 combat percentage rates produce the rule-example casualties through battle settlement",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ real battle settlement verifies troop counts in persons against rule-example casualties."
+    },
+    {
+      "id": "C-33",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §2、§10 用例 12；docs/rules/00_scale.md §5.1；spec/r-scale-001.md §3 FR-3、§5 AC 1",
+      "given": "使用已批准农业状态和权威参数",
+      "when": "执行月初结算",
+      "then": "人口为 12,000、土地等级 land=3、农业等级 2 时，月粮收入为 14（增长后人口基础产出加当前农业等级）；不得省略农业项或改动秋收公式。",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 monthly settlement applies the growth percentage once before population and yield updates",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ same monthly test explicitly asserts 12,000/land 3/agriculture 2 yields food 14."
+    },
+    {
+      "id": "C-34",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §1、§5.5；docs/rules/03_economy.md §3；spec/r-scale-001.md §3 FR-2、FR-5、§5 AC 11",
+      "given": "现存命令路径可产生人口越界结果",
+      "when": "提交会导致非法人口结果的命令",
+      "then": "命令被拒绝或按规则钳制到合法边界；拒绝时规范状态深度不变，包括资源、人口、兵力、城防、冷却、日志、通知及该路径可触及的 RNG。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 random-event population effects clamp to zero and city fort writes stay within bounds",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ illegal population outcome clamps to 0; accepted event writes preserve boundary."
+    },
+    {
+      "id": "C-35",
+      "layer": "save",
+      "source": "docs/rules/00_scale.md §1；docs/implementation/03_data_contract.md §2.9；docs/implementation/01_architecture.md §2.3；spec/r-scale-001.md §3 FR-2、§5 AC 4、AC 11",
+      "given": "情报报告人口为负数，其他存档内容有效",
+      "when": "尝试加载存档",
+      "then": "情报报告人口为负值时，整份存档被拒绝，当前完整规范状态保持不变。",
+      "dependsOn": [],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx", "docs/tasks/21_remaining_gaps.md"],
+      "test": "tests/liubiao196-ui.test.tsx :: R-SCALE-001 player-visible save loading rejects invalid city and report populations without replacing live state",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ player-visible load rejects report -1 and full-state snapshots remain equal."
+    },
+    {
+      "id": "C-36",
+      "layer": "save",
+      "source": "docs/rules/00_scale.md §1；docs/implementation/03_data_contract.md §2.9；docs/implementation/01_architecture.md §2.3；spec/r-scale-001.md §3 FR-2、§5 AC 4、AC 11",
+      "given": "情报报告人口为非整数或非有限值，其他存档内容有效",
+      "when": "尝试加载存档",
+      "then": "情报报告人口为非整数或非有限值时，整份存档被拒绝，当前完整规范状态保持不变，且报告人口不被静默修复。",
+      "dependsOn": [],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx", "docs/tasks/21_remaining_gaps.md"],
+      "test": "tests/liubiao196-ui.test.tsx :: R-SCALE-001 player-visible save loading rejects invalid city and report populations without replacing live state",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ player-visible load rejects report fractional/non-finite values without state replacement."
+    },
+    {
+      "id": "C-37",
+      "layer": "logic",
+      "source": "docs/rules/00_scale.md §2、§5.5",
+      "given": "通过实际存在且可写入/加载的路径提交负兵力或负资源值；若对应实体或路径实际不可写入，应记录该事实而不虚构行为。",
+      "when": "执行各适用的实际写入或加载路径",
+      "then": "负兵力及负资源按规则被拒绝或钳制为零；拒绝时状态不被部分修改。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/tasks/21_remaining_gaps.md"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 real random-event catalog effects clamp gold food and soldiers at and below zero; R-SCALE-001 negative troop and resource save values are rejected atomically on actual persisted fields",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ catalog event negative gold/food/troops clamp; persisted negative resources/garrisons reject; no Army write path documented."
+    },
+    {
+      "id": "C-38",
+      "layer": "logic",
+      "source": "spec/r-scale-001.md §4 数据/状态行为；docs/rules/00_scale.md §1、§5.3",
+      "given": "合法游戏状态包含人口为零的城市及规则允许的事件/状态。",
+      "when": "通过真实入口推进到月度边界并完成该月结算。",
+      "then": "零人口城市人口保持非负，结算产生的结果字段均为有限数值。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "tests/liubiao196.test.ts :: R-SCALE-001 zero population stays zero and all month-boundary output remains finite",
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-SCALE-001 npx tsx tests/run-tests.ts → exit 0; ✓ real advance-day month boundary keeps zero population and all numeric output finite."
+    }
+  ]
+}

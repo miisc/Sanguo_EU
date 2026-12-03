@@ -210,7 +210,7 @@ partial mapping set.
 
 ### 2.9 IntelligenceReport
 
-`intelligenceReports` 为顶层必需数组，元素结构为 `{ observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: 日期; source: 'own-city' | 'adjacent-city' | 'person-location' | 'scouted'; ownerFactionName: string; population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number }`。`source:'scouted'` 表示由主动谍报探听所得的真实当前数值（v24 新增，观察者为玩家势力、`observerPersonId` 为 `null`）。每条记录 MUST 恰有一个观察者 ID 非空，引用的观察者与城市 MUST 存在，观测日期 MUST 不晚于当前日期；同一观察者/城市组合 MUST 至多一条。人口 MUST 为非负整数，土地与守军 MUST 为非负整数，城防 MUST 为 `0..100` 的整数。`ownerFactionName` MUST 是观测时名称快照，不形成势力引用。报告 MUST NOT 记录隐藏资源、人物关系或敌方命令；己方城市来源 MUST 优先于相邻城市来源。
+`intelligenceReports` 为顶层必需数组，元素结构为 `{ observerFactionId: string | null; observerPersonId: string | null; cityId: string; observedDate: 日期; source: 'own-city' | 'adjacent-city' | 'person-location' | 'scouted'; ownerFactionName: string; population: number; land: number; fort: number; fixedGarrison: number; movableGarrison: number }`。`source:'scouted'` 表示由主动谍报探听所得的真实当前数值（v24 新增，观察者为玩家势力、`observerPersonId` 为 `null`）。每条记录 MUST 恰有一个观察者 ID 非空，引用的观察者与城市 MUST 存在，观测日期 MUST 不晚于当前日期；同一观察者/城市组合 MUST 至多一条。人口 MUST 为有限非负整数，0 MUST 合法；土地与守军 MUST 为非负整数，城防 MUST 为 `0..100` 的整数。人口不变量违反时 MUST 拒绝整份存档并保持当前规范状态不变，MUST NOT 静默修复报告值或部分替换状态。人口边界不新增存档字段、版本或迁移；既有迁移链保持人口值并在迁移后执行完整状态校验。`ownerFactionName` MUST 是观测时名称快照，不形成势力引用。报告 MUST NOT 记录隐藏资源、人物关系或敌方命令；己方城市来源 MUST 优先于相邻城市来源。
 
 - `18 -> 19` 迁移 MUST 为缺少情报字段的旧存档初始化空数组，再按迁移时当前视野写入当日真实观测；MUST NOT 推断迁移日期之前的历史视野。迁移后的存档仍须通过完整情报引用、日期、数值及唯一性校验。
 

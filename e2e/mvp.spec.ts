@@ -1299,11 +1299,12 @@ test('21.10 切片 B：赠礼即时结算，30 日冷却经读档持续', async 
   await expect(page.getByRole('dialog', { name: '张绣外交' }).getByRole('button', { name: '赠礼' })).toBeDisabled();
 });
 
-test('civic pacification is available in the internal command flow and persists its welfare change', async ({ page }) => {
+test('C-31 civic 安民 gold path persists welfare, cost, log and shared cooldown across save/load', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   const initial = createLiubiao196State(196);
   const gold = initial.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold;
+  const food = initial.factions.find((faction) => faction.id === 'liu-biao')!.resources.food;
   await page.goto('/');
   await page.getByRole('button', { name: '暂停' }).click();
   await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(initial));
@@ -1311,21 +1312,38 @@ test('civic pacification is available in the internal command flow and persists 
   await page.getByRole('button', { name: '读取槽位 1' }).click();
   const bar = page.getByRole('navigation', { name: '常驻指令栏' });
   await bar.getByRole('button', { name: '内政' }).click();
-  await page.getByRole('group', { name: '内政动作' }).getByRole('button', { name: '安抚民心' }).click();
+  await page.getByRole('group', { name: '内政动作' }).getByRole('button', { name: '安民' }).click();
   const picker = page.getByRole('dialog', { name: '内政指令' });
   await picker.getByRole('button', { name: '襄阳' }).click();
-  const form = page.getByRole('form', { name: '安抚民心表单' });
+  const form = page.getByRole('form', { name: '安民表单' });
   await expect(form).toContainText(`民生修正 0 → ${liubiao196CivicParams.pacifyIncrement}`);
   await expect(form).toContainText(`成本：金钱 ${liubiao196CivicParams.pacifyCostGold}`);
-  await expect(form.getByRole('button', { name: '确认安抚' })).toBeEnabled();
-  await form.getByRole('button', { name: '确认安抚' }).click();
-  await expect(page.locator('.log-ticker')).toContainText('安抚民心');
+  await expect(form).toContainText(`冷却剩余 0 日 · 本项冷却 ${liubiao196CivicParams.pacifyCooldownDays} 日`);
+  const goldRadio = form.getByLabel('金钱（gold）');
+  await expect(goldRadio).toBeChecked();
+  await form.getByLabel('粮草（food）').check();
+  await expect(form).toContainText(`成本：粮草 ${liubiao196CivicParams.pacifyFoodCost}`);
+  await goldRadio.check();
+  await expect(form.getByRole('button', { name: '确认安民' })).toBeEnabled();
+  await form.getByRole('button', { name: '确认安民' }).click();
+  await expect(page.locator('.log-ticker')).toContainText('安民（gold）');
   await page.getByRole('button', { name: '保存槽位 2' }).click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
   const city = saved.cities.find((item) => item.id === 'xiangyang')!;
   expect(city.welfare).toBe(liubiao196CivicParams.pacifyIncrement);
   expect(city.civicWorks.lastPacifyDate).toEqual(initial.date);
+  expect(Object.hasOwn(city.civicWorks, 'lastRelieveDate')).toBe(false);
   expect(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold)
     .toBe(gold - liubiao196CivicParams.pacifyCostGold);
+  expect(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.food).toBe(food);
   expect(saved.date).toEqual(initial.date);
+  await page.reload();
+  await page.getByRole('button', { name: '暂停' }).click();
+  await page.getByText('存档').click();
+  await page.getByRole('button', { name: '读取槽位 2' }).click();
+  await bar.getByRole('button', { name: '内政' }).click();
+  await page.getByRole('group', { name: '内政动作' }).getByRole('button', { name: '安民' }).click();
+  await picker.getByRole('button', { name: '襄阳' }).click();
+  await expect(form).toContainText(`冷却剩余 ${liubiao196CivicParams.pacifyCooldownDays} 日 · 本项冷却 ${liubiao196CivicParams.pacifyCooldownDays} 日`);
+  await expect(form.getByRole('button', { name: '确认安民' })).toBeDisabled();
 });

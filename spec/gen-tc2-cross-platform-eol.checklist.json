@@ -1,0 +1,168 @@
+{
+  "task": "21.10 B GEN-TC-2 cross-platform EOL correction",
+  "request": "「列出接下来需要完成的任务 / 请继续完成未完成的任务」（用户原话；Orchestrator 从剩余任务中优先选择当前唯一红灯 21.10 B GEN-TC-2：相同来源逐字节可重复生成）。",
+  "spec": "spec/gen-tc2-cross-platform-eol.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "tests/diplomacy-params.test.ts §21.10 B GEN-TC-2（第 16-21 行，尤其第 20 行）；spec/gen-tc2-cross-platform-eol.md §Source request",
+      "given": "未修复的当前工作树：生成器 canonicalNewline 为 CRLF，生成文件为 LF",
+      "when": "运行 TEST_FILTER=\"21.10 B GEN-TC-2\" npx tsx tests/run-tests.ts",
+      "then": "该定向运行以退出码 1 失败于第 20 行渲染字符串与读入文件全文的相等断言；差异仅为 '\\r\\n' 与 '\\n' 的行尾字节而非参数值；命令、退出码、关键输出以及生成器 1 处 CRLF 定义、文件 30 LF/0 CRLF 的字节事实已记录为本次证据，未运行的命令不得记为通过",
+      "dependsOn": [],
+      "implementedIn": [
+        "tests/diplomacy-params.test.ts:16-21（GEN-TC-2 未改断言，作为复现基准）"
+      ],
+      "test": "TEST_FILTER=\"21.10 B GEN-TC-2\" npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "开发者改动前真实运行记录（仅作修复前失败证据，不作通过证据）：TEST_FILTER=\"21.10 B GEN-TC-2\" npx tsx tests/run-tests.ts → EXIT_CODE=1，失败于 tests/diplomacy-params.test.ts:20 的 assert.equal，AssertionError: Expected values to be strictly equal，actual 为 CRLF 渲染串、expected 为 LF 文件全文，末行 Error: 1 test(s) failed；字节事实：生成器第 7 行曾为 CRLF 常量、渲染 30 CRLF/30 LF，生成文件与 git blob 均 1475 字节、30 LF/0 CR，replace 归一后等于文件、25 项参数一致。Verifier 独立复核（不写仓库）：npx tsx -e 以现行 LF 渲染再模拟旧 CRLF 输出 → oldCRLFequalsLFfile: false、crlfCR: 30、normalizedEquals: true，确认失败仅由行尾字节造成；修复后同命令 EXIT_CODE=0（见 C-08）。旧代码状态未重跑，前失败结论仅依据该运行记录。"
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "scripts/generate-diplomacy-params.ts:7、81-82、88；tests/diplomacy-params.test.ts:16-21；src/simulation/generated/diplomacyParams.ts；.github/authorization-scope.md §3 规范化 role/path 表",
+      "given": "C-01 的失败证据已保留",
+      "when": "对照生成器写出路径、生成文件字节与断言写法定位根因",
+      "then": "根因被明确记录为：生成器以 CRLF 渲染/写出而工作区与 Git blob 中该文件为 LF，GEN-TC-2 又用未归一化的全文字符串直接比较，两侧行尾必然不等；根因不涉及参数值或 parseDiplomacyParameters 校验；根目录 .gitattributes 不在 Developer 可写范围，src/simulation/generated/.gitattributes 在可写范围",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "scripts/generate-diplomacy-params.ts:7,75-83,85-89（根因定位）",
+        "tests/diplomacy-params.test.ts:16-21",
+        "src/simulation/generated/diplomacyParams.ts（字节事实）",
+        ".github/authorization-scope.md:23-38（权限边界）"
+      ],
+      "test": "TEST_FILTER=\"21.10 B GEN-TC-2\" npx tsx tests/run-tests.ts（C-01 复现命令，退出码 1）",
+      "status": "verified",
+      "evidence": "Verifier 复核根因：读文件确认 scripts/generate-diplomacy-params.ts:7 canonicalNewline 为 LF 常量，:81-82 的 join 与 JSON 缩进替换、:88 的 writeFileSync(Buffer.from(...)) 全链路输出 LF；改动前 C-01 记录显示原为 CRLF 常量且归一后与文件相等、25 参数一致，故根因仅为生成器写出 CRLF 与文件 LF 不一致、测试未归一化，不涉及参数值或 parseDiplomacyParameters 校验语义。权限核对：ls -la .gitattributes → No such file or directory（仓库根无该文件），git check-attr 显示目录级属性生效；.github/authorization-scope.md §3 中 Developer 可写 src/ 前缀、不可写仓库根，故 src/simulation/generated/.gitattributes 在范围内、根 .gitattributes 不在范围内。以上读取/命令 EXIT_CODE=0。"
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "scripts/generate-diplomacy-params.ts:7 §canonicalNewline、:75-83 §renderDiplomacyModule、:85-89 §CLI write path；spec/gen-tc2-cross-platform-eol.md §Scope / §Key decisions",
+      "given": "根因已定位且参数值不变",
+      "when": "把 canonicalNewline 改为 LF 并复核渲染与写出路径",
+      "then": "canonicalNewline 为 '\\n'；join、JSON 缩进替换、末尾换行与 writeFileSync(Buffer.from(...)) 全部只产出 LF 字节，renderDiplomacyModule 结果中无 '\\r' 字节；parseDiplomacyParameters 与 25 个参数值保持原样",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": [
+        "scripts/generate-diplomacy-params.ts:7（canonicalNewline 改为 '\\n'）",
+        "scripts/generate-diplomacy-params.ts:75-83,85-89（渲染与写出路径复核，未改动）"
+      ],
+      "test": "npx tsx -e \"...renderDiplomacyModule 字节扫描与参数断言...\"（定向只读校验）",
+      "status": "verified",
+      "evidence": "grep -n canonicalNewline scripts/generate-diplomacy-params.ts → 7: LF 常量定义；81: JSON.stringify(parameters, null, 2) 的换行替换使用 canonicalNewline；82: join(canonicalNewline) + canonicalNewline；88: writeFileSync(outputPath, Buffer.from(...))。npx tsx -e 实测 renderDiplomacyModule(parseDiplomacyParameters(权威源))：CR 0、LF 30、1475 字节，与工作区生成文件逐字节相等；diplomacyParameterKeys 25 项，proposalDays=31、breakCooldownDays=30；parseDiplomacyParameters 函数体未改。EXIT_CODE=0。"
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": ".github/authorization-scope.md §2 可写范围、§3 规范化 role/path 表（Developer 可写 src/，不可写仓库根）；spec/gen-tc2-cross-platform-eol.md §Key decisions；scripts/generate-diplomacy-params.ts:85-89 §CLI write path",
+      "given": "Windows 环境 core.autocrlf=true 且仓库无根 .gitattributes",
+      "when": "在 src/simulation/generated/.gitattributes 中为 diplomacyParams.ts 声明 text eol=lf",
+      "then": "该文件含 `diplomacyParams.ts text eol=lf` 且仅针对 diplomacyParams.ts 固定行尾；Windows/Unix 检出均为 LF，与生成器写出一致；路径以 src/ 为前缀落在 Developer 可写范围，未创建或修改仓库根 .gitattributes，未对 domesticDevelopmentParams.ts 或无关文件新增行尾规则，未改全局 Git 设置",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": [
+        "src/simulation/generated/.gitattributes（新建，内容 diplomacyParams.ts text eol=lf）"
+      ],
+      "test": "git check-attr text eol -- src/simulation/generated/diplomacyParams.ts src/simulation/generated/domesticDevelopmentParams.ts",
+      "status": "verified",
+      "evidence": "node -e 扫描 src/simulation/generated/.gitattributes → 31 字节、CR 0、LF 1、内容为 diplomacyParams.ts text eol=lf 加末尾换行，仅此一条规则、仅针对 diplomacyParams.ts。git check-attr text eol -- src/simulation/generated/diplomacyParams.ts src/simulation/generated/domesticDevelopmentParams.ts → 前者 text: set / eol: lf，后者 text: unspecified / eol: unspecified，EXIT_CODE=0。ls -la .gitattributes → No such file or directory，仓库根未创建/未修改；路径以 src/ 为前缀处于 Developer 可写范围，core.autocrlf 保持 true、未改全局 Git 设置。"
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "tests/diplomacy-params.test.ts:16-21 §21.10 B GEN-TC-2；scripts/generate-diplomacy-params.ts §CLI write path；src/simulation/generated/diplomacyParams.ts",
+      "given": "生成器已写 LF 且 Git 检出按 eol=lf 固定",
+      "when": "从权威源重复生成并与工作区/检出的生成文件逐字节比较",
+      "then": "两次生成结果彼此相同且与 src/simulation/generated/diplomacyParams.ts 逐字节相同；该文件只含 LF 字节、不含 '\\r'；重复生成后工作区无额外字节差异，无参数值或内容漂移",
+      "dependsOn": [
+        "C-03",
+        "C-04"
+      ],
+      "implementedIn": [
+        "src/simulation/generated/diplomacyParams.ts（连续两次生成后逐字节校验，内容未变）"
+      ],
+      "test": "npx tsx scripts/generate-diplomacy-params.ts（连续两次）+ node -e 字节/sha256 对比",
+      "status": "verified",
+      "evidence": "按 Verifier 权限不写 src/，故用 npx tsx -e 直接调用生成器导出函数 renderDiplomacyModule(parseDiplomacyParameters(权威源)) 重复生成两次，结果写入 /tmp/gen-tc2-XXXXXX 的 first.ts 与 second.ts，并复制工作区生成文件为 workspace.ts（只读仓库）。sha256sum 三者同为 c4be13a04b41e250d7b0876f7bed20c7e0339a814b7af384f7d6ba25ac1a9edd；cmp -s first==second: true、first==workspace: true；三者均 1475 字节、LF 30、CR 0。git status --short 中生成文件无改动；组合命令 EXIT_CODE=0，临时目录已清理。CLI 写路径由 C-03 的 writeFileSync(Buffer.from(...)) 核对为只写 LF。"
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "tests/diplomacy-params.test.ts:16-21 §21.10 B GEN-TC-2、:11-14 §GEN-TC-1、:23-53 §GEN-TC-3/4/5；spec/gen-tc2-cross-platform-eol.md §Out of scope",
+      "given": "修复前后均审查同一测试文件",
+      "when": "检查 GEN-TC-2 及 GEN-TC-1/3/4/5 的断言文本",
+      "then": "第 19-20 行仍为 assert.equal(first, second) 与 assert.equal(first, readFileSync(..., 'utf8')) 的未归一化全文/逐字节相等断言；未引入 .replace(/\\r?\\n/g, '\\n')、trim、逐行比较或任何忽略行尾的放宽；其余 GEN-TC 断言未被删改，也未为凑覆盖新增测试",
+      "dependsOn": [],
+      "implementedIn": [
+        "tests/diplomacy-params.test.ts:11-53（仅审查，未改动）"
+      ],
+      "test": "git diff -- tests/diplomacy-params.test.ts（输出为空）+ node -e 断言原文与放宽模式扫描",
+      "status": "verified",
+      "evidence": "node -e 扫描 tests/diplomacy-params.test.ts：第 19 行为 assert.equal(first, second);，第 20 行为 assert.equal(first, readFileSync(new URL(..., import.meta.url), utf8)); 的未归一化全文/逐字节断言；16-21 行 GEN-TC-2 块不含行尾归一化 replace、trim、split 逐行比较或 normalize；test( 共 5 个（GEN-TC-1..5），文件 CR 0；git diff -- tests/diplomacy-params.test.ts 输出为空。EXIT_CODE=0。断言未被放宽，未新增测试。"
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "docs/implementation/01_architecture.md §6.3「21.10 切片 B 追加」段（约第 339 行）；docs/implementation/02_rule_map.md「21.10 切片 B 赠礼/断交差异登记」段（约第 110 行）；docs/README.md §6 变更联动；spec/gen-tc2-cross-platform-eol.md §Scope",
+      "given": "生成产物与行尾契约由 CRLF 改为 LF",
+      "when": "核对实现层中描述 diplomacyParams.ts 生成产物/行尾契约的陈述",
+      "then": "凡作为现行口径描述该契约的陈述均写为 LF（生成器写出与 Git 检出双端固定），不得仍宣称 CRLF；若相关陈述位于明确标注「历史口径保留不改」的历史段落，则保留原文并在清单证据中记录该判定；docs/rules/ 及参数数值、玩法描述均未被改动",
+      "dependsOn": [
+        "C-03",
+        "C-04"
+      ],
+      "implementedIn": [
+        "docs/implementation/02_rule_map.md:110（21.10 切片 B 现行口径段：CRLF 改为 LF + 双端固定说明）",
+        "docs/implementation/01_architecture.md:339（判定为历史口径保留不改，原文未动）"
+      ],
+      "status": "verified",
+      "evidence": "直接阅读逐段判定：docs/implementation/01_architecture.md:339 标题为 21.10 切片 B 追加（2026-11-29，历史口径保留不改），其中显式 CRLF 字节表示属明确标注的历史口径，按规格保留原文；git diff --stat -- docs/implementation/01_architecture.md 输出为空。docs/implementation/02_rule_map.md:110 标题为 21.10 切片 B 赠礼/断交差异登记（2026-11-29，追加不覆盖历史行），未标历史保留、属现行口径，已改为生成器渲染与写入使用 LF 字节表示且 .gitattributes 声明 text eol=lf、Windows/Unix 检出均为 LF 并保持逐字节一致；该行其余赠礼/断交数值与玩法文字未动，文件 diff 中另有既有 R-TIME-005 改动，与本任务无关。docs/README.md §6 联动表中行尾契约不属于规则/数值/字段/命令/界面/状态/验证流程变更，无需追加联动文档；git status 显示 docs/rules/ 与 docs/tasks/21_remaining_gaps.md（既有未提交改动）未被本任务改动。"
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md §验证：少而准、§命令；tests/diplomacy-params.test.ts §21.10 B GEN-TC-1..5；spec/gen-tc2-cross-platform-eol.md §Scope",
+      "given": "C-05、C-06 已满足且只使用直接入口（不经 npm pretest 重写产物）",
+      "when": "运行 TEST_FILTER=\"21.10 B GEN-TC-\" npx tsx tests/run-tests.ts",
+      "then": "退出码 0，GEN-TC-1 至 GEN-TC-5 全部通过；断言强度保持 C-06 所述不变；未新增仅为凑覆盖的测试",
+      "dependsOn": [
+        "C-05",
+        "C-06"
+      ],
+      "implementedIn": [
+        "tests/diplomacy-params.test.ts:11-53（GEN-TC-1..5 断言未改）"
+      ],
+      "test": "TEST_FILTER=\"21.10 B GEN-TC-\" npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"21.10 B GEN-TC-\" npx tsx tests/run-tests.ts → EXIT_CODE=0；输出五行全部通过：✓ 21.10 B GEN-TC-1、✓ GEN-TC-2、✓ GEN-TC-3、✓ GEN-TC-4、✓ GEN-TC-5。断言文本与 C-06 记录一致，未新增测试；未触发 npm 生命周期。"
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md §验证：少而准、§命令、§规格文档写作规则；.github/authorization-scope.md §2、§3；spec/gen-tc2-cross-platform-eol.md §Out of scope / §Key decisions",
+      "given": "定向门禁已通过",
+      "when": "各运行一次 npx tsc --noEmit 与 npx tsx tests/run-tests.ts，并核对 git status / git diff 范围",
+      "then": "两条命令退出码均为 0，完整套件不再因 GEN-TC-2 失败；变更仅限生成器、src/simulation/generated/.gitattributes、（必要时）生成文件行尾刷新、生效的实现文档条目与本次两个 spec 文件及清单字段；docs/rules/、玩法/UI/存档、另一个生成器、依赖清单与仓库根配置均未被改动；与本任务无关的失败只记为既有问题；不宣称 21.10 整条完成",
+      "dependsOn": [
+        "C-07",
+        "C-08"
+      ],
+      "implementedIn": [
+        "scripts/generate-diplomacy-params.ts:7",
+        "src/simulation/generated/.gitattributes",
+        "docs/implementation/02_rule_map.md:110",
+        "spec/gen-tc2-cross-platform-eol.checklist.json（C-01..C-09 实现字段与证据）"
+      ],
+      "test": "npx tsc --noEmit；npx tsx tests/run-tests.ts；npx tsx tests/agent-contract.test.ts",
+      "status": "verified",
+      "evidence": "npx tsc --noEmit → EXIT_CODE=0；npx tsx tests/run-tests.ts 完整套件 → EXIT_CODE=0（输出末行 EXIT_CODE=0，无失败项；GEN-TC-2 通过）；定向运行见 C-08。git status --short 核对：本任务相关仅 scripts/generate-diplomacy-params.ts、src/simulation/generated/.gitattributes、docs/implementation/02_rule_map.md:110 与 spec/gen-tc2-cross-platform-eol.checklist.json；生成文件、scripts/generate-domestic-development-params.ts 及其产物、package.json/package-lock.json、仓库根 .gitattributes、docs/rules/ 均无本任务改动。既有未提交改动（docs/tasks/21_remaining_gaps.md、e2e/phase0.spec.ts、src/Liubiao196.tsx、src/simulation/liubiao196.ts、tests/liubiao196-ui.test.tsx、tests/liubiao196.test.ts、spec/r-time-005-pause-resume.*、spec/gen-tc2-cross-platform-eol.md）保持原样；无既有无关失败。未运行 npm build/e2e（未改 UI 流程/存档/构建配置），不宣称 21.10 整条完成。"
+    }
+  ]
+}

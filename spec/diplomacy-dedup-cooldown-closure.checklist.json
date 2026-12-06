@@ -1,0 +1,486 @@
+{
+  "task": "外交去重与重复发起收口：撤回同类提议写 30 日冷却",
+  "request": "用户先问「21.10 外交结算 是什么，解释一下」，Orchestrator 解释后给出四个剩余方向，用户明确选择「去重/重复发起收口」。",
+  "spec": "spec/diplomacy-dedup-cooldown-closure.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §1:15；src/simulation/liubiao196.ts:4380-4381、4838-4839；tests/liubiao196.test.ts 21.07 TC-5 / A-TC-8",
+      "given": "双方已存在同类永久条约（peace / alliance / marriage）",
+      "when": "玩家君主提交同类 propose-diplomacy，或调用 getLiubiao196ProposalPreview",
+      "then": "既有 4380-4381 与 4838-4839 判据仍在发起阶段原子拒绝且状态深度不变，预览给出「双方已有同类生效条约」；21.07 TC-5 / A-TC-8 断言逐条保留，相关分支未被重写（verify-only）",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4380-4381",
+        "src/simulation/liubiao196.ts:4838-4839"
+      ],
+      "test": "tests/liubiao196.test.ts 21.07 TC-5 / A-TC-8（既有断言保留，verify-only）",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:4380-4381、4838-4839 与 HEAD diff 无差异，既有同类永久条约原子拒绝未重写；tests/liubiao196.test.ts 21.07 TC-5 / A-TC-8 断言保留，TEST_FILTER='21.07 TC-5' npx tsx tests/run-tests.ts exit 0，输出 ✓ 21.07 TC-5 同类去重与不同类共存。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §1:15；src/simulation/liubiao196.ts:4382、4840；tests/liubiao196.test.ts 21.07 TC-5 / A-TC-8",
+      "given": "双方已有同类 pending 提议",
+      "when": "玩家君主再次提交同类 propose-diplomacy，或调用只读预览",
+      "then": "既有 4382 / 4840 判据仍原子拒绝，预览给出「已有同类待回应提议」；21.07 TC-5 与 A-TC-8 断言保留，未新增第二套去重逻辑（verify-only）",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4382",
+        "src/simulation/liubiao196.ts:4840"
+      ],
+      "test": "tests/liubiao196.test.ts 21.07 TC-5 / A-TC-8（既有断言保留，verify-only）",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:4382、4840 与 HEAD diff 无差异，既有 pending 去重未重写；21.07 TC-5 / A-TC-8 断言保留，TEST_FILTER='21.07 TC-5' npx tsx tests/run-tests.ts exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §1:15、§7:69；src/simulation/liubiao196.ts:4384、4841；tests/liubiao196.test.ts 21.09 TC-3",
+      "given": "双方已有未到期停战（含反向势力对）",
+      "when": "提交 truce 提议或调用只读预览",
+      "then": "hasActiveTruce 判据仍在发起阶段拒绝且状态深度不变，预览给出「已有未到期停战」；21.09 TC-3 断言保留，未重写停战去重（verify-only）",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4384",
+        "src/simulation/liubiao196.ts:4841"
+      ],
+      "test": "tests/liubiao196.test.ts 21.09 TC-3（既有断言保留，verify-only）",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:4384、4841 与 HEAD diff 无差异，hasActiveTruce 去重未重写；TEST_FILTER='21.09 TC-3' npx tsx tests/run-tests.ts exit 0，输出 ✓ 21.09 TC-3 发起去重：未到期停战/反向势力对/pending 均拒绝且状态深度不变，预览同步禁用。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §11:116；src/simulation/liubiao196.ts:712-726；tests/liubiao196.test.ts B-TC-5",
+      "given": "同一势力对 30 日内已有 break-treaty 冷却，treatyKinds 含被解除类型",
+      "when": "提交 peace / alliance / marriage 提议或调用只读预览",
+      "then": "既有 treatyKinds 冻结仍只拦截被解除类型，其它提议与动作不受影响；B-TC-5 断言保留，源码未重写该分支（verify-only）",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:712-726"
+      ],
+      "test": "tests/liubiao196.test.ts B-TC-5（既有断言保留，verify-only）",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:712-726 与 HEAD diff 无差异，断交 treatyKinds 冻结未重写；TEST_FILTER=B-TC-5 npx tsx tests/run-tests.ts exit 0，输出 ✓ B-TC-5/AC-6 断交无条约拒绝；30 日内冻结被解除类型提议而赠礼不受影响。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §8:78、§9:93、§10:105；src/simulation/liubiao196.ts:3248-3250、697-711；tests/liubiao196.test.ts A-TC-13 / A-TC-14 / B-TC-1 / B-TC-4",
+      "given": "赠礼成功、断交成功、劝降被拒、借兵成功或被拒的既有结果日",
+      "when": "核查既有冷却写入路径",
+      "then": "既有冷却写入仍以结果日为 lastUsedDate、按势力对+动作规范化排序；A-TC-13 / A-TC-14 / B-TC-1 / B-TC-4 断言保留，本任务不重写或扩大这些写入（verify-only）",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3248-3250",
+        "src/simulation/liubiao196.ts:4335",
+        "src/simulation/liubiao196.ts:4367"
+      ],
+      "test": "tests/liubiao196.test.ts A-TC-13 / A-TC-14 / B-TC-1 / B-TC-4（既有断言保留，verify-only）",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:3248-3250、4335、4367、697-711 与 HEAD diff 无差异，既有结果日冷却写入未重写；TEST_FILTER=A-TC-13 / A-TC-14 npx tsx tests/run-tests.ts 均 exit 0，分别输出 ✓ A-TC-13/AC-7+AC-17 冷却跨档…、✓ A-TC-14/AC-17 借兵成功冷却…。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §9:93；spec/submission-aid-diplomacy-21-08-10.md D1；src/simulation/liubiao196.ts:4391、4405-4410、697-711",
+      "given": "liu-biao 向 zhang-xiu 的 pending submission，无 submission 冷却，当前日期 D",
+      "when": "玩家君主撤回该提议",
+      "then": "提议 status 变为 withdrawn；diplomacyCooldowns 恰新增或更新一条规范化势力对、action='submission'、treatyKinds=[]、lastUsedDate=D 的记录，截止日为 D+30；冷却写入本身不产生通知",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4405-4422"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-01",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:4405-4422 仅 submission 走 upsertDiplomacyCooldown(state, from, to, action)，treatyKinds 默认 []、lastUsedDate=state.date、双向规范化；tests/liubiao196.test.ts:9633-9662 DIP-WD-01 断言 status/记录字段/截止日 196-01-31/剩余30/log+1/单条 pause 通知/其余状态深度不变；TEST_FILTER=DIP-WD npx tsx tests/run-tests.ts exit 0，输出 ✓ DIP-WD-01 …。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §10:105；spec/submission-aid-diplomacy-21-08-10.md D1；src/simulation/liubiao196.ts:3248-3250、4405-4410",
+      "given": "liu-biao 向已有盟约的 huang-zu 的 pending aid，无 aid 冷却，当前日期 D",
+      "when": "玩家君主撤回该提议",
+      "then": "提议 status 变为 withdrawn；diplomacyCooldowns 恰新增或更新一条规范化势力对、action='aid'、treatyKinds=[]、lastUsedDate=D 的记录，截止日为 D+30；不改写既有借兵成功/拒绝冷却",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4405-4422"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-02",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:4405-4422 仅 aid 走同一 upsert；tests/liubiao196.test.ts:9664-9681 DIP-WD-02 断言反向势力对规范化为 huang-zu<liu-biao、action=aid、treatyKinds=[]、lastUsedDate=base.date、剩余30、单条撤回通知，既有借兵冷却写入逻辑 3248-3250 未改；TEST_FILTER=DIP-WD exit 0，输出 ✓ DIP-WD-02 …。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §9:93、§10:105；src/simulation/liubiao196.ts:663-727、4391、4847；spec/diplomacy-dedup-cooldown-closure.md Key decisions 1/3",
+      "given": "撤回写入、重发提交与只读预览三个入口",
+      "when": "比较三者使用的冷却判据与剩余天数来源",
+      "then": "撤回写入使用既有 upsertDiplomacyCooldown 的 state.date，重发与预览都调用 diplomacyCooldownBlock 并从 getLiubiao196DiplomacyCooldownRemaining 派生；不存在第二套字段、硬编码天数或与规范状态不一致的内存计时",
+      "dependsOn": [
+        "C-06",
+        "C-07"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:697-711",
+        "src/simulation/liubiao196.ts:712-726",
+        "src/simulation/liubiao196.ts:4391-4392",
+        "src/simulation/liubiao196.ts:4847-4848"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-03 / DIP-WD-07",
+      "status": "verified",
+      "evidence": "源码核对：撤回 4416 调既有 upsert，重发 4391 与预览 4847 同调 diplomacyCooldownBlock，剩余天数统一由 678-695 getLiubiao196DiplomacyCooldownRemaining 派生，无第二套字段/硬编码；tests/liubiao196.test.ts:9683-9693 DIP-WD-03 与 :9751-9773 DIP-WD-07 断言撤回日起点、D+29/D+30 派生；TEST_FILTER=DIP-WD exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §2:24、§6:59、§12:128；tests/liubiao196.test.ts:9603（21.07 TC-6）、tests/liubiao196.test.ts:10038（21.09 TC-10）；spec/diplomacy-dedup-cooldown-closure.md Conflicts Q1",
+      "given": "玩家君主撤回本方 pending submission / aid",
+      "when": "执行 withdraw-diplomacy",
+      "then": "撤回后 status=withdrawn、log 恰 +1、notifications 恰新增一条 `kind='diplomacy' && pause=true` 的撤回通知；treaties/truces/资源/城市/人物/守军/campaigns/情报深度不变；冷却写入不另产通知；21.07 TC-6 与 21.09 TC-10 既有断言逐条保留",
+      "dependsOn": [
+        "C-06",
+        "C-07"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4405-4422"
+      ],
+      "test": "tests/liubiao196.test.ts 21.07 TC-6（加强后）/ DIP-WD-01 / DIP-WD-02；tests/liubiao196.test.ts 21.09 TC-10",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:4405-4422 逐项核对：只改 status/ cooldown（仅两类）/恰好一条 diplomacy-withdraw-${id} pause=true 通知/一条 log，未改 treaties/truces/资源/城市/人物/守军/campaigns/情报/RNG/日期，冷却写入不另产通知；tests/liubiao196.test.ts:9611-9631 与 HEAD diff 仅追加 7 行通知断言、原断言无删除放宽；21.09 TC-10 与 HEAD 字节一致；TEST_FILTER='21.07 TC-6' / '21.09 TC-10' / DIP-WD 均 exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §9:93；spec/submission-aid-diplomacy-21-08-10.md D1；tests/liubiao196.test.ts A-TC-13",
+      "given": "submission 于 D 日撤回并写入冷却",
+      "when": "在 D+29 与 D+30 分别提交同一势力对 submission",
+      "then": "D+29 提交在发起阶段原子拒绝且 getLiubiao196DiplomacyCooldownRemaining 为 1；D+30 剩余为 0 且提交成功生成 pending；状态深度在拒绝时相等",
+      "dependsOn": [
+        "C-06",
+        "C-08"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4391-4392",
+        "src/simulation/liubiao196.ts:4405-4422"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-04 / DIP-WD-06",
+      "status": "verified",
+      "evidence": "tests/liubiao196.test.ts:9695-9711 DIP-WD-04、:9732-9749 DIP-WD-06 对 submission 断言 D+29 remaining=1、预览不可用且 s07AssertReject（序列化深度相等）拒绝，D+30 remaining=0、预览可用且生成 pending；TEST_FILTER=DIP-WD exit 0，输出 ✓ DIP-WD-04 …。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §10:105；spec/submission-aid-diplomacy-21-08-10.md D1；tests/liubiao196.test.ts A-TC-14",
+      "given": "aid 于 D 日撤回并写入冷却，双方盟约仍有效",
+      "when": "在 D+29 与 D+30 分别提交同一势力对 aid",
+      "then": "D+29 提交在发起阶段原子拒绝且剩余为 1；D+30 剩余为 0 且提交成功生成 pending；拒绝时状态深度相等",
+      "dependsOn": [
+        "C-07",
+        "C-08"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4391-4392",
+        "src/simulation/liubiao196.ts:4405-4422"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-04 / DIP-WD-06",
+      "status": "verified",
+      "evidence": "tests/liubiao196.test.ts:9695-9711、:9732-9749 对 aid 断言 D+29 remaining=1、原子拒绝，D+30 remaining=0、提交成功生成 pending；TEST_FILTER=DIP-WD exit 0，输出 ✓ DIP-WD-04 D+29 拒绝与 D+30 恢复：劝降/借兵同口径且拒绝时状态深度不变。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §9:93、§10:105；src/simulation/liubiao196.ts:4391-4393；spec/gift-break-diplomacy-21-10-b.md D2",
+      "given": "撤回后 30 日内，同一势力对再次发起同类的 submission 或 aid",
+      "when": "提交 propose-diplomacy",
+      "then": "两类均在提交阶段原子拒绝；输入状态与返回前状态序列化相等，不新增 proposal、日志、通知、冷却、资源或 RNG 变化",
+      "dependsOn": [
+        "C-10",
+        "C-11"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4391-4392"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-05 / DIP-WD-08",
+      "status": "verified",
+      "evidence": "tests/liubiao196.test.ts:9713-9730 DIP-WD-05 与 :9775-9794 DIP-WD-08 对撤回后立刻重发断言 throws + serializeLiubiao196State 前后相等；DIP-WD-08 另逐字段核对 rngState/date/log/notifications/diplomacyCooldowns/proposals/factions/personRelations/persons/treaties/truces；TEST_FILTER=DIP-WD exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-13",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §9:93、§10:105；spec/submission-aid-diplomacy-21-08-10.md D1；spec/diplomacy-dedup-cooldown-closure.md Key decisions 1/3",
+      "given": "撤回冷却截止日为 D+30",
+      "when": "在截止日当日调用预览并提交同类提议",
+      "then": "预览 available=true、disabledReason=null，提交成功且新增一条 pending；提交与预览口径一致，MUST NOT 延长规则未要求的限制",
+      "dependsOn": [
+        "C-10",
+        "C-11"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4391-4393",
+        "src/simulation/liubiao196.ts:4847-4848"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-04 / DIP-WD-07",
+      "status": "verified",
+      "evidence": "tests/liubiao196.test.ts:9695-9711 DIP-WD-04 在 D+30 同时断言预览 available=true、提交成功新增 pending；:9751-9773 DIP-WD-07 断言中文 reason 由 deadline/remaining 派生；源码 4391/4847 同判据；TEST_FILTER=DIP-WD exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §9:93、§10:105；src/simulation/liubiao196.ts:686-695、4391、4847；tests/liubiao196.test.ts A-TC-8 / A-TC-12",
+      "given": "撤回后 30 日内对同一势力对再次发起 submission 或 aid",
+      "when": "分别调用 propose-diplomacy 与 getLiubiao196ProposalPreview",
+      "then": "两者复用 diplomacyCooldownBlock 给出同一中文原因「30日内已发起，冷却至YYYY-MM-DD（剩余N日）」；预览调用前后状态深度相等；A-TC-8 / A-TC-12 既有原因断言保留",
+      "dependsOn": [
+        "C-08",
+        "C-12"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:686-695",
+        "src/simulation/liubiao196.ts:4391-4392",
+        "src/simulation/liubiao196.ts:4847-4848"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-07（A-TC-8 / A-TC-12 既有断言保留）",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:686-695 reason 模板「30日内已发起，冷却至YYYY-MM-DD（剩余N日）」由权威 deadline/remaining 派生；tests/liubiao196.test.ts:9751-9773 DIP-WD-07 断言预览 disabledReason 与提交失败 message 均等于同一 expected，且预览前后序列化相等；A-TC-8/A-TC-12 原断言在 diff 中无删除；TEST_FILTER=DIP-WD exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-15",
+      "layer": "ui",
+      "source": "spec/gift-break-diplomacy-21-10-b.md FR-5；src/Liubiao196.tsx 外交入口；tests/liubiao196-ui.test.tsx",
+      "given": "玩家在既有外交入口选中因撤回而处于冷却的势力",
+      "when": "查看 submission / aid 的可用性与禁用原因",
+      "then": "入口显示由只读权威 helper 派生的中文冷却原因与剩余天数，不硬编码数值；调用预览不改变规范状态；既有 UI 测试入口和形态不变",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx:1208-1212",
+        "src/Liubiao196.tsx:1789-1797"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx DIP-WD-UI-01（完整应用入口）",
+      "status": "verified",
+      "evidence": "src/Liubiao196.tsx:1205-1212 用 getLiubiao196ProposalPreview 结果驱动按钮 disabled/title/aria-description/中文原因，:1789-1797 用 helper 派生冷却剩余；tests/liubiao196-ui.test.tsx:3158-3213 DIP-WD-UI-01 经 render(<Liubiao196 />) → 存档/读档 → 势力面板 → 外交 → 张绣 → 提出劝降可见入口断言 disabled/title/aria-description/外交文书剩余天数，原因与UI均不硬编码；TEST_FILTER=DIP-WD-UI-01 exit 0，输出 ✓ DIP-WD-UI-01 …。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-16",
+      "layer": "save",
+      "source": "docs/rules/05_diplomacy.md §9:93、§10:105；spec/submission-aid-diplomacy-21-08-10.md FR-4；src/simulation/liubiao196.ts:5626-5658；tests/liubiao196.test.ts A-TC-13 / A-TC-14",
+      "given": "submission 与 aid 撤回冷却各写入一条记录后执行 serializeLiubiao196State / deserializeLiubiao196State",
+      "when": "读档后推进至 D+29 与 D+30",
+      "then": "冷却记录逐项一致且不因读档或 UI 重新打开重置；D+29 重发拒绝、D+30 恢复；version、migration 与整档校验结构不变，无新字段",
+      "dependsOn": [
+        "C-06",
+        "C-07"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4405-4422",
+        "src/simulation/liubiao196.ts:5626-5658"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-06",
+      "status": "verified",
+      "evidence": "tests/liubiao196.test.ts:9732-9749 DIP-WD-06 断言 serialize→deserialize 后 diplomacyCooldowns 逐项 deepEqual、version=29 未引入新字段，读档后 D+29 原子拒绝、D+30 恢复；源码 serialize/deserialize 5626-5658 未改；TEST_FILTER=DIP-WD exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-17",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §1:14、§9:93、§10:105；spec/gift-break-diplomacy-21-10-b.md D8；tests/liubiao196.test.ts A-TC-19 / B-TC-2",
+      "given": "构造撤回资格拒绝（非君主 / 非本方 / 非 pending）与冷却期内重发拒绝",
+      "when": "对不可变输入状态执行拒绝路径",
+      "then": "每条拒绝路径的 RNG、日期、日志、通知、资源、冷却、条约、提议与人物关系均不变，输入与输出序列化相等；成功路径只写入规则规定的后果，无半状态",
+      "dependsOn": [
+        "C-09",
+        "C-12"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4405-4410",
+        "src/simulation/liubiao196.ts:4391-4392"
+      ],
+      "test": "tests/liubiao196.test.ts DIP-WD-08 / DIP-WD-05",
+      "status": "verified",
+      "evidence": "tests/liubiao196.test.ts:9775-9794 DIP-WD-08 覆盖非君主、NPC/非本方、非 pending、冷却重发四类拒绝，逐字段断言 rngState/date/log/notifications/diplomacyCooldowns/proposals/factions/personRelations/persons/treaties/truces 不变且序列化全等；DIP-WD-05 复核立即重发；TEST_FILTER=DIP-WD exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-18",
+      "layer": "logic",
+      "source": "spec/README.md Checklist format；.github/copilot-instructions.md 验证：少而准；tests/liubiao196.test.ts 21.07 TC-6 / 21.09 TC-10 / A-TC-13 / A-TC-14 / B-TC-5；tests/liubiao196-ui.test.tsx",
+      "given": "既有具名测试与新增具名测试入口",
+      "when": "核查测试清单与断言强度",
+      "then": "21.07 TC-6、21.09 TC-10、A-TC-13、A-TC-14、B-TC-5 原断言逐条存在且未被删除或放宽；新增具名测试分别覆盖 submission / aid 撤回写冷却、撤回日起点、第 29 日拒绝与第 30 日恢复、重发原子拒绝与深度不变、存读档保留、UI 中文禁用原因；同一行为不在多层重复测试；21.07 TC-6 加强后的撤回通知断言存在",
+      "dependsOn": [
+        "C-10",
+        "C-11",
+        "C-14",
+        "C-15",
+        "C-16",
+        "C-17"
+      ],
+      "implementedIn": [
+        "tests/liubiao196.test.ts:9609",
+        "tests/liubiao196.test.ts:9631-9790",
+        "tests/liubiao196-ui.test.tsx:3158"
+      ],
+      "test": "TEST_FILTER=DIP-WD / DIP-WD-UI-01 / 21.07 TC-6 / 21.09 TC-10 / A-TC-13 / A-TC-14 / B-TC-5 npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "逐字 diff：tests/liubiao196.test.ts HEAD 9524-9536 的 21.07 TC-6 与当前 9611-9631 对比仅追加 7 行通知断言；HEAD 9949-9962 的 21.09 TC-10 与当前 10207-10220 完全一致；HEAD 2361-2390 与 9964-9978 的跳过回应/作废测试与当前 2442-2471 / 10222-10236 完全一致；测试 diff 仅 2289 处加 2 行确认、9618 处加 7 行、9632 处新增 DIP-WD-01..08，未删除/放宽原断言；全部定向过滤器 exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-19",
+      "layer": "doc",
+      "source": "docs/README.md §6；docs/tasks/21_remaining_gaps.md:36（21.07 行）与 :467-474（21.10 切片 B 登记段）；spec/diplomacy-dedup-cooldown-closure.md 归属声明",
+      "given": "21.07 行仍登记 :15/:93/:105 为已知缺口，21.10 切片 B 登记段「仍待」列出同类去重",
+      "when": "更新这两处登记",
+      "then": "两处写明「同类去重已核查、撤回冷却已闭合」（仅有 submission/aid 撤回写 30 日冷却这一真实缺口已修），并如实注明缺口归属 21.07、用户从 21.10 语境选择收口；21.07 与 21.10 整条仍为部分完成/待执行，作废路径开放问题只登记归属、不列为待办，MUST NOT 声称整条完成；如实登记撤回 pause 通知修复",
+      "dependsOn": [
+        "C-18"
+      ],
+      "implementedIn": [
+        "docs/tasks/21_remaining_gaps.md:36",
+        "docs/tasks/21_remaining_gaps.md:475"
+      ],
+      "status": "verified",
+      "evidence": "docs/tasks/21_remaining_gaps.md:36、475：同类去重verify-only、撤回submission/aid 30日冷却+pause通知已闭合；归属21.07、用户从21.10选；作废仅登记归属与判断依据、不进待办；21.07部分完成/21.10待执行，469-474历史登记保留。"
+    },
+    {
+      "id": "C-20",
+      "layer": "doc",
+      "source": "docs/README.md §6；docs/implementation/02_rule_map.md:42、:44-47（R-DIP-001 / R-DIP-003 行）与 :96、:112（差异登记）；spec/diplomacy-dedup-cooldown-closure.md 归属声明",
+      "given": "R-DIP-001 / R-DIP-003 状态为待实现 / 部分实现，历史差异登记仍列 :15/:93/:105 未闭合",
+      "when": "更新 R-DIP-001 / R-DIP-003 行与差异登记",
+      "then": "对应行与差异登记写明「同类去重已核查、撤回冷却已闭合」，保留 R-DIP-001 待实现、R-DIP-003 部分实现及 21.07/21.10 整条未完成口径；作废路径仅登记归属与判断依据、不进待办；历史行不被覆盖；如实登记撤回 pause 通知修复",
+      "dependsOn": [
+        "C-18"
+      ],
+      "implementedIn": [
+        "docs/implementation/02_rule_map.md:42",
+        "docs/implementation/02_rule_map.md:44",
+        "docs/implementation/02_rule_map.md:45",
+        "docs/implementation/02_rule_map.md:47",
+        "docs/implementation/02_rule_map.md:96",
+        "docs/implementation/02_rule_map.md:112"
+      ],
+      "status": "verified",
+      "evidence": "docs/implementation/02_rule_map.md:42/44/45/47/96/112：同口径追加；R-DIP-001待实现、R-DIP-003部分实现；21.07/21.10未完成，历史行未覆盖。"
+    },
+    {
+      "id": "C-21",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md 验证：少而准；spec/gift-break-diplomacy-21-10-b.md §5 门禁",
+      "given": "本任务改动 TypeScript 逻辑与 UI",
+      "when": "执行 npx tsc --noEmit",
+      "then": "退出码 0；若失败且确认与本次改动无关，记录为既有问题并交 Orchestrator，不报告通过、不借机修复",
+      "dependsOn": [
+        "C-18",
+        "C-19",
+        "C-20",
+        "C-25"
+      ],
+      "implementedIn": [
+        "tsconfig.json"
+      ],
+      "test": "npx tsc --noEmit",
+      "status": "verified",
+      "evidence": "npx tsc --noEmit 本轮独立运行 exit 0，stdout/stderr 为空。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-22",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md 验证：少而准；spec/README.md Checklist format",
+      "given": "C-18 中的新增具名测试名称",
+      "when": "执行 TEST_FILTER=<新增具名测试关键字> npx tsx tests/run-tests.ts",
+      "then": "退出码 0 且关键输出含全部新增具名测试通过；不以其他 agent 的会话文件作为证据",
+      "dependsOn": [
+        "C-18",
+        "C-25"
+      ],
+      "implementedIn": [
+        "tests/liubiao196.test.ts",
+        "tests/liubiao196-ui.test.tsx"
+      ],
+      "test": "TEST_FILTER=DIP-WD npx tsx tests/run-tests.ts；TEST_FILTER=DIP-WD-UI-01 npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "TEST_FILTER=DIP-WD npx tsx tests/run-tests.ts exit 0，输出 ✓ DIP-WD-01..08 与 ✓ DIP-WD-UI-01；TEST_FILTER=DIP-WD-UI-01 npx tsx tests/run-tests.ts exit 0，输出 ✓ DIP-WD-UI-01 …。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-23",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md 验证：少而准；spec/gift-break-diplomacy-21-10-b.md §5 门禁",
+      "given": "本收口完成后",
+      "when": "执行 npx tsx tests/run-tests.ts 完整单元/UI 套件一次",
+      "then": "退出码 0；若仅剩已记录且与本任务无关的既有失败，记录命令、退出码、失败名称与归因，不声称全绿、不借机修复",
+      "dependsOn": [
+        "C-22",
+        "C-19",
+        "C-20",
+        "C-25"
+      ],
+      "implementedIn": [
+        "tests/run-tests.ts"
+      ],
+      "test": "npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "npx tsx tests/run-tests.ts 本轮独立完整运行一次 exit 0；日志中 ✓ 计数 638，✗ 0（Grep ^✗ 无匹配）。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-24",
+      "layer": "logic",
+      "source": "spec/README.md Checklist format；tests/agent-contract.test.ts",
+      "given": "本清单与仓库内全部既有清单",
+      "when": "执行 npx tsx tests/agent-contract.test.ts",
+      "then": "退出码 0；本清单结构校验无 ITEM_* / CHECKLIST_* diagnostic，Draft 状态与依赖 ID 均合法；结构通过不等于行为正确",
+      "dependsOn": [
+        "C-19",
+        "C-20",
+        "C-25"
+      ],
+      "implementedIn": [
+        "tests/agent-contract.test.ts"
+      ],
+      "test": "npx tsx tests/agent-contract.test.ts",
+      "status": "verified",
+      "evidence": "npx tsx tests/agent-contract.test.ts 本轮核查结束后运行 exit 0，关键输出 ✓ agent workflow files agree on roles, tools, and edit scopes / ✓ every repository completion checklist is structurally valid / ✓ checklist validation rejects unsourced, untested, unevidenced, and unexplained items；无 ITEM_*/CHECKLIST_* diagnostic。"
+    },
+    {
+      "id": "C-25",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §2:24、§6:59、§12 用例 7；src/simulation/liubiao196.ts:4405-4410；tests/liubiao196.test.ts:9603（21.07 TC-6）",
+      "given": "玩家君主撤回本方 pending 提议",
+      "when": "提交 `withdraw-diplomacy`",
+      "then": "notifications 恰新增一条与玩家相关的 `kind='diplomacy'` 且 `pause=true` 的撤回通知、log 恰 +1、不新增第二套通知 kind/eventType、21.07 TC-6 加强后断言通过",
+      "dependsOn": [
+        "C-09"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4405-4422"
+      ],
+      "test": "tests/liubiao196.test.ts 21.07 TC-6（加强后的撤回 pause 通知断言）",
+      "status": "verified",
+      "evidence": "src/simulation/liubiao196.ts:4417-4420 恰增 id=`diplomacy-withdraw-${proposal.id}`、kind=diplomacy、pause=true 通知，前缀与 diplomacy-${id} / diplomacy-response-${id} 不同；tests/liubiao196.test.ts:9611-9631 21.07 TC-6 新增 length=1/kind/pause/id/旧通知不变断言，:9633-9681 DIP-WD-01/02 复核；TEST_FILTER='21.07 TC-6' npx tsx tests/run-tests.ts exit 0。定向门禁：TEST_FILTER=DIP-WD / DIP-WD-UI-01 / \"21.07 TC-6\" / \"21.09 TC-10\" / \"player diplomacy proposals can be withdrawn\" / \"marriage response is skipped\" / A-TC-13 / A-TC-14 / B-TC-5 / \"21.07 TC-5\" / \"21.09 TC-3\" npx tsx tests/run-tests.ts 均 exit 0；npx tsc --noEmit exit 0；npx tsx tests/run-tests.ts exit 0（638✓/0✗）。"
+    },
+    {
+      "id": "C-26",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §1:9、§1:15、§9:93、§10:105；spec/diplomacy-dedup-cooldown-closure.md Scope:11、Out of scope:21；src/simulation/liubiao196.ts:4412-4416；tests/liubiao196.test.ts:9611-9631（21.07 TC-6）",
+      "given": "玩家君主撤回 pending 的 peace / alliance / marriage / truce 提议（非 submission / aid）",
+      "when": "对每类提议执行 withdraw-diplomacy",
+      "then": "status 变为 withdrawn、log 恰 +1、恰新增一条 diplomacy/pause=true 撤回通知；diplomacyCooldowns 与撤回前深度相等，MUST NOT 因其它四类撤回写入任何 30 日冷却；其余状态不变",
+      "dependsOn": [
+        "C-09"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4412-4416"
+      ],
+      "test": "DIP-WD-09 其它四类撤回不写冷却：peace/alliance/marriage/truce 撤回后 diplomacyCooldowns 深度不变",
+      "status": "verified",
+      "evidence": "TEST_FILTER=DIP-WD-09 npx tsx tests/run-tests.ts exit 0，输出 ✓ DIP-WD-09 其它四类撤回不写冷却：peace/alliance/marriage/truce 撤回后 diplomacyCooldowns 深度不变。tests/liubiao196.test.ts:9796-9820 以 ['peace','alliance','marriage','truce'].entries() 四类独立循环：各自 s07State(520+index)→s07Propose→withdraw；:9803-9804 断言 diplomacyCooldowns deepEqual 且 length=0，:9805 status=withdrawn，:9806 log=proposed.log.length+1，:9807-9812 新通知恰 1 条、kind='diplomacy'、pause=true、id=diplomacy-withdraw-${id} 且旧通知不变，:9814-9818 对除 proposals/notifications/log/diplomacyCooldowns 外所有状态键逐字段 deepEqual 并验证存读档。实现 src/simulation/liubiao196.ts:4412-4416 仅 submission/aid 经三元 cooldownAction 调 upsertDiplomacyCooldown，其余四类为 null 不展开冷却字段。范围核对：C-26 source/given/when/then/dependsOn 原文字未改，清单 26 项、其余 25 项 verified；本轮未改实现/测试/规格/规则/其它清单项。"
+    }
+  ]
+}

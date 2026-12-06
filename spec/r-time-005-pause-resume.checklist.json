@@ -1,0 +1,347 @@
+{
+  "task": "R-TIME-005 pause/resume behavior gap closure",
+  "request": "采用orchestrator框架继续推进",
+  "spec": "spec/r-time-005-pause-resume.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/01_time.md §7.1（第 113–114 行）；docs/tasks/21_remaining_gaps.md §21.21「§7 / R-TIME-005 暂停观察交接」",
+      "given": "状态中同时存在 pause:false 的玩家相关通知与 pause:true 的玩家相关通知。",
+      "when": "判定一条通知是否阻断时间推进。",
+      "then": "存在独立的阻断性通知判据，仅当 notification.pause === true 且 isLiubiao196PlayerNotification(state, notification) 为真时返回真；isLiubiao196PlayerNotification 的既有语义不变（tests/liubiao196.test.ts:1977 对 pause:false 玩家相关通知仍返回 true 的断言保留并通过）；UI 弹窗/定时门禁与模拟 advanceDay / rollMonthlyRandomEvent 门禁均改用该判据，不再直接用 isLiubiao196PlayerNotification 作为阻断门禁。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:267（isLiubiao196BlockingNotification）；门禁改为该判据：src/simulation/liubiao196.ts:3468、3839，src/Liubiao196.tsx:263-264、269、277、334"
+      ],
+      "test": "tests/liubiao196.test.ts :: R-TIME-005 C-01 independent blocking predicate requires pause and player relevance",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-01\" npx tsx tests/run-tests.ts；退出码 0；关键输出：✓ R-TIME-005 C-01 independent blocking predicate requires pause and player relevance。断言核对：tests/liubiao196.test.ts:1345-1347 证明 isLiubiao196PlayerNotification 对 pause:false 玩家通知仍为 true、对 NPC 通知为 false，既有语义未变；:1349-1351 证明新判据为 pause===true 且玩家相关的合取；:1353-1356 证明模拟 advance-day 门禁放行 pause:false 玩家通知（日期前进至 196-01-02）、阻断 pause:true 玩家通知（日期不变）。实现核对：src/simulation/liubiao196.ts:267-269 定义 isLiubiao196BlockingNotification，:3468（rollMonthlyRandomEvent）与 :3839（advanceDay）均改用该判据。注：清单/文档引用的 tests/liubiao196.test.ts:1977 行号因 C-01–C-04 测试插入而漂移，等价断言现位于 :2056-2057 与本测试 :1345-1346，断言保留并通过。"
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/01_time.md §7.1:114、§9.11、§4（第 61–62 行）",
+      "given": "当前状态存在 pause:false 且与玩家相关的通知，且不存在 pause:true 通知。",
+      "when": "对当前状态执行 advance-day。",
+      "then": "日期前进且只前进一天，当日第 1–12 步完整执行，不因该通知提前返回；该通知仍保留在状态中供天下动态显示。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3839（advanceDay 阻断门禁改用 isLiubiao196BlockingNotification）"
+      ],
+      "test": "tests/liubiao196.test.ts :: R-TIME-005 C-02 pause:false player notice lets advance-day finish one full day",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-02\" npx tsx tests/run-tests.ts；退出码 0；关键输出：✓ R-TIME-005 C-02 pause:false player notice lets advance-day finish one full day。断言核对：:1367 日期只前进一天到 196-01-06；:1368 该通知仍保留在状态中；:1370 除通知本身外，推进结果与无通知等价状态 deepEqual，证明当日第 1–12 步完整执行、未因该通知提前返回。实现：src/simulation/liubiao196.ts:3839 advanceDay 门禁改用新判据，pause:false 玩家通知放行。"
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/01_time.md §5（月初结算第 5 步）、§7.1:114",
+      "given": "进入月初结算，当前状态存在 pause:false 的玩家相关通知。",
+      "when": "执行月初随机事件抽取（rollMonthlyRandomEvent）。",
+      "then": "抽取按 RNG 正常判定并执行，不因该通知提前返回；除通知本身外，RNG 消耗与无该通知的等价状态一致。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3468（rollMonthlyRandomEvent 阻断门禁改用 isLiubiao196BlockingNotification）"
+      ],
+      "test": "tests/liubiao196.test.ts :: R-TIME-005 C-03 pause:false player notice does not suppress monthly random event roll",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-03\" npx tsx tests/run-tests.ts；退出码 0；关键输出：✓ R-TIME-005 C-03 pause:false player notice does not suppress monthly random event roll。断言核对：:1385-1397 在 196-03-31 夹具以 seed 1..1000 找到触发随机事件；:1390 randomEventHistory 与无通知状态 deepEqual、:1391 rngState 相等、:1392 事件选择通知仍存在，证明 RNG 判定与消耗和无通知等价状态一致、未提前返回；:1393 不阻断通知保留。实现：src/simulation/liubiao196.ts:3468 rollMonthlyRandomEvent 门禁改用新判据。"
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "docs/rules/01_time.md §7.1:113、§9.9、§9.12",
+      "given": "状态中存在 pause:true 且与玩家相关的通知。",
+      "when": "执行 advance-day 与月初随机事件抽取。",
+      "then": "时间不推进（advanceDay 返回原状态），通知保留等待玩家处理；当天已开始的结算不被中断，恢复后也不重复执行。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3839、3468（两处门禁改用 isLiubiao196BlockingNotification，pause:true 玩家通知保留）"
+      ],
+      "test": "tests/liubiao196.test.ts :: R-TIME-005 C-04 pause:true player notice blocks advance-day and keeps notice pending",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-04\" npx tsx tests/run-tests.ts；退出码 0；关键输出：✓ R-TIME-005 C-04 pause:true player notice blocks advance-day and keeps notice pending。断言核对：:1408 日期不变、:1409 rngState 不变、:1410 log 长度不变、:1411 randomEventHistory deepEqual（月末夹具证明月初抽取未误放行）、:1412 通知仍以 pause:true 保留待处理。关于 then 第二句'当天已开始的结算不被中断，恢复后也不重复执行'：C-04 具名测试仅覆盖前置阻断，该句由既有具名测试 21.16 TC-6（tests/liubiao196.test.ts:8993-9026）证明——第 3 步战斗 pause 后第 4–12 步仍执行（日期到 196-02-01、月结日志与第 12 步野望历史存在），确认后下一次推进日期到 196-02-02、战报不重放、月结日志仅一次、野望历史不增。命令：TEST_FILTER=\"21.16 TC-6\" npx tsx tests/run-tests.ts；退出码 0；关键输出：✓ 21.16 TC-6：第 3 步暂停不截断第 4~12 步，恢复后不重放。"
+    },
+    {
+      "id": "C-05",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.3:128；docs/design/02_ui.md §5.1（第 184、190 行）",
+      "given": "玩家已手动暂停（run-state 显示“已暂停”），无阻断通知与对话框。",
+      "when": "点击 1× 或 3× 速度按钮。",
+      "then": "手动暂停保持：run-state 仍为“已暂停”，经过超过所选速度一个推进周期后日期仍不变；所选档位被记录，随后解除手动暂停时按该档位推进。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/Liubiao196.tsx:935（1× 速度按钮只 setSpeed(1)，不 setRunning(true)）；3× 按钮 :936"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-05 speed buttons keep manual pause and record the chosen gear",
+      "status": "verified",
+      "evidence": "命令 TEST_FILTER=\"r-time-005 c-05\" npx tsx tests/run-tests.ts → 退出码 0；关键输出 ✓ R-TIME-005 C-05 speed buttons keep manual pause and record the chosen gear。tests/liubiao196-ui.test.tsx:3250 从 render(<Liubiao196 />) 完整渲染，点'暂停'/'3×'入口，断言'已暂停'且 800ms(>3×约233ms)后日期不变(:3254-3260)，空格解除后 aria-pressed=3× 且日期+1(:3262-3267)，1× 同样保持(:3269-3274)。不变状态由真实计时+日期断言证明。"
+    },
+    {
+      "id": "C-06",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.1（第 187 行）；docs/rules/01_time.md §7.3:128、§9.21",
+      "given": "玩家已手动暂停，焦点不在输入框或下拉框，且无事件通知、居中对话框或全境征兵令阻断。",
+      "when": "按键盘 1 或 3。",
+      "then": "手动暂停保持（run-state 仍“已暂停”，超过一个推进周期日期不变）；可选速度仍只有暂停、1×、3×，不出现 2× 档位。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx:853（键盘 1/3 只 setSpeed，不解除手动暂停）"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-06 keyboard 1 and 3 keep manual pause with only three gears",
+      "status": "verified",
+      "evidence": "命令 TEST_FILTER=\"r-time-005 c-06\" npx tsx tests/run-tests.ts → 退出码 0；关键输出 ✓ R-TIME-005 C-06 keyboard 1 and 3 keep manual pause with only three gears。:3278 完整渲染，先断言无'2×'按钮，按'3'/'1'各等 800ms 断言'已暂停'且日期不变(:3282-3292)，无'2×'(:3293)，空格解除后按最后档位 1× 推进日期+1(:3295-3298)。"
+    },
+    {
+      "id": "C-07",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.1（第 187 行）；docs/rules/01_time.md §7.2、§7.3",
+      "given": "速度为 1× 或 3×，无阻断通知与对话框，焦点位于某个速度按钮上。",
+      "when": "按空格一次，再按一次。",
+      "then": "第一次进入手动暂停（日期停止、run-state“已暂停”），第二次以原速度恢复并继续推进；空格作为暂停键时不触发当前聚焦按钮，不产生额外速度切换。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx:847-850、868-871（空格切换手动暂停，keydown/keyup preventDefault 避免误触聚焦按钮）；速度按钮 :935-936 仅记录档位"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-07 space toggles pause without activating the focused speed button",
+      "status": "verified",
+      "evidence": "命令 TEST_FILTER=\"r-time-005 c-07\" npx tsx tests/run-tests.ts → 退出码 0；关键输出 ✓ R-TIME-005 C-07 space toggles pause without activating the focused speed button。:3302 完整渲染，焦点置于'1×'按钮(:3310-3311)，在该按钮上按空格后断言'进行中'且 3× aria-pressed=true / 1×=false、日期按 3× 推进+1(:3314-3318)，再次空格恢复'已暂停'(:3319-3321)——证明空格切换暂停且未误触聚焦按钮。"
+    },
+    {
+      "id": "C-08",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.3:127；docs/design/02_ui.md §5.1（第 190 行）、§5.7（第 275 行）",
+      "given": "玩家此前没有手动暂停，速度为 3×，存在 pause:true 的玩家相关通知使时间暂停。",
+      "when": "玩家处理完全部暂停通知。",
+      "then": "时间自动以原速度 3× 恢复，日期按 3× 频率推进；不出现 2× 档位，也不回落到 1×。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx:265（isRunning 合取阻断通知）、334（定时推进按阻断判据放行）；speed 档位由 :935-936 保留"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-08 resolving all blocking notices resumes original 3x speed",
+      "status": "verified",
+      "evidence": "命令 TEST_FILTER=\"r-time-005 c-08\" npx tsx tests/run-tests.ts → 退出码 0；关键输出 ✓ R-TIME-005 C-08 resolving all blocking notices resumes original 3x speed。:3325 通过顶部'存档→读取槽位1'玩家入口注入 pause:true 玩家相关通知(:3331/3335)，断言'事件通知'阻断弹窗+'已暂停'、500ms 日期不变(:3336-3341)，点'确认'后弹窗消失、'进行中'、3× aria-pressed=true、无 2×、260ms 日期+1(:3342-3348)。"
+    },
+    {
+      "id": "C-09",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.3:127；docs/design/02_ui.md §5.1（第 190 行）；docs/tasks/21_remaining_gaps.md §21.21 交接段（对话框暂停观察）",
+      "given": "玩家此前没有手动暂停，速度为 3×，已打开内政、军事、外交或全境征兵对话框使时间暂停。",
+      "when": "关闭全部对话框。",
+      "then": "时间自动以原速度 3× 恢复并推进；若玩家此前已手动暂停，则同样操作后仍保持暂停，不自动恢复。",
+      "dependsOn": [
+        "C-08"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx:265（对话框与手动暂停合取决定 isRunning）、speed 档位 :182/:935-936 在对话框开关期间不变"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-09 closing dialogs resumes speed unless the player was manually paused",
+      "status": "verified",
+      "evidence": "命令 TEST_FILTER=\"r-time-005 c-09\" npx tsx tests/run-tests.ts → 退出码 0；关键输出 ✓ R-TIME-005 C-09 closing dialogs resumes speed unless the player was manually paused。:3352 完整渲染，点常驻'内政'断言'内政指令'弹窗+'已暂停'、500ms 日期不变(:3359-3363)，点'取消指令'后'进行中'、3× 保持、260ms 日期+1(:3364-3369)；手动暂停时开关'军事'对话框仍'已暂停'且日期不变(:3371-3377)。"
+    },
+    {
+      "id": "C-10",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.1:114、§9.11；docs/design/02_ui.md §5.4（第 231 行）、§5.7（第 276 行）",
+      "given": "状态中存在 pause:false 的玩家相关通知，且无 pause:true 阻断通知。",
+      "when": "完整应用渲染并经过一个以上所选速度的推进周期。",
+      "then": "不出现阻断对话框；该通知出现在右侧局势概览“天下动态”列表；日期照常推进；UI 的世界通知筛选与自动移除计时以阻断判据区分，使该通知可被计时移除（显示期限沿用 docs/rules/01_time.md §7.1/§9.11 已标注的 12 秒推断，本任务不重裁该数值）。",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx:263-264、269、277、334（天下动态筛选、12 秒计时与定时推进统一使用 isLiubiao196BlockingNotification）"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-10 pause:false player notice stays in world feed without blocking time",
+      "status": "verified",
+      "evidence": "命令 TEST_FILTER=\"r-time-005 c-10\" npx tsx tests/run-tests.ts → 退出码 0；关键输出 ✓ R-TIME-005 C-10 pause:false player notice stays in world feed without blocking time。:3381 经'存档→读取槽位1'注入 pause:false 玩家相关通知(:3387/3391)，断言无阻断弹窗、'天下动态'含该通知标题、'进行中'、800ms 日期推进(:3392-3398)，捕获 12s 定时器 flush 后该动态被移除(:3400-3401)。"
+    },
+    {
+      "id": "C-11",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.7（第 274–275 行）；docs/rules/01_time.md §7.1:113、§9.9",
+      "given": "状态中存在 pause:true 且玩家相关的通知。",
+      "when": "完整应用渲染并运行时间。",
+      "then": "该通知以阻断对话框呈现，玩家确认前时间不推进；确认后按 §7.3 的恢复逻辑处理。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx:263-265（阻断弹窗与 isRunning 按 isLiubiao196BlockingNotification 判定）；确认按钮 :2012 经 acknowledge-notification 移除通知后自动恢复"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-11 pause:true player notice blocks time until acknowledged",
+      "status": "verified",
+      "evidence": "命令 TEST_FILTER=\"r-time-005 c-11\" npx tsx tests/run-tests.ts → 退出码 0；关键输出 ✓ R-TIME-005 C-11 pause:true player notice blocks time until acknowledged。:3405 经'存档→读取槽位1'注入 pause:true 玩家相关通知(:3411/3414)，断言'事件通知'弹窗含标题+'已暂停'、800ms 日期不变(:3415-3420)，点'确认'后弹窗消失、'进行中'、760ms 日期+1(:3421-3425)。"
+    },
+    {
+      "id": "C-12",
+      "layer": "save",
+      "source": "docs/rules/01_time.md §7.3:129、§8；docs/design/02_ui.md §5.1（第 185、190 行）",
+      "given": "玩家处于手动暂停且速度档为 3×，存档槽中存有对应状态；另有非手动暂停的对照状态。",
+      "when": "通过完整应用顶部存档菜单读取槽位，交换使用手动暂停与非手动暂停的状态。",
+      "then": "读档后手动暂停状态与读档前一致（手动暂停者仍暂停、非暂停者仍继续），速度档保持 3×，日期不因读档而推进；存档本身不保存也不改写手动暂停标记。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx:886-898（load 只 setState 恢复存档，不改写 running/speed；serialize 仅保存 Liubiao196State，不含手动暂停标记）"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-12 loading a slot preserves manual pause and speed gear",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-12\" npx tsx tests/run-tests.ts；退出码 0；关键输出：✓ R-TIME-005 C-12 loading a slot preserves manual pause and speed gear。断言核对：:3437-3439 经可见 3×/暂停按钮进入手动暂停；:3442-3443 存档 JSON 不含 running/speed 字段；:3445-3450 经可见存档菜单读槽位 2 后仍'已暂停'且等待 500ms 日期不变（读档不改变手动暂停、不推进日期）；:3452-3456 空格解除后 260ms 日期 +1（3× 档位保留）；:3458-3464 反向交换读回手动暂停时保存的槽位 1 后仍'进行中'、3× aria-pressed=true、260ms 日期 +1（存档不保存手动暂停标记，档位保持）。实现核对：src/Liubiao196.tsx:880-898 save 仅序列化 Liubiao196State，load 仅 setState/closeCommands/setIsMusterModalOpen，不改写 running/speed；辅助函数 rtime005LoadSlot（:3202-3205）经完整应用可见'存档'菜单与'读取槽位 N'按钮操作，非绕过入口。"
+    },
+    {
+      "id": "C-13",
+      "layer": "ui",
+      "source": "docs/tasks/21_remaining_gaps.md §21.22（历史 E2E 观察）；docs/design/02_ui.md §5.1（第 187 行）；docs/rules/01_time.md §7.3:128",
+      "given": "既有 e2e/phase0.spec.ts 具名测试“starts the daily clock at 1x and preserves manual pause across speed changes”以点击 3× 后 runFor(225)+runFor(20) 判定，1×/3× 定时器约 233ms。",
+      "when": "加强该具名测试的断言与时序。",
+      "then": "测试在手动暂停被清除时必然失败：点击 3× 后经过超过一个 3× 推进周期日期仍不变；并覆盖键盘 1、3 与空格的手动暂停保持；不再以 225+20ms 的弱时序作为通过条件，且不删除原有 1× 启动频率断言。",
+      "dependsOn": [
+        "C-05",
+        "C-06",
+        "C-07"
+      ],
+      "implementedIn": [
+        "e2e/phase0.spec.ts:10（具名测试 starts the daily clock at 1x and preserves manual pause across speed changes；:18-21 保留 1× 启动频率断言，:30-34 点击 3× 后 runFor(1400) 远超约 233ms 周期日期不变，:37-45 键盘 1/3 保持暂停且不出现 2×，:47-63 空格切换且不误触聚焦按钮）"
+      ],
+      "test": "e2e/phase0.spec.ts :: starts the daily clock at 1x and preserves manual pause across speed changes",
+      "status": "verified",
+      "evidence": "命令 npx playwright test e2e/phase0.spec.ts --workers=1 → 退出码 0；关键输出 ok 1 [chromium] › e2e\\phase0.spec.ts:10:1 › starts the daily clock at 1x and preserves manual pause across speed changes (2.8s) / 1 passed (6.7s)。本次唯一一次浏览器冒烟；断言已加强：:18-21 保留 1× 启动频率，:30-34 点击 3× 后 runFor(1400)(远超约233ms 周期)日期不变，:37-45 键盘 1/3 保持暂停且无 2×，:47-63 空格切换且不误触聚焦的 1× 按钮。"
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "docs/implementation/02_rule_map.md §1「R-TIME-005」行、§2 差异登记；docs/tasks/21_remaining_gaps.md §21.21「§7 / R-TIME-005 暂停观察交接」",
+      "given": "C-01–C-13 的实现与定向测试证据已就绪。",
+      "when": "同步规则映射与任务交接记录。",
+      "then": "两处按本任务证据更新差异记录/交接记录，准确区分已验证行为与仍未验证边界；R-TIME-005 行状态保持“待实现”，不宣称整条规则或 21.21 完成；不扩大到 21.12、21.18 或其它子任务；天下动态 12 秒推断数值与规则正文不变。",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-07",
+        "C-08",
+        "C-09",
+        "C-10",
+        "C-11",
+        "C-12",
+        "C-13"
+      ],
+      "implementedIn": [
+        "docs/implementation/02_rule_map.md:26（§1 R-TIME-005 行：测试入口补 e2e/phase0.spec.ts，备注追加 C-01–C-13 已验证行为与未验证边界、状态保持“待实现”）；§2 差异登记新增 R-TIME-005 规则-实现差异行",
+        "docs/tasks/21_remaining_gaps.md:376-389（§21.21「§7 / R-TIME-005 暂停观察交接」：历史四条标为批准前记录，追加独立任务执行结果的已验证行为、E2E 加强、未验证边界与不宣称整条完成的边界）"
+      ],
+      "status": "verified",
+      "evidence": "直接阅读核对（doc 项，未运行命令）：docs/implementation/02_rule_map.md:26 R-TIME-005 行状态仍为'待实现'，测试入口补 e2e/phase0.spec.ts，备注按 C-01–C-13 证据更新并明确列出仍未验证边界（O-2、21.12、21.18、tasks/18、§7 全部暂停行与 21.16 整条），写明不宣称 R-TIME-005 整条或 21.21 完成；§2 差异登记新增 R-TIME-005 行（:93）记录 C-13 时序加强与 C-14 两处同步、保持'待实现'、不扩大到 21.12/21.18。docs/tasks/21_remaining_gaps.md:376-390 §21.21 交接段四条历史观察原文保留并标为批准前记录，追加独立任务执行结果（已验证行为、E2E 加强、未验证边界、不宣称整条完成的边界），并声明清单独立核查由 Verifier 另行进行。git diff 显示仅这两处文档改动，docs/rules/01_time.md 无改动（规则正文与 12 秒推断标注不变）；未越界、保持'待实现'、准确区分已验证与未验证，符合 then。注：两处文档沿用清单的 tests/liubiao196.test.ts:1977 行号引用，该行号因新增测试漂移，断言现位于 :2056-2057 并通过，属引用陈旧而非结论错误。"
+    },
+    {
+      "id": "C-15",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.1:115（第 115 行）、§9.11（第 151 行）；docs/design/02_ui.md §5.4（第 231 行）；docs/rules/01_time.md §7.3:129",
+      "given": "天下动态中存在 pause:false 通知，其后发生手动暂停、新动态到来、显示期限届满或读档恢复。",
+      "when": "经过暂停、新动态到来、12 秒显示期限届满或读档恢复。",
+      "then": "暂停与新动态到来 MUST NOT 重置已有动态的显示时长；期限届满的自动移除 MUST NOT 删除战报日志或影响待玩家处理的通知；读档恢复的动态 MUST 重新计时。",
+      "dependsOn": [
+        "C-01",
+        "C-10",
+        "C-12"
+      ],
+      "note": "Verifier 独立找漏追加，待 Orchestrator 确认是否属于本任务范围。清单 C-01–C-14（含 C-10、C-12）无任何一项覆盖上述三项 MUST：tests/liubiao196-ui.test.tsx:3381-3403 的 C-10 仅验证 pause:false 玩家通知进入天下动态、不阻断时间、可被计时移除；rtime005CaptureWorldTimers/flush（:3232-3248）只断言到期后从列表移除，未断言暂停/新动态不重置已有计时、战报日志与待处理通知不受影响、读档后重新计时。实现侧 src/Liubiao196.tsx:267-284、:891-892 用通知 id 键控计时器并在 load 时清空重建，行为似已满足但无具名测试证明。期望：在完整应用可见入口下补具名测试逐项断言 then，再交 Verifier 核查。",
+      "implementedIn": [
+        "tests/liubiao196-ui.test.tsx:3232-3251（rtime005CaptureWorldTimers 增加 count 记录 12000ms 计时器创建次数，复用 C-10 既有 helper）",
+        "tests/liubiao196-ui.test.tsx:3471（具名测试 R-TIME-005 C-15，从 render(<Liubiao196 />) 完整渲染经存档菜单读槽位注入夹具，断言暂停/新动态不重置、到期不删战报日志与待处理通知、读档重新计时）",
+        "src/Liubiao196.tsx:267-284（按通知 id 键控计时器，到期过滤仅针对非阻断通知）、:891-892（load 先清空再重建计时器）"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-15 world feed timers survive pause and new notices, expiry keeps logs and pending notices, reload re-times",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-15\" npx tsx tests/run-tests.ts；退出码 0（连续 3 次单独运行均 0）；关键输出：✓ R-TIME-005 C-15 world feed timers survive pause and new notices, expiry keeps logs and pending notices, reload re-times。断言与实现核对：tests/liubiao196-ui.test.tsx:3490 render(<Liubiao196 />) 完整应用、:3492 经'存档→读取槽位 1'玩家可见入口注入 pause:false 旧动态 A 与 pause:true 待处理通知 B；:3497 计时器创建数=1（B 不计时），:3499-3502 手动暂停后仍为 1，证明暂停不重置已有动态显示时长；:3520-3531 推进到 199-01-01 新动态'张绣率部归附曹操'出现时计数仅 2→3，旧动态未重建计时器，证明新动态不重置；:3504-3508 flush 后旧动态从天下动态移除而 B 仍在事件通知弹窗、战报'战报日志探针'仍在，:3533-3539 再次 flush 后战报条数不变，证明到期移除不删战报日志、不影响待处理通知；:3510-3513 同一槽位重读后计时器数 1→2，证明读档重新计时。实现核对：src/Liubiao196.tsx:267-284 按通知 id 键控计时器、到期过滤仅针对非阻断通知，:893-894 load 先 clearTimeout 全部再建。"
+    },
+    {
+      "id": "C-16",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.1（第187行）；docs/rules/01_time.md §7.2、§7.3",
+      "given": "完整应用渲染，焦点位于输入框或下拉框，或事件通知/居中对话框/全境征兵令打开期间。",
+      "when": "按空格、1 或 3。",
+      "then": "手动暂停状态与速度档位均不改变，时间不因这些快捷键被启动或切换；焦点离开上述条件后快捷键恢复生效。",
+      "dependsOn": ["C-06", "C-07", "C-11"],
+      "note": "Verifier 独立找漏追加：C-06/C-07 的 given 已声明输入框/下拉框、事件通知、居中对话框与全境征兵令期间快捷键不生效的前提，但 then 只验证焦点不在上述条件时的正向生效，负向不生效分支没有具名断言。期望补完整应用可见入口下的具名测试，逐项断言各禁用条件下空格/1/3 不改变手动暂停与速度档，并在条件解除后恢复生效。",
+      "implementedIn": [
+        "src/Liubiao196.tsx:845-846（最小修正：停靠指令对话框 commandMode !== null 时空格/1/3 早退；q/w/e 与 ,/. 指令快捷键保持可用）",
+        "tests/liubiao196-ui.test.tsx:3543（具名测试 R-TIME-005 C-16，逐项断言输入框、下拉框、事件通知、居中对话框、停靠指令对话框与全境征兵令期间快捷键不生效，解除后恢复）"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-16 shortcuts are inert while inputs, selects, notices or dialogs are active",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-16\" npx tsx tests/run-tests.ts；退出码 0（连续 3 次均 0）；关键输出：✓ R-TIME-005 C-16 shortcuts are inert while inputs, selects, notices or dialogs are active。断言核对：tests/liubiao196-ui.test.tsx:3551 render(<Liubiao196 />) 完整应用；:3553-3559 以 .run-state 与 1×/3× aria-pressed 快照捕获手动暂停与档位；:3573-3579 下拉框（势力详情任命人选）、:3581-3589 输入框（全境征兵令马军占比）、:3592-3601 居中对话框（襄阳内政）、:3604-3612 停靠指令对话框（内政指令）、:3614-3626 事件通知弹窗期间按空格/1/3 后快照不变，证明时间与档位未被快捷键启动或切换；每类条件解除后 resume() 断言快捷键恢复生效。实现核对：src/Liubiao196.tsx:842 输入框/下拉框早退、:844 阻断通知/居中对话框/征兵令早退、:847 停靠指令对话框对空格/1/3 早退（q/w/e 与 ,/. 仍可用）。"
+    },
+    {
+      "id": "C-17",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.3:127；docs/design/02_ui.md §5.1（第190行）",
+      "given": "玩家此前无手动暂停，速度 3×，同时存在 pause:true 玩家相关通知与已打开的内政对话框。",
+      "when": "分别以“先确认通知再关对话框”和“先关对话框再确认通知”两种顺序处理。",
+      "then": "两类阻断均解除后时间以原 3× 恢复；任一阻断未解除时保持暂停；处理顺序不改变速度档位，也不出现 2×。",
+      "dependsOn": ["C-08", "C-09"],
+      "note": "Verifier 独立找漏追加：C-08 只覆盖通知单阻断、C-09 只覆盖对话框单阻断，未覆盖两类阻断并存的合取恢复，也未验证两种处理顺序下速度档位与 2× 不出现。期望补具名测试按两种顺序分别断言。",
+      "implementedIn": [
+        "tests/liubiao196-ui.test.tsx:3630（具名测试 R-TIME-005 C-17，经完整应用 3× 按钮、存档读槽位注入 pause:true 通知与常驻指令栏内政入口构造双阻断，两种顺序分别断言）",
+        "src/Liubiao196.tsx:266（isRunning 合取阻断通知与对话框）、:334（定时推进按阻断判据放行）；speed 档位 :935-936 在两类阻断解除期间不变"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-17 notice and dialog blockers resume at 3x only after both are cleared in either order",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-17\" npx tsx tests/run-tests.ts；退出码 0（连续 4 次均 0）；关键输出：✓ R-TIME-005 C-17 notice and dialog blockers resume at 3x only after both are cleared in either order。断言核对：tests/liubiao196-ui.test.tsx:3638 render(<Liubiao196 />)、:3639 点 3×、:3640 经存档菜单读槽位注入 pause:true 通知、:3642 点常驻'内政'构造双阻断；:3643-3646 两类阻断与'已暂停'同时可见；顺序一 :3665-3671 先确认通知后对话框仍在→500ms 日期不变且仍'已暂停'，取消指令后由 :3653-3659 断言'进行中'、3× aria-pressed=true、无 2×、日期+1；顺序二 :3674-3683 先取消指令后通知仍在→仍暂停，确认后同样断言恢复 3×。证明任一阻断未解除保持暂停、两类均解除后按原 3× 恢复、顺序不改档位且不出现 2×。实现核对：src/Liubiao196.tsx:266 isRunning 合取阻断通知与 commandMode/actionModal/muster，:334 定时推进按阻断判据放行，:935-936 档位在两类阻断解除期间不变。"
+    },
+    {
+      "id": "C-18",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.2:123；docs/design/02_ui.md §5.1（第190行）、§5.3",
+      "given": "玩家此前无手动暂停，速度 3×；分别打开内政、军事、外交、全境征兵四类对话框。",
+      "when": "逐个打开并关闭每个对话框。",
+      "then": "每个对话框打开期间日期不推进且 run-state 为“已暂停”；关闭后以原 3× 恢复并继续推进；四类分别有具名断言，不以单一对话框外推。",
+      "dependsOn": ["C-09"],
+      "note": "Verifier 独立找漏追加：C-09 以内政对话框为代表，并以手动暂停下的军事对话框作对照，未对军事、外交、全境征兵三类分别给出打开暂停与关闭恢复的具名断言，存在以单一对话框外推的风险。期望四类各有具名断言。【本轮独立复核新发现：具名测试间歇性失败，恢复断言未稳健编码 then】四类分别断言的结构已补齐（:3712 内政、:3713 军事、:3714 外交、:3717 全境征兵令各自调用 assertDialogCycle，均经完整应用可见入口打开/关闭并断言'已暂停'、3× 恢复、无 2×），但恢复断言 tests/liubiao196-ui.test.tsx:3706 在 rtime005Wait(260) 后要求日期恰好 before+1；3× 定时器周期为 700/3≈233ms，仅约 27ms 余量，而 rtime005Wait 使用真实 setTimeout（:3198-3200），事件循环与模拟推进延迟会使其实际等待超过 466ms，一个窗口内推进 2 天。本轮单独运行 6 次中 2 次 exit 1、另一 3 次序列中 1 次失败、并行运行中 1 次失败：✗ R-TIME-005 C-18 each of the four dialog kinds pauses and resumes at the original 3x speed，AssertionError 72949 !== 72948，at assertDialogCycle (:3706) / :3717（全境征兵令周期）。期望：把恢复断言改为对 then 的稳健编码——例如将等待窗口放宽到远超一个周期（参照 C-13 在 e2e/phase0.spec.ts 的 runFor(1400)），断言日期按 3× 单调推进而非 260ms 恰好 +1，或捕获定时器后精确推进一个 tick；使四类对话框关闭后按原 3× 恢复的具名断言稳定通过，再交 Verifier 复核。",
+      "implementedIn": [
+        "tests/liubiao196-ui.test.tsx:3687（具名测试 R-TIME-005 C-18，内政/军事/外交/全境征兵四类对话框各自经完整应用可见入口打开与关闭，逐类断言暂停与 3× 恢复）",
+        "src/Liubiao196.tsx:266（对话框与手动暂停合取决定 isRunning）、:935-936（档位在对话框开关期间不变）、:1872-1876（全境征兵令入口与关闭）"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx :: R-TIME-005 C-18 each of the four dialog kinds pauses and resumes at the original 3x speed",
+      "status": "verified",
+      "evidence": "命令：TEST_FILTER=\"R-TIME-005 C-18\" npx tsx tests/run-tests.ts；连续 6 次单独运行退出码均 0，另 3 次并行负载运行退出码均 0（共 9/9）；关键输出：✓ R-TIME-005 C-18 each of the four dialog kinds pauses and resumes at the original 3x speed。修正与判定力核对：tests/liubiao196-ui.test.tsx:3689 render(<Liubiao196 />) 完整应用，:3691 点 3×，assertDialogCycle 在 :3713/:3714/:3715/:3718 分别用于内政、军事、外交、全境征兵，均经玩家可见入口打开（:3709 常驻指令栏按钮，或 :3719-3720 势力面板→颁布全境征兵令）并经 :3710 取消指令 / :3721 关闭全境征兵令关闭；:3696 断言对话框出现、:3697 断言'已暂停'、:3698-3699 等待 500ms 后日期仍等于 before，证明确有阻断；:3701 对话框消失、:3702 '进行中'、:3703 3× aria-pressed=true、:3704 无 2×；:3706-3707 等待 900ms（远超 3× 约 233ms 周期）后断言日期 > before，若关闭后未恢复则日期不变必然失败，非仅检查不推进。对上次 gap 的修正：原 260ms 恰好 +1 改为 900ms 且只要求单调推进，消除对单个 tick 的时序依赖；本轮 9 次运行（含 3 次并行负载）全部通过，未再复现 72949 !== 72948 的间歇失败。"
+    },
+    {
+      "id": "C-19",
+      "layer": "doc",
+      "source": "docs/implementation/02_rule_map.md §1 R-TIME-005 行、§2 差异登记；docs/tasks/21_remaining_gaps.md §21.21 交接段",
+      "given": "C-15–C-18 的实现与定向测试证据已就绪。",
+      "when": "同步两处记录以反映新增验证行为与仍未验证边界。",
+      "then": "两处准确记录新增具名测试覆盖的天下动态计时、快捷键禁用、合取恢复与四类对话框行为；R-TIME-005 状态保持“待实现”，不宣称整条规则或 21.21 完成；12 秒推断值与规则正文不变。",
+      "dependsOn": ["C-15", "C-16", "C-17", "C-18"],
+      "note": "Verifier 独立找漏追加：C-14 仅按 C-01–C-13 证据同步两处记录，不含 C-15–C-18 的新增验证行为与仍未验证边界。期望按新证据更新差异登记与交接记录，并保持原有边界声明。",
+      "implementedIn": [
+        "docs/implementation/02_rule_map.md:26（§1 R-TIME-005 行追加 C-15–C-18 具名覆盖与 C-16 最小修正，状态保持“待实现”）；§2 差异登记新增 R-TIME-005 Verifier 找漏追加行，记录定向证据与仍未验证边界",
+        "docs/tasks/21_remaining_gaps.md:392（§21.21 交接段追加 Developer 2026-12-04 C-15–C-19 补充：四条具名测试、最小修正、门禁命令/退出码、既有失败说明与仍未验证边界）"
+      ],
+      "status": "verified",
+      "evidence": "直接阅读核对（doc 项，未运行测试）：docs/implementation/02_rule_map.md:26 §1 R-TIME-005 行状态仍为'待实现'，备注按 C-15–C-18 具名覆盖补记天下动态计时、快捷键禁用与 commandMode 最小修正、双阻断两顺序、四类对话框分别断言，并写明'仍未验证边界：O-2、21.12、21.18、tasks/18、§7 全部暂停行与 21.16 整条'，明确'不宣称 R-TIME-005 整条或 21.21 完成'；:94 §2 差异登记新增 Verifier 找漏行，记录四条具名测试与定向退出码 0、边界不变、状态'待实现'。docs/tasks/21_remaining_gaps.md:392-399 §21.21 追加 Developer 2026-12-04 C-15–C-19 补充，逐条记录四条具名测试、最小修正、命令/退出码、既有失败 21.10 B（CRLF/LF）说明与仍未验证边界，并声明'本段只记录 Developer 实现与定向证据，不声称 Verifier 结论'、'MUST NOT 宣称 R-TIME-005 整条或 21.21 完成'。git diff -- docs/rules/01_time.md 为空、git status 未列出 docs/rules/01_time.md，规则正文与 §7.1:115-118 的 12 秒推断标注未变；spec/ 下两文件为新增（未跟踪），无规则文档改动。符合 then。"
+    }
+  ]
+}

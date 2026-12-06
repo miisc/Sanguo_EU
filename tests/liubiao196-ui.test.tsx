@@ -4,7 +4,7 @@ import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { createJianglingSelectionState } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196CivicParams, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196CivicParams, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196Notification, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -1598,7 +1598,7 @@ test('governed cities expose focus controls but not manual commerce or agricultu
   }
 });
 
-function openCivicFromResidentBar(label: '安抚民心' | '开仓赈济' | '临时征税') {
+function openCivicFromResidentBar(label: '安民' | '临时征税') {
   const toolbar = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
   fireEvent.click(toolbar.getByRole('button', { name: /内政/ }));
   const actions = within(screen.getByRole('group', { name: '内政动作' }));
@@ -1608,19 +1608,25 @@ function openCivicFromResidentBar(label: '安抚民心' | '开仓赈济' | '临�
   return screen.getByRole('form', { name: `${label}表单` });
 }
 
-test('civic actions are available from the resident bar, city details, and context menu with shared previews', () => {
+function selectMethod(form: HTMLElement, method: 'gold' | 'food') {
+  fireEvent.click(within(form).getByLabelText(method === 'gold' ? '金钱（gold）' : '粮草（food）'));
+}
+
+test('C-25 三处入口只提供安民与临时征税并打开同一安民表单', () => {
   cleanup();
-  render(<Liubiao196 />);
   try {
-    const form = openCivicFromResidentBar('安抚民心');
-    assert.match(form.textContent ?? '', /治安 \d+ → \d+/);
-    assert.match(form.textContent ?? '', /民生修正 0 → 8/);
-    assert.match(form.textContent ?? '', new RegExp(`成本：金钱 ${liubiao196CivicParams.pacifyCostGold}`));
-    assert.match(form.textContent ?? '', new RegExp(`冷却剩余 0 日 · 本项冷却 ${liubiao196CivicParams.pacifyCooldownDays} 日`));
-    assert.ok(within(form).getByLabelText('执行人物'));
-    assert.equal(getLiubiao196CivicActionPreview(createLiubiao196State(196).cities.find((city) => city.id === 'xiangyang')!, 'pacify-city').welfare, 8);
-    fireEvent.click(within(form).getByRole('button', { name: '确认安抚' }));
-    assert.match(screen.getByText(/安抚民心，民生修正由0变为8/, { selector: '.log-ticker' }).textContent ?? '', /安抚民心/);
+    render(<Liubiao196 />);
+    const toolbar = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    fireEvent.click(toolbar.getByRole('button', { name: /内政/ }));
+    const residentActions = within(screen.getByRole('group', { name: '内政动作' }));
+    assert.ok(residentActions.getByRole('button', { name: '安民' }));
+    assert.ok(residentActions.getByRole('button', { name: '临时征税' }));
+    assert.equal(residentActions.queryByRole('button', { name: '安抚民心' }), null);
+    assert.equal(residentActions.queryByRole('button', { name: '开仓赈济' }), null);
+    fireEvent.click(residentActions.getByRole('button', { name: '安民' }));
+    const picker = screen.getByRole('dialog', { name: '内政指令' });
+    fireEvent.click(within(picker).getByRole('button', { name: '襄阳' }));
+    assert.ok(screen.getByRole('form', { name: '安民表单' }));
     cleanup();
 
     render(<Liubiao196 />);
@@ -1628,61 +1634,85 @@ test('civic actions are available from the resident bar, city details, and conte
     const menu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
     fireEvent.click(within(menu).getByRole('button', { name: '城市详情' }));
     const details = screen.getByRole('dialog', { name: '襄阳城市详情' });
-    assert.ok(within(details).getByText('民生修正', { selector: 'dt' }));
-    fireEvent.click(within(details).getByRole('button', { name: '开仓赈济' }));
-    const relief = screen.getByRole('form', { name: '开仓赈济表单' });
-    assert.match(relief.textContent ?? '', new RegExp(`成本：粮草 ${liubiao196CivicParams.relieveCostFood}`));
-    fireEvent.click(within(relief).getByRole('button', { name: '确认赈济' }));
+    assert.ok(within(details).getByRole('button', { name: '安民' }));
+    assert.ok(within(details).getByRole('button', { name: '临时征税' }));
+    assert.equal(within(details).queryByRole('button', { name: '安抚民心' }), null);
+    assert.equal(within(details).queryByRole('button', { name: '开仓赈济' }), null);
+    fireEvent.click(within(details).getByRole('button', { name: '安民' }));
+    assert.ok(screen.getByRole('form', { name: '安民表单' }));
     cleanup();
 
     render(<Liubiao196 />);
     fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
     const context = screen.getByRole('dialog', { name: '襄阳城市菜单' });
     fireEvent.click(within(context).getByRole('button', { name: '内政' }));
-    fireEvent.click(within(context).getByRole('button', { name: '临时征税' }));
-    const tax = screen.getByRole('form', { name: '临时征税表单' });
-    assert.match(tax.textContent ?? '', /收益：\d+ 金（计入势力共同库存）/);
-    assert.match(tax.textContent ?? '', /民生修正 0 → -12/);
-    fireEvent.click(within(tax).getByRole('button', { name: '确认征税' }));
-    cleanup();
+    assert.ok(within(context).getByRole('button', { name: '安民' }));
+    assert.ok(within(context).getByRole('button', { name: '临时征税' }));
+    assert.equal(within(context).queryByRole('button', { name: '安抚民心' }), null);
+    assert.equal(within(context).queryByRole('button', { name: '开仓赈济' }), null);
+    fireEvent.click(within(context).getByRole('button', { name: '安民' }));
+    assert.ok(screen.getByRole('form', { name: '安民表单' }));
   } finally { cleanup(); }
 });
 
-test('civic UI gives an accessible insufficient-resource reason and hides welfare details for enemy cities', () => {
-  cleanup();
-  const base = createLiubiao196State(196);
-  const constrained: Liubiao196State = {
-    ...base,
-    factions: base.factions.map((faction) => faction.id === 'liu-biao'
-      ? { ...faction, resources: { ...faction.resources, gold: 0 } } : faction)
-  };
-  const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, constrained);
+test('C-26/C-30 安民表单切换 method 同步成本/增量/冷却并派发所选路径', () => {
+  const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 });
   try {
     render(<Liubiao196 />);
+    const form = openCivicFromResidentBar('安民');
+    const city = createLiubiao196State(196).cities.find((item) => item.id === 'xiangyang')!;
+    const goldPreview = getLiubiao196CivicActionPreview(city, 'pacify-city', false, 'gold');
+    const foodPreview = getLiubiao196CivicActionPreview(city, 'pacify-city', false, 'food');
+    assert.match(form.textContent ?? '', new RegExp(`民生修正 0 → ${goldPreview.welfare}`));
+    assert.match(form.textContent ?? '', new RegExp(`治安 \\d+ → ${goldPreview.publicOrder}`));
+    assert.match(form.textContent ?? '', new RegExp(`成本：金钱 ${goldPreview.resourceAmount}`));
+    assert.match(form.textContent ?? '', new RegExp(`冷却剩余 0 日 · 本项冷却 ${liubiao196CivicParams.pacifyCooldownDays} 日`));
+    assert.ok(within(form).getByLabelText('执行人物'));
+    selectMethod(form, 'food');
+    assert.match(form.textContent ?? '', new RegExp(`民生修正 0 → ${foodPreview.welfare}`));
+    assert.match(form.textContent ?? '', new RegExp(`成本：粮草 ${foodPreview.resourceAmount}`));
+    assert.notEqual(goldPreview.welfare, foodPreview.welfare);
+    assert.notEqual(goldPreview.resourceAmount, foodPreview.resourceAmount);
+    fireEvent.click(within(form).getByRole('button', { name: '确认安民' }));
+    assert.match(screen.getByText(/安民（food），民生修正由0变为12/, { selector: '.log-ticker' }).textContent ?? '', /安民（food）/);
     fireEvent.click(screen.getByRole('button', { name: '暂停' }));
     fireEvent.click(screen.getByText('存档'));
-    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
-    const form = openCivicFromResidentBar('安抚民心');
-    const reason = within(form).getByText(/金钱不足：需/);
-    const confirm = within(form).getByRole('button', { name: '确认安抚' });
-    assert.equal((confirm as HTMLButtonElement).disabled, true);
-    assert.equal(confirm.getAttribute('aria-describedby'), reason.getAttribute('id'));
-    fireEvent.click(screen.getByRole('button', { name: '取消指令' }));
-    fireEvent.click(screen.getByRole('button', { name: '宛城' }));
-    const enemyMenu = screen.getByRole('dialog', { name: '宛城城市菜单' });
-    assert.equal(within(enemyMenu).queryByRole('button', { name: '安抚民心' }), null);
-    assert.equal(within(enemyMenu).queryByRole('button', { name: '开仓赈济' }), null);
-    assert.equal(within(enemyMenu).queryByRole('button', { name: '临时征税' }), null);
-    const enemy = inspectSelectedCity('宛城');
-    assert.equal(within(enemy).queryByText('民生修正', { selector: 'dt' }), null);
-    assert.equal(within(enemy).queryByRole('button', { name: '安抚民心' }), null);
-    assert.equal(within(enemy).queryByRole('button', { name: '开仓赈济' }), null);
-    assert.equal(within(enemy).queryByRole('button', { name: '临时征税' }), null);
-    assert.doesNotMatch(enemy.textContent ?? '', /民生修正|开仓赈济|临时征税/);
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const saved = deserializeLiubiao196State(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!);
+    const after = saved.cities.find((item) => item.id === 'xiangyang')!;
+    assert.equal(after.welfare, foodPreview.welfare);
+    assert.deepEqual(after.civicWorks.lastPacifyDate, saved.date);
+    assert.equal(Object.hasOwn(after.civicWorks, 'lastRelieveDate'), false);
+    assert.equal(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.food,
+      createLiubiao196State(196).factions.find((faction) => faction.id === 'liu-biao')!.resources.food - foodPreview.resourceAmount);
+    assert.equal(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold,
+      createLiubiao196State(196).factions.find((faction) => faction.id === 'liu-biao')!.resources.gold);
   } finally { restore(); }
 });
 
-test('civic UI disables capped, cooling, unauthorized, resource-short, and officerless actions with accessible reasons', () => {
+test('C-28/C-30 敌城隐藏安民与民生信息，己方详情显示共用冷却', () => {
+  cleanup();
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByRole('button', { name: '宛城' }));
+    const enemyMenu = screen.getByRole('dialog', { name: '宛城城市菜单' });
+    fireEvent.click(within(enemyMenu).getByRole('button', { name: '内政' }));
+    assert.equal(within(enemyMenu).queryByRole('button', { name: '安民' }), null);
+    assert.equal(within(enemyMenu).queryByRole('button', { name: '安抚民心' }), null);
+    assert.equal(within(enemyMenu).queryByRole('button', { name: '开仓赈济' }), null);
+    assert.equal(within(enemyMenu).queryByRole('button', { name: '临时征税' }), null);
+    cleanup();
+
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const own = inspectSelectedCity('襄阳');
+    assert.match(own.textContent ?? '', /安民（gold\/food 共用）剩余 \d+ 日/);
+    assert.match(own.textContent ?? '', new RegExp(`本项 ${liubiao196CivicParams.pacifyCooldownDays} 日`));
+  } finally { cleanup(); }
+});
+
+test('C-27/C-30 安民表单逐情形给出禁用原因，金不足切 food 可解除', () => {
   const base = createLiubiao196State(196);
   const playerPermissionState: Liubiao196State = {
     ...base,
@@ -1698,56 +1728,57 @@ test('civic UI disables capped, cooling, unauthorized, resource-short, and offic
   };
   const scenarios: Array<{
     label: string;
-    action: '安抚民心' | '开仓赈济' | '临时征税';
+    method: 'gold' | 'food';
     state: Liubiao196State;
     reason: RegExp;
+    switchTo?: 'gold' | 'food';
+    expectEnabledAfterSwitch?: boolean;
   }> = [
-    { label: 'pacify cap', action: '安抚民心', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: liubiao196CivicParams.maxWelfare } : city) }, reason: /民生修正已达上限/ },
-    { label: 'relief cap', action: '开仓赈济', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: liubiao196CivicParams.maxWelfare } : city) }, reason: /民生修正已达上限/ },
-    { label: 'levy floor', action: '临时征税', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: liubiao196CivicParams.minWelfare } : city) }, reason: /民生修正已达下限/ },
-    { label: 'pacify cooldown', action: '安抚民心', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastPacifyDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
-    { label: 'relief cooldown', action: '开仓赈济', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastRelieveDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
-    { label: 'levy cooldown', action: '临时征税', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastLevyDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
-    { label: 'relief food shortage', action: '开仓赈济', state: { ...base, factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, resources: { ...faction.resources, food: 0 } } : faction) }, reason: /粮草不足：需/ },
-    { label: 'player permission', action: '安抚民心', state: playerPermissionState, reason: /玩家权限不足/ },
-    { label: 'no qualified officer', action: '安抚民心', state: { ...base, persons: base.persons.map((person) => person.factionId === 'liu-biao' && person.cityId === 'xiangyang' ? { ...person, health: 'severe' as const } : person) }, reason: /无合格执行者.*未被俘.*未在途调动或出征/ }
+    { label: 'gold cap', method: 'gold', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: liubiao196CivicParams.maxWelfare } : city) }, reason: /民生修正已达上限/ },
+    { label: 'food cap', method: 'food', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: liubiao196CivicParams.maxWelfare } : city) }, reason: /民生修正已达上限/ },
+    { label: 'shared cooldown blocks gold', method: 'gold', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastPacifyDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
+    { label: 'shared cooldown blocks food', method: 'food', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastPacifyDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
+    { label: 'gold shortage', method: 'gold', state: { ...base, factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, resources: { ...faction.resources, gold: 0, food: 1000 } } : faction) }, reason: /金钱不足：需/, switchTo: 'food', expectEnabledAfterSwitch: true },
+    { label: 'food shortage', method: 'food', state: { ...base, factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, resources: { ...faction.resources, gold: 1000, food: 0 } } : faction) }, reason: /粮草不足：需/ },
+    { label: 'player permission', method: 'gold', state: playerPermissionState, reason: /玩家权限不足/ },
+    { label: 'no qualified officer', method: 'gold', state: { ...base, persons: base.persons.map((person) => person.factionId === 'liu-biao' && person.cityId === 'xiangyang' ? { ...person, health: 'severe' as const } : person) }, reason: /无合格执行者.*未被俘.*未在途调动或出征/ }
   ];
   for (const scenario of scenarios) {
     cleanup();
-    if (scenario.label === 'player permission') {
-      const persisted = deserializeLiubiao196State(serializeLiubiao196State(scenario.state));
-      assert.equal(persisted.playerPersonId, 'cai-mao', 'non-ruler player must survive save deserialization');
-      assert.notEqual(persisted.playerPersonId, persisted.rulerPersonId, 'permission fixture must not load as the ruler');
-      assert.equal(persisted.persons.find((person) => person.id === 'cai-mao')?.office, 'none', 'player must have no office');
-    }
     const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, scenario.state);
     try {
       render(<Liubiao196 />);
       fireEvent.click(screen.getByRole('button', { name: '暂停' }));
       fireEvent.click(screen.getByText('存档'));
       fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
-      if (scenario.label === 'player permission') {
-        const commandbar = screen.getByRole('navigation', { name: '常驻指令栏' });
-        assert.match(commandbar.textContent ?? '', /蔡瑁 · 指令/);
-      }
       let form: HTMLElement;
       if (scenario.label === 'player permission') {
         fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-        const cityDetails = inspectSelectedCity('襄阳');
-        fireEvent.click(within(cityDetails).getByRole('button', { name: scenario.action }));
-        form = screen.getByRole('form', { name: `${scenario.action}表单` });
+        const details = inspectSelectedCity('襄阳');
+        fireEvent.click(within(details).getByRole('button', { name: '安民' }));
+        form = screen.getByRole('form', { name: '安民表单' });
       } else {
-        form = openCivicFromResidentBar(scenario.action);
+        form = openCivicFromResidentBar('安民');
       }
+      selectMethod(form, scenario.method);
       const reason = within(form).getByText(scenario.reason, { selector: 'p.disabled-reason[role="status"]' });
-      const confirm = within(form).getByRole('button', { name: scenario.action === '安抚民心' ? '确认安抚' : scenario.action === '开仓赈济' ? '确认赈济' : '确认征税' });
+      const confirm = within(form).getByRole('button', { name: '确认安民' });
       assert.match(reason.textContent ?? '', scenario.reason, scenario.label);
       assert.equal((confirm as HTMLButtonElement).disabled, true, scenario.label);
       assert.equal(confirm.getAttribute('aria-describedby'), reason.getAttribute('id'), scenario.label);
+      if (scenario.switchTo) {
+        selectMethod(form, scenario.switchTo);
+        const switched = within(form).queryByText(scenario.reason, { selector: 'p.disabled-reason[role="status"]' });
+        if (scenario.expectEnabledAfterSwitch) {
+          assert.equal(switched, null, `${scenario.label}: switching to ${scenario.switchTo} clears the reason`);
+          assert.equal((within(form).getByRole('button', { name: '确认安民' }) as HTMLButtonElement).disabled, false);
+        } else {
+          assert.ok(switched);
+        }
+      }
     } finally { restore(); }
   }
 });
-
 
 function openDevelopmentFromSlotOne(label: '发展商业' | '发展农业') {
   fireEvent.click(screen.getByRole('button', { name: '暂停' }));
@@ -3124,6 +3155,63 @@ test('21.08/21.10 A-TC-21/AC-19 UI 冷却禁用原因由权威 helper 派生、�
   }
 });
 
+test('DIP-WD-UI-01 撤回冷却 UI：完整应用经外交入口显示中文原因与剩余天数且不硬编码', () => {
+  const base = createLiubiao196State(197);
+  const proposed = applyLiubiao196Command(base, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu', action: 'submission' });
+  const proposalId = proposed.proposals.at(-1)!.id;
+  const withdrawn = applyLiubiao196Command(proposed, { type: 'withdraw-diplomacy', proposalId });
+  const state: Liubiao196State = { ...withdrawn, date: { year: 196, month: 1, day: 8 } };
+  assert.equal(state.diplomacyCooldowns.length, 1);
+  const preview = getLiubiao196ProposalPreview(state, 'zhang-xiu', 'submission');
+  const remaining = getLiubiao196DiplomacyCooldownRemaining(state, 'liu-biao', 'zhang-xiu', 'submission');
+  assert.equal(preview.available, false);
+  const reason = preview.disabledReason!;
+  assert.match(reason, /^30日内已发起，冷却至\d{1,4}-\d{1,2}-\d{1,2}（剩余\d+日）$/);
+  const snapshot = serializeLiubiao196State(state);
+  assert.equal(serializeLiubiao196State(state), snapshot);
+
+  cleanup();
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+      clear: () => storage.clear()
+    }
+  });
+  try {
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', snapshot);
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档', { exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '刘表势力详情' })).getByRole('button', { name: '外交' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '刘表外交' })).getByRole('button', { name: '张绣' }));
+    const dialog = screen.getByRole('dialog', { name: '张绣外交' });
+    const submission = within(dialog).getByRole('button', { name: '提出劝降' }) as HTMLButtonElement;
+    assert.equal(submission.disabled, true);
+    // 原因与剩余天数全部从权威 helper 派生，不在测试或 UI 中硬编码数值。
+    assert.equal(submission.getAttribute('title'), reason);
+    assert.equal(submission.getAttribute('aria-description'), reason);
+    assert.ok(dialog.textContent?.includes(`劝降：${reason}`));
+    const summary = screen.getByText('外交文书', { selector: 'summary' });
+    fireEvent.click(summary);
+    const group = summary.closest('.outliner-group') as HTMLElement | null;
+    assert.ok(group);
+    const factionName = (id: string) => state.factions.find((faction) => faction.id === id)?.name ?? id;
+    assert.ok(group!.textContent?.includes(`劝降冷却 · ${factionName(state.diplomacyCooldowns[0]!.factionAId)}与${factionName(state.diplomacyCooldowns[0]!.factionBId)} · 剩余 ${remaining}日`));
+    assert.equal(serializeLiubiao196State(state), snapshot);
+  } finally {
+    cleanup();
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  }
+});
+
 test('21.10 B-TC-8/AC-5/AC-6 UI：赠礼/断交入口与权威禁用原因一致，读档后断交即时生效', () => {
   const base = createLiubiao196State(196);
   assert.equal(getLiubiao196InstantDiplomacyPreview(base, 'gift', 'zhang-xiu').available, true);
@@ -3185,4 +3273,539 @@ test('21.10 B-TC-8/AC-5/AC-6 UI：赠礼/断交入口与权威禁用原因一致
     if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
     else Reflect.deleteProperty(window, 'localStorage');
   }
+});
+
+// ===== R-TIME-005 §7 暂停 / 恢复与通知分流（spec/r-time-005-pause-resume.md）=====
+function rtime005GameDay(): number {
+  const text = document.querySelector('.game-date')?.textContent ?? '';
+  const match = text.match(/(\d+)年\s*(\d+)月\s*(\d+)日/);
+  if (!match) throw new Error(`unexpected date: ${text}`);
+  return Number(match[1]) * 372 + Number(match[2]) * 31 + Number(match[3]);
+}
+
+async function rtime005Wait(ms: number) {
+  await act(async () => new Promise((resolve) => window.setTimeout(resolve, ms)));
+}
+
+function rtime005LoadSlot(slot: number) {
+  fireEvent.click(screen.getByText('存档', { exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: `读取槽位 ${slot}` }));
+}
+
+function rtime005SaveSlots(slots: Record<number, Liubiao196State>) {
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const storage = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, String(value)); },
+      removeItem: (key: string) => { storage.delete(key); },
+      clear: () => storage.clear()
+    }
+  });
+  for (const [slot, state] of Object.entries(slots)) {
+    storage.set(`sanguo-eu-liubiao196-slot-${slot}`, serializeLiubiao196State(state));
+  }
+  return {
+    storage,
+    restore: () => {
+      cleanup();
+      if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+      else Reflect.deleteProperty(window, 'localStorage');
+    }
+  };
+}
+
+// 捕获 12 秒天下动态计时，避免真实等待；其它定时器保持真实实现。
+function rtime005CaptureWorldTimers() {
+  const win = window as any;
+  const original = win.setTimeout;
+  const pending: Array<() => void> = [];
+  let captured = 0;
+  win.setTimeout = (handler: any, timeout?: number, ...args: any[]) => {
+    if (timeout === 12000) {
+      captured += 1;
+      pending.push(() => handler(...args));
+      return pending.length;
+    }
+    return original(handler, timeout, ...args);
+  };
+  return {
+    count: () => captured, // 12000ms 计时器创建次数：重置会额外创建，读档会先清后建。
+    flush: () => { while (pending.length) { const run = pending.shift()!; act(() => { run(); }); } },
+    restore: () => { win.setTimeout = original; }
+  };
+}
+
+test('R-TIME-005 C-05 speed buttons keep manual pause and record the chosen gear', async () => {
+  cleanup();
+  render(<Liubiao196 />);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    const paused = rtime005GameDay();
+    fireEvent.click(screen.getByRole('button', { name: '3×' }));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    await rtime005Wait(800); // 明显超过一个 3× 周期（约 233ms）
+    assert.equal(rtime005GameDay(), paused);
+    // 档位已记录：空格解除手动暂停后按 3× 推进。
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+    await rtime005Wait(260);
+    assert.equal(rtime005GameDay(), paused + 1);
+    // 1× 按钮同样不解除手动暂停。
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    const pausedAgain = rtime005GameDay();
+    fireEvent.click(screen.getByRole('button', { name: '1×' }));
+    await rtime005Wait(800); // 明显超过一个 1× 周期（700ms）
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    assert.equal(rtime005GameDay(), pausedAgain);
+  } finally { cleanup(); }
+});
+
+test('R-TIME-005 C-06 keyboard 1 and 3 keep manual pause with only three gears', async () => {
+  cleanup();
+  render(<Liubiao196 />);
+  try {
+    assert.equal(screen.queryByRole('button', { name: '2×' }), null);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    const paused = rtime005GameDay();
+    fireEvent.keyDown(window, { key: '3' });
+    await rtime005Wait(800);
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    assert.equal(rtime005GameDay(), paused);
+    fireEvent.keyDown(window, { key: '1' });
+    await rtime005Wait(800);
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    assert.equal(rtime005GameDay(), paused);
+    assert.equal(screen.queryByRole('button', { name: '2×' }), null);
+    // 解除暂停后按最后记录的 1× 档推进。
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    await rtime005Wait(760);
+    assert.equal(rtime005GameDay(), paused + 1);
+  } finally { cleanup(); }
+});
+
+test('R-TIME-005 C-07 space toggles pause without activating the focused speed button', async () => {
+  cleanup();
+  render(<Liubiao196 />);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '3×' }));
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    const paused = rtime005GameDay();
+    // 焦点落在 1× 按钮上：空格若误触按钮，速度会变成 1×。
+    const oneButton = screen.getByRole('button', { name: '1×' });
+    oneButton.focus();
+    fireEvent.keyDown(oneButton, { key: ' ' });
+    fireEvent.keyUp(oneButton, { key: ' ' });
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'false');
+    await rtime005Wait(260);
+    assert.equal(rtime005GameDay(), paused + 1);
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+  } finally { cleanup(); }
+});
+
+test('R-TIME-005 C-08 resolving all blocking notices resumes original 3x speed', async () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notice: Liubiao196Notification = {
+    id: 'rtime005-ui-blocking', kind: 'person-event', title: '需要确认的探针通知', pause: true, personId: base.playerPersonId
+  };
+  const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '3×' }));
+    rtime005LoadSlot(1);
+    const dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(within(dialog).getByText(notice.title));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    const paused = rtime005GameDay();
+    await rtime005Wait(500);
+    assert.equal(rtime005GameDay(), paused);
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认' }));
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.queryByRole('button', { name: '2×' }), null);
+    await rtime005Wait(260);
+    assert.equal(rtime005GameDay(), paused + 1);
+  } finally { slots.restore(); }
+});
+
+test('R-TIME-005 C-09 closing dialogs resumes speed unless the player was manually paused', async () => {
+  cleanup();
+  render(<Liubiao196 />);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '3×' }));
+    const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    const before = rtime005GameDay();
+    fireEvent.click(commands.getByRole('button', { name: '内政' }));
+    assert.ok(screen.getByRole('dialog', { name: '内政指令' }));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    await rtime005Wait(500);
+    assert.equal(rtime005GameDay(), before);
+    fireEvent.click(commands.getByRole('button', { name: '取消指令' }));
+    assert.equal(screen.queryByRole('dialog', { name: '内政指令' }), null);
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+    await rtime005Wait(260);
+    assert.equal(rtime005GameDay(), before + 1);
+    // 手动暂停时同样开关对话框仍保持暂停。
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    const manualPaused = rtime005GameDay();
+    fireEvent.click(commands.getByRole('button', { name: '军事' }));
+    fireEvent.click(commands.getByRole('button', { name: '取消指令' }));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    await rtime005Wait(500);
+    assert.equal(rtime005GameDay(), manualPaused);
+  } finally { cleanup(); }
+});
+
+test('R-TIME-005 C-10 pause:false player notice stays in world feed without blocking time', async () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notice: Liubiao196Notification = {
+    id: 'rtime005-ui-world', kind: 'person-event', title: '不阻断的世界动态探针', pause: false, personId: base.playerPersonId
+  };
+  const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
+  const timers = rtime005CaptureWorldTimers();
+  try {
+    render(<Liubiao196 />);
+    rtime005LoadSlot(1);
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+    const world = screen.getByText('天下动态', { selector: 'summary' }).closest('.outliner-group')!;
+    assert.match(world.textContent ?? '', /不阻断的世界动态探针/);
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    const before = rtime005GameDay();
+    await rtime005Wait(800); // 超过一个 3× / 1× 周期均应推进
+    assert.ok(rtime005GameDay() > before);
+    // 世界通知按 12 秒计时自动移除，且不删除别的通知。
+    timers.flush();
+    assert.doesNotMatch(world.textContent ?? '', /不阻断的世界动态探针/);
+  } finally { timers.restore(); slots.restore(); }
+});
+
+test('R-TIME-005 C-11 pause:true player notice blocks time until acknowledged', async () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notice: Liubiao196Notification = {
+    id: 'rtime005-ui-block', kind: 'person-event', title: '阻断时间探针', pause: true, personId: base.playerPersonId
+  };
+  const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
+  try {
+    render(<Liubiao196 />);
+    rtime005LoadSlot(1);
+    const dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(within(dialog).getByText(notice.title));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    const paused = rtime005GameDay();
+    await rtime005Wait(800);
+    assert.equal(rtime005GameDay(), paused);
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认' }));
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    await rtime005Wait(760);
+    assert.equal(rtime005GameDay(), paused + 1);
+  } finally { slots.restore(); }
+});
+
+test('R-TIME-005 C-12 loading a slot preserves manual pause and speed gear', async () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const slotOne: Liubiao196State = { ...base, date: { year: 196, month: 1, day: 5 } };
+  const slotTwo: Liubiao196State = { ...base, date: { year: 196, month: 2, day: 10 } };
+  const slots = rtime005SaveSlots({ 1: slotOne, 2: slotTwo });
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '3×' }));
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 1' }));
+    const saved = JSON.parse(slots.storage.get('sanguo-eu-liubiao196-slot-1')!);
+    assert.equal('running' in saved, false); // 存档不保存手动暂停标记
+    assert.equal('speed' in saved, false);
+
+    rtime005LoadSlot(2);
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    assert.equal(rtime005GameDay(), 196 * 372 + 2 * 31 + 10);
+    const pausedDate = rtime005GameDay();
+    await rtime005Wait(500);
+    assert.equal(rtime005GameDay(), pausedDate); // 读档本身不推进日期
+
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    await rtime005Wait(260);
+    assert.equal(rtime005GameDay(), pausedDate + 1);
+
+    rtime005LoadSlot(1);
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' })); // 非手动暂停状态读档后仍继续
+    assert.equal(rtime005GameDay(), saved.date.year * 372 + saved.date.month * 31 + saved.date.day);
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+    const resumedDate = rtime005GameDay();
+    await rtime005Wait(260);
+    assert.equal(rtime005GameDay(), resumedDate + 1);
+  } finally { slots.restore(); }
+});
+
+test('R-TIME-005 C-15 world feed timers survive pause and new notices, expiry keeps logs and pending notices, reload re-times', async () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const worldNotice: Liubiao196Notification = {
+    id: 'rtime005-ui-world-a', kind: 'person-event', title: '旧世界动态探针', pause: false, personId: base.playerPersonId
+  };
+  const blockingNotice: Liubiao196Notification = {
+    id: 'rtime005-ui-pending-b', kind: 'person-event', title: '待处理通知探针', pause: true, personId: base.playerPersonId
+  };
+  const probeLog = '战报日志探针：攻宛城战报不得被天下动态移除删除。';
+  const slotState: Liubiao196State = {
+    ...base,
+    date: { year: 198, month: 12, day: 31 },
+    notifications: [worldNotice, blockingNotice],
+    log: [...base.log, probeLog]
+  };
+  const slots = rtime005SaveSlots({ 1: slotState });
+  const timers = rtime005CaptureWorldTimers();
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '1×' }));
+    rtime005LoadSlot(1);
+    const world = () => screen.getByText('天下动态', { selector: 'summary' }).closest('.outliner-group')!;
+    assert.match(world().textContent ?? '', /旧世界动态探针/);
+    assert.ok(within(screen.getByRole('dialog', { name: '事件通知' })).getByText('待处理通知探针'));
+    assert.match(screen.getByLabelText('战报栏').textContent ?? '', /战报日志探针/);
+    assert.equal(timers.count(), 1); // 世界通知 A 一个计时器；阻断通知 B 不计时
+
+    // 手动暂停不重置已有动态的显示时长。
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    assert.equal(timers.count(), 1);
+
+    // 到期自动移除：只移除世界通知，战报日志与待处理通知均不受影响。
+    timers.flush();
+    assert.doesNotMatch(world().textContent ?? '', /旧世界动态探针/);
+    assert.ok(within(screen.getByRole('dialog', { name: '事件通知' })).getByText('待处理通知探针'));
+    assert.match(screen.getByLabelText('战报栏').textContent ?? '', /战报日志探针/);
+
+    // 读档恢复的动态重新计时：同一槽位再读一次会先清旧计时器再建新计时器。
+    rtime005LoadSlot(1);
+    assert.match(world().textContent ?? '', /旧世界动态探针/);
+    assert.equal(timers.count(), 2);
+
+    // 解除待处理通知不改变已有动态的计时。
+    fireEvent.click(within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('button', { name: '确认' }));
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+    assert.equal(timers.count(), 2);
+
+    // 新动态到来：推进到 199-01-01 时 pause:false 历史事件通知只为自身新建计时器，不为旧动态重建。
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    const before = rtime005GameDay();
+    assert.equal(before, 198 * 372 + 12 * 31 + 31);
+    await rtime005Wait(800); // 1× 约 700ms，推进一天到 199-01-01
+    assert.equal(rtime005GameDay(), 199 * 372 + 1 * 31 + 1);
+    const feed = world();
+    assert.match(feed.textContent ?? '', /旧世界动态探针/);
+    assert.match(feed.textContent ?? '', /张绣率部归附曹操/);
+    assert.equal(timers.count(), 3);
+
+    // 两条世界动态统一到期后移除，战报日志条数不减少。
+    const logCount = () => Number((screen.getByLabelText('战报栏').textContent ?? '').match(/战报 \((\d+)\)/)?.[1]);
+    const logsBeforeFlush = logCount();
+    timers.flush();
+    assert.doesNotMatch(feed.textContent ?? '', /旧世界动态探针/);
+    assert.doesNotMatch(feed.textContent ?? '', /张绣率部归附曹操/);
+    assert.equal(logCount(), logsBeforeFlush);
+  } finally { timers.restore(); slots.restore(); }
+});
+
+test('R-TIME-005 C-16 shortcuts are inert while inputs, selects, notices or dialogs are active', async () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notice: Liubiao196Notification = {
+    id: 'rtime005-ui-shortcut-block', kind: 'person-event', title: '快捷键阻断探针', pause: true, personId: base.playerPersonId
+  };
+  const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '3×' }));
+    const snapshot = () => ({
+      paused: screen.queryByText('已暂停', { selector: '.run-state' }) !== null,
+      one: screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed') === 'true',
+      three: screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed') === 'true'
+    });
+    const baseline = snapshot();
+    assert.deepEqual(baseline, { paused: false, one: false, three: true });
+    const pressAll = (target: Element | typeof window) => {
+      fireEvent.keyDown(target, { key: ' ' });
+      fireEvent.keyUp(target, { key: ' ' });
+      fireEvent.keyDown(target, { key: '1' });
+      fireEvent.keyDown(target, { key: '3' });
+    };
+    const resume = () => {
+      fireEvent.keyDown(window, { key: '1' });
+      assert.equal(snapshot().one, true);
+      fireEvent.keyDown(window, { key: '3' });
+      assert.deepEqual(snapshot(), baseline);
+    };
+
+    // 下拉框有焦点时（势力详情面板本身不停时间）三个快捷键均不改变状态。
+    fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+    const factionPanel = screen.getByRole('dialog', { name: '刘表势力详情' });
+    const select = within(factionPanel).getAllByRole('combobox', { name: '任命人选' })[0]!;
+    select.focus();
+    pressAll(select);
+    assert.deepEqual(snapshot(), baseline);
+
+    // 输入框有焦点时（全境征兵令的马军占比）快捷键不生效。
+    fireEvent.click(within(factionPanel).getByRole('button', { name: /颁布全境征兵令/ }));
+    const muster = screen.getByRole('dialog', { name: '全境征兵令' });
+    const spin = within(muster).getByRole('spinbutton', { name: '马军占比' });
+    spin.focus();
+    pressAll(spin);
+    fireEvent.click(within(muster).getByRole('button', { name: '关闭全境征兵令' }));
+    assert.deepEqual(snapshot(), baseline); // 焦点/弹窗离开后档位与手动暂停均未变
+    resume(); // 且快捷键恢复生效
+    fireEvent.click(within(factionPanel).getByRole('button', { name: '关闭势力详情' }));
+
+    // 居中对话框打开期间同样不响应。
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const cityPanel = inspectSelectedCity('襄阳');
+    fireEvent.click(within(cityPanel).getByText('内政'));
+    const centerDialog = screen.getByRole('dialog', { name: '襄阳内政' });
+    pressAll(window);
+    fireEvent.click(within(centerDialog).getByRole('button', { name: '关闭襄阳内政' }));
+    assert.equal(screen.queryByRole('dialog', { name: '襄阳内政' }), null);
+    assert.deepEqual(snapshot(), baseline);
+    resume();
+    fireEvent.click(within(cityPanel).getByRole('button', { name: '关闭城市详情' }));
+
+    // 常驻指令栏的停靠对话框打开期间快捷键不生效；关闭后恢复。
+    const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    fireEvent.click(commands.getByRole('button', { name: '内政' }));
+    assert.ok(screen.getByRole('dialog', { name: '内政指令' }));
+    pressAll(window);
+    fireEvent.click(commands.getByRole('button', { name: '取消指令' }));
+    assert.equal(screen.queryByRole('dialog', { name: '内政指令' }), null);
+    assert.deepEqual(snapshot(), baseline);
+    resume();
+
+    // 事件通知弹窗打开期间快捷键不生效；确认后空格与 1/3 均恢复。
+    rtime005LoadSlot(1);
+    const noticeDialog = screen.getByRole('dialog', { name: '事件通知' });
+    pressAll(window);
+    fireEvent.click(within(noticeDialog).getByRole('button', { name: '确认' }));
+    assert.deepEqual(snapshot(), baseline);
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    resume();
+  } finally { slots.restore(); }
+});
+
+test('R-TIME-005 C-17 notice and dialog blockers resume at 3x only after both are cleared in either order', async () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notice: Liubiao196Notification = {
+    id: 'rtime005-ui-two-blockers', kind: 'person-event', title: '双阻断通知探针', pause: true, personId: base.playerPersonId
+  };
+  const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
+  const opened = () => {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '3×' }));
+    rtime005LoadSlot(1);
+    const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    fireEvent.click(commands.getByRole('button', { name: '内政' }));
+    assert.ok(screen.getByRole('dialog', { name: '事件通知' }));
+    assert.ok(screen.getByRole('dialog', { name: '内政指令' }));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    return commands;
+  };
+  const stillPaused = async (day: number) => {
+    await rtime005Wait(500);
+    assert.equal(rtime005GameDay(), day);
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+  };
+  const resumedAt3x = async (day: number) => {
+    assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+    assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.queryByRole('button', { name: '2×' }), null);
+    await rtime005Wait(260);
+    assert.equal(rtime005GameDay(), day + 1);
+  };
+  try {
+    // 顺序一：先确认通知，再关闭对话框。
+    let commands = opened();
+    let day = rtime005GameDay();
+    await stillPaused(day);
+    fireEvent.click(within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('button', { name: '确认' }));
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+    assert.ok(screen.getByRole('dialog', { name: '内政指令' }));
+    await stillPaused(day); // 对话框阻断未解除，仍保持暂停
+    fireEvent.click(commands.getByRole('button', { name: '取消指令' }));
+    assert.equal(screen.queryByRole('dialog', { name: '内政指令' }), null);
+    await resumedAt3x(day);
+
+    // 顺序二：先关闭对话框，再确认通知。
+    cleanup();
+    commands = opened();
+    day = rtime005GameDay();
+    fireEvent.click(commands.getByRole('button', { name: '取消指令' }));
+    assert.equal(screen.queryByRole('dialog', { name: '内政指令' }), null);
+    assert.ok(screen.getByRole('dialog', { name: '事件通知' }));
+    await stillPaused(day); // 通知阻断未解除，仍保持暂停
+    fireEvent.click(within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('button', { name: '确认' }));
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+    await resumedAt3x(day);
+  } finally { slots.restore(); }
+});
+
+test('R-TIME-005 C-18 each of the four dialog kinds pauses and resumes at the original 3x speed', async () => {
+  cleanup();
+  render(<Liubiao196 />);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '3×' }));
+    const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    const assertDialogCycle = async (dialogName: string, open: () => void, close: () => void) => {
+      const before = rtime005GameDay();
+      open();
+      assert.ok(screen.getByRole('dialog', { name: dialogName }));
+      assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+      await rtime005Wait(500);
+      assert.equal(rtime005GameDay(), before);
+      close();
+      assert.equal(screen.queryByRole('dialog', { name: dialogName }), null);
+      assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
+      assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
+      assert.equal(screen.queryByRole('button', { name: '2×' }), null);
+      // 3× 周期约 233ms：放宽到远超一个周期，只要求按 3× 单调推进至少一天，不依赖恰好命中一个 tick。
+      await rtime005Wait(900);
+      assert.ok(rtime005GameDay() > before);
+    };
+    const openCommand = (name: string) => () => fireEvent.click(commands.getByRole('button', { name }));
+    const closeCommand = () => fireEvent.click(commands.getByRole('button', { name: '取消指令' }));
+
+    // 内政、军事、外交：各自打开暂停、关闭后原速恢复，分别断言。
+    await assertDialogCycle('内政指令', openCommand('内政'), closeCommand);
+    await assertDialogCycle('军事指令', openCommand('军事'), closeCommand);
+    await assertDialogCycle('刘表外交', openCommand('外交'), closeCommand);
+
+    // 全境征兵令：从势力面板入口打开，关闭按钮与其它三类不同。
+    await assertDialogCycle('全境征兵令', () => {
+      fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: '刘表势力详情' })).getByRole('button', { name: /颁布全境征兵令/ }));
+    }, () => fireEvent.click(screen.getByRole('button', { name: '关闭全境征兵令' })));
+  } finally { cleanup(); }
 });

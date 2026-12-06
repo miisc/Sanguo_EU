@@ -14,9 +14,11 @@ export type Liubiao196Region = 'Jizhou' | 'Qingzhou' | 'Yanzhou' | 'Yuzhou' | 'X
 export type Liubiao196Office = 'none' | 'administrator' | 'strategist' | 'chief-of-staff' | 'principal-clerk' | 'regional-inspector' | 'regional-clerk' | 'staff-officer' | 'general';
 export type Liubiao196BlocId = 'cai-aligned' | 'liu-qi-aligned' | 'jingzhou-officials';
 export type Liubiao196CivicWorks = Readonly<{
-  lastPacifyDate?: Liubiao196Date; lastRelieveDate?: Liubiao196Date;
+  lastPacifyDate?: Liubiao196Date;
   lastLevyDate?: Liubiao196Date; lastTrainDate?: Liubiao196Date;
 }>;
+// 安民两条路径共用同一命令与冷却；method 必填，relieve-city 已移除。
+export type Liubiao196PacifyMethod = 'gold' | 'food';
 export type Liubiao196CityWorks = Readonly<{ lastDevelopDate?: Liubiao196Date; lastAgricultureDate?: Liubiao196Date; lastFortifyDate?: Liubiao196Date }>;
 export type Liubiao196City = Readonly<{
   id: string; name: string; region: Liubiao196Region; ownerFactionId: string;
@@ -184,7 +186,7 @@ export type Liubiao196HistoricalEvent = Readonly<{
   checkedDate: Liubiao196Date | null; endsDate: Liubiao196Date | null;
 }>;
 export type Liubiao196State = Readonly<{
-  version: 28; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208'; playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
+  version: 29; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208'; playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
   rulerAmbitions: readonly Liubiao196Ambition[]; ambitionHistory: readonly Liubiao196AmbitionRecord[];
   historicalEvent: Liubiao196HistoricalEvent;
   historicalEvents: readonly Liubiao196HistoricalEventRecord[]; randomEventHistory: readonly Liubiao196RandomEventRecord[];
@@ -226,17 +228,25 @@ export const liubiao196FortifyParams: Readonly<{
 
 // 民生参数唯一手写来源；数值依据 docs/rules/03_economy.md §3、§9 明文，
 // 模拟与 UI 共用。数值读取/生成入口仍由 tasks/18 后续切片承接。
+// 安民两条路径数值沿用合并前口径（80 金/+8、250 粮/+12），冷却只有单一 30 日来源。
 export const liubiao196CivicParams: Readonly<{
   minWelfare: number; maxWelfare: number; pacifyCostGold: number; pacifyIncrement: number;
-  relieveCostFood: number; relieveIncrement: number; levyBaseGold: number; levyPerLandGold: number;
+  pacifyFoodCost: number; pacifyFoodIncrement: number; levyBaseGold: number; levyPerLandGold: number;
   levyPopulationDivisor: number; levyDecrement: number; pacifyCooldownDays: number;
-  relieveCooldownDays: number; levyCooldownDays: number;
+  levyCooldownDays: number;
 }> = {
   minWelfare: -40, maxWelfare: 30, pacifyCostGold: 80, pacifyIncrement: 8,
-  relieveCostFood: 250, relieveIncrement: 12, levyBaseGold: 60, levyPerLandGold: 30,
+  pacifyFoodCost: 250, pacifyFoodIncrement: 12, levyBaseGold: 60, levyPerLandGold: 30,
   levyPopulationDivisor: 2000, levyDecrement: 12, pacifyCooldownDays: 30,
-  relieveCooldownDays: 30, levyCooldownDays: 60
+  levyCooldownDays: 60
 };
+
+// method → 成本与民生增量的唯一权威映射；结算与预览共用，UI 不复制公式或数值。
+function pacifyMethodParams(method: Liubiao196PacifyMethod) {
+  return method === 'gold'
+    ? { cost: liubiao196CivicParams.pacifyCostGold, increment: liubiao196CivicParams.pacifyIncrement, resource: 'gold' as const }
+    : { cost: liubiao196CivicParams.pacifyFoodCost, increment: liubiao196CivicParams.pacifyFoodIncrement, resource: 'food' as const };
+}
 
 // FR-1/FR-3/U3：战报相关性的单一判据，供通知门禁与战斗结算 pause 共用，避免两处判据漂移。
 // 守方君主按判定当时的 state.factions 即时派生；势力不存在或君主为 null 时该候选为 false。
@@ -261,6 +271,13 @@ export function isLiubiao196PlayerNotification(state: Liubiao196State, notificat
   return true;
 }
 
+// R-TIME-005 / rules/01_time.md §7.1：只有「与玩家相关」且要求暂停的通知才阻断时间。
+// isLiubiao196PlayerNotification 仍只回答「与玩家相关」（pause:false 也可能为真），
+// 供天下动态显示使用；阻断门禁统一改用它与此判据的合取。
+export function isLiubiao196BlockingNotification(state: Liubiao196State, notification: Liubiao196Notification): boolean {
+  return notification.pause === true && isLiubiao196PlayerNotification(state, notification);
+}
+
 export type Liubiao196Command =
   | Readonly<{ type: 'advance-day' }>
   | Readonly<{ type: 'select-player-character'; personId: string }>
@@ -278,7 +295,8 @@ export type Liubiao196Command =
   | Readonly<{ type: 'set-development-focus'; factionId: string; cityId: string; focus: Liubiao196City['developmentFocus'] }>
   | Readonly<{ type: 'develop-commerce' | 'develop-agriculture'; factionId: string; cityId: string; officerId: string }>
   | Readonly<{ type: 'fortify-city'; factionId: string; cityId: string; officerId: string }>
-  | Readonly<{ type: 'pacify-city' | 'relieve-city' | 'levy-tax'; factionId: string; cityId: string; officerId: string }>
+  | Readonly<{ type: 'pacify-city'; method: Liubiao196PacifyMethod; factionId: string; cityId: string; officerId: string }>
+  | Readonly<{ type: 'levy-tax'; factionId: string; cityId: string; officerId: string }>
   | Readonly<{ type: 'recruit-muster'; factionId: string; allocations: readonly Liubiao196RecruitmentAllocation[] }>
   | Readonly<{ type: 'move-garrison'; factionId: string; fromCityId: string; targetCityId: string; officerId: string; infantry: number; cavalry: number; navy: number; food: number }>
   | Readonly<{ type: 'launch-campaign'; factionId: string; fromCityId: string; targetCityId: string; commanderId: string; deputyId: string; infantry: number; cavalry: number; navy: number; food: number }>
@@ -580,16 +598,14 @@ export function getLiubiao196FortifyCooldownRemaining(state: Liubiao196State, ci
 export function getLiubiao196CivicActionOfficers(state: Liubiao196State, factionId: string, cityId: string) {
   return getLiubiao196DevelopmentOfficers(state, factionId, cityId).filter((person) => person.captive === null);
 }
-function getCivicCooldownRemaining(state: Liubiao196State, city: Liubiao196City, key: 'lastPacifyDate' | 'lastRelieveDate' | 'lastLevyDate', days: number) {
+function getCivicCooldownRemaining(state: Liubiao196State, city: Liubiao196City, key: 'lastPacifyDate' | 'lastLevyDate', days: number) {
   const last = city.civicWorks[key];
   if (!last) return 0;
   return Math.max(0, days - (dateOrdinal(state.date) - dateOrdinal(last)));
 }
+// gold 与 food 共用同一 30 日冷却，只有 lastPacifyDate 一个来源。
 export function getLiubiao196PacifyCooldownRemaining(state: Liubiao196State, city: Liubiao196City) {
   return getCivicCooldownRemaining(state, city, 'lastPacifyDate', liubiao196CivicParams.pacifyCooldownDays);
-}
-export function getLiubiao196RelieveCooldownRemaining(state: Liubiao196State, city: Liubiao196City) {
-  return getCivicCooldownRemaining(state, city, 'lastRelieveDate', liubiao196CivicParams.relieveCooldownDays);
 }
 export function getLiubiao196LevyCooldownRemaining(state: Liubiao196State, city: Liubiao196City) {
   return getCivicCooldownRemaining(state, city, 'lastLevyDate', liubiao196CivicParams.levyCooldownDays);
@@ -1072,24 +1088,27 @@ export function getLiubiao196CityPublicOrder(
   return Math.max(0, Math.min(100, Math.round(100 + (city.welfare ?? 0) - city.mobilizedPopulationPercent * 2 - penalty)));
 }
 
+// 安民/征税预览的唯一权威派生：结算与 UI 共用；method 决定安民路径，UI 不得复制公式。
 export function getLiubiao196CivicActionPreview(
   city: Liubiao196City,
-  action: 'pacify-city' | 'relieve-city' | 'levy-tax',
-  frontierTension = false
+  action: 'pacify-city' | 'levy-tax',
+  frontierTension = false,
+  method: Liubiao196PacifyMethod = 'gold'
 ) {
-  const welfare = action === 'pacify-city'
-    ? Math.min(liubiao196CivicParams.maxWelfare, city.welfare + liubiao196CivicParams.pacifyIncrement)
-    : action === 'relieve-city'
-      ? Math.min(liubiao196CivicParams.maxWelfare, city.welfare + liubiao196CivicParams.relieveIncrement)
-      : Math.max(liubiao196CivicParams.minWelfare, city.welfare - liubiao196CivicParams.levyDecrement);
-  const resourceAmount = action === 'pacify-city' ? liubiao196CivicParams.pacifyCostGold
-    : action === 'relieve-city' ? liubiao196CivicParams.relieveCostFood
-      : liubiao196CivicParams.levyBaseGold + liubiao196CivicParams.levyPerLandGold * city.land
-        + Math.floor(city.population / liubiao196CivicParams.levyPopulationDivisor);
+  const isPacify = action === 'pacify-city';
+  const methodParams = isPacify ? pacifyMethodParams(method) : null;
+  const welfare = methodParams
+    ? Math.min(liubiao196CivicParams.maxWelfare, city.welfare + methodParams.increment)
+    : Math.max(liubiao196CivicParams.minWelfare, city.welfare - liubiao196CivicParams.levyDecrement);
+  const resourceAmount = methodParams
+    ? methodParams.cost
+    : liubiao196CivicParams.levyBaseGold + liubiao196CivicParams.levyPerLandGold * city.land
+      + Math.floor(city.population / liubiao196CivicParams.levyPopulationDivisor);
   return {
     welfare,
     publicOrder: getLiubiao196CityPublicOrder({ ...city, welfare }, frontierTension),
-    resourceAmount
+    resourceAmount,
+    resource: methodParams?.resource ?? ('gold' as const)
   };
 }
 
@@ -1134,7 +1153,7 @@ export function planLiubiao196Recruitment(
 export function createLiubiao196State(seed: number): Liubiao196State {
   const normalized = normalizeSeed(seed);
   const initial: Liubiao196State = {
-    version: 28, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196', playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
+    version: 29, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196', playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
     ambition: {
       holderPersonId: 'liu-biao', id: 'AMB-L-01', title: '据有一州', generatedIdentity: 'ruler',
       generatedDate: { year: 196, month: 1, day: 1 }, chain: 1, targetRegion: 'Jingzhou',
@@ -3458,7 +3477,7 @@ function randomEventCityMatches(state: Liubiao196State, target: Liubiao196City, 
 }
 
 function rollMonthlyRandomEvent(state: Liubiao196State): Liubiao196State {
-  if (state.notifications.some((notification) => isLiubiao196PlayerNotification(state, notification))) return state;
+  if (state.notifications.some((notification) => isLiubiao196BlockingNotification(state, notification))) return state;
   const [chance, afterChance] = randomInt(state.rngState, 100);
   if (chance >= 30) return { ...state, rngState: afterChance.state };
   const eligible = randomEventCatalog.flatMap((definition) => {
@@ -3691,7 +3710,7 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
       const civicOfficer = getLiubiao196CivicActionOfficers(next, currentFaction.id, civicCity.id)[0];
       try {
         next = applyLiubiao196CommandInternal(next, {
-          type: 'pacify-city', factionId: currentFaction.id, cityId: civicCity.id,
+          type: 'pacify-city', method: 'gold', factionId: currentFaction.id, cityId: civicCity.id,
           officerId: civicOfficer?.id ?? owner.rulerPersonId ?? ''
         }, { playerGuard: false });
       } catch {
@@ -3829,7 +3848,7 @@ function decrementTrucesForNewDay(state: Liubiao196State): Liubiao196State {
 }
 
 function advanceDay(state: Liubiao196State): Liubiao196State {
-  if (state.notifications.some((notification) => isLiubiao196PlayerNotification(state, notification))) return state;
+  if (state.notifications.some((notification) => isLiubiao196BlockingNotification(state, notification))) return state;
   // U5：野望暂停以当日开始被俘态为准，必须在任何释放/日期推进前取快照。
   const captiveAtStart = new Set([state.ambition, ...state.rulerAmbitions]
     .filter((ambition): ambition is Liubiao196Ambition => 'holderPersonId' in ambition)
@@ -3932,7 +3951,6 @@ function assertNoCaptiveCommandActor(state: Liubiao196State, command: Liubiao196
     case 'develop-agriculture':
     case 'fortify-city':
     case 'pacify-city':
-    case 'relieve-city':
     case 'levy-tax':
     case 'move-garrison':
       personIds.push(command.officerId);
@@ -3953,7 +3971,7 @@ function assertNoCaptiveCommandActor(state: Liubiao196State, command: Liubiao196
 
 function applyCivicAction(
   state: Liubiao196State,
-  command: Extract<Liubiao196Command, { type: 'pacify-city' | 'relieve-city' | 'levy-tax' }>,
+  command: Extract<Liubiao196Command, { type: 'pacify-city' | 'levy-tax' }>,
   playerCommand: boolean
 ): Liubiao196State {
   const owner = faction(state, command.factionId);
@@ -3972,25 +3990,28 @@ function applyCivicAction(
     fail('civic action requires the city governor or the faction ruler as an eligible resident officer');
   }
   const isPacify = command.type === 'pacify-city';
-  const isRelieve = command.type === 'relieve-city';
+  // method 必填且只接受 gold/food；非法或缺失在任何状态写入之前原子拒绝。
+  const rawMethod = isPacify ? (command as { method?: unknown }).method : 'gold';
+  if (isPacify && rawMethod !== 'gold' && rawMethod !== 'food') fail('pacify-city requires method gold or food');
+  const method = rawMethod as Liubiao196PacifyMethod;
+  const methodParams = pacifyMethodParams(method);
   const cooldown = isPacify ? getLiubiao196PacifyCooldownRemaining(state, target)
-    : isRelieve ? getLiubiao196RelieveCooldownRemaining(state, target)
-      : getLiubiao196LevyCooldownRemaining(state, target);
-  if (isPacify || isRelieve) {
+    : getLiubiao196LevyCooldownRemaining(state, target);
+  if (isPacify) {
     if (target.welfare >= liubiao196CivicParams.maxWelfare) fail('civic action has reached the welfare cap');
   } else if (target.welfare <= liubiao196CivicParams.minWelfare) fail('levy has reached the welfare floor');
   if (cooldown > 0) fail('civic action cooldown has not elapsed');
-  if (isPacify && owner.resources.gold < liubiao196CivicParams.pacifyCostGold) fail('insufficient gold for pacification');
-  if (isRelieve && owner.resources.food < liubiao196CivicParams.relieveCostFood) fail('insufficient food for relief');
-  const result = getLiubiao196CivicActionPreview(target, command.type, isJingzhouTensionActive(state));
+  if (isPacify && owner.resources[methodParams.resource] < methodParams.cost) {
+    fail(`insufficient ${methodParams.resource} for pacification`);
+  }
+  const result = getLiubiao196CivicActionPreview(target, command.type, isJingzhouTensionActive(state), method);
   const nextWelfare = result.welfare;
-  const levyIncome = command.type === 'levy-tax' ? result.resourceAmount : 0;
-  const resourceAmount = isPacify ? liubiao196CivicParams.pacifyCostGold
-    : isRelieve ? liubiao196CivicParams.relieveCostFood : result.resourceAmount;
-  const cooldownField = isPacify ? 'lastPacifyDate' : isRelieve ? 'lastRelieveDate' : 'lastLevyDate';
-  const resourceChange = isPacify ? `耗费${resourceAmount}金`
-    : isRelieve ? `耗费${resourceAmount}粮`
-      : `收入${resourceAmount}金`;
+  const levyIncome = isPacify ? 0 : result.resourceAmount;
+  const resourceAmount = isPacify ? methodParams.cost : result.resourceAmount;
+  const cooldownField = isPacify ? 'lastPacifyDate' : 'lastLevyDate';
+  const resourceChange = isPacify
+    ? methodParams.resource === 'gold' ? `耗费${resourceAmount}金` : `耗费${resourceAmount}粮`
+    : `收入${resourceAmount}金`;
   return {
     ...state,
     cities: state.cities.map((item) => item.id === target.id ? {
@@ -3998,11 +4019,11 @@ function applyCivicAction(
     } : item),
     factions: state.factions.map((item) => item.id !== owner.id ? item : {
       ...item, resources: {
-        gold: item.resources.gold - (isPacify ? liubiao196CivicParams.pacifyCostGold : 0) + (command.type === 'levy-tax' ? levyIncome : 0),
-        food: item.resources.food - (isRelieve ? liubiao196CivicParams.relieveCostFood : 0)
+        gold: item.resources.gold - (isPacify && methodParams.resource === 'gold' ? resourceAmount : 0) + levyIncome,
+        food: item.resources.food - (isPacify && methodParams.resource === 'food' ? resourceAmount : 0)
       }
     }),
-    log: [...state.log, `${target.name}${isPacify ? '安抚民心' : isRelieve ? '开仓赈济' : '临时征税'}，民生修正由${target.welfare}变为${nextWelfare}，${resourceChange}。`]
+    log: [...state.log, `${target.name}${isPacify ? `安民（${method}）` : '临时征税'}，民生修正由${target.welfare}变为${nextWelfare}，${resourceChange}。`]
   };
 }
 
@@ -4166,6 +4187,14 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   }
   if (command.type === 'appoint') {
     const owner = faction(state, command.factionId); const official = person(state, command.personId);
+    // 21.05/21.06 §5.3:137：统一守卫对 appoint 保留专用原因码，故在此显式检查执行方。
+    // 玩家执行者，以及命令语义中的任命方（势力君主，可能与玩家执行者不同）被俘时整笔拒绝。
+    if (playerCommand) {
+      const actor = person(state, state.playerPersonId);
+      if (actor.captive !== null) fail('a captive person cannot be appointed');
+      const appointingRuler = owner.rulerPersonId === null ? null : state.persons.find((item) => item.id === owner.rulerPersonId);
+      if (appointingRuler && appointingRuler.id !== actor.id && appointingRuler.captive !== null) fail('a captive person cannot be appointed');
+    }
     if (owner.id === 'liu-biao' && state.playerPersonId !== state.rulerPersonId) fail('only the ruler can manage offices');
     if (owner.rulerPersonId === null || official.factionId !== owner.id || official.id === owner.rulerPersonId) fail('office management requires a ruling faction and a non-ruler person');
     if (command.office === 'none') {
@@ -4377,7 +4406,20 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     const proposal = state.proposals.find((item) => item.id === command.proposalId);
     if (state.playerPersonId !== state.rulerPersonId) fail('only the ruler can manage diplomacy proposals');
     if (!proposal || proposal.status !== 'pending' || proposal.fromFactionId !== 'liu-biao') fail('only a pending player proposal can be withdrawn');
-    return { ...state, proposals: state.proposals.map((item) => item.id === proposal.id ? { ...item, status: 'withdrawn' } : item), log: [...state.log, `外交提议${proposal.id}已撤回。`] };
+    const recipient = faction(state, proposal.toFactionId);
+    // 21.07 撤回收口：劝降/借兵撤回按结果日（撤回当日）写 30 日冷却，起点与重发/预览共用派生判据；
+    // 只终止本方 pending 提议，冷却写入本身不另产通知；撤回本身按规则补一条暂停通知。
+    const cooldownAction = proposal.action === 'submission' || proposal.action === 'aid' ? proposal.action : null;
+    return {
+      ...state,
+      proposals: state.proposals.map((item) => item.id === proposal.id ? { ...item, status: 'withdrawn' } : item),
+      ...(cooldownAction ? { diplomacyCooldowns: upsertDiplomacyCooldown(state, proposal.fromFactionId, proposal.toFactionId, cooldownAction) } : {}),
+      notifications: [...state.notifications, {
+        id: `diplomacy-withdraw-${proposal.id}`, kind: 'diplomacy',
+        title: `已撤回向${recipient.name}提出的${liubiao196DiplomacyActionLabel(proposal.action)}请求。`, pause: true
+      }],
+      log: [...state.log, `外交提议${proposal.id}已撤回。`]
+    };
   }
   if (command.type === 'respond-diplomacy') {
     void command;
@@ -4446,7 +4488,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       log: [...state.log, `${target.name}修筑城防，城防由${target.fort}提升至${nextFort}，耗费${liubiao196FortifyParams.costGold}金与${liubiao196FortifyParams.costFood}粮。`]
     };
   }
-  if (command.type === 'pacify-city' || command.type === 'relieve-city' || command.type === 'levy-tax') {
+  if (command.type === 'pacify-city' || command.type === 'levy-tax') {
     return applyCivicAction(state, command, playerCommand);
   }
   if (command.type === 'train-troops') {
@@ -4927,9 +4969,17 @@ function scoutFaction(state: Liubiao196State, command: Extract<Liubiao196Command
 export function deserializeLiubiao196State(serialized: string): Liubiao196State {
   let parsed: unknown;
   try { parsed = JSON.parse(serialized); } catch { throw new Error('Invalid Liubiao 196 save: invalid JSON'); }
-  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
+  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
   const saveVersion = Number(parsed.version);
-  parsed.version = 28;
+  parsed.version = 29;
+  // v29 原生存档不得再含已移除的 lastRelieveDate；MUST 整档拒绝，不做静默忽略。
+  if (saveVersion >= 29) {
+    const nativeCities = parsed.cities;
+    if (Array.isArray(nativeCities) && nativeCities.some((entry) => isRecord(entry)
+      && isRecord(entry.civicWorks) && Object.prototype.hasOwnProperty.call(entry.civicWorks, 'lastRelieveDate'))) {
+      throw new Error('Invalid Liubiao 196 save: v29 must not contain lastRelieveDate');
+    }
+  }
   // 26 -> 27：所有旧档显式注入空外交冷却列表，不推断历史冷却；v27 原生存档缺字段交由完整校验整档拒绝。
   if (saveVersion < 27) parsed.diplomacyCooldowns = [];
   // 25 -> 26：所有旧档显式注入空停战列表，不推断历史停战；v26 原生存档缺字段交由完整校验整档拒绝。
@@ -5188,6 +5238,24 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       entry.welfare = 0;
     }
   }
+  // 28 -> 29：安民合并为单一冷却。旧档 lastPacifyDate/lastRelieveDate 取按日期序数较晚者，
+  // 写入唯一 lastPacifyDate 并删除 lastRelieveDate；其余字段交由后续完整加载校验。
+  // 这是显式声明的非零行为变化：旧档安民重新可用日不得早于任一旧动作的可用日。
+  if (saveVersion < 29) {
+    for (const entry of savedCities) {
+      if (!isRecord(entry)) invalid();
+      const works = entry.civicWorks;
+      if (!isRecord(works)) continue;
+      const oldPacify = works.lastPacifyDate;
+      const oldRelieve = works.lastRelieveDate;
+      if (oldPacify !== undefined && !isValidDate(oldPacify)) invalid();
+      if (oldRelieve !== undefined && !isValidDate(oldRelieve)) invalid();
+      if (oldRelieve !== undefined && (oldPacify === undefined || dateOrdinal(oldRelieve) > dateOrdinal(oldPacify))) {
+        works.lastPacifyDate = { ...oldRelieve };
+      }
+      delete works.lastRelieveDate;
+    }
+  }
   const cityIds = new Set<string>();
   for (const entry of savedCities) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || cityIds.has(entry.id) || typeof entry.name !== 'string') invalid();
@@ -5203,7 +5271,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       || !isIntegerInRange(entry.fixedGarrison, 0, Number.MAX_SAFE_INTEGER)) invalid();
     const civicWorks = entry.civicWorks;
     if (!isIntegerInRange(entry.training, liubiao196TrainingParams.min, liubiao196TrainingParams.max) || !isRecord(civicWorks)) invalid();
-    for (const key of ['lastPacifyDate', 'lastRelieveDate', 'lastLevyDate', 'lastTrainDate'] as const) {
+    for (const key of ['lastPacifyDate', 'lastLevyDate', 'lastTrainDate'] as const) {
       const recorded = civicWorks[key];
       if (recorded !== undefined && (!isValidDate(recorded) || dateOrdinal(recorded) > dateOrdinal(parsed.date as Liubiao196Date))) invalid();
     }
@@ -5668,7 +5736,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     const savedRulerAmbitions = Array.isArray(parsed.rulerAmbitions) ? parsed.rulerAmbitions : [];
     let migrated = {
       ...parsed,
-      version: 28,
+      version: 29,
       rulerAmbitions: savedRulerAmbitions.filter((entry) => isRecord(entry) && typeof entry.holderPersonId === 'string'
         && savedPersons.some((person) => isRecord(person) && person.id === entry.holderPersonId && person.status === 'alive')
         && savedFactions.some((faction) => isRecord(faction) && faction.rulerPersonId === entry.holderPersonId)),

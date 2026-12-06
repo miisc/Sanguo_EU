@@ -1,0 +1,838 @@
+{
+  "task": "安民合并（安抚民心 + 开仓赈济）",
+  "request": "用户原话：「内政里面有些功能是重复的」；在 Orchestrator 解释规则约束并给出选项后，用户明确决定「走规则变更、把安抚和赈济合并掉」。",
+  "spec": "spec/civic-appease-merge.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "docs/rules/03_economy.md §9",
+      "given": "现行 §9 定义安抚民心、开仓赈济、临时征税三种民生行动",
+      "when": "按规格改写 §9",
+      "then": "§9 写为民生行动 MUST 只有两种：安民（gold/food 两条路径，共用冷却）与临时征税；安抚民心与开仓赈济不再是顶层动作；gold 80 金与 +8、food 250 粮与 +12、上限 min(30,·) 与原文一致；welfare 上下限、临时征税条款与其余规则条款不变",
+      "dependsOn": [],
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/03_economy.md §9"
+      ],
+      "evidence": "直接读 docs/rules/03_economy.md:138-152：§9 明写民生行动 MUST 只有安民与临时征税两种、安民 method 必填且仅 gold/food、安抚与赈济 MUST NOT 再作独立行动；:142 两路径共用 30 日冷却且临时征税 60 日不互占；:143-146 80 金/+8、250 粮/+12、min(30,·)、welfare -40..30 与征税原式原样；全节为 MUST/MUST NOT 表述。",
+      "note": "规则层用词与可判定性符合要求。"
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "docs/rules/03_economy.md §10 用例 17、18",
+      "given": "用例 17 写安抚民心、用例 18 写开仓赈济",
+      "when": "按合并语义改写两条用例",
+      "then": "用例 17/18 分别对应安民 gold/food 两路径的成本、增量、上限拒绝与冷却断言；用例 16、19、20 及其余用例不变",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/03_economy.md §10 用例 17/18"
+      ],
+      "evidence": "读 docs/rules/03_economy.md:172-173：用例17 以 method=gold 使民生 25→30、仅扣80金粮不变、达30时两路径均失败不扣资源；用例18 以 method=food 使 -12→0、治安100、仅扣250粮金钱不变、30日内任一路径二次失败；:171/174/175 用例16/19/20 原样，git diff 显示 §10 仅 17/18 变更。"
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "docs/rules/06_npc.md §2.1",
+      "given": "§2.1 写 NPC 在训练条件不成立时安抚民心，并禁止赈济与征税",
+      "when": "同步为合并后的安民动作",
+      "then": "§2.1 改为 NPC 每次仅尝试一次安民且 MUST 选择 gold 路径，MUST NOT 选择 food 路径、MUST NOT 征税；治安<70 且民生<30、训练优先的触发条件不变",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/06_npc.md §2.1"
+      ],
+      "evidence": "读 docs/rules/06_npc.md:23-33：§2.1 每城每月至多一次安民且 MUST 选 gold，MUST NOT 选 food、MUST NOT 征税，gold 不足原子跳过、不回退 food、不写日志；:29-30 训练优先、治安<70 且民生<30 与城市顺序不变。"
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "docs/rules/06_npc.md §7 用例 13、14",
+      "given": "用例 13 写安抚民心、用例 14 写 NPC 不赈济不征税",
+      "when": "同步用例文字",
+      "then": "用例 13 改为 NPC 触发一次安民 gold 路径；用例 14 明确 NPC MUST NOT 选择 food 路径且 MUST NOT 征税；两条用例的触发阈值与资源断言不被放宽",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/06_npc.md §7 用例 13/14"
+      ],
+      "evidence": "读 docs/rules/06_npc.md:90-92：用例13 触发一次安民且 method 恒 gold、MUST NOT food；用例14 资源仅够训练或金不足80时跳过民生（训练仍完成）、不回退 food、不写民生日志、不征税；:107 候选 ID 枚举 A-ECO-001–A-ECO-007 原样。"
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/design/04_actions.md §20、§21；docs/rules/03_economy.md §9",
+      "given": "Liubiao196Command 含 pacify-city / relieve-city / levy-tax 三个变体",
+      "when": "合并命令联合类型与 applyLiubiao196CommandCore 分派",
+      "then": "pacify-city 为唯一民生改善命令并新增必填 method（仅 gold 或 food）；relieve-city 变体与分派分支移除；levy-tax 变体与分支保持原样；玩家与 NPC 共用同一结算入口",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:298,3972,4472",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-05 pacify-city is the sole civic improvement command with a required method",
+      "evidence": "TEST_FILTER=C-05 npx tsx tests/run-tests.ts EXIT=0（✓ C-05 pacify-city is the sole civic improvement command with a required method）。src/simulation/liubiao196.ts:298/3992-3996/4470 仅 pacify-city 带必填 method 且玩家/NPC 共用 applyCivicAction；全仓无 relieve-city 变体或分支；tests/liubiao196.test.ts:10842-10854 断言 gold/food 均写 lastPacifyDate、无 lastRelieveDate，征税不写该字段。"
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "docs/implementation/01_architecture.md §5.1；docs/rules/03_economy.md §9",
+      "given": "合法己方城市、合格执行者、足够资源，但 method 为非法值或缺失",
+      "when": "提交 pacify-city",
+      "then": "命令 MUST 原子拒绝并给出明确错误；规范状态深度不变，包括资源、welfare、civicWorks、log、rngState、notifications 与日期",
+      "dependsOn": [
+        "C-05"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3990-3992",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-06 illegal or missing pacify method is rejected atomically",
+      "evidence": "TEST_FILTER=C-06 npx tsx tests/run-tests.ts EXIT=0（✓ C-06 illegal or missing pacify method is rejected atomically）。src/simulation/liubiao196.ts:3994-3995 在任何写入前校验 method；tests/liubiao196.test.ts:10856-10863 对 undefined/null/'GOLD'/'relieve'/'food '/0/{} 均断言抛出 /method gold or food/ 且 structuredClone 全状态 deepEqual。"
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9、§3、§10 用例 17",
+      "given": "民生修正 25、gold 恰好 80、food 充足、冷却届满、合格驻城执行者",
+      "when": "提交 method='gold' 的安民",
+      "then": "welfare 变为 min(30, 25+8)=30；仅扣 80 金、粮草不变；写 civicWorks.lastPacifyDate 为当日且不写 lastRelieveDate；治安按 §3 同一步重算；人口、土地、城防、动员、守军、归属、日期、RNG、通知不变；只追加一条日志",
+      "dependsOn": [
+        "C-05"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3972-4029",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-07/CIV-AC3/4/5/10 安民 gold 路径成本、增量、冷却与非民生字段",
+      "evidence": "TEST_FILTER=C-07 npx tsx tests/run-tests.ts EXIT=0（✓ C-07/CIV-AC3/4/5/10 安民 gold 路径成本、增量、冷却与非民生字段）。tests/liubiao196.test.ts:10865-10909 断言 welfare 25→30、仅扣 80 金、粮不变、lastPacifyDate=当日、无 lastRelieveDate、治安 100、其余城/人口/土地/城防/动员/守军/归属/日期/RNG/通知不变且只加一条日志。"
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9、§3、§10 用例 18",
+      "given": "民生修正 -12、food 恰好 250、gold 充足、冷却届满、合格驻城执行者",
+      "when": "提交 method='food' 的安民",
+      "then": "welfare 变为 min(30, -12+12)=0；仅扣 250 粮、金钱不变；写同一个 civicWorks.lastPacifyDate 为当日且不写 lastRelieveDate；治安按 §3 同一步重算；其余字段与日志形态遵循 §9",
+      "dependsOn": [
+        "C-05"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3972-4029",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-08/CIV-AC3/10 安民 food 路径成本、增量、治安重算与金钱不变",
+      "evidence": "TEST_FILTER=C-08 npx tsx tests/run-tests.ts EXIT=0（✓ C-08/CIV-AC3/10 安民 food 路径成本、增量、治安重算与金钱不变）。tests/liubiao196.test.ts:10911-10939 断言 welfare -12→0、仅扣 250 粮、金钱不变、lastPacifyDate=当日、无 lastRelieveDate、治安 100、日志一条；同用例保留征税 306 金/−12/治安 88 的原数值。"
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9、§10 用例 17、18",
+      "given": "民生修正已达 30 的资源充足城市；以及资源为成本减 1 的城市",
+      "when": "分别提交 gold 与 food 路径",
+      "then": "达上限时两条路径 MUST 均失败且不扣任何资源；gold 少于 80、food 少于 250 时对应路径 MUST 失败且不扣另一种资源；所有拒绝保持规范状态深度不变",
+      "dependsOn": [
+        "C-07",
+        "C-08"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3994-4006",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-09/CIV-B1/B2/B3/TC6 welfare caps, exact resource balances, and one-below failures are atomic",
+      "evidence": "TEST_FILTER=C-09 npx tsx tests/run-tests.ts EXIT=0（✓ C-09/CIV-B1/B2/B3/TC6 welfare caps, exact resource balances, and one-below failures are atomic）。tests/liubiao196.test.ts:10941-10987 断言恰好成本成功且另一种资源不变、welfare=30 两路径均拒绝、80−1/250−1 拒绝且 structuredClone 全状态不变、征税下限拒绝与 0 人口收益不变。"
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9；spec/civic-appease-merge.md Key decisions",
+      "given": "同城刚执行一次安民，日期从第 29 日推进到第 30 日",
+      "when": "以另一条 method 再次提交安民",
+      "then": "gold 与 food 两条路径互相阻塞且共用 30 日冷却：第 29 日 MUST 拒绝且状态不变，第 30 日 MUST 允许；跨月与闰日按日期序数计日；成功后只刷新 lastPacifyDate",
+      "dependsOn": [
+        "C-07",
+        "C-08"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3998",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-10 安民 gold/food 共用 30 日冷却并互相阻塞",
+      "evidence": "TEST_FILTER=C-10 npx tsx tests/run-tests.ts EXIT=0（✓ C-10 安民 gold/food 共用 30 日冷却并互相阻塞）。src/simulation/liubiao196.ts:601-609 仅以 lastPacifyDate 计 30 日；tests/liubiao196.test.ts:10989-11017 断言首安民后 gold/food 同日与第29日均拒绝且状态 deepEqual、第30日 food 成功、跨年与闰年按日期序数计日。"
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9",
+      "given": "甲城刚执行安民且处于冷却，乙城同日冷却届满",
+      "when": "对乙城提交安民任一路径",
+      "then": "乙城成功并只写乙城的 lastPacifyDate；甲城冷却记录与 welfare 不被改写；不同城市冷却独立",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4016-4018",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-11 安民冷却按城市独立，乙城成功不改写甲城记录",
+      "evidence": "TEST_FILTER=C-11 npx tsx tests/run-tests.ts EXIT=0（✓ C-11 安民冷却按城市独立，乙城成功不改写甲城记录）。tests/liubiao196.test.ts:11020-11031 断言甲城 civicWorks/welfare 与冷却记录不变、乙城成功写当日 lastPacifyDate。"
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9",
+      "given": "某城已有 lastPacifyDate 与非零 welfare，随后城市易主",
+      "when": "新所属势力在该城于冷却期内提交安民",
+      "then": "易主后 lastPacifyDate 与 welfare 随城保留；新势力仍受原冷却约束，第 29 日拒绝、第 30 日允许；状态不被易主重置",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3972-4029",
+        "tests/liubiao196.test.ts:11406"
+      ],
+      "test": "C-42 合法新势力在易主城受原安民冷却约束，第29日拒绝第30日成功",
+      "evidence": "Verifier 独立复核：读 tests/liubiao196.test.ts:11406-11453 逐条核对断言——先由 liu-biao 驻将 wen-pin 合法安民写入江陵 lastPacifyDate=第1日、welfare=17（:11412-11413），再经 launch-campaign+advance-day 真实易主为 jingnan-gentry 且 owner/welfare/lastPacifyDate 保留（:11417-11420）；withJingnanPlayer 后断言 jingnan-gentry 君主为 jingnan-commander，且 getLiubiao196CivicActionOfficers 确认其为江陵合法驻城执行者（:11423-11424），确属合法新势力执行者而非势力不匹配。第29日断言 rejection 匹配 /cooldown/ 且不匹配 /civic action requires/、structuredClone 全状态 deepEqual、剩余冷却 1（:11432-11437）；第30日断言仅 welfare 与 civicWorks.lastPacifyDate 变化、无 lastRelieveDate、扣 80 金、日志+1（:11439-11452）。命令 TEST_FILTER=C-42 npx tsx tests/run-tests.ts，退出码 0，关键输出：✓ C-42 合法新势力在易主城受原安民冷却约束，第29日拒绝第30日成功。C-12 的 then（易主随城保留、第29拒绝第30允许、状态不被重置）由该具名测试完整覆盖。",
+      "note": "由 C-42 具名测试覆盖易主后冷却随城保留与原势力无关的核心断言。"
+    },
+    {
+      "id": "C-13",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9、§10 用例 16、19",
+      "given": "同城同时存在安民冷却与临时征税冷却",
+      "when": "分别提交 levy-tax 与安民",
+      "then": "临时征税收益公式、60 日独立冷却、welfare 下限拒绝与 lastLevyDate 保持原样；安民冷却不阻塞征税，征税冷却不阻塞安民；数值不与合并前不同",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3998-4000",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-13 临时征税与安民冷却互不阻塞且数值不变",
+      "evidence": "TEST_FILTER=C-13 npx tsx tests/run-tests.ts EXIT=0（✓ C-13 临时征税与安民冷却互不阻塞且数值不变）。tests/liubiao196.test.ts:11033-11059 断言征税冷却不阻塞安民两路径、安民冷却不阻塞征税、两冷却并存为 30/60 日、第59日拒绝第60日允许、征税 306 金与 −12 下限原样。"
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §2.1、§7 用例 13、14",
+      "given": "NPC 城市训练条件不成立、治安<70、民生<30，金粮足够；另有训练条件成立的城市与训练资源仅够训练的城市",
+      "when": "执行月初第 4 步战略",
+      "then": "NPC 每月每城只尝试一次安民且 method 恒为 gold；MUST NOT 选 food、MUST NOT 征税；gold 不足时原子跳过且不回退 food、不写日志；训练优先与城市处理顺序不变",
+      "dependsOn": [
+        "C-03",
+        "C-07"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3713",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-14/CIV-AC8/AC14/B14 NPC trains instead of pacifying when training conditions hold; C-14/CIV-AC8/AC14/B14 NPC 每月每城只做一次 gold 安民且绝不 food 或征税; C-14/CIV-AC14/TC17 NPC 无合格本地执行者时不产生安民效果; C-14/CIV-AC14/B15/B16 shared NPC order: incoming enemy campaigns precede ID in recruitment, training, and pacification passes",
+      "evidence": "TEST_FILTER=C-14 npx tsx tests/run-tests.ts EXIT=0（4 条 C-14 具名用例全部 ✓）。src/simulation/liubiao196.ts:3713 硬编码 method:'gold'；tests/liubiao196.test.ts:11417-11579 断言训练优先不落入民生、每城至多一次、日志无 food/征税、金粮与对照档隔离、gold 少1时原子跳过不回退 food 且不写日志、无合格本地执行者无效果、来袭敌军优先的征募/训练/安民顺序。"
+    },
+    {
+      "id": "C-15",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9、§1.1；docs/design/04_actions.md §20",
+      "given": "执行者非本城太守或君主、未成年、死亡、重病、在途、被俘、敌城或浪人玩家",
+      "when": "提交安民任一路径",
+      "then": "一律原子拒绝且状态不变；君主不豁免驻城资格；合格驻城太守或君主对己方城市的成功路径不受影响",
+      "dependsOn": [
+        "C-05"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3980-3987",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-15/CIV-AC1/2/B10/B11 every ineligible actor and target is rejected without changing state",
+      "evidence": "TEST_FILTER=C-15 npx tsx tests/run-tests.ts EXIT=0（✓ C-15/CIV-AC1/2/B10/B11 every ineligible actor and target is rejected without changing state）。tests/liubiao196.test.ts:11120-11166 对异地君主、未成年、重病、死亡、被俘、在途、出征主/副将、外籍武将、非太守、浪人、敌城/缺失城/缺失势力逐项断言抛错且 deepEqual，并证明合格驻城太守两路径成功。"
+    },
+    {
+      "id": "C-16",
+      "layer": "logic",
+      "source": "docs/design/04_actions.md §20、§21；docs/implementation/01_architecture.md §5.3",
+      "given": "同一城市 welfare 与资源固定",
+      "when": "切换 method 获取安民预览",
+      "then": "gold/food 的 welfare 增量、成本、治安预览与命令结算共用同一权威派生；UI 不复制公式；method 切换后预览随路径变化",
+      "dependsOn": [
+        "C-07",
+        "C-08"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:1092-1111",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-16 安民预览与结算共用同一权威派生，切换 method 同步变化",
+      "evidence": "TEST_FILTER=C-16 npx tsx tests/run-tests.ts EXIT=0（✓ C-16 安民预览与结算共用同一权威派生，切换 method 同步变化）。src/simulation/liubiao196.ts:244-249/1092-1111 为唯一派生；tests/liubiao196.test.ts:11061-11080 断言 gold/food 预览的 welfare、治安、资源与结算逐项相等且切换即变。"
+    },
+    {
+      "id": "C-17",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §2.4.18",
+      "given": "liubiao196CivicParams 为模拟与 UI 共用的手写常量",
+      "when": "合并后整理参数来源",
+      "then": "80 金/+8、250 粮/+12、-40..30 与征税 60 日数值不变；安民冷却只有单一 30 日来源；差异记录仍为无文档读取/生成入口，MUST NOT 宣称全量迁移完成",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:232-248",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-17 民生参数数值不变且安民冷却只有单一来源",
+      "evidence": "TEST_FILTER=C-17 npx tsx tests/run-tests.ts EXIT=0（✓ C-17 民生参数数值不变且安民冷却只有单一来源）。tests/liubiao196.test.ts:11082-11099 断言 -40/30、80/+8、250/+12、征税 60 日、安民 30 日且无 relieveCooldownDays，两路径互阻；liubiao196.ts:232-249 为唯一参数源。"
+    },
+    {
+      "id": "C-18",
+      "layer": "save",
+      "source": "docs/implementation/01_architecture.md §3.1；docs/implementation/03_data_contract.md §5",
+      "given": "当前存档版本与工厂写入 version 均为 28",
+      "when": "提升持久化格式版本",
+      "then": "version 由 28 升为 29；serializeLiubiao196State 写入 29；deserializeLiubiao196State 接受版本范围扩为 4–29，29 以外仍拒绝",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:189,1156,4948-4952",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-18 v29 版本常量、序列化与读档范围 4–29",
+      "evidence": "TEST_FILTER=C-18 npx tsx tests/run-tests.ts EXIT=0（✓ C-18 v29 版本常量、序列化与读档范围 4–29）。src/simulation/liubiao196.ts:189/1156/4646/4951-4953；tests/liubiao196.test.ts:11168-11196 断言 state.version=29、序列化写 29、v3/v30 拒绝、v4 逐级迁移至 29。"
+    },
+    {
+      "id": "C-19",
+      "layer": "save",
+      "source": "spec/civic-appease-merge.md Key decisions；docs/implementation/03_data_contract.md §5",
+      "given": "saveVersion<29 的城市同时含旧 lastPacifyDate 与 lastRelieveDate",
+      "when": "执行 28→29 迁移",
+      "then": "新 lastPacifyDate 取旧两字段中按日期序数较晚者，并删除 lastRelieveDate；其余字段、数组顺序、RNG、日志、通知、资源与既有冷却不变",
+      "dependsOn": [
+        "C-18"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:5220-5237",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-19 28→29 迁移取较晚冷却并删除 lastRelieveDate",
+      "evidence": "TEST_FILTER=C-19 npx tsx tests/run-tests.ts EXIT=0（✓ C-19 28→29 迁移取较晚冷却并删除 lastRelieveDate）。tests/liubiao196.test.ts:11198-11233 对两日期顺序及仅旧赈济日期均断言取较晚者、删 lastRelieveDate、其他冷却/RNG/日志/通知/资源/他城不变。"
+    },
+    {
+      "id": "C-20",
+      "layer": "save",
+      "source": "docs/implementation/03_data_contract.md §5；docs/implementation/01_architecture.md §3.1",
+      "given": "v4、v21、v27、v28 等旧档",
+      "when": "加载这些存档",
+      "then": "先经既有逐级迁移链到 28 再执行 28→29，MUST NOT 跳步或重写旧迁移；迁移后重跑完整加载校验；失败时整档拒绝且当前规范状态不变",
+      "dependsOn": [
+        "C-19"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4948-5237",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-20 v4/v21/v27/v28 旧档逐级迁移到 29 后重跑完整校验",
+      "evidence": "TEST_FILTER=C-20 npx tsx tests/run-tests.ts EXIT=0（✓ C-20 v4/v21/v27/v28 旧档逐级迁移到 29 后重跑完整校验）。tests/liubiao196.test.ts:11235-11282 对 v4/v21/v27/v28 断言到 29、较晚冷却、注入 rngState=-1 后整档拒绝且实况状态未被改写。"
+    },
+    {
+      "id": "C-21",
+      "layer": "save",
+      "source": "docs/implementation/03_data_contract.md §2.8、§4；spec/civic-appease-merge.md Scope",
+      "given": "version=29 的原生存档仍含 lastRelieveDate",
+      "when": "读取该存档",
+      "then": "整档拒绝并给出明确错误；MUST NOT 静默忽略该字段或放宽校验；当前状态不变",
+      "dependsOn": [
+        "C-18"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4954-4961",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-21 v29 原生档含 lastRelieveDate 整档拒绝",
+      "evidence": "TEST_FILTER=C-21 npx tsx tests/run-tests.ts EXIT=0（✓ C-21 v29 原生档含 lastRelieveDate 整档拒绝）。src/simulation/liubiao196.ts:4954-4961 对 v29 原生档 hasOwnProperty(lastRelieveDate) 抛错；tests/liubiao196.test.ts:11284-11291 断言抛 /lastRelieveDate/ 且当前状态 deepEqual。"
+    },
+    {
+      "id": "C-22",
+      "layer": "save",
+      "source": "docs/implementation/03_data_contract.md §4、§2.8；docs/implementation/01_architecture.md §3.1；docs/implementation/03_data_contract.md §2 字段可选性说明",
+      "given": "version=29 存档的 lastPacifyDate 存在但非合法日期或晚于当前日期；或 welfare 非法；或含已移除的 lastRelieveDate；另有合法 v29 存档（含从未安民、civicWorks 为空的城市）",
+      "when": "读取该存档",
+      "then": "非法字段或含 lastRelieveDate 的存档整档拒绝且当前状态不变，不改 RNG、日志、通知、资源与日期；合法 v29 存档（含空 civicWorks）往返后字段逐项一致",
+      "dependsOn": [
+        "C-18"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:5251-5256",
+        "tests/liubiao196.test.ts:11293,11313"
+      ],
+      "test": "C-22 v29 冷却字段/民生非法值整档拒绝且合法档往返一致; C-22 合法空 civicWorks 往返一致",
+      "evidence": "Verifier 独立复核：读 tests/liubiao196.test.ts:11313-11319，具名测试 'C-22 合法空 civicWorks 往返一致' 存在且非空断言：:11314 civicState() 起手、:11315 每城 civicWorks 键数为 0、:11316 serialize→deserialize 往返、:11317 整档 deepEqual、:11318 往返后每城 civicWorks 仍为空；空 civicWorks 被当作合法 v29 档往返，未被误拒。:11293-11311 另断言非法日期/未来日期/welfare 越界整档拒绝且状态不变。命令 TEST_FILTER=C-22 npx tsx tests/run-tests.ts，退出码 0，关键输出：✓ C-22 v29 冷却字段/民生非法值整档拒绝且合法档往返一致；✓ C-22 合法空 civicWorks 往返一致。C-22 的 then 合法空 civicWorks 往返断言确实存在。",
+      "note": "按 Designer 修正后的 then，冷却字段可选、{} 合法；未为缺失冷却字段改动实现本身。"
+    },
+    {
+      "id": "C-23",
+      "layer": "save",
+      "source": "spec/civic-appease-merge.md Key decisions；docs/rules/03_economy.md §9",
+      "given": "v28 旧档中 lastPacifyDate 早于 lastRelieveDate，以及两者顺序相反的对照档",
+      "when": "迁移后立即尝试安民",
+      "then": "迁移后 lastPacifyDate 恒等于两者较晚者；按 30 日冷却判定，较晚者未满时拒绝、届满时允许；MUST NOT 取较早者或置空而静默放宽",
+      "dependsOn": [
+        "C-19"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:5220-5237",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-23 迁移后按较晚冷却判定安民重新可用日",
+      "evidence": "TEST_FILTER=C-23 npx tsx tests/run-tests.ts EXIT=0（✓ C-23 迁移后按较晚冷却判定安民重新可用日）。tests/liubiao196.test.ts:11313-11340 对两顺序均断言迁移取较晚日、剩余 18 日、较晚日+29 两路径拒绝且状态 deepEqual、+30 成功。"
+    },
+    {
+      "id": "C-24",
+      "layer": "save",
+      "source": "docs/implementation/03_data_contract.md §6.9；docs/rules/03_economy.md §9",
+      "given": "v28 旧档已迁移并再次序列化；另有城市曾易主",
+      "when": "存读档往返并在易主城提交安民",
+      "then": "往返结果逐字段一致；安民写入 lastPacifyDate 后冷却跨存档仍生效；易主城冷却与 welfare 保留且随城继续生效",
+      "dependsOn": [
+        "C-19",
+        "C-12"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4948-5237",
+        "tests/liubiao196.test.ts:11455"
+      ],
+      "test": "C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持续",
+      "evidence": "Verifier 独立复核：读 tests/liubiao196.test.ts:11455-11524 逐条核对断言——:11457-11468 构造 v28 档（江陵 lastPacifyDate=12-21、lastRelieveDate=12-22、welfare=9），:11469-11473 断言迁到 v29、lastPacifyDate 取较晚 12-22、删 lastRelieveDate、welfare=9，:11474-11475 整档 serialize→deserialize deepEqual（整档逐字段往返）；:11477-11482 经 campaign 易主后 owner/welfare/lastPacifyDate 保留；:11484-11498 合法新势力君主第29日 /cooldown/ 拒绝、非 /civic action requires/、状态 deepEqual；:11500-11510 第30日成功写 lastPacifyDate、welfare 9→17；:11512-11523 再次存读档整档 deepEqual、welfare=17、lastPacifyDate=第30日、剩余冷却 30，并用同一合法命令复验 /cooldown/ 拒绝且状态 deepEqual。命令 TEST_FILTER=C-43 npx tsx tests/run-tests.ts，退出码 0，关键输出：✓ C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持续。C-24 的 then（往返逐字段一致、安民写 lastPacifyDate 后冷却跨档生效、易主城 welfare/冷却保留持续）完整覆盖。",
+      "note": "由 C-43 具名测试覆盖迁移链、易主与安民写入后存读档的组合路径。"
+    },
+    {
+      "id": "C-25",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.2、§5.5、§6 UI-CITY-003；docs/design/04_actions.md §20、§21",
+      "given": "玩家在常驻指令栏、城市详情快捷区、城市右键菜单内政二级进入民生",
+      "when": "查看三处入口",
+      "then": "三处均只提供单一「安民」入口与「临时征税」入口，不再出现「安抚民心」或「开仓赈济」独立按钮；三处打开同一安民表单",
+      "dependsOn": [
+        "C-05"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx:193,459,971,1456,1821",
+        "tests/liubiao196-ui.test.tsx"
+      ],
+      "test": "C-25 三处入口只提供安民与临时征税并打开同一安民表单",
+      "evidence": "读 src/Liubiao196.tsx:970-975、1456-1457、1817-1821：常驻内政栏/城市详情快捷/右键菜单三项民生入口均仅“安民”“临时征税”且都走同一 pacify-city 表单；Grep src 无“安抚民心/开仓赈济/relieve-city”独立 UI 按钮。TEST_FILTER=C-25 npx tsx tests/run-tests.ts 退出码 0，关键输出：✓ C-25 三处入口只提供安民与临时征税并打开同一安民表单（render(<Liubiao196 />) 后经三处玩家可见入口操作）。",
+      "note": "三处共用 civicAction 表单与 pacifyMethod 状态，未发现旧独立入口。"
+    },
+    {
+      "id": "C-26",
+      "layer": "ui",
+      "source": "docs/design/04_actions.md §20、§21；docs/design/02_ui.md §5.5",
+      "given": "从任一入口打开安民表单",
+      "when": "选择 gold 或 food 后查看表单并提交",
+      "then": "表单提供 method 选择，展示所选路径的成本（80 金或 250 粮）、民生修正前后增量、治安前后预览与共用 30 日冷却剩余；提交时派发带所选 method 的 pacify-city；切换 method 时预览与成本同步变化",
+      "dependsOn": [
+        "C-25",
+        "C-16"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx:466,1080-1098",
+        "tests/liubiao196-ui.test.tsx"
+      ],
+      "test": "C-26/C-30 安民表单切换 method 同步成本/增量/冷却并派发所选路径",
+      "evidence": "读 src/Liubiao196.tsx:459-481、1080-1099：civicPreview=getLiubiao196CivicActionPreview(..., pacifyMethod)，成本/民生/治安/冷却均由权威 helper 派生；radio 切 pacifyMethod，提交派发带 method 的 pacify-city。TEST_FILTER=C-26 npx tsx tests/run-tests.ts 退出码 0，关键输出：✓ C-26/C-30 安民表单切换 method 同步成本/增量/冷却并派发所选路径；断言 gold/food 预览与成本同步变化，food 提交写日志并只扣 250 粮。",
+      "note": "UI 仅渲染 getLiubiao196CivicActionPreview 结果，未复制成本或增量公式。"
+    },
+    {
+      "id": "C-27",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.5；docs/design/04_actions.md §20",
+      "given": "民生修正达上限、共用冷却未满、所选路径资源不足、无合格执行者、玩家权限不足",
+      "when": "查看安民表单并切换 method",
+      "then": "每种情形显示准确中文禁用原因且确认按钮禁用并通过 aria-describedby 关联原因；金不足但粮足时切到 food 可解除资源禁用；冷却与上限原因对两条路径一致",
+      "dependsOn": [
+        "C-26"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx:470-481",
+        "tests/liubiao196-ui.test.tsx"
+      ],
+      "test": "C-27/C-30 安民表单逐情形给出禁用原因，金不足切 food 可解除",
+      "evidence": "读 src/Liubiao196.tsx:470-482：上限/冷却/资源/执行者/权限禁用原因由权威状态派生，确认按钮 disabled 且 aria-describedby 指向原因。TEST_FILTER=C-27 npx tsx tests/run-tests.ts 退出码 0，关键输出：✓ C-27/C-30 安民表单逐情形给出禁用原因，金不足切 food 可解除；覆盖 gold/food 上限、共用冷却、钱粮不足、权限、无合格执行者 8 情形，金 0/粮 1000 切 food 后原因消失且确认启用。",
+      "note": "上限与冷却原因在 gold/food 两路径表现一致，资源原因随所选路径切换。"
+    },
+    {
+      "id": "C-28",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.2、§5.5",
+      "given": "敌城与己方城市分别被选中",
+      "when": "查看城市菜单与详情",
+      "then": "敌城不显示安民/征税入口、民生修正、冷却与成本；己方城市详情显示民生修正与安民共用冷却；资格与数值均由权威派生而非 UI 硬编码",
+      "dependsOn": [
+        "C-25"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx:1433,1821",
+        "tests/liubiao196-ui.test.tsx"
+      ],
+      "test": "C-28/C-30 敌城隐藏安民与民生信息，己方详情显示共用冷却",
+      "evidence": "读 src/Liubiao196.tsx:1432-1439、1821：民生修正与安民/征税冷却仅在己方城显示；敌城右键内政动作不生成安民/征税。TEST_FILTER=C-28 npx tsx tests/run-tests.ts 退出码 0，关键输出：✓ C-28/C-30 敌城隐藏安民与民生信息，己方详情显示共用冷却；宛城菜单无安民/征税及旧按钮，襄阳详情显示“安民（gold/food 共用）剩余 N 日”。",
+      "note": "敌城隐藏与己方展示均从 state 与模拟 helper 派生，UI 未硬编码资格或民生数值。"
+    },
+    {
+      "id": "C-29",
+      "layer": "logic",
+      "source": "tests/liubiao196.test.ts CIV 具名用例；docs/rules/03_economy.md §10 用例 17、18",
+      "given": "既有 CIV-AC3/4/5/10、CIV-B1/B2/B3/TC6、CIV-B4/B5/B6/TC7、CIV-AC11 等具名用例引用安抚民心与开仓赈济",
+      "when": "改写既有具名测试并新增 method 非法用例",
+      "then": "模拟层具名测试覆盖安民 gold/food 两条路径的成本、增量、上限钳制与不足拒绝、共用冷却互相阻塞与第 30 日允许、不同城市独立、易主保留，以及非法 method 原子拒绝且状态不变；旧具名断言不再引用已移除动作",
+      "dependsOn": [
+        "C-06",
+        "C-09",
+        "C-10",
+        "C-11",
+        "C-12"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:297-298,3972-4029,4948-5256",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-05; C-06; C-07/CIV-AC3/4/5/10; C-08/CIV-AC3/10; C-09/CIV-B1/B2/B3/TC6; C-10; C-11; C-13; C-15/CIV-AC1/2/B10/B11; C-16; C-17; C-42 合法新势力在易主城受原安民冷却约束，第29日拒绝第30日成功; C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持续",
+      "evidence": "Verifier 独立复核 C-29 的 test 字段（清单 :534）：已逐字列出 C-42 与 C-43 的完整具名测试名。对照 git HEAD 与当前 tests/liubiao196.test.ts 的 test('...') 清单：旧具名断言 CIV-AC7/TC1、CIV-AC3/4/5/10、CIV-B1/B2/B3/TC6、CIV-AC8、CIV-AC1/2/B10/B11 均以新编号原样保留（C-07/C-08/C-09/C-15 等），成本、增量、上限钳制、不足拒绝、共用冷却、不同城市独立、非法 method 原子拒绝均逐项仍在（读 tests/liubiao196.test.ts:10842-11100、:10941-11031），未被降低或删除；原 CIV-B4/B5/B6/TC7 与 CIV-AC11 拆为 C-10/C-13/C-11/C-18/C-22/C-24 等具名用例，覆盖不减。全文件 grep 无 'relieve-city'/'安抚民心'/'开仓赈济' 断言，仅迁移夹具保留 lastRelieveDate。命令 TEST_FILTER=C-42 npx tsx tests/run-tests.ts 退出码 0（✓ C-42 …）、TEST_FILTER=C-43 npx tsx tests/run-tests.ts 退出码 0（✓ C-43 …）；TEST_FILTER=C-29 退出码 1（matched no tests，C-29 为静态核对项，无同名测试）。",
+      "note": "test 列表已补入 C-42/C-43 具名测试，覆盖易主保留与迁移组合路径。"
+    },
+    {
+      "id": "C-30",
+      "layer": "ui",
+      "source": "tests/liubiao196-ui.test.tsx 既有 civic 具名用例；docs/design/02_ui.md §5.5",
+      "given": "既有 UI 具名用例以三入口、安抚民心/开仓赈济预览与禁用原因为断言",
+      "when": "改写既有用例并新增 method 切换用例",
+      "then": "完整应用渲染层具名测试经玩家可见三入口操作安民，断言 method 选择、成本/增量/冷却预览、禁用原因准确与敌城隐藏；新增用例证明切换 method 后预览与禁用原因随路径变化；不使用 exact",
+      "dependsOn": [
+        "C-25",
+        "C-26",
+        "C-27"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx:193,459-481,971,1080-1098,1456,1821",
+        "tests/liubiao196-ui.test.tsx"
+      ],
+      "test": "C-25; C-26/C-30; C-27/C-30; C-28/C-30",
+      "evidence": "检查 tests/liubiao196-ui.test.tsx:1601-1781：4 个具名用例均 render(<Liubiao196 />)，从常驻内政栏/城市详情快捷/右键菜单与可见 radio、按钮、存档入口操作；无直接渲染子组件或调用 handler，未用 exact。实际运行 TEST_FILTER=C-25/C-26/C-27/C-28 npx tsx tests/run-tests.ts 均退出码 0，分别输出上述 4 条 ✓；覆盖三入口、method 切换、禁用原因与敌城隐藏。",
+      "note": "断言落在玩家可见表单、战报与存档结果，能从完整应用入口证明 then。"
+    },
+    {
+      "id": "C-31",
+      "layer": "ui",
+      "source": "e2e/mvp.spec.ts 民生行动用例；docs/design/02_ui.md §6 UI-CITY-003",
+      "given": "E2E 从常驻内政栏点击「安抚民心」并断言 lastPacifyDate",
+      "when": "更新 E2E 入口与存档断言",
+      "then": "E2E 改为点击「安民」、选择 gold 路径、提交后断言民生修正增量、金钱扣除、日志与存档 civicWorks.lastPacifyDate；不再断言 lastRelieveDate；存读档后仍受共用冷却约束",
+      "dependsOn": [
+        "C-25",
+        "C-26"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "e2e/mvp.spec.ts:1302"
+      ],
+      "test": "C-31 civic 安民 gold path persists welfare, cost, log and shared cooldown across save/load",
+      "evidence": "读 e2e/mvp.spec.ts:1302-1349：浏览器从常驻内政栏点“安民”、选襄阳、gold 提交，断言民生增量/80 金扣除/日志/lastPacifyDate、无 lastRelieveDate，重载读档后冷却禁用。独立运行 NODE_OPTIONS= node node_modules/@playwright/test/cli.js test e2e/mvp.spec.ts --workers=1 --grep \"安民|civic|民生\" 退出码 0；关键输出：1 passed (3.9s)，ok 1 [chromium] › e2e\\mvp.spec.ts:1302:1 › C-31 civic 安民 gold path persists welfare, cost, log and shared cooldown across save/load (2.0s)。",
+      "note": "按要求绕过 Bash NODE_OPTIONS 钩子，仅做这一次浏览器冒烟；未改断言，未记失败为通过。"
+    },
+    {
+      "id": "C-32",
+      "layer": "doc",
+      "source": "docs/design/04_actions.md §20、§21、§22",
+      "given": "§20/§21 分别是安抚民心与开仓赈济动作卡",
+      "when": "合并动作卡",
+      "then": "§20/§21 合并为单一安民动作卡：输入含 method、成本/效果/拒绝/入口/验收引用均对应两条路径且只引用规则；§22 临时征税卡不变；动作 ID 处置按 Orchestrator 对 Conflicts 的裁定同步且引用一致；Orchestrator 裁定：安民动作卡沿用 `A-ECO-005` 并放在 §20，§21 仅保留一行简明墓碑「开仓赈济 `A-ECO-006` 已合并入 `A-ECO-005`（安民 food 路径），不再作为独立动作」，旧 `A-ECO-006` 不再声明为独立动作",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/design/04_actions.md §20/§21"
+      ],
+      "evidence": "读 docs/design/04_actions.md:377-395：§20 安民沿用 A-ECO-005，method 必填，成本/效果/拒绝/入口/验收只引用 rules/03_economy.md §9 两路径；§21 仅一行墓碑说明 A-ECO-006 已合并入 A-ECO-005（food 路径）；§22:397-411 临时征税卡未改，git diff 无 §22 变更。"
+    },
+    {
+      "id": "C-33",
+      "layer": "doc",
+      "source": "docs/design/02_ui.md §2.1、§5.2、§5.5、§6 UI-CITY-003",
+      "given": "页面树与 §5.5 写三项民生入口，UI-CITY-003 引用 A-ECO-005/006/007",
+      "when": "同步界面形态与交互 ID 引用",
+      "then": "三处入口文字改为安民与临时征税，表单说明含 method 选择与共用冷却；UI-CITY-003 语义保持且动作引用与合并后动作卡一致；不新增 UI ID；Orchestrator 裁定：UI-CITY-003 的动作引用只保留 `A-ECO-005`、`A-ECO-007`，旧 `A-ECO-006` 不得再出现在入口引用中",
+      "dependsOn": [
+        "C-25"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/design/02_ui.md §2.1/§5.2/§5.5/§6 UI-CITY-003"
+      ],
+      "evidence": "读 docs/design/02_ui.md:56/64 页面树、:243-244 三处入口与表单、:294 UI-CITY-003：只写安民与临时征税、method 选择与共用30日冷却；动作引用仅 A-ECO-005/A-ECO-007/F-ECO-003，无 A-ECO-006 或旧独立按钮，未新增 UI ID。"
+    },
+    {
+      "id": "C-34",
+      "layer": "doc",
+      "source": "docs/design/05_flows.md §4、§15",
+      "given": "§4 写 NPC 安抚，§15 写两路径冷却独立、可同日先后执行",
+      "when": "同步月初经济循环与民生治安循环",
+      "then": "§4 改为 NPC 仅执行安民 gold 路径且不 food 不征税；§15 改为安民两条路径共用 30 日冷却、不可同日先后执行；§7 野望流程与临时征税衔接不变",
+      "dependsOn": [
+        "C-01",
+        "C-14"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/design/05_flows.md §4/§15"
+      ],
+      "evidence": "读 docs/design/05_flows.md:103 §4 NPC 仅 gold 安民、不 food 不征税、gold 不足原子跳过；:305-318 §15 安民两路径共用30日冷却且不可同日先后执行；:144-163 §7 野望流程与临时征税衔接未改。"
+    },
+    {
+      "id": "C-35",
+      "layer": "doc",
+      "source": "docs/implementation/01_architecture.md §3.1、§6.1、§6.3",
+      "given": "字段表写 version 28 与三项民生冷却，现行口径段写 21.02 v28 迁移",
+      "when": "同步现行存档口径",
+      "then": "字段表与现行口径段写 v29、读档 4–29、civicWorks 只含 lastPacifyDate/lastLevyDate/lastTrainDate 并含 28→29 取较晚冷却迁移；标注为历史口径的旧行保留不改",
+      "dependsOn": [
+        "C-18",
+        "C-19"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/implementation/01_architecture.md §3.1/§6.1/§6.3"
+      ],
+      "evidence": "读 docs/implementation/01_architecture.md:7/90/115/131/146/189/341：现行 v29、读档4–29、civicWorks 只含 lastPacifyDate/lastLevyDate/lastTrainDate、28→29 取较晚冷却与非零行为变化声明；:119/187/214/337/339 明确历史口径行保留不改。"
+    },
+    {
+      "id": "C-36",
+      "layer": "doc",
+      "source": "docs/implementation/02_rule_map.md §1 R-ECO-007、R-NPC-001 行；§2 相关差异登记",
+      "given": "R-ECO-007 行写三项玩家行动与独立冷却，R-NPC-001 行写 NPC 安抚分支",
+      "when": "同步规则映射与差异登记",
+      "then": "两行及 §2 相关登记改为安民 gold/food 两路径、共用冷却、NPC 仅 gold 分支；MUST NOT 把两行改为已实现，MUST NOT 声称 21.21 完成；Orchestrator 裁定：R-ECO-007 行的动作引用只保留 `A-ECO-005`、`A-ECO-007`；`docs/rules/06_npc.md` §107 的 `A-ECO-001`–`A-ECO-007` 候选 ID 枚举范围保持原样（属命名空间范围，不是动作卡声明，不在本次变更范围），但旧 `A-ECO-006` 不得再被推荐或派发",
+      "dependsOn": [
+        "C-01",
+        "C-14"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/implementation/02_rule_map.md §1 R-ECO-007/R-NPC-001、§2"
+      ],
+      "evidence": "读 docs/implementation/02_rule_map.md:67 R-ECO-007 与 :48 R-NPC-001：安民 gold/food 两路径、共用冷却、NPC 仅 gold；动作引用仅 A-ECO-005/A-ECO-007，状态仍为部分实现，未称 21.21 完成；:100 §2 同步且保留未完成口径；docs/rules/06_npc.md:107 枚举未改。"
+    },
+    {
+      "id": "C-37",
+      "layer": "doc",
+      "source": "docs/implementation/03_data_contract.md §2.8、§2.10 S-CITY-WORKS、§5、§6.9",
+      "given": "civicWorks 行与 S-CITY-WORKS 列四项冷却，§5/§6.9 记录 27→28 迁移",
+      "when": "同步字段契约与迁移记录",
+      "then": "civicWorks 与 S-CITY-WORKS 只保留 lastPacifyDate/lastLevyDate/lastTrainDate；新增 28→29 变更记录：取较晚冷却、删 lastRelieveDate、读档 4–29、历史行保留；27→28 历史记录不改",
+      "dependsOn": [
+        "C-18",
+        "C-19"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/implementation/03_data_contract.md §2.8/§2.10 S-CITY-WORKS/§5/§6.10"
+      ],
+      "evidence": "读 docs/implementation/03_data_contract.md:195/232：civicWorks 与 S-CITY-WORKS 仅三字段、单一30日来源；:296 28→29 取较晚者、删 lastRelieveDate、读档4–29、迁移后校验与非零变化声明；:293 27→28 历史记录未改；:390-397 §6.10 新增变更记录。",
+      "note": "找漏建议（未写回清单）：:193 welfare 行仍写玩家安抚/赈济/征税及 NPC 安抚分支，属现行字段口径的旧命名，不在本项 then 覆盖内；建议后续追加同步项。"
+    },
+    {
+      "id": "C-38",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md §21.02 行",
+      "given": "21.02 行记录已实现的安抚、赈济、征税三动作与 v28 迁移",
+      "when": "追加本次合并交接说明",
+      "then": "该行追加后续合并由本规格承接的说明；原历史状态文字保留；MUST NOT 改判 R-ECO-007、R-NPC-001 或 21.21 完成",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/tasks/21_remaining_gaps.md §21.02"
+      ],
+      "evidence": "读 docs/tasks/21_remaining_gaps.md:31：21.02 行原历史状态文字完整保留，仅在句末追加由本规格承接的合并说明（安民两路径/共用冷却/v29/NPC 仅 gold）；未改判 R-ECO-007、R-NPC-001 或 21.21；:10 版本口径同步为 29。"
+    },
+    {
+      "id": "C-39",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §2.4.18",
+      "given": "§2.4.18 写安抚、赈济、征税参数来自规则明文且无生成入口",
+      "when": "同步命名与差异延续",
+      "then": "描述改为安民 gold/food 两路径与临时征税参数；无文档读取/生成入口与全量迁移未完成的差异结论不变；不执行全量数值迁移",
+      "dependsOn": [
+        "C-17"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/tasks/18_document_numeric_sources.md §2.4.18"
+      ],
+      "evidence": "读 docs/tasks/18_document_numeric_sources.md:229-233：§2.4.18 改为安民 gold/food 与临时征税参数、数值原样；无文档读取/生成入口、MUST NOT 宣称全量迁移完成的差异结论保留；未执行全量数值迁移。"
+    },
+    {
+      "id": "C-40",
+      "layer": "doc",
+      "source": "docs/README.md §6 变更联动表",
+      "given": "规则条款、界面结构与状态字段变更触发联动",
+      "when": "逐项核对联动表涉及的文件",
+      "then": "docs/rules/03_economy.md、06_npc.md、design/02_ui.md、04_actions.md、05_flows.md、implementation/01_architecture.md、02_rule_map.md、03_data_contract.md 均已按 C-01–C-39 同步；21.12/21.18 等无关任务未被改动",
+      "dependsOn": [
+        "C-32",
+        "C-33",
+        "C-34",
+        "C-35",
+        "C-36",
+        "C-37",
+        "C-38",
+        "C-39"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "docs/README.md §6",
+        "docs/rules/03_economy.md",
+        "docs/rules/06_npc.md",
+        "docs/design/02_ui.md",
+        "docs/design/04_actions.md",
+        "docs/design/05_flows.md",
+        "docs/implementation/01_architecture.md",
+        "docs/implementation/02_rule_map.md",
+        "docs/implementation/03_data_contract.md"
+      ],
+      "evidence": "逐文件核对正文与 git diff：C-32–C-39 所列 8 文件均已按规格同步；21.12/21.18 子任务行未改，R-ECO-007/R-NPC-001 未标完成且 21.21 未闭合。",
+      "note": "找漏建议（未写回清单）：docs/rules/10_identity.md:157-158 §7 用例13/14 仍写安抚民心，属引用 §9 的 rules 文件，按 §6 应同步为安民；docs/README.md:113 §3 索引仍写安抚赈济与临时征税；请 Orchestrator 确认是否扩范围。"
+    },
+    {
+      "id": "C-41",
+      "layer": "doc",
+      "source": ".github/copilot-instructions.md §验证：少而准",
+      "given": "实现涉及 TypeScript、UI 流程与存档结构",
+      "when": "收尾执行门禁",
+      "then": "各门禁最多运行一次并保留命令与退出码证据：npx tsc --noEmit；TEST_FILTER=<具名用例> npx tsx tests/run-tests.ts 定向；npx tsx tests/run-tests.ts 全量；npx vite build 与 npx playwright test（因 UI/存档变更）；npx tsx tests/agent-contract.test.ts 校验本清单结构；未运行的不宣称通过",
+      "dependsOn": [
+        "C-29",
+        "C-30",
+        "C-31",
+        "C-40"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "npx tsc --noEmit",
+        "TEST_FILTER=<具名用例> npx tsx tests/run-tests.ts",
+        "npx tsx tests/run-tests.ts",
+        "npx vite build",
+        "npx playwright test e2e/mvp.spec.ts --workers=1",
+        "npx tsx tests/agent-contract.test.ts"
+      ],
+      "test": "命令与退出码见 Developer 收尾报告；未运行的不宣称通过",
+      "evidence": "清单 implementedIn 已列 6 条门禁命令；按用户转述 Orchestrator 收尾报告，npx tsc --noEmit、agent-contract、完整套件、npx vite build、定向 npx playwright test e2e/mvp.spec.ts --workers=1 均 exit 0；test-results/.last-run.json 为 status=passed。本人实跑 npx tsx tests/agent-contract.test.ts → exit 0，4 项 ✓。其它门禁未由本人重跑，按已运行报告采信。",
+      "note": "清单原 test 字段只指向 Developer 收尾报告、未内嵌退出码；本次 evidence 补齐命令与退出码。"
+    },
+    {
+      "id": "C-42",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §9",
+      "given": "江陵已由合法 campaign 易主至新势力，且随城保留 lastPacifyDate（第1日）与 welfare=17，新势力有合格驻城君主或太守",
+      "when": "在易主后的第29日与第30日分别以该合法新势力执行者提交安民 gold",
+      "then": "第29日冷却拒绝且规范状态深度不变，第30日成功、仅写 lastPacifyDate 并保留 welfare 更新；失败原因必须是冷却而非势力不匹配",
+      "dependsOn": ["C-10", "C-12"],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:3972-4029",
+        "tests/liubiao196.test.ts:11406"
+      ],
+      "test": "C-42 合法新势力在易主城受原安民冷却约束，第29日拒绝第30日成功",
+      "evidence": "Verifier 独立复核（首次核查）：读 tests/liubiao196.test.ts:11406-11453 逐条核对断言。合法性：:11408-11410 由驻江陵的 wen-pin 实做一次 gold 安民写入第1日 lastPacifyDate 与 welfare=17；:11415 经 launch-campaign+advance-day 真实易主；:11422-11424 withJingnanPlayer 后断言新势力君主为 jingnan-commander 且 getLiubiao196CivicActionOfficers(…) 含该人、命令 officerId 即此人，确为合法新势力执行者。第29日：:11432-11437 断言抛 Error、message 匹配 /cooldown/ 且不匹配 /civic action requires/（排除势力不匹配这一假拒绝）、structuredClone 全状态 deepEqual、剩余冷却 1。第30日：:11439-11452 断言成功后 city 仅 welfare 17→25 与 civicWorks.lastPacifyDate 改为第30日、无 lastRelieveDate、扣 80 金、日志+1 且文案匹配安民（gold）由17变为25。命令 TEST_FILTER=C-42 npx tsx tests/run-tests.ts，退出码 0，关键输出：✓ C-42 合法新势力在易主城受原安民冷却约束，第29日拒绝第30日成功。",
+      "note": "新增具名测试覆盖原 gap；未改实现口径。"
+    },
+    {
+      "id": "C-43",
+      "layer": "save",
+      "source": "docs/implementation/03_data_contract.md §6.9；docs/rules/03_economy.md §9",
+      "given": "v28 旧档经完整迁移链升为 v29，某城已有 lastPacifyDate 且随后易主",
+      "when": "迁移结果序列化→反序列化整档往返，并在易主城以合法新势力执行者提交安民",
+      "then": "往返结果与迁移后状态逐字段一致；易主城 welfare 与冷却保留；合法新势力在冷却内拒绝、届满后成功写 lastPacifyDate，再存读档后冷却仍生效",
+      "dependsOn": ["C-19", "C-42"],
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts:4948-5237",
+        "tests/liubiao196.test.ts:11455"
+      ],
+      "test": "C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持续",
+      "evidence": "Verifier 独立复核（首次核查）：读 tests/liubiao196.test.ts:11455-11524 逐条核对断言。:11457-11475 构造 v28 档（江陵 lastPacifyDate=12-21、lastRelieveDate=12-22、welfare=9），迁移后断言 version=29、lastPacifyDate 取较晚 12-22、删 lastRelieveDate、welfare=9，并整档 serialize→deserialize deepEqual（v28→v29 后的整档逐字段往返）；:11477-11482 campaign 易主后 owner/welfare/lastPacifyDate 保留；:11484-11498 合法新势力执行者第29日 /cooldown/ 拒绝且非 /civic action requires/、状态 deepEqual；:11500-11510 第30日成功写 lastPacifyDate、welfare 9→17、日志匹配；:11512-11523 安民写入后再次存读档整档 deepEqual，welfare=17、lastPacifyDate=第30日、剩余冷却 30，并用同一合法命令复验 /cooldown/ 拒绝且状态不变。命令 TEST_FILTER=C-43 npx tsx tests/run-tests.ts，退出码 0，关键输出：✓ C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持续。",
+      "note": "新增具名测试覆盖原 gap；成功写入的 lastPacifyDate 来自安民命令而非夹具手填。"
+    },
+    {
+      "id": "C-44",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §10 用例 17/18",
+      "given": "C-42 与 C-43 的实现与证据已就绪",
+      "when": "检查 C-29 的 test 列表",
+      "then": "C-29 的 test 字段包含 C-42/C-43 的具名测试；旧具名断言不再引用已移除动作；不降低既有断言",
+      "dependsOn": ["C-42", "C-43"],
+      "status": "verified",
+      "implementedIn": [
+        "spec/civic-appease-merge.checklist.json"
+      ],
+      "test": "静态核对 C-29 的 test 字段包含 C-42/C-43 具名测试名",
+      "evidence": "Verifier 独立复核（首次核查）：直接读 spec/civic-appease-merge.checklist.json 的 C-29 test 字段（:534），已逐字含 'C-42 合法新势力在易主城受原安民冷却约束，第29日拒绝第30日成功' 与 'C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持续' 两条完整具名测试名。旧断言未降低：C-05/C-06/C-07/CIV-AC3/4/5/10/C-08/C-09/CIV-B1/B2/B3/TC6/C-10/C-11/C-13/C-15/CIV-AC1/2/B10/B11/C-16/C-17 全部原样在列；对 git HEAD 与当前 tests/liubiao196.test.ts 的 test 声明逐一比对，旧 CIV-AC7/TC1、CIV-AC3/4/5/10、CIV-B1/B2/B3/TC6、CIV-AC8、CIV-AC1/2/B10/B11 断言仍以新编号保留，成本/增量/上限/不足/共用冷却/城市独立/非法 method 原子拒绝逐项仍在，仅旧 CIV-B4/B5/B6/TC7 与 CIV-AC11 拆为 C-10/C-13/C-11/C-18/C-22/C-24 等具名用例，覆盖不减。全仓库测试 grep 无 'relieve-city'/'安抚民心'/'开仓赈济' 断言。本项为静态清单核对，无同名测试：命令 TEST_FILTER=C-44 npx tsx tests/run-tests.ts 退出码 1（matched no tests，预期）；所列 C-42/C-43 具名测试另以 TEST_FILTER=C-42 / C-43 实跑，均退出码 0。",
+      "note": "清单字段更新已完成。"
+    },
+    {
+      "id": "C-45",
+      "layer": "doc",
+      "source": "docs/rules/10_identity.md §7 用例 13/14、docs/README.md §2 规则索引行、docs/implementation/03_data_contract.md §2 welfare 行",
+      "given": "规则已把安抚/赈济合并为安民",
+      "when": "核对三处现行口径文字",
+      "then": "`rules/10_identity.md` 用例 13/14 改为「安民（gold）」且保留原资格判定语义（太守驻地/浪人失败）；`docs/README.md` 的 `03_economy.md` 描述由「安抚赈济与临时征税」改为「安民与临时征税」；`03_data_contract.md` welfare 行由「玩家安抚/赈济/征税」改为「玩家安民/征税」，历史口径行不改；`R-ECO-007`/`R-NPC-001`/`21.21` 不标完成。",
+      "dependsOn": ["C-01", "C-14"],
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/10_identity.md:157-158",
+        "docs/README.md:113",
+        "docs/implementation/03_data_contract.md:193"
+      ],
+      "test": "静态核对三处现行口径文字：rules/10_identity.md §7 用例 13/14、docs/README.md 规则索引行、03_data_contract.md welfare 行",
+      "evidence": "Verifier 独立复核（首次核查），三处逐字读取：docs/rules/10_identity.md:157=「武将任襄阳太守时可对襄阳执行安民（gold）与训练；对江陵执行同类行动 MUST 失败且不改变任何状态。」、:158=「浪人执行安民（gold） MUST 失败；武将发起借兵或断交 MUST 失败。」，保留太守驻地/浪人失败的资格语义；docs/README.md:113 索引已写「…城市工程、安民与临时征税」；docs/implementation/03_data_contract.md:193 welfare 行已写「只由玩家安民/征税及规则规定的 NPC 安抚分支改变」。git diff 核对三文件：10_identity.md 仅 157/158 两行变、README.md 仅 113 行变、03_data_contract.md 现行 welfare 行由玩家安抚/赈济/征税改为安民/征税；标注为历史口径的行（如 21.02 民生切片增补、27→28 迁移、21.08/21.10 增补）保留不改。docs/implementation/02_rule_map.md:48 R-NPC-001 与 :67 R-ECO-007 仍为「部分实现」，docs/tasks/21_remaining_gaps.md:52 的 21.21 仍为「已核验（审计）」且明确'不闭合'，未标三条整项完成。",
+      "note": "仅改三处现行口径文字。"
+    }
+  ]
+}

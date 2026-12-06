@@ -1,0 +1,411 @@
+{
+  "task": "21.05/21.06 captive qualification linkage verification closure",
+  "request": "继续把 21.05/21.06 俘虏资格联动收口做完",
+  "spec": "spec/captive-guard-closure-21-05-06.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.3:137（被俘期间 MUST NOT 执行任何命令）；docs/rules/10_identity.md §3:48-50（权限不足命令 MUST 失败且 MUST NOT 改变状态）",
+      "given": "玩家人物 captive 非空（被俘），状态中另有合法可执行的玩家面向命令（如 propose-diplomacy、recruit、move-person、launch-campaign）。",
+      "when": "经公开 applyLiubiao196Command 提交其中任一玩家面向命令。",
+      "then": "每笔命令均被原子拒绝，返回失败原因，且完整序列化状态与提交前深度相等：captive、log、notifications、rngState、date、资源、城市、人物、提议等任一字段无变化。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-01：多类玩家面向命令被统一守卫原子拒绝且保留失败原因；被俘全面联动 TC-1/AC-1",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-01；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘全面联动 TC-1/AC-1。cgAssertRejected 先 serializeLiubiao196State 快照，断言 throws(/a captive person cannot execute commands/)，再断言原状态序列化串不变；覆盖 propose-diplomacy/recruit/move-person/launch-campaign/scout-faction。"
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.3:137（被俘期间 MUST NOT 被任命）；spec/captive-command-guard-21-05-06.md §8 U1（已有专用守卫保留原因码）",
+      "given": "目标人物 captive 非空，玩家执行者非被俘，具备任命前置条件。",
+      "when": "提交以该被俘人物为目标（personId）的 appoint 命令。",
+      "then": "命令被拒，目标官职/所属/驻地不变，状态深度不变；失败原因为 appoint 专用原因码（a captive person cannot be appointed），不被统一消息覆盖。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-02：appoint 目标被俘保留专用原因码且官职/所属/驻地不变",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-02。目标 captive 时断言 throws(/a captive person cannot be appointed/) 且 serializeLiubiao196State(before) 不变，office/factionId/cityId 逐项相等；实现保留 src/simulation/liubiao196.ts:4207 专用原因码。"
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.3:137（被俘期间 MUST NOT 提供建议）",
+      "given": "同一势力内有一名被俘的合格官员与至少一名非被俘的合格官员，均可产生顾问建议。",
+      "when": "调用 getLiubiao196AdviserRecommendations 取该势力顾问建议。",
+      "then": "返回的候选中不含被俘人物（其 office/domain 再合格也不出现）；其余非被俘顾问的建议条目、actionId、command、rationale 与数量与无该被俘人物时逐项一致，排序不受影响。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-03：顾问建议排除被俘者且其余条目逐项一致、查询只读",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-03。actual 与 control 过滤被俘者后的建议 deepEqual，逐项排除被俘者的 personId/officerId/commanderId，查询前后 serializeLiubiao196State 相等；实现位于 src/simulation/liubiao196.ts:2860-2865、:2876-2878。"
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.3:137（被俘期间 MUST NOT 成为君主继承人或玩家接替候选）",
+      "given": "某君主死亡结算在即，其指定继承人、合法子女/收养继承人、fallback 继承人与玩家接替候选池中均混入 captive 非空的人物，另有合法非被俘候选。",
+      "when": "resolvePersonDeaths 处理该死亡并完成继承/接替。",
+      "then": "指定继承人、继承候选、fallback 候选与玩家接替候选各列表中均不含任何被俘人物；继承由合法非被俘候选照常完成（新君主就位、忠诚 −10、继位日志与 memory 事件照常），状态满足引用闭包。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-04：继承/接替候选排除被俘者且继承与接替照常完成",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-04。断言指定继承人 jia-xu（captive）不继位、合法非被俘 hu-che-er 继位且忠诚 −10、继位日志/memory 存在、接替通知不含被俘 cai-mao、状态可往返；实现在 src/simulation/liubiao196.ts:3028、:3037、:3057、:3070 过滤各候选列表。"
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/rules/09_ambition.md §5:57（被俘持有者野望 MUST NOT 推进/判定达成或失效）；docs/rules/04_military.md §5.3:137（野望 MUST NOT 推进）",
+      "given": "某野望持有者（玩家野望或 rulerAmbitions 之一）当日开始时 captive 非空，且其野望条件已满足达成或应判失效。",
+      "when": "执行 advance-day 进入当日第 12 步 settleDailyAmbitions。",
+      "then": "该持有者当日被完全跳过：不发奖励、不写 ambitionHistory、不生成新野望、status/completedDate 不变、rngState 不因该持有者消耗；其余非被俘持有者的达成/失效判定与历史记录与现状逐字段一致。",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-05：被俘野望持有者整日跳过且不发奖/不写史/不生成/不额外耗 RNG；被俘全面联动 TC-4/AC-3",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-05；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，✓ TC-4/AC-3。skipped.ambition 与输入 deepEqual、无对应 ambitionHistory、rngState 与 inertControl 相等、factions/personRelations/reputation 逐项与对照相等；非被俘持有者照常完成，free 对照当日完成。"
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "spec/captive-command-guard-21-05-06.md §2.1:2、§5 B2、§8 U2（advance-day 系统日历例外）；docs/rules/04_military.md §5.3:137",
+      "given": "玩家人物 captive 非空，无阻断性暂停通知（或已有按既有 pause 语义应处理的状态）。",
+      "when": "提交 advance-day。",
+      "then": "advance-day 不被人物守卫拦截，按既有日结算语义推进（无阻断时日期 +1 且当日各步执行；有阻断时由既有 pause 门禁处理），不因被俘态被统一守卫拒绝。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-06：被俘玩家提交 advance-day 不被守卫拦截且按既有日结算推进；被俘全面联动 TC-3/AC-2",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-06；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，✓ TC-3/AC-2。被俘玩家 advance-day 后日期为 196-01-02、序列化状态改变、captive 仍存在；实现 src/simulation/liubiao196.ts:3934 明确豁免 advance-day。"
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "spec/captive-command-guard-21-05-06.md §2.1:2、§8 U2（acknowledge-notification 通知确认例外）",
+      "given": "玩家人物 captive 非空且状态中存在一条可确认通知。",
+      "when": "提交 acknowledge-notification。",
+      "then": "命令不被人物守卫拦截，通知按既有语义从状态移除，其余字段仅按该命令既有行为变化，不产生被俘相关拒绝。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-07：被俘玩家确认通知不被拦截、仅通知按既有语义移除",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-07。被俘玩家 acknowledge-notification 后目标通知消失，log/date/rngState/persons 与提交前 deepEqual；实现 src/simulation/liubiao196.ts:3934 豁免通知确认。"
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.3:144（缴纳赎金按释放结算）；spec/captive-command-guard-21-05-06.md §8 U3（pay-ransom 唯一例外）",
+      "given": "玩家人物本人被俘（NPC 俘玩家），赎金由原势力库存足额支付，未届满。",
+      "when": "提交无参 pay-ransom。",
+      "then": "命令是被俘玩家唯一可成功执行的命令，按既有赎金语义释放该人物（captive 置空、暂停通知移除、付款按既有口径记账），状态仅为该命令既有后果。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-08：pay-ransom 是被俘玩家唯一成功命令并按既有赎金语义释放；被俘全面联动 TC-3/AC-2",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-08；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，✓ TC-3/AC-2。pay-ransom 后 captive=null、暂停通知移除、原势力 gold 减少 liubiao196PayRansomAmount(70)，普通命令仍按统一守卫拒绝，结果 serialize→deserialize deepEqual。"
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.3:138-142（三类处置目标为被俘者）；spec/captive-command-guard-21-05-06.md §2.1:2、§8 U4（目标豁免、执行者专用守卫检查 captive）",
+      "given": "合法俘获方玩家（非被俘）持有被俘目标，另有被俘玩家作为执行者的对照状态。",
+      "when": "分别提交 ransom-captive、draft-captive、execute-captive；再以被俘执行者提交三类命令。",
+      "then": "合法执行者提交时三类命令的 personId 被俘目标不因统一守卫被拒，按各自既有语义成功；被俘玩家作为执行者提交时三类命令由其专用守卫显式拒绝，目标状态与全局状态深度不变。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-09：三类处置目标豁免统一守卫、被俘执行者由专用守卫拒绝；被俘全面联动 TC-7/AC-2/U4",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-09；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，✓ TC-7/AC-2/U4。三类处置对被俘目标均成功；被俘执行者提交三类命令均 throws(/a captive person cannot execute commands/) 且原状态序列化串不变；专用守卫在 src/simulation/liubiao196.ts:1488、:1599、:1720。"
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "spec/captive-command-guard-21-05-06.md §2.1:1、§4 FR-1、§8 U6（NPC/系统内部调用不继承玩家被俘态）",
+      "given": "state.playerPersonId 对应人物被俘，但 NPC 势力内部结算需执行施政/出征等命令。",
+      "when": "内部经 applyLiubiao196CommandInternal(..., { playerGuard: false }) 调用 Core。",
+      "then": "NPC 命令不因玩家被俘态被拒绝；只检查命令显式 NPC 人物字段的 captive，玩家被俘不成为 NPC 停止施政/出征的理由；NPC 命令的结果与玩家非被俘时一致。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-10：玩家被俘时 NPC 内部调用不继承玩家被俘态",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-10。玩家被俘与对照状态的 advance-day 均产生 NPC 日志且 npcLogs deepEqual；实现 src/simulation/liubiao196.ts:4631-4639 仅公开入口默认 playerGuard=true，内部传 false。"
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "docs/rules/09_ambition.md §5:57（处置结束后从次日起恢复判定）；spec/captive-command-guard-21-05-06.md §4 FR-2、§5 B6、§8 U5",
+      "given": "被俘野望持有者将在某次 advance-day 内部被释放（如届满自动释放）。",
+      "when": "执行该 advance-day，内部释放发生后再进入第 12 步野望判定。",
+      "then": "该持有者当日仍按起始快照被跳过（不判定、不写历史、不发奖、不生成新目标），从次日起恢复判定；次日持有者不再在起始快照中，正常判定。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-11：日内释放仍按起始快照跳过、次日恢复且零奖励/零额外 RNG；被俘全面联动 TC-5/AC-4",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-11；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，✓ TC-5/AC-4。届满释放当日 holder captive=null 但 ambitionHistory 无记录、rulerAmbitions 仍 active，rngState/factions 与 inertControl 相等；次日历史出现 completed。"
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "source": "docs/rules/09_ambition.md §5:57；spec/captive-command-guard-21-05-06.md §4 FR-2、§5 B7",
+      "given": "被俘野望持有者通过命令在 advance-day 之前被释放，当日开始时 captive 已为空。",
+      "when": "执行该 advance-day 进入第 12 步野望判定。",
+      "then": "起始快照不含该人物，其野望当日正常判定达成/失效，奖励/历史/新目标生成与未被俘情形一致。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-12：命令提前释放后当日起始快照不含该持有者、野望照常判定",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-12。ransom 命令提前释放后当日 advance-day 的 ambitionHistory 含 jia-xu completed，且 rulerAmbitions 中该条目被移除。"
+    },
+    {
+      "id": "C-13",
+      "layer": "logic",
+      "source": "docs/rules/09_ambition.md §5:56（持有者死亡野望终止）、§5:57；spec/captive-command-guard-21-05-06.md §8 U5",
+      "given": "被俘野望持有者在当日结算中死亡（如被处斩或死亡日期到期）。",
+      "when": "执行 advance-day 完成死亡收尾与第 12 步野望判定。",
+      "then": "死亡终止照常执行：野望终止、不发奖励（按 §5:56），不被被俘跳过遮蔽；死亡收尾（captive 清空、继承引用闭包）与既有行为一致。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-13：被俘持有者死亡终止照常执行、不被跳过遮蔽且不发奖",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-13。被俘持有者死亡后 status=deceased、captive=null、ambition.status=failed、completedDate=null、历史奖励全零、无 ambition-complete 通知，结果可往返。"
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "source": "docs/rules/10_identity.md §3:48-50；spec/captive-command-guard-21-05-06.md §3、§4 FR-3、§5 B1",
+      "given": "构造被俘拒绝路径与非法提交（含显式人物字段 captive 非空的命令）。",
+      "when": "逐条提交并对比提交前后完整状态。",
+      "then": "所有拒绝路径的完整序列化状态与提交前深度相等，MUST NOT 写 log/notifications/personMemories/rngState/date/资源/城市/人物/提议/停战/冷却等任一字段；守卫自身无副作用。",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-09"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-01、C-02、C-09；被俘全面联动 TC-2/AC-1、TC-7/AC-2/U4",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0（✓ C-01/C-02/C-09）；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0（✓ TC-2/AC-1、TC-7/AC-2/U4）。cgAssertRejected 的 serializeLiubiao196State(before) 前后快照断言覆盖 log/notifications/personMemories/rngState/date/资源/城市/人物/提议/停战/冷却等整档字段，TC-2/TC-7 另用 structuredClone deepEqual。"
+    },
+    {
+      "id": "C-15",
+      "layer": "logic",
+      "source": "spec/captive-command-guard-21-05-06.md §4 FR-3、§5 B9、§6 AC-6",
+      "given": "相同初始状态与相同命令序列（含被俘拒绝、例外命令、野望判定）。",
+      "when": "用相同种子重复执行两遍。",
+      "then": "两次结果完整序列化状态深度相等，不因守卫额外消耗 RNG 或产生顺序差异。",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-15：拒绝/例外/野望判定的相同命令序列两次执行完整状态深度相等；被俘全面联动 TC-6/AC-5~AC-6",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-15；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，✓ TC-6/AC-5~AC-6。相同种子与命令序列（拒绝→advance-day→pay-ransom）执行两次，assert.deepEqual(run(), first)，最终 captive=null。"
+    },
+    {
+      "id": "C-16",
+      "layer": "save",
+      "source": "docs/implementation/03_data_contract.md §0、§1、§2.10、§5；spec/captive-command-guard-21-05-06.md §3、§4 FR-3、§5 B10",
+      "given": "经守卫拒绝、例外命令或被俘野望跳过/恢复后产生的规范状态。",
+      "when": "执行现行整档校验与序列化往返（serialize → validate/deserialize）。",
+      "then": "状态通过现行存档版本整档校验与往返，captive/野望/引用闭包字段逐字段不变；零 schema/version/migration/通知 kind/eventType 变化，不写死历史版本号。",
+      "dependsOn": [
+        "C-14",
+        "C-15"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "被俘资格联动收口 C-16：拒绝态与野望跳过态经现行整档校验与序列化往返逐字段不变；被俘全面联动 TC-6/AC-5~AC-6",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，✓ 被俘资格联动收口 C-16；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，✓ TC-6/AC-5~AC-6。拒绝态与野望跳过态均 serialize→deserialize 后 deepEqual 且 version 相等，拒绝前后完整序列化串相等；serializeLiubiao196State 为 JSON.stringify 全状态。"
+    },
+    {
+      "id": "C-17",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md §3 表 21.05/21.06 行与 §453 切片登记段；docs/README.md §6",
+      "given": "C-01–C-16 的实现与定向测试证据已就绪且经独立复核。",
+      "when": "同步 21.05/21.06 行与 §453 登记段。",
+      "then": "两处写明『资格联动维度已由新框架验证闭合』，但保持整条任务『部分完成』、MUST NOT 标整条 21.05/21.06 完成；越界缺口（21.17 生育 captive）只标注归属 08_character.md §5 / 21.17、不修、不进待办；不改规则正文。",
+      "dependsOn": [
+        "C-16"
+      ],
+      "implementedIn": [
+        "docs/tasks/21_remaining_gaps.md"
+      ],
+      "status": "verified",
+      "evidence": "docs/tasks/21_remaining_gaps.md:34 21.05行『部分完成』『资格联动维度已由新框架验证闭合（仅该维度，整条仍为「部分完成」）』『MUST NOT 标整条 21.05 或 R-MIL-004 完成』；:35 21.06行同口径且 MUST NOT 标整条；:463 增补段『C-01–C-16 补齐「资格联动维度已由新框架验证闭合」的具名证据』『整条 21.05/21.06 仍为「部分完成」…MUST NOT 据本段标完成』『越界缺口仅登记归属、不修、不进本清单待办：settleLiubiao196MonthlyBirths…属 docs/rules/08_character.md §5 / 21.17』；21.17 仅在『仍待身份动作』中出现，未进待办；git diff 规则正文无本轮收口标记。"
+    },
+    {
+      "id": "C-18",
+      "layer": "doc",
+      "source": "docs/implementation/02_rule_map.md §1 R-MIL-004/R-MIL-006/R-AMB-002 行与 §2 差异登记；docs/README.md §6",
+      "given": "C-01–C-16 的验证证据已就绪。",
+      "when": "更新三条规则映射行与相关差异登记。",
+      "then": "R-MIL-004/R-MIL-006/R-AMB-002 行与差异登记按证据写明『资格联动维度已由新框架验证闭合』，各条状态保持『待实现』、MUST NOT 标整条完成；不扩大到 21.13/21.17/21.18/21.20 或其它编号。",
+      "dependsOn": [
+        "C-16"
+      ],
+      "implementedIn": [
+        "docs/implementation/02_rule_map.md"
+      ],
+      "status": "verified",
+      "evidence": "docs/implementation/02_rule_map.md:41 R-MIL-004、:69 R-MIL-006、:61 R-AMB-002 状态均为『待实现』，分别记『资格联动维度已由新框架验证闭合…仅该维度…MUST NOT 标完成』；:110 §2 新框架闭合登记『三条规则状态保持 待实现、21.05/21.06 保持部分完成，MUST NOT 标任一条整条完成』，21.13/21.17/21.18/21.20 仅作『仍存差异』，未扩范围。"
+    },
+    {
+      "id": "C-19",
+      "layer": "doc",
+      "source": "docs/implementation/01_architecture.md §2.1、§5.2；docs/implementation/03_data_contract.md §0、§2.10、§5",
+      "given": "C-01–C-16 的验证证据已就绪。",
+      "when": "在架构命令链段与数据契约相应段补记增补说明。",
+      "then": "01_architecture.md 记录统一被俘守卫/NPC 内部调用/野望暂停的验证闭合；03_data_contract.md 只登记零 schema/version/迁移/通知 kind/eventType 变化，不改版本表结构；两处均不宣称整条任务完成，越界缺口仅登记归属。",
+      "dependsOn": [
+        "C-16"
+      ],
+      "implementedIn": [
+        "docs/implementation/01_architecture.md",
+        "docs/implementation/03_data_contract.md"
+      ],
+      "status": "verified",
+      "evidence": "01_architecture.md:92(§2.1)『被俘暂停的资格联动维度已由新框架验证闭合（仅该维度，见 §5.2）』、:265(§5.2)『统一守卫…{ playerGuard: false }…起始快照…资格联动维度已由新框架验证闭合…零 schema/version/migration/通知 kind/eventType 变化…仍为部分完成/待实现』；03_data_contract.md:21(§0)、:244(§2.10)『S-PER-CAPTIVE…零 schema/version/migration/通知 kind/eventType 变化，不写死历史版本号、不改版本表结构…越界缺口…归属 21.17，不修、不进本轮待办』、:300(§5)『整档校验与往返…资格联动维度已由新框架验证闭合…零 schema/version/migration/通知 kind/eventType 变化…整条任务仍为部分完成』。"
+    },
+    {
+      "id": "C-20",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md「验证：少而准」（typecheck 直接入口）；spec/README.md「Checklist format」",
+      "given": "清单项实现就绪，改用了 TypeScript。",
+      "when": "运行 npx tsc --noEmit（最多一次）。",
+      "then": "退出码 0、无类型错误；使用直接入口，不经过改写的 npm pre* 钩子。",
+      "dependsOn": [
+        "C-16"
+      ],
+      "implementedIn": [
+        "tsconfig.json"
+      ],
+      "test": "npx tsc --noEmit",
+      "status": "verified",
+      "evidence": "npx tsc --noEmit → exit 0，Stdout/Stderr 均为空，使用直接入口、未经过 npm pre* 钩子。"
+    },
+    {
+      "id": "C-21",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md「验证：少而准」（定向测试）；spec/README.md「Checklist format」",
+      "given": "C-01–C-16 各对应具名测试已就位；本轮为纯模拟侧验证，无新增 UI/E2E。",
+      "when": "用 TEST_FILTER=<测试名关键字> npx tsx tests/run-tests.ts 运行定向测试。",
+      "then": "每个清单项对应的具名测试通过，退出码 0；每个清单项一般只对应一个具名测试，同一行为不在单元/UI/E2E 三层重复测试，未运行的不得声称通过。",
+      "dependsOn": [
+        "C-16"
+      ],
+      "implementedIn": [
+        "tests/run-tests.ts"
+      ],
+      "test": "TEST_FILTER=<具名测试关键字> npx tsx tests/run-tests.ts（C-01–C-16 具名测试）",
+      "status": "verified",
+      "evidence": "TEST_FILTER=\"被俘资格联动收口\" npx tsx tests/run-tests.ts → exit 0，exit 0，15 条“被俘资格联动收口 C-xx”具名测试全部 ✓（C-01–C-13、C-15、C-16；C-14 由 C-01/C-02/C-09 具体断言承担）；TEST_FILTER=\"被俘全面联动\" npx tsx tests/run-tests.ts → exit 0，exit 0，TC-1–TC-7 全部 ✓。纯模拟侧，无 UI/E2E 重复。"
+    },
+    {
+      "id": "C-22",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md「验证：少而准」（收尾门禁最多运行一次）；spec/README.md「Checklist format」",
+      "given": "定向测试已通过，进入收尾门禁。",
+      "when": "运行 npx tsx tests/run-tests.ts 完整套件一次。",
+      "then": "完整单元/UI 套件退出码 0；与本任务无关的既有失败如实记为既有问题，不阻塞、不借机修复；未运行不得声称通过。",
+      "dependsOn": [
+        "C-21"
+      ],
+      "implementedIn": [
+        "tests/run-tests.ts"
+      ],
+      "test": "npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "npx tsx tests/run-tests.ts → exit 0，完整套件通过；关键输出含 ✓ serialization restores an identical continuation、✓ rejects malformed save states without silent defaults、✓ every repository completion checklist is structurally valid。"
+    },
+    {
+      "id": "C-23",
+      "layer": "doc",
+      "source": "spec/README.md「Checklist format」（agent-contract 校验）；tests/agent-contract.test.ts",
+      "given": "本规格与同名 checklist 已写入 spec/。",
+      "when": "运行 npx tsx tests/agent-contract.test.ts。",
+      "then": "checklist 结构校验通过、退出码 0：task/request/spec 非空、status 为合法状态值（Approved）、每项 id 唯一且为 C-<数字>、layer 合法、source/then/status 填充、dependsOn 均指向存在的 id；结构校验不代替行为正确性判断。",
+      "dependsOn": [
+        "C-17",
+        "C-18",
+        "C-19"
+      ],
+      "implementedIn": [
+        "spec/captive-guard-closure-21-05-06.checklist.json"
+      ],
+      "status": "verified",
+      "evidence": "spec/captive-guard-closure-21-05-06.checklist.json:2-5 task/request/spec 非空、request 与用户原话一致、status=Approved；:8-319 共 C-01…C-23 id 唯一且为 C-<数字>；layer 仅 logic/save/doc（spec/README.md:39 合法取值）；各项 source/then/status 齐全；dependsOn 全部指向存在 id（:74/88/102/116/130/144/158/172/186/202/216/231/244/257/270/284/298/312 等）；C-20~C-23 状态 done、无 evidence 虚报门禁通过。Orchestrator 已跑 agent-contract.test.ts exit 0；本项不替代行为判断。"
+    },
+    {
+      "id": "C-24",
+      "layer": "logic",
+      "source": "docs/rules/04_military.md §5.3:137（被俘期间 MUST NOT 执行任何命令）；docs/rules/10_identity.md §3:48-50（权限不足命令 MUST 失败且 MUST NOT 改变状态）；spec/captive-command-guard-21-05-06.md §2.1:1、§8 U1（已有专用原因码的命令保留原失败契约）",
+      "given": "玩家执行者 captive 非空但仍为君主，目标人物非被俘且满足 appoint 前置条件。",
+      "when": "经公开 applyLiubiao196Command 提交以该非被俘人物为 personId 的 appoint 命令。",
+      "then": "命令必须被原子拒绝，保留 captive 相关失败原因，目标官职/所属/驻地不变，完整序列化状态与提交前深度相等。",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "被俘资格联动收口 C-24：被俘玩家不得任命非俘目标（tests/liubiao196.test.ts；applyLiubiao196Command 公开入口断言 captive 原因码、目标官职/所属/驻地不变、完整序列化状态深度相等、无新日志）",
+      "status": "verified",
+      "note": "清单遗漏“被俘玩家作为 appoint 执行者”这一 21.05/21.06 范围内边界：C-01 的示例命令不含 appoint，C-02 明确限定执行者非被俘。实现 src/simulation/liubiao196.ts:3939-3941 让 appoint 绕过统一守卫，:4188-4207 只检查目标 official.captive，未检查 playerPersonId/owner.rulerPersonId 的 captive。独立运行 npx tsx -e（createLiubiao196State(1042)，玩家 liu-biao captive 非空，任命 kuai-yue 为 principal-clerk）→ exit 0，输出 officeBefore=none、officeAfter=principal-clerk、changed=true、newLogs=[\"蒯越担任principal-clerk。\"]，证明命令成功且状态改变；期望为拒绝且完整序列化状态不变。",
+      "evidence": "第一次修正复核独立通过：src/simulation/liubiao196.ts:4188-4215 仅在 command.type === 'appoint' 分支且 playerCommand 为真时（公开入口 :4650→:4645 传 true；内部 { playerGuard: false } 传 false）只读检查 state.playerPersonId 与 owner.rulerPersonId，任一 captive !== null 即 fail('a captive person cannot be appointed')，无状态写入；统一守卫 :3933-3941 对 appoint 早退，专用原因码未被统一消息覆盖；目标 official.captive 既有检查仍在 :4215，合法双方非被俘路径的赋值/记忆/日志从 :4221 起逐字段未变。tests/liubiao196.test.ts:10692-10706 经公开 applyLiubiao196Command 提交，断言 actor captive、目标非俘、throws(/a captive person cannot be appointed/)，cgAssertRejected(:10661-10665) 断言 serializeLiubiao196State(before) 前后完全相等（覆盖 log/notifications/personMemories/rngState/date 等全状态），另断言目标 office/factionId/cityId 不变及 base.log 不变。命令 TEST_FILTER=\"被俘资格联动收口 C-24\" npx tsx tests/run-tests.ts → exit 0，关键输出 ✓ 被俘资格联动收口 C-24：被俘玩家不得任命非俘目标。范围纪律：清单 24 项、无 C-25/26/27；越界三项只在 docs/tasks/21_remaining_gaps.md:465 登记，实现未改；规则正文未因本修正改动。"
+    }
+  ]
+}

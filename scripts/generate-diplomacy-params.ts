@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const sourcePath = new URL('docs/rules/05_diplomacy.md', root);
 const outputPath = new URL('src/simulation/generated/diplomacyParams.ts', root);
-const canonicalNewline = '\r\n';
+const canonicalNewline = '\n';
 
 // 21.10 切片 B / 大规格 §4：只覆盖 Six-proposal + 四项即时外交动作实际消费的规则数值。
 // 权威来源必须为 docs/rules/05_diplomacy.md 末尾的唯一机器可读表；不得用代码常量回退。

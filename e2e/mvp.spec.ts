@@ -168,23 +168,24 @@ test('runs at 1x by default, pauses only for event windows, and preserves manual
   await page.clock.runFor(1400);
   await expect(date).toContainText('196年 1月 1日');
   await notice.getByRole('button', { name: '确认' }).click();
-  await expect(notice).toContainText('第二条事件');
-  await page.clock.runFor(1400);
-  await expect(date).toContainText('196年 1月 1日');
-  await expect(runState).toHaveText('已暂停');
-  await notice.getByRole('button', { name: '确认' }).click();
-  await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('2');
-  await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
+  const dynamics = page.locator('.outliner-group').filter({ hasText: '天下动态' });
+  await expect(dynamics).toContainText('第二条事件');
+  await expect(notice).toHaveCount(0);
   await page.clock.runFor(232);
   await expect(date).toContainText('196年 1月 1日');
   await page.clock.runFor(2);
   await expect(date).toContainText('196年 1月 2日');
+  await expect(runState).toHaveText('进行中');
+  await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('2');
+  await expect(page.getByRole('button', { name: '3×' })).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByRole('button', { name: '暂停' }).click();
   await page.getByRole('button', { name: '读取槽位 2' }).click();
+  await expect(date).toContainText('196年 1月 1日');
   await notice.getByRole('button', { name: '确认' }).click();
-  await notice.getByRole('button', { name: '确认' }).click();
+  await expect(dynamics).toContainText('第二条事件');
+  await expect(notice).toHaveCount(0);
   await page.clock.runFor(1400);
   await expect(date).toContainText('196年 1月 1日');
   await expect(runState).toHaveText('已暂停');
@@ -205,6 +206,7 @@ test('live 1× and 3× timers advance in a 1:3 ratio and ignore the old 2 key', 
 
   await page.keyboard.press('2');
   await page.getByRole('button', { name: '1×', exact: true }).click();
+  await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: '1×' })).toHaveAttribute('aria-pressed', 'true');
   await page.clock.runFor(2110);
   await expect(page.locator('.game-date')).toContainText('196年 1月 4日');
@@ -214,6 +216,7 @@ test('live 1× and 3× timers advance in a 1:3 ratio and ignore the old 2 key', 
 
   await page.getByRole('button', { name: '读取槽位 1' }).click();
   await page.getByRole('button', { name: '3×', exact: true }).click();
+  await page.keyboard.press('Space');
   await page.clock.runFor(2110);
   await expect(page.locator('.game-date')).toContainText('196年 1月 10日');
   await page.getByRole('button', { name: '暂停', exact: true }).click();
@@ -282,6 +285,7 @@ test('live 3× matches 1× through monthly governor development and exposes only
   expect(configuredCity.developmentFocus).toBe('commerce');
 
   await page.getByRole('button', { name: '1×', exact: true }).click();
+  await page.keyboard.press('Space');
   await page.clock.runFor(700);
   await expect(page.locator('.game-date')).toContainText('196年 2月 1日');
   await page.getByRole('button', { name: '暂停', exact: true }).click();
@@ -290,6 +294,7 @@ test('live 3× matches 1× through monthly governor development and exposes only
 
   await page.getByRole('button', { name: '读取槽位 1' }).click();
   await page.getByRole('button', { name: '3×', exact: true }).click();
+  await page.keyboard.press('Space');
   await page.clock.runFor(234);
   await expect(page.locator('.game-date')).toContainText('196年 2月 1日');
   await page.getByRole('button', { name: '暂停', exact: true }).click();
@@ -367,7 +372,7 @@ test('centers city action dialogs and pauses until closed without losing speed o
     expect(geometry.offsetY).toBeLessThanOrEqual(1);
     expect(geometry.top).toBeGreaterThanOrEqual(20);
     expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight - 20);
-    await expect(city.locator('form')).toHaveCount(0);
+    await expect(city.locator('.action-dialog')).toHaveCount(0);
     await expect(page.locator('.run-state')).toHaveText('已暂停');
     await page.clock.runFor(1400);
     await expect(date).toHaveText(initialDate!);
@@ -873,6 +878,7 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   await expect(wancheng).toHaveAttribute('aria-description', /3日行军.*战力 1980 \/ 敌方守军 510.*预计胜利/);
   await wancheng.click();
   await page.getByRole('button', { name: '3×' }).click();
+  await page.keyboard.press('Space');
   const battleNotice = page.getByRole('dialog', { name: '事件通知' });
   await expect(battleNotice).toContainText('宛城已被刘表攻占。');
   const battleReport = battleNotice.getByRole('region', { name: '战斗结果详情' });
@@ -908,6 +914,7 @@ test('saves and restores three independent local slots', async ({ page }) => {
   const savedDates = [await date.textContent()];
   for (const slot of [2, 3]) {
     await page.getByRole('button', { name: '3×' }).click();
+    await page.keyboard.press('Space');
     await expect(date).not.toHaveText(savedDates.at(-1)!);
     await page.getByRole('button', { name: '暂停' }).click();
     savedDates.push(await date.textContent());
@@ -1139,6 +1146,7 @@ test('commerce and agriculture upgrades preview immediately, settle next month, 
 
   await page.getByRole('button', { name: '取消指令' }).click();
   await page.getByRole('button', { name: '1×' }).click();
+  await page.keyboard.press('Space');
   await page.clock.runFor(700);
   await page.getByRole('button', { name: '暂停' }).click();
   await page.getByRole('button', { name: '保存槽位 3' }).click();
@@ -1299,7 +1307,7 @@ test('21.10 切片 B：赠礼即时结算，30 日冷却经读档持续', async 
   await expect(page.getByRole('dialog', { name: '张绣外交' }).getByRole('button', { name: '赠礼' })).toBeDisabled();
 });
 
-test('C-31 civic 安民 gold path persists welfare, cost, log and shared cooldown across save/load', async ({ page }) => {
+test('C-31 civic 安民 fixed dual cost persists welfare, cost, log and shared cooldown across save/load', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   const initial = createLiubiao196State(196);
@@ -1317,16 +1325,12 @@ test('C-31 civic 安民 gold path persists welfare, cost, log and shared cooldow
   await picker.getByRole('button', { name: '襄阳' }).click();
   const form = page.getByRole('form', { name: '安民表单' });
   await expect(form).toContainText(`民生修正 0 → ${liubiao196CivicParams.pacifyIncrement}`);
-  await expect(form).toContainText(`成本：金钱 ${liubiao196CivicParams.pacifyCostGold}`);
+  await expect(form).toContainText(`成本：金钱 ${liubiao196CivicParams.pacifyCostGold} · 粮草 ${liubiao196CivicParams.pacifyFoodCost}`);
   await expect(form).toContainText(`冷却剩余 0 日 · 本项冷却 ${liubiao196CivicParams.pacifyCooldownDays} 日`);
-  const goldRadio = form.getByLabel('金钱（gold）');
-  await expect(goldRadio).toBeChecked();
-  await form.getByLabel('粮草（food）').check();
-  await expect(form).toContainText(`成本：粮草 ${liubiao196CivicParams.pacifyFoodCost}`);
-  await goldRadio.check();
+  await expect(form.getByRole('radio')).toHaveCount(0);
   await expect(form.getByRole('button', { name: '确认安民' })).toBeEnabled();
   await form.getByRole('button', { name: '确认安民' }).click();
-  await expect(page.locator('.log-ticker')).toContainText('安民（gold）');
+  await expect(page.locator('.log-ticker')).toContainText(`安民，民生修正由0变为${liubiao196CivicParams.pacifyIncrement}`);
   await page.getByRole('button', { name: '保存槽位 2' }).click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
   const city = saved.cities.find((item) => item.id === 'xiangyang')!;
@@ -1335,7 +1339,8 @@ test('C-31 civic 安民 gold path persists welfare, cost, log and shared cooldow
   expect(Object.hasOwn(city.civicWorks, 'lastRelieveDate')).toBe(false);
   expect(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold)
     .toBe(gold - liubiao196CivicParams.pacifyCostGold);
-  expect(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.food).toBe(food);
+  expect(saved.factions.find((faction) => faction.id === 'liu-biao')!.resources.food)
+    .toBe(food - liubiao196CivicParams.pacifyFoodCost);
   expect(saved.date).toEqual(initial.date);
   await page.reload();
   await page.getByRole('button', { name: '暂停' }).click();

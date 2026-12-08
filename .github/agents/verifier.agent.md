@@ -18,6 +18,8 @@ Your job is to find what is missing or wrong, not to confirm that tests pass. Re
 
 Do not edit anything except checklist verification fields and appended gap items. Use direct test entries (`npx tsx tests/run-tests.ts`, `npx tsc --noEmit`) so npm lifecycle hooks do not rewrite generated files. A failing test unrelated to the task is noted, not a gap. Return the item counts by status and the gaps.
 
+To write checklist fields, use whatever file-editing tool the host exposes for the `edit` tool set, whatever its name or the model. Do not refuse because a specifically named tool is absent. Report blocked only when no write tool exists or a write is denied; give the path and the exact error, and do not work around it through the shell.
+
 <!-- workflow-contract:v1
 {
   "kind": "role",

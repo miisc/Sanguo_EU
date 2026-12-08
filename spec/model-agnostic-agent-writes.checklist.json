@@ -1,0 +1,67 @@
+{
+  "task": "model-agnostic agent writes",
+  "request": "不指定特定模型， 修复这个问题",
+  "spec": "spec/model-agnostic-agent-writes.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/model-agnostic-agent-writes.md §Scope 1; .github/authorization-scope.md §1",
+      "given": "Orchestrator delegates writing to Designer, Developer or Verifier",
+      "when": "a role reports it has no write capability at all, or reports a denied write",
+      "then": ".github/agents/orchestrator.agent.md says delegation prompts MUST NOT name concrete tool names and instead ask roles to use their host-provided edit capability. It says that only when a role has no write capability at all, the Orchestrator re-dispatches once to a fresh instance with no tool-name constraint, and if still blocked, stops and reports the file and the exact error. It also says a denied write is a permission decision: the Orchestrator MUST NOT re-dispatch to write the same file, and instead stops and reports the file and the exact error. The frontmatter has no `model:` key and its `tools:` list is unchanged.",
+      "dependsOn": [],
+      "implementedIn": [".github/agents/orchestrator.agent.md"],
+      "status": "verified",
+      "evidence": "git diff -- .github/agents/orchestrator.agent.md (exit 0): +6 lines, new '## Write capability' section with three bullets: prompts MUST NOT name concrete tool names; re-dispatch once only when no write capability at all, then stop and report file + exact error; denied write is a permission decision (authorization-scope §1), MUST NOT re-dispatch for same file, stop and report. Frontmatter untouched: no model: key, tools: ['agent','read','search','execute'] unchanged. npx tsx tests/agent-contract.test.ts exit 0."
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "spec/model-agnostic-agent-writes.md §Scope 2; .github/authorization-scope.md §1",
+      "given": "the host gives a role an edit tool under any name, for any model",
+      "when": "the role needs to write a file in its scope",
+      "then": "Each of .github/agents/developer.agent.md, designer.agent.md and verifier.agent.md says to use whatever file-editing tool the host exposes for the `edit` tool set, whatever its name or the model. Each says not to refuse because a specifically named tool is absent, and to report blocked only when no write tool exists or a write is denied, giving the path and error with no shell workaround. None of the three files has a `model:` key, and their `tools:` lists are unchanged.",
+      "dependsOn": [],
+      "implementedIn": [".github/agents/developer.agent.md", ".github/agents/designer.agent.md", ".github/agents/verifier.agent.md"],
+      "status": "verified",
+      "evidence": "git diff -- .github/agents (exit 0): developer +1, designer +2, verifier +2 lines; each adds the sentence 'use whatever file-editing tool the host exposes for the `edit` tool set, whatever its name or the model. Do not refuse because a specifically named tool is absent. Report blocked only when no write tool exists or a write is denied; give the path and the exact error, and do not work around it through the shell.' No frontmatter hunks; grep '^(model|tools):' shows no model: key and tools lists unchanged. agent-contract.test.ts exit 0."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": ".github/authorization-scope.md §2 Developer 可写 (清单涉及的实现与测试文件) and §3 规范化 role/path 表",
+      "given": "the §3 canonical table as loaded by loadAuthorizationRules",
+      "when": "authorizePath('Developer', 'e2e/<file>', 'write') is evaluated (MTM-04 matrix)",
+      "then": "The §3 table has the row `| Developer | e2e/ | true | true |`, so a Developer write to `e2e/` is authorized. No other row changes. `TEST_FILTER=MTM npx tsx tests/run-tests.ts` (including MTM-04) and `npx tsx tests/agent-contract.test.ts` both exit 0.",
+      "dependsOn": [],
+      "implementedIn": [".github/authorization-scope.md"],
+      "test": "tests/model-tool-mapping.test.ts: MTM-04 role path permission matrix",
+      "status": "verified",
+      "evidence": "git diff -- .github/authorization-scope.md: single +1 line '| Developer | e2e/ | true | true |' in §3 table, no other change. MTM-04 loads the real file via loadAuthorizationRules and asserts authorizePath('Developer','e2e/runtime-file.ts','write').ok matches the row (true). $env:TEST_FILTER='MTM'; npx tsx tests/run-tests.ts exit 0 ('✓ MTM-04 role path permission matrix', all 15 MTM pass); npx tsx tests/agent-contract.test.ts exit 0 (4/4 ✓)."
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "spec/model-agnostic-agent-writes.md §Scope 4; .github/copilot-instructions.md ### 权限",
+      "then": "The ### 权限 paragraph of .github/copilot-instructions.md has exactly one added sentence saying that agents are model-agnostic and use the host's edit capability by function, not by tool name. Nothing else in the file changes.",
+      "dependsOn": ["C-01", "C-02"],
+      "implementedIn": [".github/copilot-instructions.md"],
+      "status": "verified",
+      "evidence": "git diff -- .github/copilot-instructions.md: 1 insertion/1 deletion, only the ### 权限 paragraph line, appending exactly one sentence 'agent 不绑定特定模型，按功能使用宿主提供的文件编辑能力，不按工具名称判断能否写入。' Nothing else changed."
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "docs/README.md §6 row 验证流程/agent 门禁策略; spec/model-agnostic-agent-writes.md §Out of scope",
+      "given": "C-01..C-04 are done",
+      "when": "the sync row is applied",
+      "then": "spec/README.md and docs/tasks/00_task_template.md change only where they contradict the model-agnostic, tool-name-free write policy; if neither contradicts, they stay unchanged. `git status` shows no changes under docs/rules/, gameplay docs or mapping, .github/model-tool-mapping.md, or src/agentFramework/**.",
+      "dependsOn": ["C-01", "C-02", "C-03", "C-04"],
+      "implementedIn": ["spec/README.md (checked, no contradiction, unchanged)", "docs/tasks/00_task_template.md (checked, no contradiction, unchanged)"],
+      "status": "verified",
+      "evidence": "git status --short -- spec/README.md docs/tasks/00_task_template.md docs/README.md: empty (unchanged); grep for tool/edit/create/model/工具/模型 in both found no tool-name or model-pinning write policy to contradict. git diff --stat -- .github/model-tool-mapping.md src/agentFramework: empty. This task's diff is limited to the 6 .github files (13+/1-); pre-existing docs/rules, docs/design, docs/implementation, src, tests changes belong to spec/pacify-fixed-dual-cost and are excluded per Orchestrator."
+    }
+  ]
+}

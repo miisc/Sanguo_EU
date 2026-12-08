@@ -41,7 +41,6 @@ import {
   getLiubiao196FortifyCooldownRemaining,
   liubiao196FortifyParams,
   getLiubiao196PacifyCooldownRemaining,
-  type Liubiao196PacifyMethod,
   getLiubiao196LevyCooldownRemaining,
   getLiubiao196CivicActionOfficers,
   getLiubiao196CivicActionPreview,
@@ -55,6 +54,7 @@ import {
   getLiubiao196RetirePreview,
   getLiubiao196RiseInArmsPreview,
   getLiubiao196DeclareIndependencePreview,
+  getLiubiao196PersonActionPreview,
   planLiubiao196Recruitment,
   serializeLiubiao196State,
   type Liubiao196Command,
@@ -190,7 +190,6 @@ export default function Liubiao196() {
   const [actionModal, setActionModal] = useState<'internal' | 'military' | 'diplomacy' | null>(null);
   const [commandMode, setCommandMode] = useState<'internal' | 'military' | 'diplomacy' | null>(null);
   const [internalAction, setInternalAction] = useState<'appoint' | 'move-person' | 'develop-commerce' | 'develop-agriculture' | 'fortify-city' | 'pacify-city' | 'levy-tax'>('appoint');
-  const [pacifyMethod, setPacifyMethod] = useState<Liubiao196PacifyMethod>('gold');
   const [militaryAction, setMilitaryAction] = useState<'recruit' | 'campaign' | 'transfer' | 'train-troops'>('campaign');
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [cityMenu, setCityMenu] = useState<{ cityId: string; x: number; y: number; category: 'internal' | 'military' | 'diplomacy' | null } | null>(null);
@@ -464,20 +463,23 @@ export default function Liubiao196() {
       : getLiubiao196LevyCooldownRemaining(state, civicCity);
   // 成本、增量与资源种类均取自模拟侧权威派生，UI 不复制公式或数值。
   const civicPreview = civicCity && civicAction
-    ? getLiubiao196CivicActionPreview(civicCity, civicAction, frontierTensionActive, pacifyMethod) : null;
+    ? getLiubiao196CivicActionPreview(civicCity, civicAction, frontierTensionActive) : null;
   const civicPlayerCanAct = civicCity !== undefined && playerCharacter.status === 'alive' && playerCharacter.factionId === player.id
     && (playerCharacter.id === player.rulerPersonId || playerCharacter.office === 'administrator' && playerCharacter.cityId === civicCity.id);
   const civicCapped = civicCity !== undefined && (civicAction === 'levy-tax'
     ? civicCity.welfare <= liubiao196CivicParams.minWelfare : civicCity.welfare >= liubiao196CivicParams.maxWelfare);
   const civicResourcesInsufficient = civicAction === 'pacify-city' && civicPreview !== null
-    ? player.resources[civicPreview.resource] < civicPreview.resourceAmount : false;
+    ? player.resources.gold < civicPreview.resourceAmount || player.resources.food < civicPreview.foodAmount : false;
   const civicBlockReason = !civicCity ? '无可用己方城市。'
     : !civicPlayerCanAct ? '玩家权限不足：仅君主可办理任一己方城市，武将仅可办理本人任太守的城市。'
       : civicCapped ? civicAction === 'levy-tax' ? '民生修正已达下限，无法临时征税。' : '民生修正已达上限，无法继续改善。'
         : civicCooldown > 0 ? `冷却未满：还需 ${civicCooldown} 日。`
-          : civicResourcesInsufficient && civicPreview ? civicPreview.resource === 'gold'
-            ? `金钱不足：需 ${civicPreview.resourceAmount} 金，现有 ${player.resources.gold} 金。`
-            : `粮草不足：需 ${civicPreview.resourceAmount}，现有 ${player.resources.food}。`
+          : civicResourcesInsufficient && civicPreview
+            ? player.resources.gold < civicPreview.resourceAmount && player.resources.food < civicPreview.foodAmount
+              ? `金钱与粮草不足：需 ${civicPreview.resourceAmount} 金、${civicPreview.foodAmount} 粮，现有 ${player.resources.gold} 金、${player.resources.food} 粮。`
+              : player.resources.gold < civicPreview.resourceAmount
+                ? `金钱不足：需 ${civicPreview.resourceAmount} 金，现有 ${player.resources.gold} 金。`
+                : `粮草不足：需 ${civicPreview.foodAmount}，现有 ${player.resources.food}。`
             : civicOfficers.length === 0 ? '无合格执行者：需要本城太守或势力君主，且存活、年满 16 岁、驻守本城、未重病、未被俘、未在途调动或出征。'
               : null;
   useEffect(() => {
@@ -589,7 +591,7 @@ export default function Liubiao196() {
   const openFactionPanel = (factionId = player.id) => { closeCommands(); setSelectedFactionId(factionId); setPanelMode('faction'); };
   const selectedCityOfficers = selectedCityCurrent ? state.persons.filter((person) => person.status === 'alive' && person.cityId === selectedCity.id && mvpPersonIds.has(person.id) && !travelingPersonIds.has(person.id)) : [];
   const movableCityOfficers = actionPersons;
-  const appointableCityOfficers = movableCityOfficers.filter((person) => person.office === 'none' || person.office === 'administrator');
+  const appointableCityOfficers = movableCityOfficers.filter((person) => person.office === 'none');
   const personMoveDestinations = selectedCity.ownerFactionId === player.id ? state.cities.flatMap((city) => {
     const route = getLiubiao196FriendlyRoute(state, player.id, selectedCity.id, city.id);
     return route ? [{ city, route: route.cityIds, days: route.days }] : [];
@@ -1081,18 +1083,14 @@ export default function Liubiao196() {
               event.preventDefault();
               const officerId = String(new FormData(event.currentTarget).get('civicOfficer'));
               dispatch(civicAction === 'pacify-city'
-                ? { type: 'pacify-city', method: pacifyMethod, factionId: player.id, cityId: selectedCity.id, officerId }
+                ? { type: 'pacify-city', factionId: player.id, cityId: selectedCity.id, officerId }
                 : { type: 'levy-tax', factionId: player.id, cityId: selectedCity.id, officerId });
             }}>
               <strong>{civicAction === 'pacify-city' ? '安民' : '临时征税'}</strong>
-              {civicAction === 'pacify-city' && <div className="civic-method" role="group" aria-label="安民方式">
-                <label><input type="radio" name="civicMethod" value="gold" checked={pacifyMethod === 'gold'} onChange={() => setPacifyMethod('gold')} />金钱（gold）</label>
-                <label><input type="radio" name="civicMethod" value="food" checked={pacifyMethod === 'food'} onChange={() => setPacifyMethod('food')} />粮草（food）</label>
-              </div>}
               <p role="status">治安 {getLiubiao196CityPublicOrder(civicCity, frontierTensionActive)} → {civicPreview.publicOrder}</p>
               <p role="status">民生修正 {civicCity.welfare} → {civicPreview.welfare}</p>
               <p role="status">{civicAction === 'levy-tax' ? `收益：${civicPreview.resourceAmount} 金（计入势力共同库存）`
-                : `成本：${civicPreview.resource === 'gold' ? '金钱' : '粮草'} ${civicPreview.resourceAmount}`}</p>
+                : `成本：金钱 ${civicPreview.resourceAmount} · 粮草 ${civicPreview.foodAmount}`}</p>
               <p role="status">冷却剩余 {civicCooldown} 日 · 本项冷却 {civicAction === 'levy-tax' ? liubiao196CivicParams.levyCooldownDays : liubiao196CivicParams.pacifyCooldownDays} 日</p>
               <label>执行人物 <select name="civicOfficer" defaultValue={civicOfficers.find((officer) => officer.id === playerCharacter.id)?.id ?? civicOfficers[0]?.id ?? ''} disabled={civicOfficers.length === 0}>{civicOfficers.length === 0 && <option value="">无合格执行者</option>}{civicOfficers.map((officer) => <option key={officer.id} value={officer.id}>{officer.name}{officer.id === player.rulerPersonId ? ' · 君主' : officer.office === 'administrator' ? ' · 太守' : ''}</option>)}</select></label>
               {civicBlockReason && <p className="disabled-reason" role="status" id="civic-disabled-reason">{civicBlockReason}</p>}
@@ -1436,7 +1434,7 @@ export default function Liubiao196() {
               </dl>
               {selectedCity.ownerFactionId === player.id && <>
                 <div className="city-province-yields"><span>预计税收 <strong>{selectedCityYields.gold}</strong> 金 / 月</span><span>粮草产出 <strong>{selectedCityYields.food}</strong> / 月</span></div>
-                {trainingCity && <p className="city-province-note">民生行动冷却：安民（gold/food 共用）剩余 {getLiubiao196PacifyCooldownRemaining(state, trainingCity)} 日（本项 {liubiao196CivicParams.pacifyCooldownDays} 日，成本 {liubiao196CivicParams.pacifyCostGold} 金 / {liubiao196CivicParams.pacifyFoodCost} 粮）；征税剩余 {getLiubiao196LevyCooldownRemaining(state, trainingCity)} 日（收益按本城人口与土地等级计算）。</p>}
+                {trainingCity && <p className="city-province-note">民生行动冷却：安民剩余 {getLiubiao196PacifyCooldownRemaining(state, trainingCity)} 日（本项 {liubiao196CivicParams.pacifyCooldownDays} 日，固定消耗规则规定的钱粮）；征税剩余 {getLiubiao196LevyCooldownRemaining(state, trainingCity)} 日（收益按本城人口与土地等级计算）。</p>}
                 <div className="city-development-focus" role="group" aria-label="城市发展方向">
                   <span>发展方向：{selectedCity.developmentFocus === null ? '无方向' : selectedCity.developmentFocus === 'commerce' ? '商业' : '农业'}</span>
                   <button type="button" aria-pressed={selectedCity.developmentFocus === 'commerce'} disabled={!selectedCityCanSetDevelopmentFocus}
@@ -1514,6 +1512,24 @@ export default function Liubiao196() {
                     </form>;
                   })()}
                   {/* 21.13/21.14 仕官/下野最小入口：仅玩家本人按身份显示，资格/阈值/好感/名望全部取自模拟侧权威预览，UI 不复制公式。 */}
+                  {selectedCity.ownerFactionId === player.id && person.id !== playerCharacter.id && (['recruit', 'gift'] as const).map((action) => {
+                    const preview = getLiubiao196PersonActionPreview(state, action, person.id);
+                    const label = action === 'recruit' ? '登用' : '赠礼';
+                    const commandType = action === 'recruit' ? 'recruit-person' : 'gift-person';
+                    return <form className="panel-form" key={action} onSubmit={(event) => {
+                      event.preventDefault();
+                      if (dispatch({ type: commandType, targetPersonId: person.id }, { text: `${playerCharacter.name}对${person.name}执行${label}。` })) {
+                        setMessage(`${playerCharacter.name}对${person.name}执行${label}：好感 ${preview.favor}→${preview.resultFavor}。`);
+                      }
+                    }}>
+                      <span>{label}：目标好感 {preview.favor} → {preview.resultFavor}{action === 'gift'
+                        ? ` · 共同库存支付 ${preview.costGold} 金`
+                        : ` · 名望门槛 ${preview.reputationThreshold ?? '未知'} · ${preview.result === 'success' ? '预计成功' : preview.result === 'failure' ? '预计失败' : '等待校验'}`}
+                        {' · 冷却状态：'}{preview.cooldownRemaining > 0 ? `剩余 ${preview.cooldownRemaining} 日` : '已就绪'}</span>
+                      <button className="province-action" type="submit" disabled={!preview.available}>{label}{person.name}</button>
+                      {preview.disabledReason && <span className="city-province-note">{preview.disabledReason}</span>}
+                    </form>;
+                  })}
                   {person.id === state.playerPersonId && (() => {
                     const identity = getLiubiao196PersonIdentity(state, person.id);
                     if (identity !== 'ronin' && identity !== 'officer') return null;
@@ -1546,6 +1562,23 @@ export default function Liubiao196() {
                 <summary>人物详情与家庭</summary>
                 <p className="city-province-note">{playerCharacter.name} · {getLiubiao196PersonAge(playerCharacter, state.date)}岁 · {playerCharacter.health === 'healthy' ? '健康' : playerCharacter.health === 'ill' ? '患病' : '重病'}{playerCharacter.spouseId ? ` · 配偶 ${state.persons.find((person) => person.id === playerCharacter.spouseId)?.name ?? playerCharacter.spouseId}` : ' · 未婚'}</p>
                 <p className="city-province-note">子女：{familyChildren.length}</p>
+                <section aria-label="个人行动">
+                  <h3>个人行动</h3>
+                  {state.persons.filter((person) => person.id !== playerCharacter.id && person.status === 'alive'
+                    && person.cityId === playerCharacter.cityId && !travelingPersonIds.has(person.id)).map((person) => {
+                    const preview = getLiubiao196PersonActionPreview(state, 'visit', person.id);
+                    return <form className="panel-form" key={person.id} onSubmit={(event) => {
+                      event.preventDefault();
+                      if (dispatch({ type: 'visit-person', targetPersonId: person.id })) {
+                        setMessage(`${playerCharacter.name}拜访${person.name}：好感 ${preview.favor}→${preview.resultFavor}，信任 ${preview.trust}→${preview.resultTrust}。`);
+                      }
+                    }}>
+                      <span>{person.name} · 目标好感 {preview.favor} → {preview.resultFavor} · 信任 {preview.trust} → {preview.resultTrust} · 冷却状态：{preview.cooldownRemaining > 0 ? `剩余 ${preview.cooldownRemaining} 日` : '已就绪'}</span>
+                      <button className="province-action" type="submit" disabled={!preview.available}>拜访{person.name}</button>
+                      {preview.disabledReason && <span className="city-province-note">{preview.disabledReason}</span>}
+                    </form>;
+                  })}
+                </section>
                 {/* 21.13/21.14：在途玩家不在驻守列表内时，仍在本区块显示同一权威预览与禁用原因。 */}
                 {!selectedCityOfficers.some((officer) => officer.id === playerCharacter.id) && (() => {
                   const identity = getLiubiao196PersonIdentity(state, playerCharacter.id);
@@ -1717,8 +1750,8 @@ export default function Liubiao196() {
                   const date = recommendation.observedDate;
                   return <li key={recommendation.adviserPersonId}>
                     <strong>{adviser.name} · {officeLabels[recommendation.office]}</strong>
-                    <span>{recommendation.actionId ?? '无可执行建议'} · 风险{recommendation.risk === 'low' ? '低' : recommendation.risk === 'medium' ? '中' : '高'} · 观测 {date.year}-{String(date.month).padStart(2, '0')}-{String(date.day).padStart(2, '0')}</span>
-                    <span>{recommendation.rationale}</span>
+                    <span>建议行动：{recommendation.actionId ?? '无可执行建议'} · 风险等级：{recommendation.risk === 'low' ? '低' : recommendation.risk === 'medium' ? '中' : '高'} · 观测日期：{date.year}-{String(date.month).padStart(2, '0')}-{String(date.day).padStart(2, '0')}</span>
+                    <span>依据：{recommendation.rationale}</span>
                     {recommendation.command && <code>{JSON.stringify(recommendation.command)}</code>}
                   </li>;
                 })}</ul> : <p className="city-province-note">暂无可用顾问。</p>}
@@ -1818,7 +1851,7 @@ export default function Liubiao196() {
             ? [{ id: 'appoint', label: '任命太守', hint: '选择本城任职人物' }, { id: 'move-person', label: '调动人物', hint: '选择人物与己方目的城' },
               ...(!cityHasIncumbentGovernor ? [{ id: 'develop-commerce', label: '发展商业', hint: '提升商业等级与月金预览' }, { id: 'develop-agriculture', label: '发展农业', hint: '提升农业等级与月粮预览' }] : []),
               { id: 'fortify-city', label: '修筑城防', hint: '提升本城城防，耗费钱粮' },
-              ...(city.ownerFactionId === player.id ? [{ id: 'pacify-city', label: '安民', hint: '选择 gold 或 food，改善本城民生与治安，两条路径共用冷却' }, { id: 'levy-tax', label: '临时征税', hint: '增加共同库存金钱并降低本城民生与治安' }] : [])]
+              ...(city.ownerFactionId === player.id ? [{ id: 'pacify-city', label: '安民', hint: '同时消耗规则规定的钱粮，改善本城民生与治安' }, { id: 'levy-tax', label: '临时征税', hint: '增加共同库存金钱并降低本城民生与治安' }] : [])]
             : cityMenu.category === 'military'
               ? [{ id: 'recruit', label: '征兵', hint: '滑条分配兵额，预览钱粮消耗' }, { id: 'campaign', label: '出征', hint: '从本城编组，再在地图选敌城' }, { id: 'transfer', label: '调兵', hint: '从本城调出，选择友军目的城' }, { id: 'train-troops', label: '训练守军', hint: '查看训练度、成本与冷却并训练本城守军' }]
               : liubiao196DiplomacyActions.map((action) => {

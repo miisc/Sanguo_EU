@@ -12,10 +12,11 @@
     "typecheck": "tsc --noEmit",
     "generate:domestic-development-params": "tsx scripts/generate-domestic-development-params.ts",
     "generate:diplomacy-params": "tsx scripts/generate-diplomacy-params.ts",
-    "pretypecheck": "npm run generate:domestic-development-params && npm run generate:diplomacy-params",
-    "pretest": "npm run generate:domestic-development-params && npm run generate:diplomacy-params",
-    "prebuild": "npm run generate:domestic-development-params && npm run generate:diplomacy-params",
-    "pretest:e2e": "npm run generate:domestic-development-params && npm run generate:diplomacy-params"
+    "generate:identity-action-params": "tsx scripts/generate-identity-action-params.ts",
+    "pretypecheck": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:identity-action-params",
+    "pretest": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:identity-action-params",
+    "prebuild": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:identity-action-params",
+    "pretest:e2e": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:identity-action-params"
   },
   "dependencies": {
     "react": "^18.3.1",

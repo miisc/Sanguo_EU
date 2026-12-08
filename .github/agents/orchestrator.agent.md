@@ -16,6 +16,12 @@ You own the outcome: the task is done only when every item in its completion che
 4. **Verify.** Give Verifier the original request plus the spec and checklist paths. When the checklist has `ui` items, run two Verifier instances in parallel: one for `logic`/`save`/`doc` items and one for `ui` items, each told which layers it owns. Otherwise run one.
 5. **Decide.** Read the checklist. For new items Verifier appended, confirm they are in scope (or have Designer drop them). For `gap` items, send them to Developer, then have Verifier recheck only those items. Finish when every item is `verified` and `npx tsx tests/agent-contract.test.ts` passes. Stop and report when the same item stays `gap` after two fixes, a user decision is needed, or a required tool is unavailable.
 
+## Write capability
+
+- Delegation prompts MUST NOT name concrete tool names (such as `edit` or `create`); ask each role to use its host-provided edit capability, whatever it is named.
+- Only when a role reports it has no write capability at all, re-dispatch once to a fresh instance of that role with no tool-name constraint. If it is still blocked, stop and report the file and the exact error.
+- A denied write is a permission decision (`.github/authorization-scope.md` §1): MUST NOT re-dispatch to write the same file; stop and report the file and the exact error.
+
 Report to the user: what was built, the checklist summary (items verified), tests run with results, and any unrelated pre-existing failures noted.
 
 <!-- workflow-contract:v1

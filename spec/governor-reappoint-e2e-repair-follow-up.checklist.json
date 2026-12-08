@@ -1,0 +1,340 @@
+{
+  "task": "Governor reappointment and E2E repair follow-up",
+  "request": "现任太守不能再次被任命为同城太守。 再次尝试修复7失败， 记录具体的错误信息",
+  "spec": "spec/governor-reappoint-e2e-repair-follow-up.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §3.1",
+      "given": "A player submits a governor appointment for a city",
+      "when": "the command is evaluated",
+      "then": "the command is accepted only for a city owned by the player's faction",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — C-01 governor appointments require a city owned by the player faction",
+      "status": "verified",
+      "evidence": "PowerShell `$env:TEST_FILTER='C-01 governor appointments require a city owned by the player faction'; npx tsx tests/run-tests.ts` → exit 0; ✓ rejects a non-owned target and the test compares the full serialized canonical state before/after rejection."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §3.1; §8 paragraph 3",
+      "given": "A proposed governor candidate",
+      "when": "the appointment command validates the candidate",
+      "then": "eligibility requires the candidate to belong to the player's faction, be alive, meet the rule's age requirement, be neither in transit, held captive, nor severely ill, reside in the target city, and hold no office",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — C-04 appointment rejects every ineligible candidate atomically",
+      "status": "verified",
+      "evidence": "PowerShell `$env:TEST_FILTER='C-04 appointment rejects every ineligible candidate atomically'; npx tsx tests/run-tests.ts` → exit 0; ✓ wrong faction, deceased, underage, already office-holding, severe illness, captive and transit cases reject with serialized state unchanged."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §3.1; §8.1 item 2",
+      "given": "The proposed candidate is already the target city's incumbent governor",
+      "when": "the player submits that candidate for governor again",
+      "then": "the command is rejected",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — C-08 same-city incumbent governor reappointment is rejected atomically under the confirmed rule",
+      "status": "verified",
+      "evidence": "PowerShell `$env:TEST_FILTER='C-08'; npx tsx tests/run-tests.ts` → exit 0; ✓ C-08 same-city incumbent governor reappointment is rejected atomically under the confirmed rule. Test asserts rejection and byte-equal serialized complete state."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §3.1; §8.1 item 2",
+      "given": "A same-city incumbent reappointment that is rejected",
+      "when": "the command returns",
+      "then": "the complete canonical game state before and after the command is equal",
+      "dependsOn": [
+        "C-03"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — C-08 same-city incumbent governor reappointment is rejected atomically under the confirmed rule",
+      "status": "verified",
+      "evidence": "PowerShell `$env:TEST_FILTER='C-08'; npx tsx tests/run-tests.ts` → exit 0; ✓ same test snapshots serializeLiubiao196State before the rejected command and asserts exact serialized equality afterward, covering the whole canonical state."
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §3.1; §8.1 item 2",
+      "given": "The proposed candidate already holds a different office or is governor of another city",
+      "when": "the player submits the appointment",
+      "then": "the command is rejected and the complete canonical game state remains equal to its pre-command value",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — C-05 a governor of another city cannot be appointed again and rejection preserves canonical state",
+      "status": "verified",
+      "evidence": "PowerShell `$env:TEST_FILTER='C-05 a governor of another city cannot be appointed again'; npx tsx tests/run-tests.ts` → exit 0; ✓ rejects another-city governor and preserves serialized state. Historical verified test C-55 separately asserts rejection/state equality for a different office."
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §3.1; §7 acceptance examples 10–11; §8",
+      "given": "A different eligible candidate and a target city with an incumbent governor",
+      "when": "the player appoints the candidate",
+      "then": "the incumbent is unappointed and the candidate becomes governor atomically; both persons' city residences, abilities, loyalty, and relationships remain unchanged, faction resources remain unchanged, and the date remains unchanged",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — appointing a governor does not move the person and replaces the same-city office atomically",
+      "status": "verified",
+      "evidence": "PowerShell `$env:TEST_FILTER='appointing a governor does not move the person and replaces the same-city office atomically'; npx tsx tests/run-tests.ts` → exit 0; ✓ valid replacement clears incumbent and installs candidate; test compares every person's residence/abilities/loyalty, relations, factions/resources, and date, plus canonical save round-trip. Implementation validates before one returned state maps both office changes."
+    },
+    {
+      "id": "C-07",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.2, §5.5; docs/design/04_actions.md §24",
+      "given": "The player opens the full application through any supported player-facing governor appointment entry",
+      "when": "the target city's candidate list is shown",
+      "then": "the incumbent is excluded as an eligible candidate and a different eligible replacement remains available",
+      "dependsOn": [
+        "C-03",
+        "C-06"
+      ],
+      "implementedIn": ["src/Liubiao196.tsx"],
+      "test": "tests/liubiao196-ui.test.tsx — C-07 full-app governor candidates exclude the incumbent and retain an eligible replacement",
+      "status": "verified",
+      "evidence": "PowerShell: `$env:TEST_FILTER='C-07 full-app governor candidates exclude the incumbent and retain an eligible replacement'; npx tsx tests/run-tests.ts` → exit 0; output `✓ C-07...`. `renderWithLoadedState` renders `<Liubiao196 />`; the test clicks 天下九州战略地图 → 襄阳 → 城市详情 → 内政, then asserts candidate option `cai-mao` is absent and eligible `kuai-yue` is present (tests/liubiao196-ui.test.tsx:894-918). UI builds the list from city action persons filtered to `office === 'none'` (src/Liubiao196.tsx:549, 592-594, 1040-1048)."
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "docs/rules/06_npc.md §3.1; §8.1 item 2",
+      "given": "The user's explicit same-city reappointment decision",
+      "when": "the authoritative rule and its acceptance wording are synchronized",
+      "then": "§3.1 marks the rule `[状态: 已确认][来源: 用户明确确认]`, states with MUST / MUST NOT that the same-city incumbent is ineligible and MUST NOT be reappointed, and §8.1 item 2 remains consistent and rejects the command atomically",
+      "dependsOn": [
+        "C-03",
+        "C-04"
+      ],
+      "implementedIn": ["docs/rules/06_npc.md"],
+      "status": "verified",
+      "evidence": "Read docs/rules/06_npc.md §3.1 and §8.1: §3.1 is marked `[状态: 已确认][来源: 用户明确确认]`; it uses MUST NOT for incumbent ineligibility/reappointment and MUST for failed command atomicity via the general rejection invariant; §8.1 item 2 explicitly rejects any already-appointed governor (including the target incumbent) with unchanged state."
+    },
+    {
+      "id": "C-09",
+      "layer": "doc",
+      "source": "docs/README.md §6; docs/design/04_actions.md §24",
+      "given": "The revised governor eligibility rule",
+      "when": "the linked action card is synchronized",
+      "then": "the action preconditions and rejection reasons do not allow incumbent reappointment and continue to allow replacement by a different eligible candidate",
+      "dependsOn": [
+        "C-08"
+      ],
+      "implementedIn": ["docs/design/04_actions.md"],
+      "status": "verified",
+      "evidence": "Read docs/design/04_actions.md §24: preconditions/rejection reasons exclude the target incumbent because any office makes the candidate ineligible; a different eligible candidate remains allowed and replacement is atomic under the cited rule."
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "docs/README.md §6; docs/design/05_flows.md §21 F-NPC-001",
+      "given": "The revised governor eligibility rule",
+      "when": "the NPC office flow is synchronized",
+      "then": "F-NPC-001's appointment stage and rule references do not imply that a same-city incumbent can be reappointed",
+      "dependsOn": [
+        "C-08"
+      ],
+      "implementedIn": ["docs/design/05_flows.md"],
+      "status": "verified",
+      "evidence": "Read docs/design/05_flows.md §21 F-NPC-001: appointment stage excludes the target-city incumbent and permits only a different eligible person to replace the seat atomically; it cites rules/06_npc.md §3.1."
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "docs/implementation/01_architecture.md §6.1; docs/implementation/02_rule_map.md §1 R-NPC-003 mapping row and §2 R-NPC-003 discrepancy row; docs/tasks/21_remaining_gaps.md §3 / 21.19",
+      "given": "Every applicable `rules/06_npc.md` §8 requirement has been audited against the prior verified coverage and this task's reappointment checks",
+      "when": "implementation and task tracking are updated",
+      "then": "the architecture note, both R-NPC-003 rule-map rows, and task 21.19 consistently record the resolved rule; R-NPC-003 is marked complete only if every applicable §8 requirement is verified, and otherwise remains partial",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-08",
+        "C-09",
+        "C-10",
+        "C-13"
+      ],
+      "implementedIn": ["docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md", "docs/tasks/21_remaining_gaps.md"],
+      "status": "verified",
+      "evidence": "Audited §8 paragraphs and §8.1 cases against historical verified coverage (59/59 checklist; C-01–C-20, C-55–C-56, C-59), the new reappointment checks, and `TEST_FILTER='21.19 TC-' npx tsx tests/run-tests.ts` → exit 0 (TC-1–TC-10 cover current/unknown information, hidden-state exclusion, oldest-observation attribution, and 30/31/90/91-day thresholds). Read architecture §6.1, both R-NPC-003 map rows, and tasks 21.19: all agree on reappointment rejection and atomic replacement; §1 R-NPC-003/21.19 are complete only after this full coverage audit."
+    },
+    {
+      "id": "C-12",
+      "layer": "doc",
+      "source": "docs/implementation/02_rule_map.md §1 R-NPC-004 and R-IDN-002 rows; docs/tasks/21_remaining_gaps.md §3 / 21.14 and 21.20",
+      "given": "The R-NPC-003 tracking update is complete",
+      "when": "unrelated rule and task statuses are checked",
+      "then": "R-NPC-004 and 21.20 remain complete, while R-IDN-002 and 21.14 remain partial",
+      "dependsOn": [
+        "C-11"
+      ],
+      "implementedIn": ["docs/implementation/02_rule_map.md", "docs/tasks/21_remaining_gaps.md"],
+      "status": "verified",
+      "evidence": "Read both R-NPC-004/R-NPC-003 and R-IDN-002 map rows plus tasks 21.20, 21.19, 21.14: R-NPC-004 and 21.20 remain complete; R-IDN-002 and 21.14 remain partial. No unrelated status was changed."
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "spec/npc-offices-person-actions-21-14-20.checklist.json §items",
+      "given": "The historical checklist has 59 of 59 items verified",
+      "when": "this follow-up is implemented",
+      "then": "the historical checklist remains untouched with all 59 items still verified",
+      "dependsOn": [],
+      "implementedIn": ["spec/npc-offices-person-actions-21-14-20.checklist.json"],
+      "status": "verified",
+      "evidence": "PowerShell Get-Item reports LastWriteTimeOffset=2026-12-08T14:37:13.4668470+08:00, before the user's explicit retry timestamp 2026-12-08T14:51:08.791+08:00; Git status remains `?? spec/npc-offices-person-actions-21-14-20.checklist.json`, matching the pre-implementation status; Developer's changed-file list excludes this file. Prior checkpoint recorded 59/59 verified; current `rg '\"status\"\\s*:\\s*\"verified\"'` reports 59 matches and JSON count is verified=59, total=59. Together these establish no write during this task and preservation of the 59 verified statuses."
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "spec/governor-reappoint-e2e-repair-follow-up.md §Key decisions and conflict",
+      "given": "The six recorded E2E baseline failures and the previously fixed seventh failure",
+      "when": "the spec is reviewed after test edits",
+      "then": "all six exact baseline error records and the prior seventh failure record remain unchanged",
+      "dependsOn": [],
+      "implementedIn": ["spec/governor-reappoint-e2e-repair-follow-up.md"],
+      "status": "verified",
+      "evidence": "Read spec/governor-reappoint-e2e-repair-follow-up.md §Key decisions and conflict: it retains six exact baseline records (test names, expected/actual or timeout, and line references) and the separate previously fixed seventh failure with its original selector cause and focused-pass record. No E2E suite rerun."
+    },
+    {
+      "id": "C-15",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.1, §7.3; docs/design/02_ui.md §5.4, §5.7; e2e/mvp.spec.ts §\"runs at 1x by default, pauses only for event windows, and preserves manual time controls\"",
+      "given": "The queued first notification has `pause:true` and the second has `pause:false`",
+      "when": "the player confirms the blocking first event",
+      "then": "the second event appears in 天下动态, no event-notice dialog remains, and time proceeds if manual pause is unset but remains paused if manual pause is set; correct the contradictory dialog assertion without weakening the rule-backed behavior and independently confirm this test's root cause",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": ["e2e/mvp.spec.ts"],
+      "test": "e2e/mvp.spec.ts — runs at 1x by default, pauses only for event windows, and preserves manual time controls",
+      "status": "verified",
+      "evidence": "`npx playwright test e2e/mvp.spec.ts --grep \"runs at 1x by default|live 1× and 3× timers|live 3× matches 1×|recruits in Xiangyang and captures|saves and restores three independent local slots|commerce and agriculture upgrades|centers city action dialogs\" --reporter=list` → exit 0, 7 passed. e2e/mvp.spec.ts:168-184 confirms pause:false second event in 天下动态, no event dialog, Jan 2 progression and running when manual pause is unset; after manual pause, confirming leaves date Jan 1 and run-state paused. src/Liubiao196.tsx:262-264 and :1833-1836 separate nonblocking dynamics from the blocking dialog, consistent with rules/01_time.md §7.1. Diff confirms the contradictory former dialog assertion was replaced with these checks."
+    },
+    {
+      "id": "C-16",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §3, §7.3; docs/design/02_ui.md §5.1; e2e/mvp.spec.ts §\"live 1× and 3× timers advance in a 1:3 ratio and ignore the old 2 key\"",
+      "given": "The test begins or returns to manual pause before the 1× and 3× timing checks",
+      "when": "the player selects each speed and checks timer progression",
+      "then": "the existing pressed-state, date, and 1:3 ratio assertions remain semantically intact; the test explicitly resumes with Space before each timed advance, and its root cause is independently reproduced and confirmed without changing speed-selection behavior",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": ["e2e/mvp.spec.ts"],
+      "test": "e2e/mvp.spec.ts — live 1× and 3× timers advance in a 1:3 ratio and ignore the old 2 key",
+      "status": "verified",
+      "evidence": "Same targeted Playwright command → exit 0, named case passed. e2e/mvp.spec.ts:194-228 explicitly presses Space after selecting 1× and 3×; pressed-state assertions remain, saved dates are Jan 4 and Jan 10 from Jan 1, and the original 3× day-delta equals 3× the 1× delta. This confirms manual pause (which speed selection does not clear) was the cause, without altering speed behavior; rules/01_time.md §3, §7.3."
+    },
+    {
+      "id": "C-17",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §3, §5, §7.3; docs/rules/03_economy.md §8; docs/design/02_ui.md §5.1; e2e/mvp.spec.ts §\"live 3× matches 1× through monthly governor development and exposes only focus controls\"",
+      "given": "The monthly development test starts and later returns to manual pause",
+      "when": "the 1× and 3× runs cross the monthly settlement boundary",
+      "then": "the test explicitly resumes with Space before both timed advances and preserves the original date, settlement, equal-state, and development assertions; its root cause is independently reproduced and confirmed without changing speed-selection behavior",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": ["e2e/mvp.spec.ts"],
+      "test": "e2e/mvp.spec.ts — live 3× matches 1× through monthly governor development and exposes only focus controls",
+      "status": "verified",
+      "evidence": "Same targeted Playwright command → exit 0, named case passed. e2e/mvp.spec.ts:230-306 presses Space before both 1× and 3× timed advances; both reach Feb 1, saved states remain deeply equal, and commerce development level/date assertions remain. Manual pause explains the prior Jan 31 timeout; no speed-selection behavior changed (rules/01_time.md §3, §5, §7.3)."
+    },
+    {
+      "id": "C-18",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §3, §7.1, §7.3; docs/rules/04_military.md §5, §5.2; docs/design/02_ui.md §5.1, §5.7; e2e/mvp.spec.ts §\"recruits in Xiangyang and captures adjacent Wancheng through the map workflow\"",
+      "given": "The test manually pauses before launching the campaign",
+      "when": "the player selects 3× and waits for the campaign result",
+      "then": "the test explicitly resumes with Space before time progression, retains the original capture-result assertions, and after confirming the blocking battle notification time resumes according to the manual-pause state; its root cause is independently reproduced and confirmed without changing speed-selection behavior",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": ["e2e/mvp.spec.ts"],
+      "test": "e2e/mvp.spec.ts — recruits in Xiangyang and captures adjacent Wancheng through the map workflow",
+      "status": "verified",
+      "evidence": "Same targeted Playwright command → exit 0, named case passed. e2e/mvp.spec.ts:827-902 presses Space before campaign progression; retains battle notice, battle report/casualty/occupation assertions, and after confirming verifies running state and date advancement. The prior absent result was caused by remaining manually paused; the test now explicitly resumes, then confirms the blocking notice under rules/01_time.md §7.1, §7.3."
+    },
+    {
+      "id": "C-19",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §3, §7.3; docs/design/02_ui.md §5.1; e2e/mvp.spec.ts §\"saves and restores three independent local slots\"",
+      "given": "The slot test manually pauses before advancing time",
+      "when": "the player selects 3× for each subsequent slot date",
+      "then": "the test explicitly resumes with Space before each timed advance and preserves the original distinct-date and three-slot restore assertions; its root cause is independently reproduced and confirmed without changing speed-selection behavior",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": ["e2e/mvp.spec.ts"],
+      "test": "e2e/mvp.spec.ts — saves and restores three independent local slots",
+      "status": "verified",
+      "evidence": "Same targeted Playwright command → exit 0, named case passed. e2e/mvp.spec.ts:906-925 presses Space for each 3× date advance, still asserts each date differs, saves three slots, and restores each saved date exactly. This addresses retained manual pause rather than weakening progression/restore checks (rules/01_time.md §3, §7.3)."
+    },
+    {
+      "id": "C-20",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §3, §5, §7.3; docs/rules/03_economy.md §8; docs/design/02_ui.md §5.1; e2e/mvp.spec.ts §\"commerce and agriculture upgrades preview immediately, settle next month, and retain cooldown after save/load\"",
+      "given": "The upgrade test retains manual pause after its action dialogs",
+      "when": "the player selects 1× and checks monthly settlement",
+      "then": "the test explicitly resumes with Space before timed progression and preserves the original date, income, preview, and save/load cooldown assertions; its root cause is independently reproduced and confirmed without changing speed-selection behavior",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": ["e2e/mvp.spec.ts"],
+      "test": "e2e/mvp.spec.ts — commerce and agriculture upgrades preview immediately, settle next month, and retain cooldown after save/load",
+      "status": "verified",
+      "evidence": "Same targeted Playwright command → exit 0, named case passed. e2e/mvp.spec.ts:1110-1170 explicitly presses Space before 1× progression; retains Feb 1 settlement date, computed gold/food income, upgrade previews, and saved-slot cooldown/disabled-button assertions. This fixes failure to resume existing manual pause without changing speed behavior (rules/01_time.md §3, §5, §7.3)."
+    },
+    {
+      "id": "C-21",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.2–§7.3; docs/design/02_ui.md §5.2, §5.5; e2e/mvp.spec.ts §\"centers city action dialogs and pauses until closed without losing speed or manual pause\"",
+      "given": "The previously fixed dialog-centering and pause test",
+      "when": "the full suite runs",
+      "then": "the test still passes using its `.action-dialog` check and its original centering, focus, speed, and manual-pause assertions remain intact",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": ["e2e/mvp.spec.ts"],
+      "test": "e2e/mvp.spec.ts — centers city action dialogs and pauses until closed without losing speed or manual pause",
+      "status": "verified",
+      "evidence": "Same targeted Playwright command → exit 0, named case passed. e2e/mvp.spec.ts:338-410 uses `.action-dialog` (git diff confirms replacement of the overbroad `form` count); preserves modal/focus trap and viewport-centering bounds, auto-pause/resume at 3×, then manual-pause persistence and foreign-city interaction assertions."
+    },
+    {
+      "id": "C-22",
+      "layer": "ui",
+      "source": ".github/copilot-instructions.md §验证：少而准; e2e/mvp.spec.ts",
+      "given": "The six repaired E2E cases and the previously fixed seventh case",
+      "when": "`npx playwright test` runs directly against the complete E2E suite",
+      "then": "the command exits successfully with every E2E test passing",
+      "dependsOn": [
+        "C-15",
+        "C-16",
+        "C-17",
+        "C-18",
+        "C-19",
+        "C-20",
+        "C-21"
+      ],
+      "implementedIn": ["e2e/mvp.spec.ts"],
+      "test": "npx playwright test --reporter=list",
+      "status": "verified",
+      "evidence": "Per user's instruction, Developer full-suite report: `npx playwright test --reporter=list` → exit 0, `42 passed`. This verifier did not rerun the full suite; targeted run of the six repairs plus prior seventh exited 0 with 7 passed."
+    }
+  ]
+}

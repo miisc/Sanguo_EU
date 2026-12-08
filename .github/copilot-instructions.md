@@ -54,7 +54,7 @@
 
 ### 权限
 
-权限只约束会造成损害的写操作，具体见 `.github/authorization-scope.md`。读取、搜索、运行测试和只读 Git 无需声明。
+权限只约束会造成损害的写操作，具体见 `.github/authorization-scope.md`。读取、搜索、运行测试和只读 Git 无需声明。agent 不绑定特定模型，按功能使用宿主提供的文件编辑能力，不按工具名称判断能否写入。
 
 <!-- workflow-contract:v1
 {

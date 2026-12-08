@@ -18,6 +18,8 @@ Your main output is the checklist. Decompose the request into items an agent can
 
 The spec stays short: request, scope, out-of-scope, key decisions, and conflicts. Keep both files `Draft` until the Orchestrator explicitly approves; then set the spec status and checklist `status` field to `Approved`. If rules and the request conflict, report it and stay `Draft`. Return the two paths and any open questions.
 
+To write files, use whatever file-editing tool the host exposes for the `edit` tool set, whatever its name or the model. Do not refuse because a specifically named tool is absent. Report blocked only when no write tool exists or a write is denied; give the path and the exact error, and do not work around it through the shell.
+
 <!-- workflow-contract:v1
 {
   "kind": "role",

@@ -18,7 +18,7 @@ partial mapping set.
 
 - 规范状态是唯一权威数据源；UI 临时状态不得写入存档。
 - 城市执行资格从人物驻地、年龄、存活、健康、势力与在途集合派生；`move-garrison` 命令要求 `officerId`，仅用于发起时校验、不写入在途调兵实体（该实体本轮已按 §2.6 由 `troops` 合计改为步/骑/水军三兵种结构）。旧存档的出征将领即使仍记录原城，也按出征集合排除，结算后更新实际驻地（`rules/03_economy.md` §1.1；实现入口 `src/simulation/liubiao196.ts`）。
-- 实体状态维度与转换落点见 §2.10；各维度独立检查，不引入状态机框架，不增加组合状态字段。状态表是现有字段与规则的映射；本轮分兵种切片的字段变更与 19→20 迁移见 §5–§6；被俘状态已由 v23 字段/迁移/校验基础设施与 21.06 切片建模（判定/释放/届满、索赎/登用/处斩与 NPC 俘玩家专门分支已实现；资格联动维度已由新框架验证闭合，见 §2.10，其余身份动作与俘虏事件记忆仍待），其余尚未建模的浪人等状态仍须显式标为差异。
+- 实体状态维度与转换落点见 §2.10；各维度独立检查，不引入状态机框架，不增加组合状态字段。状态表是现有字段与规则的映射；本轮分兵种切片的字段变更与 19→20 迁移见 §5–§6；被俘状态已由 v23 字段/迁移/校验基础设施与 21.06 切片建模（判定/释放/届满、索赎/登用/处斩与 NPC 俘玩家专门分支已实现；资格联动维度已由新框架验证闭合，见 §2.10；§9 记忆事件覆盖由 C-54 审计完成，仍待的身份动作不属于本数据字段切片），其余尚未建模的浪人等状态仍须显式标为差异。
 - 任何字段变更必须同步：本文件、`implementation/01_architecture.md`、`implementation/02_rule_map.md`、相关测试。
 - 违反不变量的数据 MUST 在加载阶段被拒绝或显式迁移，MUST NOT 静默放行。
 
@@ -50,6 +50,7 @@ partial mapping set.
 | `persons` | `Person[]` | 是 | 至少 1 名人物 | `content/01_world.md` §3.5 |
 | `personRelations` | `PersonRelation[]` | 是 | 双方人物必须存在 | 无 |
 | `familyHistory` | `FamilyRelationRecord[]` | 是 | 婚姻、妾室、收养的起止日期与双方人物 ID；记录不可覆盖 | `rules/08_character.md` §9 |
+| `personActionCooldowns` | `PersonActionCooldown[]` | 是 | 既有字段；元素为 `{ actorPersonId, targetPersonId, action: 'visit' \| 'recruit' \| 'gift', lastUsedDate }`；人物引用必须存在，日期合法且不晚于当前日期，复合键 `(actorPersonId,targetPersonId,action)` 唯一；v16→v17 初始化为空，后续版本原值往返，不新增迁移或版本 | `rules/10_identity.md` §5.2、§5.5、§5.6 |
 | `personMemories` | `PersonMemory[]` | 是 | 每名观察者最多 100 条；观察者、可选人物/城市引用、事件类型、日期、来源、重要度和序号均经加载校验 | `rules/06_npc.md` §9 |
 | `armies` | `Army[]` | 是 | 可空 | `rules/04_military.md` |
 | `campaigns` | `Campaign[]` | 是 | 在途出征，可空 | `rules/04_military.md` |
@@ -192,7 +193,7 @@ partial mapping set.
 | `cityWorks` | City | `{ lastDevelopDate?: 日期; lastAgricultureDate?: 日期; lastFortifyDate?: 日期 }` | 商业与农业分别冷却；保留可选城防日期；易主时随城保留，旧版本迁移注入 `{}` | `rules/03_economy.md` §8 |
 | `welfare` | City | `number` | v28 必需，整数 `-40..30`，开局与旧档迁移注入 0；只由玩家安民/征税及规则规定的 NPC 安抚分支改变，易主随城保留；治安由共享 helper 派生、不单独持久化 | `rules/03_economy.md` §3、§9 |
 | `training` | City | `number` | 城市训练度，整数 `0..100`，开局 / 旧档注入 `50`，易主随城保留；已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（非来源核验通过、非用户明确确认，独立依据与局限见 `docs/tasks/18` §2.4） | `rules/04_military.md` §2、§2.1 |
-| `civicWorks` | City | `{ lastPacifyDate?: 日期; lastLevyDate?: 日期; lastTrainDate?: 日期 }` | 训练、安民与征税冷却记录，字段及严格日期校验自 v21 已存在、旧档注入 `{}`；本轮安民两条路径共用唯一 `lastPacifyDate`，`lastRelieveDate` 自 v29 移除，冷却易主随城保留。训练数值状态仍按用户授权标 `[状态: 推断]`（见 `tasks/18` §2.4），不代表来源核验通过 | `rules/03_economy.md` §9、`rules/04_military.md` §2.1 |
+| `civicWorks` | City | `{ lastPacifyDate?: 日期; lastLevyDate?: 日期; lastTrainDate?: 日期 }` | 训练、安民与征税冷却记录，字段及严格日期校验自 v21 已存在、旧档注入 `{}`；v29 当前仍只有既有 `lastPacifyDate` 承载安民冷却，玩家固定双资源安民不含路径参数，NPC 继续 gold-only；本次不新增字段、版本或迁移，冷却易主随城保留。训练数值状态仍按用户授权标 `[状态: 推断]`（见 `tasks/18` §2.4），不代表来源核验通过 | `rules/03_economy.md` §9、`rules/04_military.md` §2.1 |
 | `trainingAtLaunch` | Campaign | `number` | 发起出征时锁定出发城训练度，整数 `0..100`，旧档在途出征注入 `50`；已按用户授权标 `[状态: 推断]` 落地（同上） | `rules/04_military.md` §2、§2.1 |
 | `diplomacyCooldowns` | 顶层 | `{ factionAId: string; factionBId: string; action: 'gift' \| 'submission' \| 'aid' \| 'break-treaty'; treatyKinds: ('peace' \| 'alliance' \| 'marriage')[]; lastUsedDate: 日期 }[]` | 势力引用必须存在；`factionAId` 与 `factionBId` 按字典序存储；每对势力、行动与适用条约类型至多一条 | `rules/05_diplomacy.md` §8–§11 |
 | `PersonMemory` | 顶层数组元素 | `{ id: string; observerPersonId: string; sequence: number; actorPersonId: string \| null; targetPersonId: string \| null; cityId: string \| null; eventType: 'appointment' \| 'visit' \| 'gift' \| 'recruitment' \| 'aid' \| 'proposal' \| 'treaty' \| 'break-treaty' \| 'attack' \| 'occupation' \| 'capture' \| 'release' \| 'execution' \| 'succession' \| 'marriage' \| 'adoption' \| 'birth' \| 'education' \| 'death'; date: 日期; source: 'witnessed' \| 'visible' \| 'public'; importance: 0 \| 1 \| 2 }` | 城市为空表示无城市地点；`id` 与 `sequence` 按 `rules/06_npc.md` §9；事件类型、来源与重要度按该节限定 | `rules/06_npc.md` §9 |
@@ -229,7 +230,7 @@ partial mapping set.
 | `S-PER-FAMILY` | 人物 / 家庭 | `spouseId`、`concubineIds`、亲子与收养字段、`familyHistory`、`educationFocus` | 婚配/纳妾/收养与死亡收尾、教育更新；`rules/08_character.md` §9–§11；同势力家庭循环已接入，浪人与被俘边界待实现 |
 | `S-CITY-CONTROL` | 城市 / 归属与资源 | `City.ownerFactionId`、固定守军（标量）、可调守军（步/骑/水军三兵种库存，总兵力派生求和）、人口与动员、`welfare`、`training`、`fort` | 征募、扣兵、入城、战斗占领或势力并入；`rules/03_economy.md` §3、§5、§9、`rules/02_map.md` §4、`rules/04_military.md` §1.1、§5、`rules/05_diplomacy.md` §9；分兵种库存、守军守恒、训练度与民生字段已接入；`welfare` v28 必需并随城易主保留，治安仅从共享 helper 派生；民生行动及 NPC 安抚分支按规则写入 `welfare`，其他路径不改；城防由既有修筑动作写入；21.15 起兵/自立字段变化详见对应规则登记 |
 | `S-CITY-FOCUS` | 城市 / 发展方向 | `City.developmentFocus: 'commerce' \| 'agriculture' \| null` | 玩家按权限设置方向；月初按 `rules/01_time.md` §5、`rules/03_economy.md` §8 自动投资；太守替换保留，易主清空方向但保留等级与工程冷却；v25 必填、v24→25 旧档注入 `null`，非法值拒绝；方向由模拟状态保存并参与确定性 |
-| `S-CITY-WORKS` | 城市 / 训练、民生与发展冷却 | `training` / `civicWorks.lastTrainDate`；民生日期 `lastPacifyDate`（安民 gold/food 共用）/ `lastLevyDate`；`cityWorks` 商业、农业与城防日期 | 训练、商业、农业、城防及民生动作原子结算；安民与征税冷却互不阻塞，工程冷却分属 `cityWorks`；全部随城易主保留。民生字段 `civicWorks` 及日期校验原已存在，21.02 接入三命令并新增 v28 `welfare`，本轮合并后 `lastRelieveDate` 移除、安民只有单一 30 日来源；成功仅有规则列明字段、资源与一条 log，不耗天/RNG、不新增通知/战报。参数手写常量差异见 `tasks/18` §2.4.18 |
+| `S-CITY-WORKS` | 城市 / 训练、民生与发展冷却 | `training` / `civicWorks.lastTrainDate`；民生日期 `lastPacifyDate` / `lastLevyDate`；`cityWorks` 商业、农业与城防日期 | 训练、商业、农业、城防及民生动作原子结算；安民与征税冷却互不阻塞，工程冷却分属 `cityWorks`；全部随城易主保留。历史 21.02 / 28→29 字段与迁移记录不变；当前玩家安民无路径参数并使用固定双资源结算，NPC 保持 gold-only 分支；成功使用既有 `welfare`、资源、`lastPacifyDate` 与一条 log，不新增通知/战报、不耗天/RNG或改变存档结构。参数手写常量差异见 `tasks/18` §2.4.18 |
 | `S-FACTION-RULE` | 势力 / 君主与继承 | `rulerPersonId`、`designatedHeirPersonId`；玩家势力另有顶层镜像；资源来自 `Faction.resources` | 死亡继承、指定继承与无君主边界见 `rules/08_character.md` §6；继承与无君主 NPC 停止已接入，`designate-heir` 当前统一拒绝，立嗣待实现；21.14 下野复用 `clearFactionlessReferences` 清理势力级/顶层 `designatedHeirPersonId` 与 `rulerAmbitions` 指向执行者，顶层 `rulerPersonId` 与 `ambition` 不变、不触发继承，零 schema/version（24）/迁移/校验结构变化；21.15 起兵/自立同一步追加 `rebel-{personId}` 势力（起兵 `wodao`/金=名望、粮=名望×2；自立沿用原 `doctrine`、金 500/粮 1000），执行者任新势力君主且顶层镜像同一步写入、不触发继承、不改 `ambition`/`rulerAmbitions`/`ambitionHistory`，零 schema/version/迁移/校验结构变化 |
 | `S-CAMPAIGN-LIFE` | 出征 / 生命周期 | `campaigns` 集合中存在表示在途，`remainingDays` 到期后结算并移除，无独立 `status`；出征编组按步/骑/水军三兵种记录，按兵种独立校验与原子扣减；`trainingAtLaunch` 发起快照已建模 | 发起 → 在途 → 战斗或友军入城 → 终止；在途撤军由 `recall-campaign` 纯命令移除实体并把存活三兵种返入出发城，不新增字段、不写人物字段、不耗 RNG（`rules/04_military.md` §1.2，U1 仅记 `log` 为 `[状态: 推断]` 知悉项）；路线与到达见 `rules/02_map.md` §4；`trainingAtLaunch` 发起快照已按用户授权标 `[状态: 推断]` 落地；§5.1 攻方全军覆没战死已实现（出征先移除再复用 `resolvePersonDeaths`，副将不升任主将、存活返出发城不带兵），§5.2 撤离仍待实现；21.14 下野资格沿用 `isPersonInTransit` 并把 `campaigns` 主/副将引用单列为 `campaign-reference` 原子拒绝，在途出征实体不被删改，零结构变化；21.15 起兵/自立「在途目标」仅计 `campaigns[].targetCityId`（`transfers[].targetCityId` 与 `armies[].cityId` 不计入），撤离人物若仍被在途出征主副将引用按 §5 停止并报告（整笔不落库），零结构变化 |
 | `S-TRANSFER-LIFE` | 调兵 / 人物调动 | `transfers` / `personTransfers` 中保存锁定 `route` 与 `remainingDays`，结算后移除；在途调兵按步/骑/水军三兵种记录，发起扣减与抵达入城逐兵种守恒 | 发起 → 在途 → 入城，人物死亡取消移动；`rules/02_map.md` §4、`rules/01_time.md` §4、`rules/08_character.md` §5；已接入，调兵执行者本人不因此移动 |
@@ -393,9 +394,10 @@ partial mapping set.
 
 ### 6.10 变更记录（28→29 安民合并）
 
-- 变更字段：`Liubiao196State.version` 由 28 升 29；`civicWorks` 移除 `lastRelieveDate`，`pacify-city` 新增必填 `method: gold | food`，两条路径共用 `lastPacifyDate` 与单一 30 日冷却；`relieve-city` 命令类型移除。
+- 历史变更（28→29）：`Liubiao196State.version` 由 28 升 29；`civicWorks` 移除 `lastRelieveDate`，当时 `pacify-city` 增加必填 `method: gold | food`，两个旧路径共用 `lastPacifyDate` 与单一冷却；`relieve-city` 命令类型移除。
 - 不变量影响：安民与临时征税互不阻塞；成功只写规则列明的 `welfare`、资源、冷却日期与一条日志，不耗天/RNG、不新增通知/战报；城市易主保留 `welfare` 与冷却。
 - 迁移方案：28→29 取旧两字段较晚者写入 `lastPacifyDate` 并删除 `lastRelieveDate`，逐级串联不跳步，迁移后重跑完整校验，失败整档拒绝且当前状态不变。取较晚冷却改变旧档安民重新可用日，为显式声明的非零行为变化。
-- NPC 范围：仅训练条件不成立且治安/民生满足规则条件时尝试一次安民，`method` 恒为 `gold`；不选 `food`、不征税，gold 不足原子跳过。
-- 参数来源：数值沿用 `rules/03_economy.md` §9 明文（80 金/+8、250 粮/+12、`-40..30`、征税 60 日），安民冷却只有单一 30 日来源；`liubiao196CivicParams` 仍为手写常量、无文档读取/生成入口，属 `docs/tasks/18` §2.4.18 既有差异延续，MUST NOT 宣称全量迁移完成。
-- 测试覆盖：模拟 `tests/liubiao196.test.ts`（C-05–C-17、C-18–C-24）、UI `tests/liubiao196-ui.test.tsx`（C-25–C-30，均从完整应用渲染经玩家可见入口操作）、`e2e/mvp.spec.ts`（C-31）。详见 Approved `spec/civic-appease-merge.md` 与 `spec/civic-appease-merge.checklist.json`。
+- 历史 NPC 范围（原 28→29 实施记录）：训练条件不成立且治安/民生满足条件时尝试一次安民，旧命令以 `method='gold'` 进入 gold-only 结算；不征税，金钱不足原子跳过。
+- 参数来源：现行玩家固定双资源成本与增量、NPC gold-only 成本的数值权威为 `rules/03_economy.md` §9；28→29 时的旧两路径数值仅作为历史记录见 `docs/tasks/18` §2.4.18「参数来源与实现」条末的历史说明，不再出现在 §9。`liubiao196CivicParams` 仍为手写常量、无文档读取/生成入口，属 `docs/tasks/18` §2.4.18 既有差异延续，MUST NOT 宣称全量迁移完成。
+- 当前规则行为（后续固定双资源安民）：玩家 `pacify-city` 命令不含路径参数，结算同时扣除规则规定的金钱与粮草并应用原 gold 增量；NPC 仍使用 gold-only 专用分支。成功仍只写既有 `welfare`、资源、`civicWorks.lastPacifyDate` 与一条日志；失败原子拒绝。此行为调整不新增/删除存档字段、不改变 `Liubiao196State.version`、加载校验或迁移链。
+- 测试覆盖：原 28→29 合并行为测试见 Approved `spec/civic-appease-merge.md` 与 `spec/civic-appease-merge.checklist.json`；固定双资源后续回归测试见 `tests/liubiao196.test.ts`（C-02、C-03）与 `tests/liubiao196-ui.test.tsx`（C-04，完整应用玩家可见入口）。

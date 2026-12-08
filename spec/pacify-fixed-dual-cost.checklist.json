@@ -1,0 +1,147 @@
+{
+  "task": "pacify fixed dual-resource cost",
+  "request": "原始请求：「内政里的安民改成 每次消耗一定量的金钱和粮草，不用选择。」已确认：玩家每次安民同时消耗 docs/rules/03_economy.md §9 既有金钱与粮草成本，民生修正沿用原 gold 路径增量并按上限截断，玩家无需选择路径；NPC 保持既有 gold-only 安民行为。",
+  "spec": "spec/pacify-fixed-dual-cost.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "docs/rules/03_economy.md §9–§10; docs/rules/06_npc.md §2.1、§7; spec/pacify-fixed-dual-cost.md §Key decisions",
+      "then": "权威规则及验收行为规定玩家安民无需选路、同时支付§9既有两项资源成本、使用原 gold 路径增量并钳制于既有上限，且任一资源不足时原子拒绝；同时明确 NPC 保留 gold-only 成本与效果、不承担玩家新增粮草成本，并保留既有触发条件、次数、顺序及金钱不足时原子跳过行为。",
+      "dependsOn": [],
+      "implementedIn": [
+        "docs/rules/03_economy.md §9–§10",
+        "docs/rules/06_npc.md §2.1、§7"
+      ],
+      "status": "verified",
+      "evidence": "Read `git diff --ignore-cr-at-eol docs/rules`: 03_economy §9 adds the rule that the player MUST NOT be asked for or accept a path, and pays 80 gold + 250 food. The welfare gain is the original gold +8, clamped to the cap. NPC pays only 80 gold, gets +8 and no food cost, and fails at the cap. Insufficient resources fail with no state change. §10 cases 17/18 are rewritten and new case 29 covers 25→30, -12→-4, and an atomic rejection when either resource is short. 06_npc §2.1 / §7 cases 13–14 keep NPC gold-only with no food deduction. Its trigger, once-per-month limit, order, and atomic skip on gold shortage are unchanged. `rg` finds no current-state method/二选一 wording left in docs/rules."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §1、§3、§9–§10（修订后）; docs/rules/08_character.md §4; docs/rules/10_identity.md §3、§7",
+      "then": "逻辑回归断言：玩家安民按修订后§9固定同时扣除两项资源，民生修正增加原 gold 路径的固定增量并钳制于上限、治安同一步重算、成功刷新既有 lastPacifyDate；资源恰好足够时成功，任一项不足、已达上限、冷却未满或执行者不合格时拒绝且规范状态不变。      实际命令遵循固定结算，不要求玩家选择路径；安民仍即时、不消耗天数且只写日志。tests/liubiao196.test.ts 中向 pacify-city 传 method 的过时循环已删除（保留单条太守可安民断言），且 `npx tsc --noEmit` 退出码为 0。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-02 player pacification always charges both resources and atomically applies the gold-path improvement",
+      "status": "verified",
+      "evidence": "In `applyCivicAction` (liubiao196.ts ~3964), a player command checks gold < 80 OR food < 250 and fails before any write. It deducts both resources, applies the +8 preview clamped to the cap, writes lastPacifyDate, and adds one log entry. The method type, parameter, and validation are removed. The C-02 test sets exactly 80 gold / 250 food at welfare 25 and asserts: welfare goes to 30 and matches the preview; public order matches the preview; lastPacifyDate is set; gold and food both end at 0; date, rng, and notifications are unchanged; exactly one log entry is added. For short gold, short food, cap, cooldown, and a severe-illness executor it asserts the throw plus a deepEqual snapshot. The uncapped +8 (-12→-4) is shown by the sibling test C-08/CIV-AC3/10. The obsolete method loop in C-15 was removed; the single '太守可安民' doesNotThrow remains. Runs: `$env:TEST_FILTER='C-02 player pacification'; npx tsx tests/run-tests.ts` → exit 0, '✓ C-02 player pacification…'. `TEST_FILTER='C-08/CIV-AC3'` → exit 0. `TEST_FILTER='C-15/CIV-AC1'` → exit 0. `npx tsc --noEmit` → exit 0, no output. Code nit (not a then failure): the comment above liubiao196CivicParams is duplicated."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §2.1、§7（修订后）; docs/rules/03_economy.md §9",
+      "then": "NPC 回归逻辑测试断言：既有触发条件成立时仍只按 gold-only 成本与效果安民、不扣安民粮草成本；金钱不足时原子跳过，不回退其他路径、不写安民日志且状态不变，既有次数与顺序保持不变。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "C-03 NPC pacification preserves gold-only cost and atomically skips on gold shortage",
+      "status": "verified",
+      "evidence": "Recheck: the goldShort branch of the C-03 test (tests/liubiao196.test.ts ~12175) now asserts two more things. Skipped xuchang civicWorks deepEqual the skipControl civicWorks. Skipped lastPacifyDate deepEqual goldShort's input lastPacifyDate. These are in addition to the existing checks on welfare -40, gold/food equal to the control, and no 安民 log. The success branch still asserts the -40→-32 change, gold = control − pacifyCostGold, food = control, and exactly one 安民（gold） log. `$env:TEST_FILTER='C-03 NPC pacification'; npx tsx tests/run-tests.ts` → exit 0, '✓ C-03 NPC pacification preserves gold-only cost and atomically skips on gold shortage'.",
+      "note": "Resolved. Previous gap: the gold-shortage half of the test does not prove 'state unchanged'. For xuchang it only checks welfare (-40), faction gold/food against the skip control, and that no 安民 log was written. It never asserts that xuchang's civicWorks (lastPacifyDate) stay unchanged, or match the skip control. A partial write of the cooldown would therefore pass the test. Fix in tests/liubiao196.test.ts, test 'C-03 NPC pacification…': in the goldShort branch, assert that skipped xuchang civicWorks deepEqual goldShort's xuchang civicWorks (or skipControl's). Optionally do the same for the success branch's lastPacifyDate."
+    },
+    {
+      "id": "C-04",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.2、§5.5、§6; docs/design/04_actions.md §20（修订后）; docs/rules/03_economy.md §9–§10（修订后）",
+      "then": "从完整应用渲染、经玩家可见入口操作：常驻内政栏、己方城市详情快捷入口、城市右键菜单→内政三处入口各自到达共用安民表单，表单无路径单选控件且显示两项规则成本；至少一处入口提交成功并出现安民成功日志；任一资源不足时的禁用原因反馈由既有测试 `C-27/C-30 安民表单逐情形给出禁用原因，任一资源不足均阻止提交` 证明。",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "implementedIn": [
+        "src/Liubiao196.tsx",
+        "tests/liubiao196-ui.test.tsx"
+      ],
+      "test": "C-04 complete application exposes fixed dual-cost pacification at all three entrances",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-04 complete application' npx tsx tests/run-tests.ts → exit 0, '✓ C-04 complete application exposes fixed dual-cost pacification at all three entrances'. Test renders <Liubiao196 /> fresh for each entrance: 常驻指令栏→内政→安民→襄阳 (no radio, '成本：金钱 \\d+ · 粮草 \\d+', submits, log '安民，民生修正由0变为8…耗费80金与250粮' matching params 80/250/8); 襄阳→城市详情→安民 and 襄阳 城市菜单→内政→安民 each via assertFixedDualCostForm (no radio, exact '成本：金钱 ${pacifyCostGold} · 粮草 ${pacifyFoodCost}'). Form in src/Liubiao196.tsx:1081-1096 dispatches pacify-city without method. TEST_FILTER='C-27/C-30 安民表单' → exit 0, '✓ C-27/C-30 安民表单逐情形给出禁用原因，任一资源不足均阻止提交' (gold shortage /金钱不足/ and food shortage /粮草不足/ each show disabled-reason and disabled 确认安民 via full app + resident bar)."
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "docs/README.md §2、§6; docs/design/02_ui.md §5.2、§5.5、§6; docs/design/04_actions.md §20; docs/design/05_flows.md §4、§15",
+      "then": "设计、动作卡与流程文档口径一致地描述玩家固定双资源安民、无选路表单及三处玩家入口，并准确保留 NPC gold-only 安民分支；文档只组装引用规则，不复制其数值或公式。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "docs/design/02_ui.md §5.2、§5.5、§6",
+        "docs/design/04_actions.md §20",
+        "docs/design/05_flows.md §4、§15"
+      ],
+      "status": "verified",
+      "evidence": "Recheck: `git diff --ignore-cr-at-eol -U0 -- docs/design/02_ui.md` now shows 3 insertions and 3 deletions: the §5.5 entry paragraph, the 民生入口 cost line, and the UI-CITY-003 row. The 内政按钮 tree line (~64) is no longer in the diff, so its original prefix '    │   │   ├── ' is restored. Earlier read: `git diff --ignore-cr-at-eol docs/design`. The 02_ui.md §5.5 paragraph and the UI-CITY-003 row now list three entry points and a form with no path choice that shows both costs. 04_actions.md §20 has no method parameter, rejects when either resource is short, cites cases 17/18/20/29, and has an NPC gold-only branch. 05_flows.md §4 and §15 describe the player's fixed dual-resource pacify and NPC gold-only. These docs copy no numbers.",
+      "note": "docs/design/02_ui.md line ~64 (the UI tree in §2, under 左侧对象详情面板 → 城市详情) was damaged as a side effect. '    │   │   ├── 内政按钮：居中对话框（…安民与临时征税）' became '    │       │   ├── 内政按钮：…'. The tree prefix is now misaligned with its sibling lines '驻守人物' and '军事按钮'. Restore the original prefix '    │   │   ├── ' and leave the text unchanged."
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "docs/README.md §2、§6; docs/implementation/01_architecture.md §3、§6; docs/implementation/02_rule_map.md R-ECO-007、R-NPC-001; docs/implementation/03_data_contract.md §2.1、§6.10",
+      "then": "docs/implementation/01_architecture.md（§3 命令说明约第 90 行、约第 189 行、规则差距表约第 315 行、约第 343 行的现行口径）、docs/implementation/02_rule_map.md 与 docs/implementation/03_data_contract.md 均记录玩家固定双资源、pacify-city 命令无 method、NPC gold-only 的现行口径及对应实现状态，不再出现“必填 method: gold | food”或玩家 gold/food 二选一的现行表述；28→29 等历史迁移记录保留；数据契约确认安民行为调整不改变既有存档字段、版本或迁移链，成功仍使用既有 lastPacifyDate，且不将相关整条规则或数值来源迁移标为完成。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "docs/implementation/01_architecture.md §3、§6",
+        "docs/implementation/02_rule_map.md R-ECO-007、R-NPC-001",
+        "docs/implementation/03_data_contract.md §2.1、§6.10"
+      ],
+      "status": "verified",
+      "evidence": "I read 01_architecture.md lines 90, 189, 315, and 343 (via rg). All say the player pacify-city has no `method`, charges both gold and food with the gold increment, and NPC stays gold-only. 28→29 is kept as history, and line 343 says the save fields, version, and migration chain are unchanged. 02_rule_map R-ECO-007 and R-NPC-001 are updated, still 部分实现, and claim no full closure. In 03_data_contract, the civicWorks row and S-CITY-WORKS say the existing lastPacifyDate is used and no field, version, or migration changes. §6.10 labels `method: gold | food` as '历史变更（28→29）' and adds a current-behaviour bullet. It keeps 'MUST NOT 宣称全量迁移完成'. `rg` finds no current-state 'method: gold | food' or 二选一 wording. A minor stale pointer in §6.10 '参数来源' is tracked in C-09 (appended gap item, originally G-01; resolved)."
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "docs/rules/10_identity.md §7; spec/pacify-fixed-dual-cost.md §Scope",
+      "then": "docs/rules/10_identity.md §7 验收第 13、14 条写作「安民」而非「安民（gold）」，不含任何路径限定，且两条的权限判定内容（太守本城可行/他城失败、浪人失败）及其余条款不变、不新增成本定义。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "docs/rules/10_identity.md §7"
+      ],
+      "status": "verified",
+      "evidence": "`git diff --ignore-cr-at-eol docs/rules/10_identity.md` shows only 2 changed lines. In case 13, '安民（gold）与训练' became '安民与训练', with 襄阳 allowed and 江陵 still failing. In case 14, '浪人执行安民（gold）' became '浪人执行安民', which still fails. No other clauses changed and no cost was added."
+    },
+    {
+      "id": "C-08",
+      "layer": "ui",
+      "source": "docs/design/02_ui.md §5.5; docs/rules/03_economy.md §9（修订后）",
+      "then": "e2e/mvp.spec.ts 既有测试 C-31 按现行 UI 重写并通过：安民表单无路径单选、显示金钱与粮草两项成本，确认后成功；存档中该城所属势力的金钱与粮草均按规则 §9 成本减少；共用安民冷却经存档/读档后仍保留（读档后安民仍处于冷却禁用）。",
+      "dependsOn": [
+        "C-02",
+        "C-04"
+      ],
+      "implementedIn": [
+        "e2e/mvp.spec.ts"
+      ],
+      "test": "C-31 civic 安民 fixed dual cost persists welfare, cost, log and shared cooldown across save/load",
+      "status": "verified",
+      "evidence": "npx playwright test -g \"C-31\" → exit 0, 'ok 1 [chromium] › e2e\\mvp.spec.ts:1302:1 › C-31 civic 安民 fixed dual cost … (3.7s)', '1 passed'. Test asserts form radio count 0, text '成本：金钱 ${pacifyCostGold} · 粮草 ${pacifyFoodCost}', success log; saved slot-2 liu-biao gold = before − pacifyCostGold and food = before − pacifyFoodCost, welfare = pacifyIncrement, lastPacifyDate = date; after page.reload + 读取槽位 2 the form shows full cooldown and 确认安民 toBeDisabled."
+          },
+          {
+            "id": "C-09",
+            "layer": "doc",
+            "source": "docs/README.md §4 (code MUST NOT hand-copy values; migration gap recorded in tasks/18) and §6 rule–implementation divergence record; docs/implementation/01_architecture.md lines ~189/315/343, 02_rule_map.md, and 03_data_contract.md §2.1/§6.10 all point to `docs/tasks/18_document_numeric_sources.md` §2.4.18 as the current civic-parameter divergence record",
+            "then": "The civic-parameter source record that the implementation docs point to describes the current liubiao196CivicParams: pacifyCostGold, pacifyIncrement, and pacifyFoodCost, with no pacifyFoodIncrement. It also describes the current behaviour: player fixed dual-resource, no path, NPC gold-only. It does not describe gold/food as two current paths or cite §9 for values §9 no longer contains. Historical wording, if kept, is explicitly labelled as history.",
+            "implementedIn": [
+              "docs/tasks/18_document_numeric_sources.md §2.4.18",
+              "docs/implementation/03_data_contract.md §6.10"
+            ],
+            "status": "verified",
+            "evidence": "Recheck: in docs/tasks/18_document_numeric_sources.md §2.4.18, line 231 now gives the current rule. The player chooses no path and pays 80 gold + 250 food for +8, capped. The food +12 increment is removed, and liubiao196CivicParams holds only pacifyCostGold, pacifyIncrement, pacifyFoodCost and the levy parameters. The old gold/food two-path values are in a parenthetical labelled '（历史：28→29 合并时…）'. Line 233 'NPC 范围' now says current NPC pacify is gold-only: it pays gold only, takes no food, uses the same increment, skips atomically, and does not levy. In docs/implementation/03_data_contract.md §6.10, line 400 now cites §9 for the current player dual-resource and NPC gold-only values. It points to the tasks/18 §2.4.18 history note for the old two-path values and states they are no longer in §9. Lines 396 and 399 are labelled 历史.",
+            "note": "Resolved. Previous gap: 1) docs/tasks/18_document_numeric_sources.md §2.4.18 '参数来源与实现' (line ~231) still says the `gold` (80 gold/+8) and `food` (250 food/+12) paths come from rules/03_economy.md §9 and are carried by liubiao196CivicParams. That is now false: pacifyFoodIncrement was removed from code, §9 no longer has a food/+12 path, and the player pays 80 gold + 250 food for +8. The 'NPC 范围' bullet (line ~233) uses the old path framing ('恒为安民 gold 路径，不选 food'). Update both bullets to the current parameters and behaviour, or label them as 28→29 history and add a current line. 2) docs/implementation/03_data_contract.md §6.10 '参数来源：历史旧路径数值见 rules/03_economy.md §9' points to §9 for historical path values that §9 no longer contains (food +12 was removed). Reword it to point to §9 for the current values and drop the 'historical old-path values' pointer, or point to the history record instead. Not counted as a gap: docs/tasks/21_remaining_gaps.md line 31, which is explicitly labelled '本行历史状态文字保留'."
+    }
+  ]
+}

@@ -228,9 +228,9 @@
 
 #### 2.4.18 民生切片（21.02）的参数来源差异延续
 
-- **参数来源与实现**：安民 `gold`（80 金/+8）与 `food`（250 粮/+12）两条路径及临时征税参数来自 `docs/rules/03_economy.md` §3、§9 明文，由单一带类型手写常量 `liubiao196CivicParams` 供模拟与 UI 共用；安民冷却只有单一 30 日来源。该对象不在现有 `domestic-development-parameters` 机读表/生成器内，未新增读取/生成入口。
+- **参数来源与实现**：现行玩家安民不选路径，每次同时支付金钱（80 金）与粮草（250 粮）成本、民生修正 +8（原 gold 路径增量，按上限截断）；原 food 路径的 +12 增量已随固定双资源安民移除，`liubiao196CivicParams` 不再含 food 增量项（仅含 `pacifyCostGold`、`pacifyIncrement`、`pacifyFoodCost` 及临时征税等参数）。上述参数来自 `docs/rules/03_economy.md` §3、§9 明文，由单一带类型手写常量 `liubiao196CivicParams` 供模拟与 UI 共用；安民冷却只有单一 30 日来源。该对象不在现有 `domestic-development-parameters` 机读表/生成器内，未新增读取/生成入口。（历史：28→29 合并时曾为 `gold`（80 金/+8）与 `food`（250 粮/+12）两条路径。）
 - **知悉项 `[状态: 推断]` 对象与局限**：`[状态: 推断]` 标记的是「本切片以手写常量承载规则明文数值、无文档读取/生成入口」这一落地差异延续，不是民生数值本身的来源状态；权威数值仍以规则正文为准。MUST NOT 宣称来源已核验、数值被推断裁定或全量迁移完成；MUST NOT 改写 `docs/rules/`。对应 21.02 前置列保留的文档读取/生成依赖由 `tasks/18` 后续全量迁移承接。
-- **NPC 范围**：本切片仅将规则要求的训练不满足后条件民生分支与月度征募/训练-民生 pass 共享城市顺序对齐；本轮合并后该分支恒为安民 `gold` 路径，不选 `food`、不征税。不新增其他 NPC 决策、训练数值或资源记账规则。
+- **NPC 范围**：本切片仅将规则要求的训练不满足后条件民生分支与月度征募/训练-民生 pass 共享城市顺序对齐；现行该分支为 NPC gold-only 安民（只付金钱成本、不扣玩家安民粮草成本、增量同玩家），金钱不足原子跳过，不征税。不新增其他 NPC 决策、训练数值或资源记账规则。
 
 ## 3. 输入与验收
 
@@ -300,3 +300,9 @@
 按批准规格 `spec/gift-break-diplomacy-21-10-b.md`，上节 D3 预留的外交生成义务已闭合：`docs/rules/05_diplomacy.md` 末尾新增唯一机器可读参数表（25 项，全部 `[状态: 已确认]` 且逐项标注规则来源行号与依据），`scripts/generate-diplomacy-params.ts` 解析该表并生成 `src/simulation/generated/diplomacyParams.ts`；`pretypecheck` / `pretest` / `prebuild` / `pretest:e2e` 现并列调用国内发展参数与外交参数生成器。模拟与 UI 的外交数值（含切片 A 的劝降/借兵、停战 60 日及本切片的赠礼/断交）统一从生成模块派生，旧 `liubiao196DiplomacyParams` / `liubiao196TruceDurationDays` 导出名保留为兼容别名而非独立数字源。生成器对缺标记、缺项、重复、非法整数、非「已确认」状态与四类冷却不一致显式失败，同来源生成逐字节一致；对应 `tests/diplomacy-params.test.ts` GEN-TC-1–GEN-TC-5。
 
 **边界：**本登记只闭合大规格 §4 的外交垂直切片，不代表 `tasks/18` 全量迁移完成；城市工程城防参数、召回损失率、训练参数、事件权重等非外交数值的手写副本与无生成入口差异仍保留，MUST NOT 宣称「无文档读取/生成入口」差异整体消除。切片 A 的条件 2 多城聚合 `[状态: 推断]` 知悉项保持原登记。
+
+## 21.14 身份行动参数来源登记（C-57 / C-51）
+
+按已批准规格 `spec/npc-offices-person-actions-21-14-20.md` C-57，`docs/rules/10_identity.md` §5 现以唯一机器可读表承载拜访、个人登用与人物赠礼的既有参数，保留原数值、`[状态: 推断]`、来源与依据；相关规则散文与设计动作卡引用该表。`scripts/generate-identity-action-params.ts` 生成 `src/simulation/generated/identityActionParams.ts`，simulation 与 UI 共用生成结果，生成器已接入四个既有 pre-hook；`tests/identity-action-params.test.ts` 覆盖确定生成及缺失、重复、非法、待确认与共享值冲突拒绝。
+
+**边界：**本登记只关闭身份行动参数的垂直生成义务，不代表 `tasks/18` 全量数值迁移完成。其他既有手写数值来源差异保持原记录；不得改动仕官、下野参数，也不得将推断状态表述为确认或来源核验通过。

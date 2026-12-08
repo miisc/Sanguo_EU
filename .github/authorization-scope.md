@@ -34,6 +34,7 @@
 | Developer | src/ | true | true |
 | Developer | tests/ | true | true |
 | Developer | docs/ | true | true |
+| Developer | e2e/ | true | true |
 | Verifier | * | true | false |
 | Verifier | spec/ | true | false |
 

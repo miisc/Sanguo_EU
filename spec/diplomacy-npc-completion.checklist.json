@@ -1,0 +1,259 @@
+{
+  "task": "diplomacy and NPC completion",
+  "request": "完成外交收尾 和 NPC 完善",
+  "spec": "spec/diplomacy-npc-completion.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "docs/rules/05_diplomacy.md §§8、11–12; spec/gift-break-diplomacy-21-10-b.md §3",
+      "given": "复用既有 21.10 切片 A+B；本项只核实并记录部分范围，不扩大到完整 21.10 或 R-DIP-003。",
+      "when": "核对赠礼/断交切片 B 的已提供回归证据并登记覆盖边界",
+      "then": "A+B 仅标为部分且已验证；切片 B 的赠礼、冷却、存档行为有具名测试及 E2E 证据；不得宣称整条 21.10 或 R-DIP-003 完成。",
+      "dependsOn": [],
+      "implementedIn": ["docs/tasks/21_remaining_gaps.md", "docs/implementation/02_rule_map.md"],
+      "test": "TEST_FILTER='B-TC-' npx tsx tests/run-tests.ts：B-TC-1–B-TC-7 与 UI B-TC-8；本轮 npx playwright test 中 21.10 切片 B 赠礼/冷却/读档 E2E 通过（完整 E2E 套件 6 项其他时间/流程用例失败）；原 Orchestrator 提供的基线亦记录于 spec/diplomacy-npc-completion.md §2",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='B-TC-'; npx tsx tests/run-tests.ts → exit 0，✓ B-TC-1–B-TC-8；npx playwright test e2e/mvp.spec.ts -g \"21.10 切片 B\" → exit 0，1 passed（赠礼/30日冷却/读档）。docs/tasks/21_remaining_gaps.md row 21.10 与 docs/implementation/02_rule_map.md R-DIP-003 仍声明部分实现，未误报整条完成。"
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §8；docs/rules/02_map.md §7；spec/adviser-observation-risk-21-19.md",
+      "given": "既有观测时效/风险切片保持不变；顾问建议只使用该官员依法可知的信息。",
+      "when": "回归既有 21.19 观测日期、风险、过期依据与只读行为",
+      "then": "既有时效/风险行为保持通过，读取建议不改变规范状态、日期、RNG 或命令结果；不得据此宣称完整 21.19 或 R-NPC-003 完成。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "TEST_FILTER='21.19' npx tsx tests/run-tests.ts：21.19 TC-1–TC-11",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='21.19'; npx tsx tests/run-tests.ts → exit 0，✓ 21.19 TC-1–TC-11；TC-2 序列化状态、RNG、日期、报告、日志与通知均保持不变，TC-9 时效不改变候选/命令。"
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §8；docs/rules/03_economy.md §§1.1、5；docs/rules/10_identity.md §3；docs/design/04_actions.md §§17、23–24、41",
+      "given": "规则清单经 C-13 同步后，现存经济候选为 A-ECO-001–005、A-ECO-007；当前建议候选为 A-ECO-001、A-GOV-001/003。改动限于 src/simulation/liubiao196.ts 与 tests/liubiao196.test.ts。",
+      "when": "合格治理官员查询建议，且其可知信息满足某个经济动作的全部前置条件",
+      "then": "每位官员只返回所属领域中按动作 ID 字典序最小的合法候选；目标 ID 按字典序选择，参数齐全；未知关键事实不读取隐藏状态且标示情报不足；已有 A-ECO-001 与治理候选不回归。若 A-ECO-002 全境征募存在合法正分配，则至少一个该分配城市也满足 A-ECO-001 的执行资格、分配、动员限制与共同库存条件，且 A-ECO-001 ID 更小，因此建议查询对外返回该 A-ECO-001 候选（及最小目标的完整单城参数），不得要求返回 A-ECO-002。",
+      "dependsOn": [
+        "C-02",
+        "C-13"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-03 governance advisers choose the smallest legal economic or office action with complete parameters; proves a legal positive multi-city recruit-muster and public smallest-target A-ECO-001 with complete command parameters; does not inspect private candidate internals or require A-ECO-002 output",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-03 governance advisers'; npx tsx tests/run-tests.ts → exit 0，✓ C-03. Public recommendation is A-ECO-001 with exact minimum legal target and complete single-city command parameters after a legal positive multi-city recruit-all allocation; no private adviser-candidate internals or A-ECO-002 output is asserted. This matches the Approved revised observable criterion."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §§8、8.1；docs/rules/04_military.md §5.3；docs/design/04_actions.md §§2–7、41；用户 2026-12-08 明确确认",
+      "given": "[状态: 已确认][来源: 用户 2026-12-08 明确确认] 顾问 MUST NOT 推荐 A-MIL-004 或任何俘虏处置分支；分支由玩家选择。当前建议仅发出 A-MIL-001/002；补齐 A-MIL-003、A-MIL-006，以及 A-MIL-005。A-MIL-005 仅在玩家人物被 NPC 势力俘获且原势力库存足以支付规则赎金时可推荐；命令无参数，不得因玩家被俘本身排除建议。改动限于 src/simulation/liubiao196.ts 与 tests/liubiao196.test.ts。",
+      "when": "合格军事官员查询建议，且行动资格与官员可知信息均足以判定",
+      "then": "A-MIL-003/005/006 在各自完整前置条件成立且所需信息可知时可被推荐，均按动作 ID 及目标 ID 规则排序；A-MIL-004 及其所有俘虏处置分支永不出现在顾问建议中，分支选择仍由玩家完成；A-MIL-005 不带参数，仅在玩家被 NPC 俘获且原势力资源满足赎金条件时出现，其他状态不出现，推荐不执行支付；既有 A-MIL-001/002 保持不变。",
+      "dependsOn": [
+        "C-02",
+        "C-14"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-04 military advisers select legal recall and training actions with command parameters and minimum target ID among multiple legal campaigns; C-14 adviser skips captive disposal and selects affordable no-parameter player ransom without paying",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-04 military advisers'; npx tsx tests/run-tests.ts → exit 0，✓ C-04; $env:TEST_FILTER='C-14 adviser skips captive disposal'; npx tsx tests/run-tests.ts → exit 0，✓ C-14. C-04 asserts minimum target city ID across multiple legal campaigns and recommendations submit as valid commands; C-14 proves A-MIL-004 is not selected, affordable A-MIL-005 is no-parameter, and recommendation does not pay or release."
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §8；docs/rules/05_diplomacy.md §§1–4、7–11；docs/design/04_actions.md §§26–32、41",
+      "given": "当前建议只发出 A-DIP-001；按规则扩展无歧义外交候选 A-DIP-002–007。改动限于 src/simulation/liubiao196.ts 与 tests/liubiao196.test.ts；提议资格须与对应只读预览及权威规则一致。",
+      "when": "合格外交官员查询建议",
+      "then": "所有推荐均满足对应规则前置条件、官员可知信息与冷却限制，目标参数完整；A-DIP-001 的冷却、断交类型冻结和停战检查与权威只读预览一致；同一 A-DIP-001 下提议类型并列时保持现有 alliance → marriage → peace 顺序，并明确标为 [状态: 推断]（依据现有代码中的确定性顺序、为保持行为），不得声称该顺序来自权威规则。将 tests/liubiao196.test.ts 的 21.07 TC-12 迁移为扩展后的合法候选行为断言，且不得削弱该测试中与本次变更无关的断言。",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-05 diplomacy advisers reuse proposal previews, select minimum target ID, recommend legal A-DIP-005, and preserve the inferred proposal order; 21.07 TC-12 expanded: preview-legal candidates across all seven action IDs",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-05 diplomacy advisers'; npx tsx tests/run-tests.ts → exit 0，✓ C-05; $env:TEST_FILTER='21.07 TC-12 expanded'; npx tsx tests/run-tests.ts → exit 0，✓ expanded TC-12. C-05 asserts minimum target faction ID among multiple legal proposals and a preview-legal A-DIP-005 submission recommendation with exact command parameters; TC-12 covers preview legality across all seven diplomacy action IDs and retains the inferred alliance → marriage → peace marker."
+    },
+    {
+      "id": "C-06",
+      "layer": "ui",
+      "source": "docs/rules/06_npc.md §8；docs/design/04_actions.md §41；docs/README.md §2.3",
+      "given": "经完整应用可见入口打开顾问建议面板；如候选扩展改变玩家可见内容，改动限于 src/Liubiao196.tsx、tests/liubiao196-ui.test.tsx。",
+      "when": "玩家打开建议面板查看治理、军事或外交建议",
+      "then": "建议呈现官员、动作、依据、观测日期、风险与必需参数；无合法候选显示规则要求的无可执行建议；情报不足与过期信息可辨认；操作面板不提交动作或改变状态。",
+      "dependsOn": [
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-15"
+      ],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-06 full application entry displays adviser identity, rationale, risk, observation date, complete command parameters, no-action and intelligence-insufficient states; viewing advice leaves live state/date/RNG unchanged",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-06'; npx tsx tests/run-tests.ts → exit 0; ✓ C-06 full application entry displays adviser identity and command, and viewing advice leaves live state unchanged; ✓ C-06 full application entry distinguishes no executable advice and insufficient intelligence; ✓ C-06 full application entry shows no executable advice when every governance action is illegal. $env:TEST_FILTER='21.19 TC-11'; npx tsx tests/run-tests.ts → exit 0; ✓ 21.19 TC-11 顾问面板渲染中风险文案与观测日期. Full-app faction-panel tests cover adviser/office, rationale, risk/date, exact command JSON, no-submit controls, no-candidate/intelligence-insufficient states, stale-data/expired basis, and deep-equal live state/date/RNG."
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §9；docs/rules/05_diplomacy.md §§8、11；docs/tasks/21_remaining_gaps.md row 21.20",
+      "given": "势力赠礼和断交命令已经存在；人物记忆补写限于 src/simulation/liubiao196.ts 与 tests/liubiao196.test.ts，不修改已批准的 spec/gift-break-diplomacy-21-10-b.md。",
+      "when": "势力赠礼或断交状态转换完成",
+      "then": "符合知情条件的观察者分别获得 gift 或 break-treaty 记忆，字段、来源、重要度、序号及裁剪遵循 06_npc.md §9；记忆不重复改变好感、名望或其他状态。资格不合法而被拒绝的赠礼/断交不得新增任何观察者记忆或推进记忆序号。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-07 gift and treaty-break memories assert witnessed source, importance, exact sequence/ID, participating observers, and rejection atomicity",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-07 gift and treaty-break'; npx tsx tests/run-tests.ts → exit 0，✓ C-07. Gift and break-treaty assertions check observer/actor/target/city/event, date, witnessed source, importance 1, exact sequence and ID; nonparticipant exclusion and full serialized-state plus sequence atomicity on both rejected commands are asserted."
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §9；docs/rules/04_military.md；docs/rules/05_diplomacy.md §10",
+      "given": "攻击、占领、俘虏、援助状态转换已有实现；改动限于 src/simulation/liubiao196.ts 与 tests/liubiao196.test.ts。",
+      "when": "一次状态转换产生攻击/占领/俘虏事件，或借兵援助被接受",
+      "then": "俘虏记忆与该转换的攻击/占领记忆批量产生，并按观察者 ID、事件类型、行动者 ID、目标 ID 的字典序确定序号；被接受援助记录为 aid 而非 treaty；因前置条件不合法而拒绝的动作不得新增对应事件记忆或推进序号；记忆不消耗 RNG、不重复结算关系。接受停战/劝降仍记录 treaty。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-08 battle memory batches assert exact attack/capture/occupation targets and memory IDs, sequence/source/importance/date; accepted aid is aid; accepted truce/submission remain treaty; invalid commands are atomic",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-08 battle memory batches'; npx tsx tests/run-tests.ts → exit 0，✓ C-08. `docs/rules/06_npc.md` §9 requires actor/target fields and `memory-<observer>-<assigned sequence>` IDs. The test asserts exact targets for attack/capture/occupation (`zhang-xiu`) and IDs `memory-liu-biao-1` through `-3` for observer `liu-biao`; it also verifies type/sequence/date/source/importance, aid versus treaty classification, accepted truce/submission treaty memories, and serialized-state atomicity for rejected aid/attack."
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §9；docs/rules/08_character.md；docs/tasks/21_remaining_gaps.md rows 21.14、21.20",
+      "given": "只覆盖规则定义的离散教育事件；改动限于 src/simulation/liubiao196.ts 与 tests/liubiao196.test.ts，不增加拜访、个人登用或人物赠礼命令。",
+      "when": "发生可记录的教育事件或年度教育成长结算",
+      "then": "离散教育事件按知情者规则写入 education 记忆；年度教育成长不写记忆；没有产生离散教育事实或教育操作因资格不合法被拒绝时，不新增 education 记忆或推进序号；未实现的拜访、个人登用及人物赠礼记忆仍明确依赖 21.14，不通过虚构动作补齐。",
+      "dependsOn": [],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-09 education-setting writes one correctly sourced/weighted/sequenced memory; annual education growth adds no education memory or hidden sequence increment",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-09 education-setting'; npx tsx tests/run-tests.ts → exit 0，✓ C-09. Discrete education checks actor/target/city/event, date, exact ID/sequence, witnessed source and importance 0; rejected underage education preserves serialized state; annual growth adds no education memory and nextMemorySequence advances only for other actual memories."
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §9；docs/rules/02_map.md §7",
+      "given": "对新增记忆事件使用现有测试位置 tests/liubiao196.test.ts；只验证规则涵盖的观察者知情、字段、确定性和裁剪。",
+      "when": "相同状态、命令、日期与 RNG 状态重复执行包含新增记忆的转换",
+      "then": "观察者仅在亲历、可见或公开获知时得到正确记忆；记录字段与来源有效；同一转换的记忆顺序稳定，记忆上限按重要度、日期、事件 ID 裁剪；被前置条件拒绝的命令保持各观察者记忆集合及下一个序号不变；新增事件记忆及下一个记忆序号经当前存档版本的 serialize/deserialize 往返后保持一致，不改 schema、version 或迁移；合法结果不改变关系值且不消耗 RNG。",
+      "dependsOn": [
+        "C-07",
+        "C-08",
+        "C-09"
+      ],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-10 memory writes are deterministic, multi-observer ordered, trimmed by importance/date/ID, failure-atomic, RNG-neutral, and survive save round-trip",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-10 memory writes'; npx tsx tests/run-tests.ts → exit 0，✓ C-10. Same inputs yield identical writes; multi-observer batch order and consecutive sequences remain stable when person storage is reversed. Separate cap fixtures prove importance precedence, earliest-date precedence even against a lower ID, and ID tie-break; rejected gift preserves serialized state/sequence; accepted gift checks relation delta and unchanged RNG; serialize/deserialize preserves the memories and next sequence in v29."
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md rows 21.10、21.19、21.20；docs/implementation/02_rule_map.md；docs/README.md §6",
+      "given": "核实实现与测试后，仅同步 docs/tasks/21_remaining_gaps.md 和 docs/implementation/02_rule_map.md 中本任务涉及的追踪行。",
+      "when": "记录本任务可验证范围与未完成依赖",
+      "then": "21.10 明确 A+B 为部分/已验证且仍未完成整条任务或 R-DIP-003；只有 C-02–C-06 与适用的 C-13–C-15 均为 verified 时才将 21.19 标为完成，否则列出未完成项；R-NPC-003 仅在独立 Verifier 确认 docs/rules/06_npc.md §8 全部适用范围完成时标为完成，否则保留部分/待执行并列出精确缺口。C-07–C-10 全部 verified 后，21.20 更新为“部分完成”，R-NPC-004 按 docs/implementation/02_rule_map.md 状态约定更新为“部分实现”，二者均不得标为完成；明确保留 21.14 未实现的拜访、人物登用、人物赠礼记忆为待办，且状态与证据一致。",
+      "dependsOn": [
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-07",
+        "C-08",
+        "C-09",
+        "C-10",
+        "C-13",
+        "C-14",
+        "C-15"
+      ],
+      "implementedIn": ["docs/tasks/21_remaining_gaps.md", "docs/implementation/02_rule_map.md"],
+      "status": "verified",
+      "evidence": "Directly inspected `docs/tasks/21_remaining_gaps.md` rows 21.10/21.19/21.20 and `docs/implementation/02_rule_map.md` R-DIP-003/R-NPC-003/R-NPC-004 plus the checklist dependency statuses. 21.10 and both R-DIP-003 rows remain partial and explicitly deny full completion. 21.19 is complete under the verified C-02–C-06/C-13–C-15 gate, while R-NPC-003 remains partial and lists the precise unverified §8 boundaries. With C-07–C-10 all verified, 21.20 is partial and R-NPC-004 is partial implementation; both retain the unimplemented 21.14 visit, personal recruitment, and person-gift-memory dependencies and deny full completion."
+    },
+    {
+      "id": "C-12",
+      "layer": "doc",
+      "source": "docs/rules/06_npc.md §8；docs/rules/04_military.md §5.3；docs/design/04_actions.md §§6、21；.github/copilot-instructions.md §规格文档写作规则",
+      "given": "C-13 修正 ECO-006 目录冲突；A-MIL-005 的无参命令及合法条件已有权威规则和动作卡依据。",
+      "when": "完整顾问候选目录验收",
+      "then": "A-MIL-004 是明确排除的顾问候选而非阻断，玩家仍通过原玩家动作卡自行选择处置分支；A-MIL-005 按规则 §5.3 及动作卡 §6 的确切条件实现；不新增独立 A-ECO-006 命令或 A-ECO-008–010；提议子类型顺序仅按现有 alliance → marriage → peace 确定性次序保留，并标为 [状态: 推断]，不得冒充权威规则；本项不得导致 21.19/R-NPC-003 或 21.20/R-NPC-004 被误报完成。",
+      "dependsOn": [
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-11",
+        "C-13",
+        "C-14",
+        "C-15"
+      ],
+      "implementedIn": [
+        "docs/rules/06_npc.md",
+        "src/simulation/liubiao196.ts",
+        "tests/liubiao196.test.ts",
+        "docs/tasks/21_remaining_gaps.md",
+        "docs/implementation/02_rule_map.md"
+      ],
+      "status": "verified",
+      "evidence": "直接核对 docs/rules/06_npc.md §8 与 §8.1、docs/rules/04_military.md §5.3、docs/design/04_actions.md §§5–6、docs/tasks/21_remaining_gaps.md rows 21.19/21.20 及 docs/implementation/02_rule_map.md R-NPC-003/004：A-MIL-004 仅为顾问排除且玩家动作卡保留，A-MIL-005 无参及赎金前置未混淆；各追踪均未误标完成。"
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "docs/rules/06_npc.md §8；docs/design/04_actions.md §21；docs/README.md §6",
+      "given": "在 Orchestrator 批准后，仅修改 docs/rules/06_npc.md §8 的城市治理候选动作枚举；现有动作卡 §21 已说明 A-ECO-006 并入 A-ECO-005、不再是独立动作。",
+      "when": "同步 NPC 顾问规则的城市治理候选目录",
+      "then": "候选枚举准确列为 A-ECO-001–A-ECO-005 与 A-ECO-007（并保留 A-GOV-001、A-GOV-003）；删除陈旧的连续 A-ECO-001–A-ECO-007 表述；不新增动作、行为、数值或 A-ECO-008–A-ECO-010。按 docs/README.md §6 核对引用该规则的规则文件、该规则的验收用例、docs/design/04_actions.md 与 docs/design/05_flows.md；仅在发现相关候选清单陈旧时同步修改对应引用。当前核对基线为：唯一陈旧范围在 docs/rules/06_npc.md §8，docs/design/04_actions.md §21 已准确说明合并，未发现流程文档中的候选范围；其余文件不作无关修改。",
+      "dependsOn": [],
+      "implementedIn": ["docs/rules/06_npc.md"],
+      "status": "verified",
+      "evidence": "直接核对 docs/rules/06_npc.md §8 的候选为 A-ECO-001–005、A-ECO-007、A-GOV-001/003；docs/design/04_actions.md §21 明确 A-ECO-006 已并入 A-ECO-005，未扩展 A-ECO-008–010。docs/design/05_flows.md 未包含与该候选目录冲突的顾问范围。"
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "docs/rules/06_npc.md §§8、8.1；docs/rules/04_military.md §5.3；docs/design/04_actions.md §§5–6；用户 2026-12-08 明确确认",
+      "given": "[状态: 已确认][来源: 用户 2026-12-08 明确确认] 仅修改 docs/rules/06_npc.md §8 顾问候选条款及 §8.1 验收行为；不得删除或改变 A-MIL-004 普通玩家动作及其处置分支，不新增玩法数值。",
+      "when": "同步军事顾问候选规则及玩家保留俘虏处置选择的验收案例",
+      "then": "军事候选明确排除 A-MIL-004 及其全部俘虏处置分支，处置由玩家选择；§8.1 新增一条可判定案例：给定合格军事顾问、玩家势力有一名本可进行 A-MIL-004 处置的俘虏，玩家人物同时被 NPC 势力俘获且原势力足以支付赎金，A-MIL-001–003 与 A-MIL-006 均不合法；当查询建议时，结果不含 A-MIL-004 或其任何处置分支，并返回下一个最小合法候选 A-MIL-005（无参数），且查询不执行赎金支付。该明确决定只约束顾问建议，不改变普通玩家命令或增加数字规则。",
+      "dependsOn": [],
+      "implementedIn": ["docs/rules/06_npc.md"],
+      "status": "verified",
+      "evidence": "直接核对 docs/rules/06_npc.md §§8、8.1：候选规则排除 A-MIL-004 与全部处置分支，§8.1 用例 7 符合指定场景并要求 A-MIL-005 无参、不自动支付；docs/rules/04_military.md §5.3 对应独立玩家赎金动作。"
+    },
+    {
+      "id": "C-15",
+      "layer": "doc",
+      "source": "docs/design/04_actions.md §41；docs/design/04_actions.md §§5–6；docs/design/05_flows.md；docs/README.md §6；docs/rules/06_npc.md §8",
+      "given": "同步顾问建议卡片而非重写 A-MIL-004 玩家动作卡；C-14 是建议排除规则的来源。",
+      "when": "核对并同步顾问动作卡和相关流程说明",
+      "then": "docs/design/04_actions.md §41 明确顾问不选择 A-MIL-004 的俘虏处置分支、由玩家自行决定，同时保留独立 A-MIL-005 条件；按 docs/README.md §6 检查 docs/design/05_flows.md，仅在找到与 C-14 冲突的顾问/玩家选择描述时修改对应引用，否则保持不变。A-MIL-004 的普通玩家动作卡（§5）及 A-MIL-005 动作卡（§6）保持其规则效力和玩家入口。",
+      "dependsOn": [
+        "C-14"
+      ],
+      "implementedIn": ["docs/design/04_actions.md"],
+      "status": "verified",
+      "evidence": "直接核对 docs/design/04_actions.md §41：顾问不选择 A-MIL-004 分支，保留独立 A-MIL-005 条件；§5–6 玩家动作卡仍有效。docs/design/05_flows.md §9 只描述玩家选择的处置分支及独立 A-MIL-005，没有与 C-14 冲突的顾问选择陈述。"
+    },
+    {
+      "id": "C-16",
+      "layer": "ui",
+      "source": "docs/rules/06_npc.md §§8、8.1；docs/rules/04_military.md §5.3；spec/diplomacy-npc-completion.md §§1、2.4、3",
+      "given": "合格军事顾问面对本方有可由 A-MIL-004 处置的俘虏、玩家人物被 NPC 势力俘获且原势力库存足够支付赎金的情形；A-MIL-001–003 与 A-MIL-006 均不合法，玩家仍可通过普通玩家入口自行选择俘虏处置或缴纳赎金。",
+      "when": "玩家从完整应用的势力面板打开军事顾问建议，并通过玩家可见入口检查俘虏处置选项",
+      "then": "顾问不显示 A-MIL-004 或任何处置分支；符合条件时仅显示无参数 A-MIL-005 建议，且查询不扣赎金、不释放玩家人物或改变其他模拟状态；处置/缴纳赎金仍须由玩家通过相应普通动作入口主动提交。",
+      "dependsOn": [],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-16 full application military advice never chooses captive disposal or pays ransom without player submission",
+      "status": "verified",
+      "evidence": "$env:TEST_FILTER='C-16'; npx tsx tests/run-tests.ts → exit 0; ✓ C-16 full application military advice never chooses captive disposal or pays ransom without player submission. Test renders <Liubiao196 />, opens the player-visible faction panel, asserts the only advice is no-parameter A-MIL-005 and no A-MIL-004/disposal command, and verifies state/date/RNG/resources/captive unchanged before explicit action. It then uses ordinary player UI to pay ransom and select captive recruitment; the action effects occur only after those clicks."
+    }
+  ]
+}

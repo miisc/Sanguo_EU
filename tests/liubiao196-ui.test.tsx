@@ -2,10 +2,9 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
-import { identityActionParams } from '../src/simulation/generated/identityActionParams';
-import { createJianglingSelectionState } from './jiangling-fixture';
+import { createPlayerCampaignSelectionState } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ServePreview, getLiubiao196RetirePreview, getLiubiao196RiseInArmsPreview, getLiubiao196DeclareIndependencePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, getLiubiao196AdviserRecommendations, getLiubiao196PersonActionPreview, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196CivicParams, liubiao196MaxMobilizedPopulationPercent, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, liubiao196PayRansomAmount, serializeLiubiao196State, type Liubiao196Notification, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, getLiubiao196AdviserRecommendations, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196CivicParams, liubiao196MaxMobilizedPopulationPercent, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, serializeLiubiao196State, type Liubiao196Notification, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -43,10 +42,6 @@ test('renders the nine-province 196 Liu Biao map and selected-city information',
 
   assert.ok(screen.getByRole('heading', { name: '三国志：刘表 196' }));
   assert.equal(screen.getByRole('button', { name: '1×' }).getAttribute('aria-pressed'), 'true');
-  const ambitionStatus = screen.getByTestId('ambition-status');
-  assert.match(ambitionStatus.textContent ?? '', /据有一州/);
-  assert.match(ambitionStatus.textContent ?? '', /进度 \d+ \/ \d+/);
-  assert.match(ambitionStatus.textContent ?? '', /金钱 \+600/);
   assert.ok(screen.getByRole('img', { name: '天下九州战略地图' }));
   const initialState = createLiubiao196State(196);
   const intelligence = getLiubiao196IntelligenceForObserver(initialState, 'liu-biao');
@@ -88,127 +83,16 @@ test('renders the nine-province 196 Liu Biao map and selected-city information',
   cleanup();
 });
 
-test('C-40 full-app personal visit shows ready result and blocked cooldown feedback', () => {
+test('C-40 full-app player-person visit entry is no longer available', () => {
   cleanup();
   render(<Liubiao196 />);
-  fireEvent.click(within(screen.getByRole('navigation', { name: '常驻指令栏' })).getByRole('button', { name: '人物' }));
-  const cityPanel = inspectSelectedCity('襄阳');
-  assert.equal((within(cityPanel).getByRole('button', { name: '拜访蔡瑁' }) as HTMLButtonElement).disabled, false);
-  assert.match(cityPanel.textContent ?? '', /冷却状态：已就绪/);
-  fireEvent.click(within(cityPanel).getByRole('button', { name: '拜访蔡瑁' }));
-  assert.match(cityPanel.textContent ?? '', /好感 50 → 58 · 信任 50 → 52/);
-  assert.match(screen.getByLabelText('战报栏').textContent ?? '', /拜访/);
-  cleanup();
-
-  const initial = createLiubiao196State(40);
-  const blocked: Liubiao196State = {
-    ...initial,
-    personActionCooldowns: [{
-      actorPersonId: initial.playerPersonId, targetPersonId: 'cai-mao', action: 'visit', lastUsedDate: { ...initial.date }
-    }]
-  };
-  const preview = getLiubiao196PersonActionPreview(blocked, 'visit', 'cai-mao');
-  const restore = renderWithLoadedState(blocked);
-  try {
-    fireEvent.click(within(screen.getByRole('navigation', { name: '常驻指令栏' })).getByRole('button', { name: '人物' }));
-    const blockedPanel = inspectSelectedCity('襄阳');
-    const button = within(blockedPanel).getByRole('button', { name: '拜访蔡瑁' }) as HTMLButtonElement;
-    assert.equal(preview.available, false);
-    assert.equal(button.disabled, true);
-    assert.match(blockedPanel.textContent ?? '', new RegExp(`冷却状态：剩余 ${preview.cooldownRemaining} 日`));
-    assert.ok((blockedPanel.textContent ?? '').includes(preview.disabledReason!));
-  } finally { restore(); }
-});
-
-test('C-41 full-app recruitment shows authority, eligibility, legal failure preview, and cooldown feedback', () => {
-  const initial = createLiubiao196State(41);
-  const candidate: Liubiao196State = {
-    ...initial,
-    persons: initial.persons.map((person) => person.id === 'jia-xu'
-      ? { ...person, cityId: 'xiangyang', factionId: null, reputation: 1000 }
-      : person.id === 'wen-pin' ? { ...person, cityId: 'xiangyang' }
-        : person.id === initial.playerPersonId ? { ...person, reputation: 0 } : person),
-    personRelations: [...initial.personRelations.filter((relation) =>
-      relation.fromPersonId !== 'jia-xu' || relation.toPersonId !== 'liu-biao'),
-    { fromPersonId: 'jia-xu', toPersonId: 'liu-biao', favor: identityActionParams.recruit.favorThreshold - 1, trust: 50 }]
-  };
-  const failurePreview = getLiubiao196PersonActionPreview(candidate, 'recruit', 'jia-xu');
-  const ineligiblePreview = getLiubiao196PersonActionPreview(candidate, 'recruit', 'wen-pin');
-  assert.equal(failurePreview.available, true);
-  assert.equal(failurePreview.result, 'failure');
-  assert.equal(ineligiblePreview.available, false);
-  const restore = renderWithLoadedState(candidate);
-  try {
-    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-    const cityPanel = inspectSelectedCity('襄阳');
-    const validButton = within(cityPanel).getByRole('button', { name: '登用贾诩' }) as HTMLButtonElement;
-    assert.equal(validButton.disabled, false, 'the player ruler can attempt an eligible foreign target');
-    assert.match(cityPanel.textContent ?? '', /预计失败/);
-    assert.equal((within(cityPanel).getByRole('button', { name: '登用文聘' }) as HTMLButtonElement).disabled, true);
-    assert.ok((cityPanel.textContent ?? '').includes(ineligiblePreview.disabledReason!));
-    fireEvent.click(validButton);
-    assert.match(screen.getByLabelText('战报栏').textContent ?? '', /登用贾诩/);
-    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
-    const afterFailure = deserializeLiubiao196State(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!);
-    const cooldownPreview = getLiubiao196PersonActionPreview(afterFailure, 'recruit', 'jia-xu');
-    const cooldownButton = within(cityPanel).getByRole('button', { name: '登用贾诩' }) as HTMLButtonElement;
-    assert.equal(cooldownPreview.available, false);
-    assert.equal(cooldownButton.disabled, true);
-    assert.match(cityPanel.textContent ?? '', new RegExp(`冷却状态：剩余 ${cooldownPreview.cooldownRemaining} 日`));
-    assert.ok((cityPanel.textContent ?? '').includes(cooldownPreview.disabledReason!));
-  } finally { restore(); }
-});
-
-test('C-42 full-app gift shows shared-cost result, insufficient-inventory, and cooldown feedback', () => {
-  cleanup();
-  render(<Liubiao196 />);
+  const commandbar = screen.getByRole('navigation', { name: '常驻指令栏' });
+  assert.equal(within(commandbar).queryByRole('button', { name: '人物' }), null);
   fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
   const cityPanel = inspectSelectedCity('襄阳');
-  assert.match(cityPanel.textContent ?? '', /赠礼：目标好感 50 → 55 · 共同库存支付 100 金/);
-  fireEvent.click(within(cityPanel).getByRole('button', { name: '赠礼蔡瑁' }));
-  assert.match(screen.getByLabelText('战报栏').textContent ?? '', /赠礼/);
-  const afterGiftButton = within(cityPanel).getByRole('button', { name: '赠礼蔡瑁' }) as HTMLButtonElement;
-  assert.equal(afterGiftButton.disabled, true);
-  assert.match(cityPanel.textContent ?? '', /冷却状态：剩余 \d+ 日/);
+  assert.equal(within(cityPanel).queryByRole('button', { name: /拜访|对.*赠礼|个人登用/ }), null);
+  assert.doesNotMatch(cityPanel.textContent ?? '', /个人行动/);
   cleanup();
-
-  const initial = createLiubiao196State(42);
-  const giftCost = getLiubiao196PersonActionPreview(initial, 'gift', 'cai-mao').costGold;
-  const insufficient: Liubiao196State = {
-    ...initial,
-    factions: initial.factions.map((faction) => faction.id === 'liu-biao'
-      ? { ...faction, resources: { ...faction.resources, gold: giftCost - 1 } } : faction)
-  };
-  const insufficientPreview = getLiubiao196PersonActionPreview(insufficient, 'gift', 'cai-mao');
-  const restoreInsufficient = renderWithLoadedState(insufficient);
-  try {
-    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-    const panel = inspectSelectedCity('襄阳');
-    const button = within(panel).getByRole('button', { name: '赠礼蔡瑁' }) as HTMLButtonElement;
-    assert.equal(insufficientPreview.available, false);
-    assert.equal(button.disabled, true);
-    assert.ok((panel.textContent ?? '').includes(insufficientPreview.disabledReason!));
-    assert.match(panel.textContent ?? '', /冷却状态：已就绪/);
-    assert.match(panel.textContent ?? '', new RegExp(`共同库存支付 ${insufficientPreview.costGold} 金`));
-  } finally { restoreInsufficient(); }
-
-  const cooldown: Liubiao196State = {
-    ...initial,
-    personActionCooldowns: [{
-      actorPersonId: initial.playerPersonId, targetPersonId: 'cai-mao', action: 'gift', lastUsedDate: { ...initial.date }
-    }]
-  };
-  const giftCooldownPreview = getLiubiao196PersonActionPreview(cooldown, 'gift', 'cai-mao');
-  const restoreCooldown = renderWithLoadedState(cooldown);
-  try {
-    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-    const panel = inspectSelectedCity('襄阳');
-    const button = within(panel).getByRole('button', { name: '赠礼蔡瑁' }) as HTMLButtonElement;
-    assert.equal(giftCooldownPreview.available, false);
-    assert.equal(button.disabled, true);
-    assert.match(panel.textContent ?? '', new RegExp(`冷却状态：剩余 ${giftCooldownPreview.cooldownRemaining} 日`));
-    assert.ok((panel.textContent ?? '').includes(giftCooldownPreview.disabledReason!));
-  } finally { restoreCooldown(); }
 });
 
 test('C-56 full-app adviser entrance excludes ill, captive, in-transit, and nonresident officials without state changes', () => {
@@ -254,36 +138,6 @@ test('C-56 full-app adviser entrance excludes ill, captive, in-transit, and nonr
     assert.deepEqual(afterClose, beforePanel);
     assert.deepEqual(afterClose.date, beforePanel.date);
     assert.equal(afterClose.rngState, beforePanel.rngState);
-  } finally { restore(); }
-});
-
-test('C-58 full-app target list displays authoritative favor, recruitment reputation threshold, and cooldown status', () => {
-  const initial = createLiubiao196State(58);
-  const target = initial.persons.find((person) => person.id === 'jia-xu')!;
-  const fixture: Liubiao196State = {
-    ...initial,
-    persons: initial.persons.map((person) => person.id === target.id ? { ...person, cityId: 'xiangyang' } : person),
-    personRelations: [...initial.personRelations.filter((relation) =>
-      relation.fromPersonId !== 'jia-xu' || relation.toPersonId !== initial.playerPersonId),
-    { fromPersonId: 'jia-xu', toPersonId: initial.playerPersonId, favor: 43, trust: 50 }],
-    personActionCooldowns: (['recruit', 'gift'] as const).map((action) => ({
-      actorPersonId: initial.playerPersonId, targetPersonId: 'jia-xu', action, lastUsedDate: { ...initial.date }
-    }))
-  };
-  const recruitPreview = getLiubiao196PersonActionPreview(fixture, 'recruit', 'jia-xu');
-  const giftPreview = getLiubiao196PersonActionPreview(fixture, 'gift', 'jia-xu');
-  assert.notEqual(recruitPreview.reputationThreshold, null);
-  const restore = renderWithLoadedState(fixture);
-  try {
-    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-    const panel = inspectSelectedCity('襄阳');
-    const text = panel.textContent ?? '';
-    assert.ok(text.includes(`目标好感 ${recruitPreview.favor}`));
-    assert.ok(text.includes(`名望门槛 ${recruitPreview.reputationThreshold}`));
-    assert.ok(text.includes(`冷却状态：剩余 ${recruitPreview.cooldownRemaining} 日`));
-    assert.ok(text.includes(`冷却状态：剩余 ${giftPreview.cooldownRemaining} 日`));
-    assert.equal((within(panel).getByRole('button', { name: '登用贾诩' }) as HTMLButtonElement).disabled, true);
-    assert.equal((within(panel).getByRole('button', { name: '赠礼贾诩' }) as HTMLButtonElement).disabled, true);
   } finally { restore(); }
 });
 
@@ -385,24 +239,24 @@ test('shows stale city reports without exposing the current city state', () => {
     const initial = createLiubiao196State(196);
     const outOfSight = {
       ...initial,
-      cities: initial.cities.map((city) => city.ownerFactionId === 'liu-biao'
-        ? { ...city, ownerFactionId: 'cao-cao', population: city.id === 'xiangyang' ? city.population + 50000 : city.population }
-        : city)
+      cities: initial.cities.map((city) => city.ownerFactionId === 'liu-biao' && city.id !== 'jiangling'
+        ? { ...city, ownerFactionId: 'cao-cao' }
+        : city.id === 'xuchang' ? { ...city, population: city.population + 50000 } : city)
     };
     const elapsed = Array.from({ length: 32 }).reduce<ReturnType<typeof createLiubiao196State>>(
       (state) => applyLiubiao196Command(state, { type: 'advance-day' }), outOfSight
     );
     const saved = { ...elapsed, notifications: [] };
-    const report = saved.intelligenceReports.find((item) => item.observerFactionId === 'liu-biao' && item.cityId === 'xiangyang')!;
-    const currentPopulation = saved.cities.find((city) => city.id === 'xiangyang')!.population.toLocaleString();
+    const report = saved.intelligenceReports.find((item) => item.observerFactionId === 'liu-biao' && item.cityId === 'xuchang')!;
+    const currentPopulation = saved.cities.find((city) => city.id === 'xuchang')!.population.toLocaleString();
     window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(saved));
     render(<Liubiao196 />);
 
     fireEvent.click(screen.getByRole('button', { name: '暂停' }));
     fireEvent.click(screen.getByText('存档', { exact: true }));
     fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
-    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-    const cityPanel = inspectSelectedCity('襄阳');
+    fireEvent.click(screen.getByRole('button', { name: '许昌' }));
+    const cityPanel = inspectSelectedCity('许昌');
 
     assert.match(cityPanel.textContent ?? '', /过期情报/);
     assert.match(cityPanel.textContent ?? '', new RegExp(report.population.toLocaleString()));
@@ -516,63 +370,7 @@ test('shows court seats and lets the ruler appoint and dismiss an officer', () =
   cleanup();
 });
 
-test('allows the player character to marry an eligible person from the city panel', () => {
-  cleanup();
-  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
-  const storage = new Map<string, string>();
-  Object.defineProperty(window, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => storage.set(key, value),
-      removeItem: (key: string) => storage.delete(key),
-      clear: () => storage.clear()
-    }
-  });
-  try {
-    const initial = createLiubiao196State(58);
-    const concubine = {
-      ...initial.persons.find((person) => person.id === 'cai-lady')!,
-      id: 'test-concubine', name: '测试人物', birthYear: 171, spouseId: null, concubineIds: [], politicalBlocId: null
-    };
-    const eligible = {
-      ...initial,
-      persons: [...initial.persons.map((person) => ['liu-biao', 'cai-lady'].includes(person.id) ? { ...person, spouseId: null }
-        : person.id === 'liu-cong' ? { ...person, birthYear: 185 } : person), concubine],
-      personRelations: [
-        { fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 },
-        { fromPersonId: 'test-concubine', toPersonId: 'liu-biao', favor: 60, trust: 50 }
-      ],
-      familyHistory: initial.familyHistory.map((relation) => ({ ...relation, endedDate: { year: 195, month: 12, day: 31 } }))
-    };
-    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(eligible));
-    render(<Liubiao196 />);
-    fireEvent.click(screen.getByText('存档'));
-    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
-    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-    const cityPanel = inspectSelectedCity('襄阳');
-    fireEvent.change(within(cityPanel).getByRole('combobox', { name: '正式婚配对象' }), { target: { value: 'cai-lady' } });
-    fireEvent.click(within(cityPanel).getByRole('button', { name: '确认婚配' }));
-
-    assert.equal(within(cityPanel).queryByRole('button', { name: '确认婚配' }), null);
-    fireEvent.click(within(cityPanel).getByRole('button', { name: '纳为妾室' }));
-    assert.ok(within(cityPanel).getByText(/妾室：测试人物/));
-    fireEvent.click(within(cityPanel).getByRole('button', { name: '收为养子女' }));
-    assert.ok(within(cityPanel).getByText('暂无符合条件的收养对象。'));
-    assert.ok(within(cityPanel).getByText('刘琮'));
-    assert.match(cityPanel.textContent ?? '', /养子女/);
-    fireEvent.change(within(cityPanel).getByRole('combobox', { name: '教育重点' }), { target: { value: 'strategy' } });
-    fireEvent.click(within(cityPanel).getByRole('button', { name: '设定重点' }));
-    assert.match(cityPanel.textContent ?? '', /谋略/);
-    assert.ok(within(cityPanel).getByText('收养', { exact: true }));
-  } finally {
-    cleanup();
-    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
-    else Reflect.deleteProperty(window, 'localStorage');
-  }
-});
-
-test('opens standalone commands and switches owned cities without opening their details', () => {
+test('opens standalone faction commands, switches owned cities, and reaches details from the city menu', () => {
   cleanup();
   render(<Liubiao196 />);
   const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
@@ -597,9 +395,12 @@ test('opens standalone commands and switches owned cities without opening their 
   assert.equal(screen.queryByRole('button', { name: '确认征兵' }), null);
   fireEvent.click(commands.getByRole('button', { name: '取消指令' }));
   assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
-  fireEvent.click(commands.getByRole('button', { name: '人物' }));
+  assert.equal(commands.queryByRole('button', { name: '人物' }), null, 'personal identity controls are not available');
+  fireEvent.click(map.getByRole('button', { name: '襄阳' }));
+  const cityMenu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+  fireEvent.click(within(cityMenu).getByRole('button', { name: '城市详情' }));
   assert.ok(screen.getByRole('dialog', { name: '襄阳城市详情' }));
-  assert.ok(screen.getByText('人物详情与家庭'));
+  assert.ok(screen.getByText('驻守人物'));
   cleanup();
 });
 
@@ -1354,26 +1155,32 @@ function loadLiubiao196SlotOneAndOpenMilitary(action: 'campaign' | 'transfer') {
 for (const scenario of [
   { name: 'own', city: '新野', hint: /己方城市不能作为出征目标/ },
   { name: 'non-adjacent', city: '许昌', hint: /与出发城市不相邻/ },
-  { name: 'food', city: '江陵', hint: /行军预计\d+日，缺少粮草\d+/ },
+  { name: 'food', city: '宛城', hint: /行军预计\d+日，缺少粮草\d+/ },
   { name: 'unknown', city: '成都', hint: /情报不足，无法判定出征目标/ },
-  { name: 'expired', city: '长沙', hint: /情报不足，无法判定出征目标/ }
+  { name: 'expired', city: '成都', hint: /情报不足，无法判定出征目标/ }
 ]) {
-  test(`Jiangling target feedback ${scenario.name} is explicit, read-only and does not expose hidden state`, () => {
+  test(`Xiangyang target feedback ${scenario.name} is explicit, read-only and does not expose hidden state`, () => {
     let visibleFeedback: string | undefined;
     for (const hiddenVariant of [false, true]) {
       cleanup();
-      const initial = createJianglingSelectionState();
-      const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'jiangling', 600);
-      const roadDays = liubiao196Roads.find(([from, to]: readonly [string, string, number]) => from === 'xiangyang' && to === 'jiangling' || from === 'jiangling' && to === 'xiangyang')![2];
+      const initial = createPlayerCampaignSelectionState();
+      const targetId = scenario.name === 'food' ? 'wancheng' : 'jiangling';
+      const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', targetId, 600);
+      const roadDays = liubiao196Roads.find(([from, to]: readonly [string, string, number]) => from === 'xiangyang' && to === targetId || from === targetId && to === 'xiangyang')![2];
       const state: Liubiao196State = {
         ...initial,
         factions: initial.factions.map((faction) => scenario.name === 'food' && faction.id === 'liu-biao'
           ? { ...faction, resources: { ...faction.resources, food: minimumFood - 1 } } : faction),
-        intelligenceReports: initial.intelligenceReports.map((report) => scenario.name === 'expired' && report.cityId === 'changsha'
-          ? { ...report, observedDate: { year: 195, month: 11, day: 30 } } : report),
+        intelligenceReports: scenario.name === 'expired'
+          ? [...initial.intelligenceReports, {
+            observerFactionId: 'liu-biao', observerPersonId: null, cityId: 'chengdu',
+            observedDate: { year: 195, month: 11, day: 30 }, source: 'scouted' as const,
+            ownerFactionName: '刘焉', population: 7000, land: 7, fort: 50, fixedGarrison: 300, movableGarrison: 0
+          }]
+          : initial.intelligenceReports,
         // Change only unobserved ground truth, never to manufacture occupation.
         cities: initial.cities.map((city) => hiddenVariant && (
-          scenario.name === 'unknown' && city.id === 'chengdu' || scenario.name === 'expired' && city.id === 'changsha'
+          scenario.name === 'unknown' && city.id === 'chengdu' || scenario.name === 'expired' && city.id === 'chengdu'
         ) ? { ...city, ownerFactionId: 'yuan-shao', population: 987654, fixedGarrison: 765432 } : city)
       };
       const restore = installLiubiao196Save({ infantry: 600, cavalry: 0, navy: 0 }, state);
@@ -1412,10 +1219,10 @@ for (const scenario of [
   });
 }
 
-test('Jiangling target does not show faction shortage when only draft food is low', () => {
+test('Xiangyang target does not show faction shortage when only draft food is low', () => {
   cleanup();
-  const initial = createJianglingSelectionState();
-  const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'jiangling', 600);
+  const initial = createPlayerCampaignSelectionState();
+  const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'wancheng', 600);
   const state: Liubiao196State = {
     ...initial,
     factions: initial.factions.map((faction) => faction.id === 'liu-biao'
@@ -1427,7 +1234,7 @@ test('Jiangling target does not show faction shortage when only draft food is lo
     const military = loadLiubiao196SlotOneAndOpenMilitary('campaign');
     fireEvent.change(military.getByLabelText('粮草'), { target: { value: String(minimumFood - 2) } });
     fireEvent.click(military.getByRole('button', { name: '编组并选择地图目标' }));
-    const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '江陵' });
+    const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
     assert.equal((target as HTMLButtonElement).disabled, false);
     fireEvent.pointerEnter(target);
     const card = container.querySelector('.map-hover-card')!;
@@ -1437,18 +1244,18 @@ test('Jiangling target does not show faction shortage when only draft food is lo
 });
 
 for (const confirmation of ['button', 'same-city'] as const) {
-  test(`Jiangling actual occupation UI selects and submits via ${confirmation}`, () => {
+  test(`Xiangyang campaign UI selects and submits Wancheng via ${confirmation}`, () => {
     cleanup();
-    const state = createJianglingSelectionState();
+    const state = createPlayerCampaignSelectionState();
     const restore = installLiubiao196Save({ infantry: 600, cavalry: 0, navy: 0 }, state);
     try {
       render(<Liubiao196 />);
       const military = loadLiubiao196SlotOneAndOpenMilitary('campaign');
-      fireEvent.change(military.getByLabelText('粮草'), { target: { value: '1200' } });
+      fireEvent.change(military.getByLabelText('粮草'), { target: { value: '1800' } });
       fireEvent.click(military.getByRole('button', { name: '编组并选择地图目标' }));
-      const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '江陵' });
+      const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
       assert.equal((target as HTMLButtonElement).disabled, false);
-      assert.match(target.getAttribute('aria-description') ?? '', /2日行军 · 粮草至少 1200/);
+      assert.match(target.getAttribute('aria-description') ?? '', /3日行军 · 粮草至少 1800/);
       fireEvent.click(target);
       assert.equal(screen.queryByTestId('campaign-army-marker'), null);
       // Saving while only selecting must preserve every canonical field, including intel/RNG.
@@ -1459,10 +1266,10 @@ for (const confirmation of ['button', 'same-city'] as const) {
       assert.ok(screen.getByTestId('campaign-army-marker'));
       fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
       const after = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!) as Liubiao196State;
-      assert.equal(after.campaigns[0]!.targetCityId, 'jiangling');
-      assert.equal(after.campaigns[0]!.food, 1200);
+      assert.equal(after.campaigns[0]!.targetCityId, 'wancheng');
+      assert.equal(after.campaigns[0]!.food, 1800);
       assert.equal(after.cities.find((city) => city.id === 'xiangyang')!.movableGarrison.infantry, 0);
-      assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, 600);
+      assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, 0);
     } finally { restore(); }
   });
 }
@@ -1731,14 +1538,14 @@ test('训练守军 TC-5 非己方城市军事入口禁用且城市详情不提�
   cleanup();
 });
 
-test('训练守军无权限身份可查看原因但不能提交', () => {
+test('训练守军使用固定玩家势力权限，不因旧玩家人物引用而禁用', () => {
   cleanup();
-  const restore = installTrainingSave({ playerPersonId: 'cai-lady' });
+  const restore = installTrainingSave({ playerPersonId: 'cai-mao' });
   try {
     render(<Liubiao196 />);
     const form = trainingForm(openTrainingFromCityDetailsMilitaryShortcut());
-    assert.match(form.textContent ?? '', /当前身份无权发起训练/);
-    assert.equal((within(form).getByRole('button', { name: '确认训练' }) as HTMLButtonElement).disabled, true);
+    assert.doesNotMatch(form.textContent ?? '', /当前身份无权发起训练/);
+    assert.equal((within(form).getByRole('button', { name: '确认训练' }) as HTMLButtonElement).disabled, false);
   } finally {
     restore();
   }
@@ -1963,7 +1770,7 @@ test('C-28/C-30 敌城隐藏安民与民生信息，己方详情显示安民冷�
   } finally { cleanup(); }
 });
 
-test('C-27/C-30 安民表单逐情形给出禁用原因，任一资源不足均阻止提交', () => {
+test('C-27/C-30 安民表单按实际资格给出禁用原因，固定玩家势力权限不依旧人物锚点禁用', () => {
   const base = createLiubiao196State(196);
   const playerPermissionState: Liubiao196State = {
     ...base,
@@ -1986,8 +1793,7 @@ test('C-27/C-30 安民表单逐情形给出禁用原因，任一资源不足均�
     { label: 'cooldown', state: { ...base, cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, civicWorks: { ...city.civicWorks, lastPacifyDate: { ...base.date } } } : city) }, reason: /冷却未满：还需 \d+ 日/ },
     { label: 'gold shortage', state: { ...base, factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, resources: { ...faction.resources, gold: 0, food: 1000 } } : faction) }, reason: /金钱不足：需/ },
     { label: 'food shortage', state: { ...base, factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, resources: { ...faction.resources, gold: 1000, food: 0 } } : faction) }, reason: /粮草不足：需/ },
-    { label: 'player permission', state: playerPermissionState, reason: /玩家权限不足/ },
-    { label: 'no qualified officer', state: { ...base, persons: base.persons.map((person) => person.factionId === 'liu-biao' && person.cityId === 'xiangyang' ? { ...person, health: 'severe' as const } : person) }, reason: /无合格执行者.*未被俘.*未在途调动或出征/ }
+    { label: 'no qualified officer', state: { ...base, persons: base.persons.map((person) => person.factionId === 'liu-biao' && person.cityId === 'xiangyang' ? { ...person, health: 'severe' as const } : person) }, reason: /无合格执行者：需要驻城的太守或本势力君主/ }
   ];
   for (const scenario of scenarios) {
     cleanup();
@@ -1998,14 +1804,7 @@ test('C-27/C-30 安民表单逐情形给出禁用原因，任一资源不足均�
       fireEvent.click(screen.getByText('存档'));
       fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
       let form: HTMLElement;
-      if (scenario.label === 'player permission') {
-        fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-        const details = inspectSelectedCity('襄阳');
-        fireEvent.click(within(details).getByRole('button', { name: '安民' }));
-        form = screen.getByRole('form', { name: '安民表单' });
-      } else {
-        form = openCivicFromResidentBar('安民');
-      }
+      form = openCivicFromResidentBar('安民');
       const reason = within(form).getByText(scenario.reason, { selector: 'p.disabled-reason[role="status"]' });
       const confirm = within(form).getByRole('button', { name: '确认安民' });
       assert.match(reason.textContent ?? '', scenario.reason, scenario.label);
@@ -2013,6 +1812,21 @@ test('C-27/C-30 安民表单逐情形给出禁用原因，任一资源不足均�
       assert.equal(confirm.getAttribute('aria-describedby'), reason.getAttribute('id'), scenario.label);
     } finally { restore(); }
   }
+
+  cleanup();
+  const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, playerPermissionState);
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByText('存档'));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const details = inspectSelectedCity('襄阳');
+    fireEvent.click(within(details).getByRole('button', { name: '安民' }));
+    const form = screen.getByRole('form', { name: '安民表单' });
+    assert.equal((within(form).getByRole('button', { name: '确认安民' }) as HTMLButtonElement).disabled, false);
+    assert.equal(within(form).queryByText(/玩家权限不足/, { selector: 'p.disabled-reason[role="status"]' }), null);
+  } finally { restore(); }
 });
 
 function openDevelopmentFromSlotOne(label: '发展商业' | '发展农业') {
@@ -2368,27 +2182,6 @@ test('召回 TC-11 UI：战事与行军仅合法出征可召回，其余禁用�
   } finally { restore(); }
 });
 
-test('召回 TC-11 UI：玩家非君主时召回入口禁用并说明「仅君主可召回」', () => {
-  cleanup();
-  const initial = createLiubiao196State(196);
-  const state: Liubiao196State = {
-    ...initial,
-    playerPersonId: 'cai-mao',
-    // 非君主玩家须用「以功立名」野心，并把刘表的君主野心补入 rulerAmbitions（初始状态里它放在 ambition 中），否则存档加载校验拒绝。
-    ambition: { id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null },
-    rulerAmbitions: [...initial.rulerAmbitions, initial.ambition as Liubiao196State['rulerAmbitions'][number]],
-    campaigns: [makeUiCampaign('ui-recall-non-ruler')]
-  };
-  const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, state);
-  try {
-    render(<Liubiao196 />);
-    loadRecallState();
-    const button = screen.getByRole('button', { name: '召回出征ui-recall-non-ruler' }) as HTMLButtonElement;
-    assert.equal(button.disabled, true);
-    assert.match(button.title, /仅君主可召回/);
-  } finally { restore(); }
-});
-
 // ===== Gap 21.05 §5.1 战死 UI：TC-11（新增用例不使用 exact，沿用 G1 基线约束）=====
 
 test('战死 TC-11 UI：既有战报modal与战报栏呈现全军覆没战死、战后剩余0人与战死日志', () => {
@@ -2606,36 +2399,33 @@ function installFortifySave(overrides: FortifyUiOverrides = {}) {
   return installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, saved);
 }
 
-test('修筑城防 UI 禁用原因：满级/冷却/金不足/粮不足/无合格执行者/无权限均禁用并写明原因（含未被俘）', () => {
+test('修筑城防 UI 禁用原因基于城市与执行者资格，固定玩家势力权限不依旧人物锚点禁用', () => {
   const scenarios: readonly { label: string; overrides: FortifyUiOverrides; reason: RegExp }[] = [
     { label: 'fort capped', overrides: { fort: 100 }, reason: /城防已达上限 100，无法继续修筑/ },
     { label: 'cooldown', overrides: { cooldown: true }, reason: /修筑冷却未满：还需 30 日（本项 30 日冷却）/ },
     { label: 'gold shortage', overrides: { gold: 149 }, reason: /资源不足：需黄金 150、粮草 100/ },
     { label: 'food shortage', overrides: { food: 99 }, reason: /资源不足：需黄金 150、粮草 100/ },
-    { label: 'no eligible officer', overrides: { noOfficer: true }, reason: /无合格执行者：需要驻城的太守或本势力君主，且存活、成年、健康、未被俘、未在途或执行任务。/ },
-    { label: 'player permission', overrides: { playerPersonId: 'cai-lady' }, reason: /无修筑权限：玩家须为君主或该城合格太守/ }
+    { label: 'no eligible officer', overrides: { noOfficer: true }, reason: /无合格执行者/ }
   ];
   for (const scenario of scenarios) {
     cleanup();
     const restore = installFortifySave(scenario.overrides);
     try {
       render(<Liubiao196 />);
-      let form: HTMLElement;
-      if (scenario.label === 'player permission') {
-        fireEvent.click(screen.getByRole('button', { name: '暂停' }));
-        fireEvent.click(screen.getByText('存档'));
-        fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
-        fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-        const cityPanel = inspectSelectedCity('襄阳');
-        fireEvent.click(within(cityPanel).getByRole('button', { name: '修筑城防' }));
-        form = screen.getByRole('form', { name: '修筑城防表单' });
-      } else {
-        form = openFortifyFromSlotOne();
-      }
+      const form = openFortifyFromSlotOne();
       assert.match(form.textContent ?? '', scenario.reason, scenario.label);
       assert.equal((within(form).getByRole('button', { name: '确认修筑城防' }) as HTMLButtonElement).disabled, true, scenario.label);
     } finally { restore(); }
   }
+
+  cleanup();
+  const restore = installFortifySave({ playerPersonId: 'cai-mao' });
+  try {
+    render(<Liubiao196 />);
+    const form = openFortifyFromSlotOne();
+    assert.doesNotMatch(form.textContent ?? '', /无修筑权限/);
+    assert.equal((within(form).getByRole('button', { name: '确认修筑城防' }) as HTMLButtonElement).disabled, false);
+  } finally { restore(); }
 });
 
 // Gap 21.19 TC-11：合成夹具——直接改写 intelligenceReports[].observedDate 使江陵报告陈旧 45 日，
@@ -2787,11 +2577,9 @@ test('C-06 full application entry shows no executable advice when every governan
   }
 });
 
-test('C-16 full application military advice never chooses captive disposal or pays ransom without player submission', () => {
+test('C-16 full application military advice omits captive disposal and personal player ransom suggestions', () => {
   cleanup();
   const initial = createLiubiao196State(616);
-  const player = initial.persons.find((person) => person.id === initial.playerPersonId)!;
-  const ransomAmount = liubiao196PayRansomAmount(player.charisma);
   const date = { ...initial.date };
   const fixture: Liubiao196State = {
     ...initial,
@@ -2803,7 +2591,7 @@ test('C-16 full application military advice never chooses captive disposal or pa
       { fromPersonId: 'zhang-xiu', toPersonId: 'liu-biao', favor: 50, trust: 70 }
     ],
     factions: initial.factions.map((faction) => faction.id === 'liu-biao'
-      ? { ...faction, resources: { ...faction.resources, gold: ransomAmount + 50000 } }
+      ? { ...faction, resources: { ...faction.resources, gold: 100000 } }
       : faction.id === 'zhang-xiu'
         ? { ...faction, resources: { ...faction.resources, gold: 50000 } }
         : faction),
@@ -2825,8 +2613,10 @@ test('C-16 full application military advice never chooses captive disposal or pa
   const recommendations = getLiubiao196AdviserRecommendations(fixture, 'liu-biao');
   assert.equal(recommendations.length, 1);
   assert.equal(recommendations[0]!.adviserPersonId, 'cai-mao');
-  assert.equal(recommendations[0]!.actionId, 'A-MIL-005');
-  assert.deepEqual(recommendations[0]!.command, { type: 'pay-ransom' });
+  assert.equal(recommendations[0]!.actionId, null);
+  assert.equal(recommendations[0]!.command, null);
+  assert.equal(recommendations.some((item) => item.actionId === 'A-MIL-004' || item.actionId === 'A-MIL-005'), false);
+  assert.equal(recommendations.some((item) => item.command?.type === 'ransom-captive' || item.command?.type === 'pay-ransom'), false);
 
   const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, fixture);
   try {
@@ -2838,9 +2628,8 @@ test('C-16 full application military advice never chooses captive disposal or pa
     const adviserEntries = [...advice.querySelectorAll('li')];
     assert.equal(adviserEntries.length, 1);
     assert.match(adviserEntries[0]!.textContent ?? '', /蔡瑁 · 军师/);
-    assert.match(adviserEntries[0]!.textContent ?? '', /A-MIL-005/);
-    assert.ok([...adviserEntries[0]!.querySelectorAll('code')]
-      .some((node) => node.textContent === JSON.stringify({ type: 'pay-ransom' })));
+    assert.doesNotMatch(adviserEntries[0]!.textContent ?? '', /A-MIL-004|A-MIL-005|ransom-captive|pay-ransom/);
+    assert.equal(adviserEntries[0]!.querySelectorAll('code').length, 0);
     assert.doesNotMatch(advice.textContent ?? '', /A-MIL-004|ransom-captive|draft-captive|execute-captive/);
     assert.equal(advice.querySelectorAll('button, input, select, form').length, 0);
 
@@ -2870,19 +2659,17 @@ test('C-16 full application military advice never chooses captive disposal or pa
     assert.ok(within(jiaEntry).getByRole<HTMLButtonElement>('button', { name: '处斩' }));
     const playerEntry = [...cityPanel.querySelectorAll<HTMLLIElement>('.city-officer-list > li')]
       .find((entry) => entry.textContent?.includes('刘表'))!;
-    const payButton = within(playerEntry).getByRole<HTMLButtonElement>('button', { name: /缴纳赎金/ });
-    assert.equal(payButton.disabled, false);
+    assert.equal(within(playerEntry).queryByRole('button', { name: /缴纳赎金/ }), null,
+      'a captured player-faction ruler has no personal ransom action');
+    const afterNoPersonalAction = saveToSlot(3);
+    assert.deepEqual(afterNoPersonalAction.persons.find((person) => person.id === 'liu-biao')!.captive,
+      fixture.persons.find((person) => person.id === 'liu-biao')!.captive);
+    assert.equal(afterNoPersonalAction.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold,
+      fixture.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold);
 
-    fireEvent.click(payButton);
-    const afterExplicitPayment = saveToSlot(3);
-    assert.equal(afterExplicitPayment.persons.find((person) => person.id === 'liu-biao')!.captive, null);
-    assert.equal(afterExplicitPayment.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold,
-      fixture.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold - ransomAmount);
-    assert.notEqual(afterExplicitPayment.persons.find((person) => person.id === 'jia-xu')!.captive, null);
-
-    const jiaAfterPayment = [...cityPanel.querySelectorAll<HTMLLIElement>('.city-officer-list > li')]
+    const jiaAfterNoPersonalAction = [...cityPanel.querySelectorAll<HTMLLIElement>('.city-officer-list > li')]
       .find((entry) => entry.textContent?.includes('贾诩'))!;
-    fireEvent.click(within(jiaAfterPayment).getByRole<HTMLButtonElement>('button', { name: '登用' }));
+    fireEvent.click(within(jiaAfterNoPersonalAction).getByRole<HTMLButtonElement>('button', { name: '登用' }));
     const afterExplicitDisposal = saveToSlot(3);
     const drafted = afterExplicitDisposal.persons.find((person) => person.id === 'jia-xu')!;
     assert.equal(drafted.factionId, 'liu-biao');
@@ -3066,405 +2853,33 @@ test('G13 TC-9 UI：势力面板谍报按钮/预览、来源标签、已探听�
   cleanup();
 });
 
-// 21.06 NPC 俘玩家缴纳赎金最小 UI（TC-22 / U11）：金额/库存/届满日期全部由模拟侧权威预览派生，
-// 库存不足禁用并说明原因；经既有 dispatch 路径提交；新增用例不用 exact，E2E 路径不稳定如实不适用。
-test('缴纳赎金 UI TC-22：被俘条目按钮与 charisma×20 派生预览、库存不足禁用说明原因（无 exact）', () => {
+test('C-18 full-app captured player-faction ruler has no personal ransom action', () => {
+  cleanup();
   const initial = createLiubiao196State(196);
-  const amount = liubiao196PayRansomAmount(70);
-  assert.equal(amount, 1400);
-  const makeState = (gold: number): Liubiao196State => ({
+  const fixture: Liubiao196State = {
     ...initial,
     date: { year: 196, month: 1, day: 30 },
     campaigns: [],
-    notifications: [{
-      id: 'captive-liu-biao-196-1-1', kind: 'person-event',
-      title: '刘表被俘，需要缴纳赎金或等待处置。', pause: true, personId: 'liu-biao'
-    }],
+    notifications: [],
     persons: initial.persons.map((person) => person.id === 'liu-biao'
       ? { ...person, charisma: 70, captive: { byFactionId: 'cao-cao', cityId: 'xiangyang', sinceDate: { year: 196, month: 1, day: 1 } } }
-      : person),
-    factions: initial.factions.map((faction) => faction.id === 'liu-biao'
-      ? { ...faction, resources: { ...faction.resources, gold } } : faction)
-  });
-  const openCaptiveEntry = (gold: number) => {
-    const restore = installLiubiao196Save({ infantry: 1000, cavalry: 0, navy: 0 }, makeState(gold));
+      : person)
+  };
+  const restore = installLiubiao196Save({ infantry: 1000, cavalry: 0, navy: 0 }, fixture);
+  try {
     render(<Liubiao196 />);
     loadRecallState();
     fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
     const cityMenu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
     fireEvent.click(within(cityMenu).getByRole('button', { name: '城市详情' }));
-    return { restore, panel: screen.getByRole('dialog', { name: '襄阳城市详情' }) };
-  };
-  {
-    const { restore, panel } = openCaptiveEntry(amount + 100);
-    try {
-      assert.match(panel.textContent ?? '', new RegExp(`缴纳赎金 ${amount.toLocaleString()} 金`));
-      assert.match(panel.textContent ?? '', /曹操俘获/);
-      assert.match(panel.textContent ?? '', /原势力刘表支付，现有 1,500 金/);
-      assert.match(panel.textContent ?? '', /届满 196年1月31日/);
-      const button = within(panel).getByRole('button', { name: /缴纳赎金/ }) as HTMLButtonElement;
-      assert.equal(button.disabled, false);
-      fireEvent.click(button);
-      assert.match(screen.getByLabelText('战报栏').textContent ?? '', /缴纳赎金/);
-      assert.equal(within(panel).queryByRole('button', { name: /缴纳赎金/ }), null);
-    } finally { restore(); }
-  }
-  cleanup();
-  {
-    const { restore, panel } = openCaptiveEntry(amount - 1);
-    try {
-      assert.match(panel.textContent ?? '', new RegExp(`缴纳赎金 ${amount.toLocaleString()} 金`));
-      assert.match(panel.textContent ?? '', /需 1,400 金，现有 1,399/);
-      assert.equal((within(panel).getByRole('button', { name: /缴纳赎金/ }) as HTMLButtonElement).disabled, true);
-    } finally { restore(); }
-  }
-  cleanup();
-  // E2E：既有路径无法稳定构造「NPC 俘玩家且未届满」的可交互浏览器场景，本轮 Not applicable，不伪造证据。
-});
-
-// ===== 21.13/21.14 身份推导 + 仕官/下野最小 UI（TC-21–TC-23，新增用例不用 exact）=====
-type UiIdentityOptions = { favor?: number; reputation?: number; lordId?: string | null; inCampaign?: boolean };
-function makeUiIdentityState(role: 'ronin' | 'officer', options: UiIdentityOptions = {}): Liubiao196State {
-  const initial = createLiubiao196State(196);
-  const lordId = options.lordId === undefined ? 'cai-mao' : options.lordId;
-  const favorFrom = lordId ?? 'cai-mao';
-  const relations = options.favor === undefined ? initial.personRelations
-    : initial.personRelations.filter((relation) => !(relation.fromPersonId === favorFrom && relation.toPersonId === 'liu-biao'))
-      .concat({ fromPersonId: favorFrom, toPersonId: 'liu-biao', favor: options.favor, trust: 70 });
-  const rulerAmbitions = lordId === null || initial.rulerAmbitions.some((item) => item.holderPersonId === lordId)
-    ? initial.rulerAmbitions
-    : [...initial.rulerAmbitions, {
-      holderPersonId: lordId, id: 'AMB-L-03' as const, title: '广积粮草', generatedIdentity: 'ruler' as const,
-      generatedDate: { ...initial.date }, chain: 1, targetRegion: null, targetValue: 100,
-      status: 'active' as const, completedDate: null
-    }];
-  const raw: Liubiao196State = {
-    ...initial,
-    rulerPersonId: role === 'ronin' ? null : initial.rulerPersonId,
-    ambition: role === 'ronin'
-      ? { id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null }
-      : initial.ambition,
-    factions: initial.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, rulerPersonId: lordId } : faction),
-    persons: initial.persons.map((person) => person.id === 'liu-biao'
-      ? { ...person, factionId: role === 'ronin' ? null : person.factionId,
-          office: role === 'ronin' ? 'none' as const : 'administrator' as const,
-          reputation: options.reputation ?? person.reputation }
-      : person),
-    personRelations: relations,
-    rulerAmbitions,
-    campaigns: options.inCampaign ? [makeUiCampaign('ui-identity-campaign')] : []
-  };
-  // 浪人玩家改由「人物所在城」观测，借临时通知的 acknowledge 走统一包装刷新情报快照。
-  const withNotice: Liubiao196State = {
-    ...raw,
-    notifications: [...raw.notifications, { id: '__ui_identity_refresh__', kind: 'event', title: '临时', pause: false }]
-  };
-  return applyLiubiao196Command(withNotice, { type: 'acknowledge-notification', notificationId: '__ui_identity_refresh__' });
-}
-function openIdentityPanel(state: Liubiao196State) {
-  const restore = installLiubiao196Save({ infantry: 1000, cavalry: 0, navy: 0 }, state);
-  render(<Liubiao196 />);
-  loadRecallState();
-  fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
-  const cityMenu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
-  fireEvent.click(within(cityMenu).getByRole('button', { name: '城市详情' }));
-  return { restore, panel: screen.getByRole('dialog', { name: '襄阳城市详情' }) };
-}
-
-test('身份 UI TC-21：浪人见仕官、武将见下野、君主无身份按钮，NPC 不出现按钮（无 exact）', () => {
-  const cases: readonly [Liubiao196State, '仕官' | '下野' | null][] = [
-    [makeUiIdentityState('ronin'), '仕官'],
-    [makeUiIdentityState('officer'), '下野'],
-    [createLiubiao196State(196), null]
-  ];
-  for (const [state, expected] of cases) {
-    const { restore, panel } = openIdentityPanel(state);
-    try {
-      assert.ok(panel.querySelectorAll('.city-officer-list li').length > 1);
-      const identityButtons = within(panel).queryAllByRole('button')
-        .filter((button) => button.textContent === '仕官' || button.textContent === '下野');
-      assert.equal(identityButtons.length, expected === null ? 0 : 1);
-      if (expected !== null) assert.equal(identityButtons[0]!.textContent, expected);
-      assert.equal([...panel.querySelectorAll('button')].some((button) => button.textContent === '身份转换'), false);
-    } finally { restore(); cleanup(); }
-  }
-});
-
-test('身份 UI TC-22：仕官预览数值取自权威 helper、可用时点击生效、阈值不足禁用（无 exact）', () => {
-  const successState = makeUiIdentityState('ronin', { favor: 49, reputation: 200 });
-  const preview = getLiubiao196ServePreview(successState);
-  assert.equal(preview.available, true);
-  {
-    const { restore, panel } = openIdentityPanel(successState);
-    try {
-      assert.match(panel.textContent ?? '', new RegExp(`君主好感 ${preview.currentFavor} / ${preview.favorThreshold}`));
-      assert.match(panel.textContent ?? '', new RegExp(`名望 ${preview.reputation} / ${preview.reputationThreshold}`));
-      assert.match(panel.textContent ?? '', new RegExp(`忠诚 ${preview.loyalty}`));
-      const button = within(panel).getByRole('button', { name: '仕官' }) as HTMLButtonElement;
-      assert.equal(button.disabled, false);
-      fireEvent.click(button);
-      assert.match(screen.getByLabelText('战报栏').textContent ?? '', /仕官/);
-    } finally { restore(); }
-  }
-  cleanup();
-  const failState = makeUiIdentityState('ronin', { favor: 49, reputation: 199 });
-  const failPreview = getLiubiao196ServePreview(failState);
-  assert.equal(failPreview.available, false);
-  assert.equal(failPreview.disabledReason, 'threshold-not-met');
-  const { restore, panel } = openIdentityPanel(failState);
-  try {
-    assert.match(panel.textContent ?? '', /君主好感不足 50 且名望不足 200/);
-    assert.equal((within(panel).getByRole('button', { name: '仕官' }) as HTMLButtonElement).disabled, true);
-  } finally { restore(); }
-});
-
-test('身份 UI TC-23：下野预览 60→30 / 100→80、驻地不变；在途禁用原因来自权威预览（无 exact）', () => {
-  const okState = makeUiIdentityState('officer', { favor: 60, reputation: 100 });
-  const preview = getLiubiao196RetirePreview(okState);
-  assert.equal(preview.available, true);
-  {
-    const { restore, panel } = openIdentityPanel(okState);
-    try {
-      assert.match(panel.textContent ?? '', /原君主好感 60 → 30/);
-      assert.match(panel.textContent ?? '', /名望 100 → 80/);
-      assert.match(panel.textContent ?? '', /驻地不变/);
-      const button = within(panel).getByRole('button', { name: '下野' }) as HTMLButtonElement;
-      assert.equal(button.disabled, false);
-      fireEvent.click(button);
-      assert.match(screen.getByLabelText('战报栏').textContent ?? '', /下野/);
-    } finally { restore(); }
-  }
-  cleanup();
-  const transitState = makeUiIdentityState('officer', { inCampaign: true });
-  const transitPreview = getLiubiao196RetirePreview(transitState);
-  assert.equal(transitPreview.available, false);
-  assert.equal(transitPreview.disabledReason, 'campaign-reference');
-  const { restore, panel } = openIdentityPanel(transitState);
-  try {
-    assert.match(panel.textContent ?? '', new RegExp(transitPreview.disabledMessage!));
-    assert.equal((within(panel).getByRole('button', { name: '下野' }) as HTMLButtonElement).disabled, true);
-  } finally { restore(); }
-});
-
-// ===== 21.15 起兵/自立最小 UI（TC-21–TC-23，新增用例不用 exact）=====
-type UiPoliticalOptions = {
-  reputation?: number; favor?: number; mobilized?: number; tension?: boolean;
-  campaignTarget?: string; onlyOneCity?: boolean; doctrine?: 'wangdao' | 'badao' | 'wodao' | 'local';
-};
-function makeUiPoliticalState(role: 'ronin' | 'officer', options: UiPoliticalOptions = {}): Liubiao196State {
-  const initial = createLiubiao196State(196);
-  const playerId = initial.playerPersonId;
-  const cityId = 'xiangyang';
-  const lordId = 'cai-mao';
-  const tension = options.tension !== false;
-  const rulerAmbitions = initial.rulerAmbitions.some((item) => item.holderPersonId === lordId)
-    ? initial.rulerAmbitions
-    : [...initial.rulerAmbitions, {
-      holderPersonId: lordId, id: 'AMB-L-03' as const, title: '广积粮草', generatedIdentity: 'ruler' as const,
-      generatedDate: { ...initial.date }, chain: 1, targetRegion: null, targetValue: 100,
-      status: 'active' as const, completedDate: null
-    }];
-  let cities = initial.cities.map((city) => city.id === cityId
-    ? { ...city, mobilizedPopulationPercent: options.mobilized ?? 20 } : city);
-  if (options.onlyOneCity) cities = cities.map((city) => city.ownerFactionId === 'liu-biao' && city.id !== cityId
-    ? { ...city, ownerFactionId: 'huang-zu' } : city);
-  const factions = initial.factions.map((faction) => faction.id === 'liu-biao'
-    ? { ...faction, rulerPersonId: lordId, doctrine: options.doctrine ?? faction.doctrine } : faction);
-  const persons = initial.persons.map((person) => person.id === playerId ? {
-    ...person,
-    factionId: role === 'ronin' ? null : person.factionId,
-    office: role === 'ronin' ? 'none' as const : 'administrator' as const,
-    reputation: options.reputation ?? person.reputation
-  } : person);
-  const personRelations = options.favor === undefined ? initial.personRelations
-    : initial.personRelations.filter((relation) => !(relation.fromPersonId === lordId && relation.toPersonId === playerId))
-      .concat({ fromPersonId: lordId, toPersonId: playerId, favor: options.favor, trust: 70 });
-  const campaigns = options.campaignTarget ? [{
-    id: 'ui-political-campaign', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: options.campaignTarget,
-    commanderId: 'zhang-xiu', deputyId: null, infantry: 100, cavalry: 0, navy: 0, food: 100,
-    remainingDays: 3, trainingAtLaunch: 50
-  }] : initial.campaigns;
-  const xiangyang = initial.cities.find((item) => item.id === cityId)!;
-  const raw: Liubiao196State = {
-    ...initial,
-    rulerPersonId: playerId,
-    ambition: initial.ambition,
-    rulerAmbitions,
-    historicalEvent: tension
-      ? { ...initial.historicalEvent, status: 'active', checkedDate: { year: 196, month: 2, day: 1 }, endsDate: { year: 197, month: 2, day: 1 } }
-      : initial.historicalEvent,
-    cities, factions, persons, personRelations, campaigns,
-    // 顶层君主镜像为玩家时，刷新不会自动生成玩家个人视角报告；显式补一条当日 person-location 报告。
-    intelligenceReports: [{
-      observerFactionId: null, observerPersonId: playerId, cityId, observedDate: { ...initial.date },
-      source: 'person-location', ownerFactionName: '刘表', population: xiangyang.population,
-      land: xiangyang.land, fort: xiangyang.fort, fixedGarrison: xiangyang.fixedGarrison,
-      movableGarrison: xiangyang.movableGarrison.infantry + xiangyang.movableGarrison.cavalry + xiangyang.movableGarrison.navy
-    }]
-  };
-  // 借临时通知的 acknowledge 走统一包装刷新情报快照，使夹具经存档加载后仍满足深度相等断言。
-  const withNotice: Liubiao196State = {
-    ...raw, notifications: [...raw.notifications, { id: '__ui_political_refresh__', kind: 'event', title: '临时', pause: false }]
-  };
-  return applyLiubiao196Command(withNotice, { type: 'acknowledge-notification', notificationId: '__ui_political_refresh__' });
-}
-
-test('起兵/自立 UI TC-21：浪人见起兵、太守武将见自立，君主与 NPC 无按钮（无 exact）', () => {
-  const cases: readonly [Liubiao196State, '起兵' | '自立' | null][] = [
-    [makeUiPoliticalState('ronin', { reputation: 300 }), '起兵'],
-    [makeUiPoliticalState('officer', { reputation: 250 }), '自立'],
-    [createLiubiao196State(196), null]
-  ];
-  for (const [state, expected] of cases) {
-    const { restore, panel } = openIdentityPanel(state);
-    try {
-      assert.ok(panel.querySelectorAll('.city-officer-list li').length > 1);
-      const buttons = within(panel).queryAllByRole('button')
-        .filter((button) => button.textContent === '起兵' || button.textContent === '自立');
-      assert.equal(buttons.length, expected === null ? 0 : 1);
-      if (expected !== null) assert.equal(buttons[0]!.textContent, expected);
-      assert.equal([...panel.querySelectorAll('button')].some((button) => button.textContent === '身份转换'), false);
-    } finally { restore(); cleanup(); }
-  }
-});
-
-test('起兵/自立 UI TC-22：权威预览数值（300/50/600/300-600、250/2/500-1000）且可用态点击生效（无 exact）', () => {
-  const riseState = makeUiPoliticalState('ronin', { reputation: 300, favor: 80 });
-  const risePreview = getLiubiao196RiseInArmsPreview(riseState);
-  assert.equal(risePreview.available, true);
-  {
-    const { restore, panel } = openIdentityPanel(riseState);
-    try {
-      assert.match(panel.textContent ?? '', new RegExp(`名望 ${risePreview.reputation} / ${risePreview.reputationThreshold}`));
-      assert.match(panel.textContent ?? '', new RegExp(`治安 ${risePreview.publicOrder} / ${risePreview.publicOrderThreshold}`));
-      assert.match(panel.textContent ?? '', /新势力金 300\/粮 600/);
-      assert.match(panel.textContent ?? '', /可调 600/);
-      assert.match(panel.textContent ?? '', /原君主好感 80 → 30/);
-      assert.match(panel.textContent ?? '', new RegExp(`rebel-${riseState.playerPersonId}`));
-      const button = within(panel).getByRole('button', { name: '起兵' }) as HTMLButtonElement;
-      assert.equal(button.disabled, false);
-      fireEvent.click(button);
-      assert.match(screen.getByLabelText('战报栏').textContent ?? '', /起兵/);
-    } finally { restore(); }
-  }
-  cleanup();
-  const indState = makeUiPoliticalState('officer', { reputation: 250, doctrine: 'badao' });
-  const indPreview = getLiubiao196DeclareIndependencePreview(indState);
-  assert.equal(indPreview.available, true);
-  {
-    const { restore, panel } = openIdentityPanel(indState);
-    try {
-      assert.match(panel.textContent ?? '', new RegExp(`名望 ${indPreview.reputation} / ${indPreview.reputationThreshold}`));
-      assert.match(panel.textContent ?? '', new RegExp(`原势力城数 ${indPreview.cityCount} / ${indPreview.cityCountThreshold}`));
-      assert.match(panel.textContent ?? '', /方针沿用 badao/);
-      assert.match(panel.textContent ?? '', /新势力金 500\/粮 1000/);
-      assert.match(panel.textContent ?? '', /守军保留/);
-      const button = within(panel).getByRole('button', { name: '自立' }) as HTMLButtonElement;
-      assert.equal(button.disabled, false);
-      fireEvent.click(button);
-      assert.match(screen.getByLabelText('战报栏').textContent ?? '', /自立/);
-    } finally { restore(); }
-  }
-});
-
-test('起兵/自立 UI TC-23：名望/治安/在途/单城禁用原因来自权威预览且点击不 dispatch（无 exact）', () => {
-  const cases: readonly [Liubiao196State, 'rise-in-arms' | 'declare-independence', '起兵' | '自立'][] = [
-    [makeUiPoliticalState('ronin', { reputation: 299 }), 'rise-in-arms', '起兵'],
-    [makeUiPoliticalState('ronin', { reputation: 300, mobilized: 19.5 }), 'rise-in-arms', '起兵'],
-    [makeUiPoliticalState('ronin', { reputation: 300, campaignTarget: 'xiangyang' }), 'rise-in-arms', '起兵'],
-    [makeUiPoliticalState('officer', { reputation: 250, onlyOneCity: true }), 'declare-independence', '自立']
-  ];
-  for (const [state, , label] of cases) {
-    const preview = label === '起兵' ? getLiubiao196RiseInArmsPreview(state) : getLiubiao196DeclareIndependencePreview(state);
-    assert.equal(preview.available, false);
-    const { restore, panel } = openIdentityPanel(state);
-    try {
-      const button = within(panel).getByRole('button', { name: label }) as HTMLButtonElement;
-      assert.equal(button.disabled, true);
-      assert.ok(preview.disabledMessage);
-      assert.match(panel.textContent ?? '', new RegExp(preview.disabledMessage!));
-      const before = screen.getByLabelText('战报栏').textContent;
-      fireEvent.click(button);
-      assert.equal(screen.getByLabelText('战报栏').textContent, before);
-    } finally { restore(); cleanup(); }
-  }
-});
-
-// ===== 21.17 FR-5 / TC-13：家庭入口候选过滤被俘目标、浪人婚配可见且纳妾不可用（无 exact）=====
-function m21OpenFamilyPanel(state: Liubiao196State) {
-  const restore = installLiubiao196Save({ infantry: 1000, cavalry: 0, navy: 0 }, state);
-  cleanup();
-  render(<Liubiao196 />);
-  loadRecallState();
-  const map = within(screen.getByRole('region', { name: '天下九州战略地图' }));
-  fireEvent.click(map.getByRole('button', { name: '襄阳' }));
-  const menu = screen.queryByRole('dialog', { name: '襄阳城市菜单' });
-  if (menu) fireEvent.click(within(menu).getByRole('button', { name: '城市详情' }));
-  return { restore, panel: screen.getByRole('dialog', { name: '襄阳城市详情' }) };
-}
-
-function m21UiCaptiveFilterState(): Liubiao196State {
-  const base = createLiubiao196State(45);
-  const lady = base.persons.find((entry) => entry.id === 'cai-lady')!;
-  const captiveLady = { ...lady, captive: { byFactionId: 'cao-cao', cityId: lady.cityId, sinceDate: { ...base.date } } };
-  const eligibleLady = { ...lady, id: 'eligible-lady', name: '合格对象', spouseId: null, concubineIds: [], captive: null, politicalBlocId: null };
-  return {
-    ...base,
-    persons: [
-      ...base.persons.map((entry) => entry.id === 'liu-biao' ? { ...entry, spouseId: null }
-        : entry.id === 'cai-lady' ? captiveLady : entry),
-      eligibleLady
-    ],
-    personRelations: [
-      { fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 },
-      { fromPersonId: eligibleLady.id, toPersonId: 'liu-biao', favor: 60, trust: 50 }
-    ],
-    familyHistory: base.familyHistory.map((entry) => ({ ...entry, endedDate: { year: 195, month: 12, day: 31 } }))
-  };
-}
-
-function m21UiRoninFamilyState(withWife: boolean): Liubiao196State {
-  const base = makeUiPoliticalState('ronin');
-  const lady = {
-    ...base.persons.find((entry) => entry.id === 'cai-lady')!,
-    factionId: null, spouseId: withWife ? 'liu-biao' : null, captive: null
-  };
-  return {
-    ...base,
-    persons: base.persons.map((entry) => entry.id === 'cai-lady' ? lady
-      : entry.id === 'liu-biao' ? { ...entry, spouseId: withWife ? 'cai-lady' : null } : entry),
-    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 }],
-    familyHistory: base.familyHistory.map((entry) => ({ ...entry, endedDate: { ...base.date } }))
-  };
-}
-
-test('21.17 TC-13：婚配候选过滤被俘目标，浪人同城对象可见且浪人纳妾不可用（无 exact）', () => {
-  {
-    const { restore, panel } = m21OpenFamilyPanel(m21UiCaptiveFilterState());
-    try {
-      const combobox = within(panel).getByRole('combobox', { name: '正式婚配对象' });
-      assert.equal(within(combobox).queryByRole('option', { name: /蔡夫人/ }), null);
-      assert.ok(within(combobox).getByRole('option', { name: /合格对象/ }));
-      assert.ok(within(panel).getByRole('button', { name: '确认婚配' }));
-    } finally { restore(); }
-  }
-  cleanup();
-  {
-    const { restore, panel } = m21OpenFamilyPanel(m21UiRoninFamilyState(false));
-    try {
-      const combobox = within(panel).getByRole('combobox', { name: '正式婚配对象' });
-      assert.ok(within(combobox).getByRole('option', { name: /蔡夫人/ }));
-      assert.ok(within(panel).getByRole('button', { name: '确认婚配' }));
-    } finally { restore(); }
-  }
-  cleanup();
-  {
-    const { restore, panel } = m21OpenFamilyPanel(m21UiRoninFamilyState(true));
-    try {
-      assert.equal(within(panel).queryByRole('button', { name: '纳为妾室' }), null);
-      assert.equal(within(panel).queryByRole('combobox', { name: '纳妾对象' }), null);
-      assert.match(panel.textContent ?? '', /浪人不可纳妾/);
-    } finally { restore(); }
+    const panel = screen.getByRole('dialog', { name: '襄阳城市详情' });
+    const playerEntry = [...panel.querySelectorAll<HTMLLIElement>('.city-officer-list > li')]
+      .find((entry) => entry.textContent?.includes('刘表'));
+    assert.ok(playerEntry, 'the captured player-faction ruler remains visible as a world person');
+    assert.equal(within(playerEntry).queryByRole('button', { name: /缴纳赎金/ }), null);
+    assert.doesNotMatch(playerEntry.textContent ?? '', /缴纳赎金|个人赎金/);
+  } finally {
+    restore();
   }
   cleanup();
 });
@@ -3874,7 +3289,7 @@ test('R-TIME-005 C-08 resolving all blocking notices resumes original 3x speed',
   cleanup();
   const base = createLiubiao196State(196);
   const notice: Liubiao196Notification = {
-    id: 'rtime005-ui-blocking', kind: 'person-event', title: '需要确认的探针通知', pause: true, personId: base.playerPersonId
+    id: 'rtime005-ui-blocking', kind: 'diplomacy', title: '需要确认的探针通知', pause: true
   };
   const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
   try {
@@ -3930,7 +3345,7 @@ test('R-TIME-005 C-10 pause:false player notice stays in world feed without bloc
   cleanup();
   const base = createLiubiao196State(196);
   const notice: Liubiao196Notification = {
-    id: 'rtime005-ui-world', kind: 'person-event', title: '不阻断的世界动态探针', pause: false, personId: base.playerPersonId
+    id: 'rtime005-ui-world', kind: 'diplomacy', title: '不阻断的世界动态探针', pause: false
   };
   const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
   const timers = rtime005CaptureWorldTimers();
@@ -3954,7 +3369,7 @@ test('R-TIME-005 C-11 pause:true player notice blocks time until acknowledged', 
   cleanup();
   const base = createLiubiao196State(196);
   const notice: Liubiao196Notification = {
-    id: 'rtime005-ui-block', kind: 'person-event', title: '阻断时间探针', pause: true, personId: base.playerPersonId
+    id: 'rtime005-ui-block', kind: 'diplomacy', title: '阻断时间探针', pause: true
   };
   const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
   try {
@@ -4017,10 +3432,10 @@ test('R-TIME-005 C-15 world feed timers survive pause and new notices, expiry ke
   cleanup();
   const base = createLiubiao196State(196);
   const worldNotice: Liubiao196Notification = {
-    id: 'rtime005-ui-world-a', kind: 'person-event', title: '旧世界动态探针', pause: false, personId: base.playerPersonId
+    id: 'rtime005-ui-world-a', kind: 'diplomacy', title: '旧世界动态探针', pause: false
   };
   const blockingNotice: Liubiao196Notification = {
-    id: 'rtime005-ui-pending-b', kind: 'person-event', title: '待处理通知探针', pause: true, personId: base.playerPersonId
+    id: 'rtime005-ui-pending-b', kind: 'diplomacy', title: '待处理通知探针', pause: true
   };
   const probeLog = '战报日志探针：攻宛城战报不得被天下动态移除删除。';
   const slotState: Liubiao196State = {
@@ -4062,7 +3477,7 @@ test('R-TIME-005 C-15 world feed timers survive pause and new notices, expiry ke
     assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
     assert.equal(timers.count(), 2);
 
-    // 新动态到来：推进到 199-01-01 时 pause:false 历史事件通知只为自身新建计时器，不为旧动态重建。
+    // NPC 历史事件进入天下动态并计时，但不阻断推进。
     fireEvent.keyDown(window, { key: ' ' });
     fireEvent.keyUp(window, { key: ' ' });
     assert.ok(screen.getByText('进行中', { selector: '.run-state' }));
@@ -4070,17 +3485,20 @@ test('R-TIME-005 C-15 world feed timers survive pause and new notices, expiry ke
     assert.equal(before, 198 * 372 + 12 * 31 + 31);
     await rtime005Wait(800); // 1× 约 700ms，推进一天到 199-01-01
     assert.equal(rtime005GameDay(), 199 * 372 + 1 * 31 + 1);
+    const historicalNotice = screen.queryByRole('dialog', { name: '事件通知' });
+    if (historicalNotice) fireEvent.click(within(historicalNotice).getByRole('button', { name: '确认' }));
     const feed = world();
     assert.match(feed.textContent ?? '', /旧世界动态探针/);
     assert.match(feed.textContent ?? '', /张绣率部归附曹操/);
     assert.equal(timers.count(), 3);
 
-    // 两条世界动态统一到期后移除，战报日志条数不减少。
+    // 世界动态到期后移除，战报日志条数不减少。
     const logCount = () => Number((screen.getByLabelText('战报栏').textContent ?? '').match(/战报 \((\d+)\)/)?.[1]);
     const logsBeforeFlush = logCount();
     timers.flush();
     assert.doesNotMatch(feed.textContent ?? '', /旧世界动态探针/);
     assert.doesNotMatch(feed.textContent ?? '', /张绣率部归附曹操/);
+    assert.equal(timers.count(), 3); // capture helper reports cumulative creations; feed assertions prove expiry
     assert.equal(logCount(), logsBeforeFlush);
   } finally { timers.restore(); slots.restore(); }
 });
@@ -4089,7 +3507,7 @@ test('R-TIME-005 C-16 shortcuts are inert while inputs, selects, notices or dial
   cleanup();
   const base = createLiubiao196State(196);
   const notice: Liubiao196Notification = {
-    id: 'rtime005-ui-shortcut-block', kind: 'person-event', title: '快捷键阻断探针', pause: true, personId: base.playerPersonId
+    id: 'rtime005-ui-shortcut-block', kind: 'diplomacy', title: '快捷键阻断探针', pause: true
   };
   const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
   try {
@@ -4176,7 +3594,7 @@ test('R-TIME-005 C-17 notice and dialog blockers resume at 3x only after both ar
   cleanup();
   const base = createLiubiao196State(196);
   const notice: Liubiao196Notification = {
-    id: 'rtime005-ui-two-blockers', kind: 'person-event', title: '双阻断通知探针', pause: true, personId: base.playerPersonId
+    id: 'rtime005-ui-two-blockers', kind: 'diplomacy', title: '双阻断通知探针', pause: true
   };
   const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
   const opened = () => {

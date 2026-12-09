@@ -16,7 +16,6 @@ import {
   liubiao196TruceDurationDays,
   getLiubiao196ScoutedRoadsForObserver,
   getLiubiao196VisibleCityIds,
-  getLiubiao196AmbitionProgress,
   getLiubiao196CampaignFoodRequirement,
   getLiubiao196CityActionPersons,
   getLiubiao196AdviserRecommendations,
@@ -58,46 +57,36 @@ import {
   liubiao196RansomAmount,
   getLiubiao196DraftPreview,
   getLiubiao196ExecutePreview,
-  liubiao196PayRansomAmount,
-  getLiubiao196PayRansomPreview,
   getLiubiao196PersonIdentity,
   getLiubiao196PlayerFactionId,
-  getLiubiao196IsRelatedToPlayerFaction,
-  getLiubiao196ServeEligibility,
-  getLiubiao196RetireEligibility,
-  getLiubiao196ServePreview,
-  getLiubiao196RetirePreview,
-  getLiubiao196RiseEligibility,
-  getLiubiao196IndependenceEligibility,
-  getLiubiao196RiseInArmsPreview,
-  getLiubiao196DeclareIndependencePreview
+  getLiubiao196RansomPreview
 } from '../src/simulation/liubiao196';
 import type { Liubiao196City, Liubiao196Command, Liubiao196Date, Liubiao196DiplomacyAction, Liubiao196DiplomacyCooldown, Liubiao196Faction, Liubiao196Notification, Liubiao196Office, Liubiao196Person, Liubiao196PersonRelation, Liubiao196State, Liubiao196Truce, Liubiao196Troops } from '../src/simulation/liubiao196';
 import { randomEventCatalog, type RandomEventDefinition } from '../src/simulation/eventCatalog';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { diplomacyParams } from '../src/simulation/generated/diplomacyParams';
-import { identityActionParams } from '../src/simulation/generated/identityActionParams';
 import { parseDomesticDevelopmentParameters, renderDomesticDevelopmentModule } from '../scripts/generate-domestic-development-params';
 import { readFileSync } from 'node:fs';
 import { nextRandom, randomInt } from '../src/simulation/rng';
-import { createOccupiedJianglingState, createJianglingSelectionState } from './jiangling-fixture';
+import { createPlayerOccupiedWanchengState, createPlayerCampaignSelectionState } from './jiangling-fixture';
 
-test('Jiangling actual occupation refreshes intelligence and permits a lawful Xiangyang counterattack', () => {
-  const occupied = createOccupiedJianglingState();
-  const target = occupied.cities.find((city) => city.id === 'jiangling')!;
-  assert.equal(target.ownerFactionId, 'jingnan-gentry');
+test('fixed player Xiangyang campaign legally captures adjacent Wancheng and refreshes intelligence', () => {
+  const occupied = createPlayerOccupiedWanchengState();
+  const target = occupied.cities.find((city) => city.id === 'wancheng')!;
+  assert.equal(occupied.playerFactionId, 'liu-biao');
+  assert.equal(target.ownerFactionId, occupied.playerFactionId);
   assert.ok(occupied.notifications.some((notice) => notice.battleReport?.won));
   const intelligence = getLiubiao196IntelligenceForObserver(occupied, 'liu-biao').find((entry) => entry.cityId === target.id)!;
   assert.equal(intelligence.status, 'current');
-  assert.equal(intelligence.report?.ownerFactionName, '荆南豪强');
+  assert.equal(intelligence.report?.ownerFactionName, '刘表');
   assert.deepEqual(intelligence.report?.observedDate, occupied.date);
   assert.equal(intelligence.report?.movableGarrison, garrisonTotal(target));
-  assert.ok(liubiao196Roads.some(([from, to, days]) => from === 'xiangyang' && to === target.id && days === 2));
-  const state = createJianglingSelectionState();
+  assert.ok(liubiao196Roads.some(([from, to, days]) => from === 'xiangyang' && to === target.id && days === 3));
+  const state = createPlayerCampaignSelectionState();
   assert.equal(state.treaties.length, 0);
   assert.equal(getLiubiao196CityActionPersons(state, 'liu-biao', 'xiangyang').some((person) => person.id === 'cai-mao'), true);
   const food = getLiubiao196CampaignFoodRequirement(state, 'xiangyang', target.id, 600);
-  assert.equal(food, 1200);
+  assert.equal(food, 1800);
   assert.equal(state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, 1800);
   const command = {
     type: 'launch-campaign' as const, factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: target.id,
@@ -109,7 +98,7 @@ test('Jiangling actual occupation refreshes intelligence and permits a lawful Xi
   assert.equal(launched.campaigns[0]!.targetCityId, target.id);
   assert.equal(serializeLiubiao196State(state), before);
   for (const invalid of [
-    { ...command, targetCityId: 'xinye' }, // own
+    { ...command, targetCityId: 'jiangling' }, // own
     { ...command, targetCityId: 'changsha' }, // visible, no direct road
     { ...command, food: food - 1 },
     { ...command, commanderId: 'jingnan-commander' }
@@ -133,21 +122,77 @@ function maybeGarrisonTotal(city: Liubiao196City | undefined): number | undefine
   return city ? garrisonTotal(city) : undefined;
 }
 
+function legacySaveAtVersion(state: Liubiao196State, version: number): any {
+  const legacy: any = JSON.parse(serializeLiubiao196State(state));
+  legacy.version = version;
+  if (version < 7) delete legacy.treaties;
+  if (version < 8) delete legacy.historicalEvent;
+  if (version < 9) delete legacy.playerPersonId;
+  if (version < 10) delete legacy.rulerPersonId;
+  if (version < 11) delete legacy.personRelations;
+  if (version < 12) {
+    delete legacy.successionEvent;
+    delete legacy.politicalBlocs;
+    delete legacy.designatedHeirPersonId;
+  }
+  if (version < 13) { delete legacy.historicalEvents; delete legacy.randomEventHistory; }
+  if (version < 15) delete legacy.transfers;
+  if (version < 16) delete legacy.personTransfers;
+  if (version < 17) {
+    delete legacy.scenarioId; delete legacy.familyHistory; delete legacy.personActionCooldowns;
+    delete legacy.personMemories; delete legacy.rulerAmbitions; delete legacy.ambitionHistory;
+  }
+  if (version < 19) delete legacy.intelligenceReports;
+  if (version < 20) {
+    for (const city of legacy.cities) {
+      const troops = city.movableGarrison;
+      city.movableGarrison = troops.infantry + troops.cavalry + troops.navy;
+    }
+  }
+  if (version < 21) {
+    for (const city of legacy.cities) { delete city.training; delete city.civicWorks; }
+    for (const campaign of legacy.campaigns) delete campaign.trainingAtLaunch;
+  }
+  if (version < 22) {
+    for (const city of legacy.cities) { delete city.agriculture; delete city.cityWorks; }
+  }
+  if (version < 23) for (const person of legacy.persons) delete person.captive;
+  if (version < 24) delete legacy.scoutedRoads;
+  if (version < 25) for (const city of legacy.cities) delete city.developmentFocus;
+  if (version < 26) delete legacy.truces;
+  if (version < 27) delete legacy.diplomacyCooldowns;
+  if (version < 28) for (const city of legacy.cities) delete city.welfare;
+  if (version < 30) { delete legacy.playerFactionId; delete legacy.gameOutcome; }
+  return legacy;
+}
+
+function legacySaveFromCurrent(version: number, stripCaptive: boolean): any {
+  const raw: any = JSON.parse(serializeLiubiao196State(createLiubiao196State(196)));
+  raw.version = version;
+  if (stripCaptive) for (const person of raw.persons) delete person.captive;
+  return raw;
+}
+
+function resolvePlayerNotifications(initial: Liubiao196State) {
+  let state = initial;
+  while (true) {
+    const notice = state.notifications.find((item) => isLiubiao196PlayerNotification(state, item));
+    if (!notice) break;
+    if (notice.kind === 'succession-choice' && notice.candidatePersonIds?.[0]) {
+      state = applyLiubiao196Command(state, { type: 'choose-successor', personId: notice.candidatePersonIds[0] });
+    } else if (notice.eventChoices?.[0]) {
+      state = applyLiubiao196Command(state, { type: 'resolve-random-event', notificationId: notice.id, choiceId: notice.eventChoices[0].id });
+    } else {
+      state = applyLiubiao196Command(state, { type: 'acknowledge-notification', notificationId: notice.id });
+    }
+  }
+  return state;
+}
+
 function advanceDaysResolvingPlayerNotices(initial: Liubiao196State, dayCount: number) {
   let state = initial;
   for (let day = 0; day < dayCount; day += 1) {
-    state = applyLiubiao196Command(state, { type: 'advance-day' });
-    while (true) {
-      const notice = state.notifications.find((item) => isLiubiao196PlayerNotification(state, item));
-      if (!notice) break;
-      if (notice.kind === 'succession-choice' && notice.candidatePersonIds?.[0]) {
-        state = applyLiubiao196Command(state, { type: 'choose-successor', personId: notice.candidatePersonIds[0] });
-      } else if (notice.eventChoices?.[0]) {
-        state = applyLiubiao196Command(state, { type: 'resolve-random-event', notificationId: notice.id, choiceId: notice.eventChoices[0].id });
-      } else {
-        state = applyLiubiao196Command(state, { type: 'acknowledge-notification', notificationId: notice.id });
-      }
-    }
+    state = resolvePlayerNotifications(applyLiubiao196Command(state, { type: 'advance-day' }));
   }
   return state;
 }
@@ -301,7 +346,7 @@ test('version 18 saves migrate with current observations and reject invalid inte
   delete legacy.intelligenceReports;
   const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
 
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.ok(migrated.intelligenceReports.some((report) => report.observerFactionId === 'liu-biao' && report.cityId === 'xiangyang'));
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(migrated)), migrated);
 
@@ -840,10 +885,6 @@ test('daily advancement is deterministic and monthly growth and taxation occur a
   assert.equal(advancedFullyMobilized.cities.find((city) => city.id === 'xiangyang')?.population, 12009);
   assert.equal(getLiubiao196CityPublicOrder(fullyMobilized.cities.find((city) => city.id === 'xiangyang')!), 60);
   assert.equal(getLiubiao196CityMonthlyPopulationGrowthRate(fullyMobilized.cities.find((city) => city.id === 'xiangyang')!), 0.09);
-  const preRelationVersion = JSON.parse(serializeLiubiao196State(state));
-  preRelationVersion.version = 10;
-  delete preRelationVersion.personRelations;
-  assert.deepEqual(deserializeLiubiao196State(JSON.stringify(preRelationVersion)), state);
 });
 
 test('Jingzhou tension triggers deterministically on February 1 and applies its regional effects', () => {
@@ -1144,7 +1185,7 @@ test('version 11 saves migrate characters, bloc membership, and heir politics wi
   for (const person of oldSave.persons) delete person.politicalBlocId;
 
   const migrated = deserializeLiubiao196State(JSON.stringify(oldSave));
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.ok(migrated.factions.some((faction) => faction.id === 'sun-quan'));
   assert.equal(migrated.historicalEvents.every((event) => event.status === 'unseen'), true);
   assert.deepEqual(migrated.randomEventHistory, []);
@@ -1161,6 +1202,9 @@ test('version 11 saves migrate characters, bloc membership, and heir politics wi
   assert.ok(migrated.persons.some((person) => person.id === 'liu-qi' && person.politicalBlocId === 'liu-qi-aligned'));
 
   const inheritedOldSave = JSON.parse(JSON.stringify(oldSave));
+  const historicalHeir = JSON.parse(serializeLiubiao196State(createLiubiao196State(45)))
+    .persons.find((person: { id: string }) => person.id === 'liu-cong');
+  inheritedOldSave.persons.push(historicalHeir);
   inheritedOldSave.date = { year: 208, month: 1, day: 2 };
   inheritedOldSave.rulerPersonId = 'liu-cong';
   inheritedOldSave.playerPersonId = 'liu-cong';
@@ -1197,7 +1241,7 @@ test('version 13 saves gain the expanded nine-province world without losing Jing
   oldSave.persons = oldSave.persons.filter((person: { id: string }) => !expansionPersonIds.includes(person.id));
 
   const migrated = deserializeLiubiao196State(JSON.stringify(oldSave));
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.equal(migrated.cities.length, 32);
   assert.equal(migrated.cities.find((city) => city.id === 'xiangyang')?.ownerFactionId, 'liu-biao');
   const expandedCity = migrated.cities.find((city) => city.id === 'ye');
@@ -1272,17 +1316,18 @@ test('NPC prioritizes exposed cities when shared recruitment funds are limited',
   assert.equal(advanced.factions.find((faction) => faction.id === 'jingnan-gentry')?.resources.food, 0);
 });
 
-test('NPC launches and deterministically resolves an adjacent campaign despite health changes', () => {
+test('C-83 NPC campaign resolves before defeat and remains deterministic', () => {
   const initial = createLiubiao196State(19);
-  const advanced = advanceDaysResolvingPlayerNotices(initial, 155);
-  const repeated = advanceDaysResolvingPlayerNotices(createLiubiao196State(19), 155);
+  const advanced = advanceDaysResolvingPlayerNotices(initial, 40);
+  const repeated = advanceDaysResolvingPlayerNotices(createLiubiao196State(19), 40);
 
   assert.deepEqual(advanced, repeated);
-  assert.equal(advanced.campaigns.length, 0);
-  const report = advanced.notifications.find((notification) => notification.kind === 'battle-complete')?.battleReport;
-  assert.ok(report);
-  assert.ok(advanced.factions.some((faction) => faction.id === report.attackerFactionId));
-  assert.equal(typeof report?.won, 'boolean');
+  const reports = advanced.notifications.filter((notification) => notification.kind === 'battle-complete')
+    .map((notification) => notification.battleReport).filter((report) => report !== null && report !== undefined);
+  assert.ok(reports.some((report) => report.attackerFactionId !== advanced.playerFactionId
+    && report.defenderFactionId !== advanced.playerFactionId),
+  'at least one NPC-vs-NPC campaign actually resolves');
+  assert.equal(advanced.gameOutcome, null);
 });
 
 test('foreign battle reports stay non-blocking while player attacks and defenses remain relevant after ownership changes', () => {
@@ -1341,19 +1386,19 @@ test('R-TIME-005 C-01 independent blocking predicate requires pause and player r
   const npcNotice: Liubiao196Notification = {
     id: 'rtime005-npc-probe', kind: 'person-event', title: 'NPC 探针', pause: true, personId: 'cao-cao'
   };
-  // 既有语义只回答“与玩家相关”，与 pause 无关，必须保持不变。
-  assert.equal(isLiubiao196PlayerNotification(state, playerNotice), true);
-  assert.equal(isLiubiao196PlayerNotification(state, { ...playerNotice, pause: false }), true);
+  // 个人身份通知不再属于玩家势力通知；pause 标记不能使其重新出现或阻断时间。
+  assert.equal(isLiubiao196PlayerNotification(state, playerNotice), false);
+  assert.equal(isLiubiao196PlayerNotification(state, { ...playerNotice, pause: false }), false);
   assert.equal(isLiubiao196PlayerNotification(state, npcNotice), false);
-  // 新判据是 pause 与玩家相关性的合取。
+  // 个人通知无论 pause 标记如何都不阻断推进；其他相关通知仍须两者兼具。
   assert.equal(isLiubiao196BlockingNotification(state, playerNotice), false);
-  assert.equal(isLiubiao196BlockingNotification(state, { ...playerNotice, pause: true }), true);
+  assert.equal(isLiubiao196BlockingNotification(state, { ...playerNotice, pause: true }), false);
   assert.equal(isLiubiao196BlockingNotification(state, npcNotice), false);
-  // 模拟门禁按新判据：pause:false 玩家通知放行，pause:true 玩家通知阻断。
+  // 旧个人通知无论 pause 标记如何都不阻断模拟。
   assert.deepEqual(applyLiubiao196Command({ ...state, notifications: [playerNotice] }, { type: 'advance-day' }).date,
     { year: 196, month: 1, day: 2 });
   assert.deepEqual(applyLiubiao196Command({ ...state, notifications: [{ ...playerNotice, pause: true }] }, { type: 'advance-day' }).date,
-    state.date);
+    { year: 196, month: 1, day: 2 });
 });
 
 test('R-TIME-005 C-02 pause:false player notice lets advance-day finish one full day', () => {
@@ -1400,7 +1445,7 @@ test('R-TIME-005 C-03 pause:false player notice does not suppress monthly random
 test('R-TIME-005 C-04 pause:true player notice blocks advance-day and keeps notice pending', () => {
   const base = createLiubiao196State(196);
   const notice: Liubiao196Notification = {
-    id: 'rtime005-blocking-month', kind: 'person-event', title: '阻断通知', pause: true, personId: base.playerPersonId
+    id: 'rtime005-blocking-month', kind: 'diplomacy', title: '阻断通知', pause: true
   };
   // 月末夹具：若月初抽取门禁误放行，rngState / randomEventHistory / log 都会变化。
   const state: Liubiao196State = { ...base, date: { year: 196, month: 1, day: 31 }, notifications: [notice] };
@@ -1499,274 +1544,43 @@ test('appointing a governor does not move the person and replaces the same-city 
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(replaced)), replaced);
 });
 
-test('C-21/C-22/C-23/C-24 visit uses shared eligibility, directional relations, generated parameters, and no resource or time cost', () => {
-  const base = createLiubiao196State(21420);
-  const selfTargetSnapshot = serializeLiubiao196State(base);
-  assert.throws(() => applyLiubiao196Command(base, {
-    type: 'visit-person', targetPersonId: base.playerPersonId
-  }));
-  assert.equal(serializeLiubiao196State(base), selfTargetSnapshot, 'self-target rejection is atomic');
-  const roles: readonly Liubiao196State[] = [
-    base,
-    { ...base, playerPersonId: 'cai-mao' },
-    { ...base, playerPersonId: 'jia-xu', persons: base.persons.map((person) => person.id === 'jia-xu'
-      ? { ...person, cityId: 'xiangyang', factionId: null, office: 'none' as const } : person) }
-  ];
-  for (const roleState of roles) {
-    const actor = roleState.persons.find((person) => person.id === roleState.playerPersonId)!;
-    const targetId = actor.id === 'cai-mao' ? 'liu-biao' : 'cai-mao';
-    const target = roleState.persons.find((person) => person.id === targetId)!;
-    const relations = roleState.personRelations.filter((relation) =>
-      relation.fromPersonId !== target.id || relation.toPersonId !== actor.id);
-    const before = { ...roleState, personRelations: relations };
-    const after = applyLiubiao196Command(before, { type: 'visit-person', targetPersonId: targetId });
-    const expectedFavor = identityActionParams.visit.relationInitial + identityActionParams.visit.favorBase
-      + Math.floor(actor.charisma / identityActionParams.visit.charismaDivisor);
-    assert.deepEqual(getLiubiaoPersonRelation(after, target.id, actor.id), {
-      favor: expectedFavor, trust: identityActionParams.visit.relationInitial + identityActionParams.visit.trustDelta
-    });
-    assert.deepEqual(after.date, before.date);
-    assert.deepEqual(after.factions, before.factions);
-    assert.equal(after.rngState, before.rngState);
-    assert.equal(after.personActionCooldowns.at(-1)?.action, 'visit');
-    const memory = after.personMemories.find((item) => item.observerPersonId === actor.id
-      && item.actorPersonId === actor.id && item.targetPersonId === target.id && item.eventType === 'visit');
-    assert.ok(memory);
-    assert.deepEqual({ cityId: memory!.cityId, date: memory!.date, source: memory!.source, importance: memory!.importance },
-      { cityId: actor.cityId, date: before.date, source: 'witnessed', importance: 1 });
-    if (actor.id === base.playerPersonId) assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
-  }
-  const recruitReadyBase: Liubiao196State = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'jia-xu' ? { ...person, cityId: 'xiangyang' } : person)
-  };
-  const actions: readonly Readonly<{ action: 'visit' | 'recruit' | 'gift'; targetPersonId: string; type: Liubiao196Command['type'] }>[] = [
-    { action: 'visit', targetPersonId: 'cai-mao', type: 'visit-person' },
-    { action: 'recruit', targetPersonId: 'jia-xu', type: 'recruit-person' },
-    { action: 'gift', targetPersonId: 'cai-mao', type: 'gift-person' }
-  ];
-  for (const action of actions) {
-    for (const disabled of [
-      { ...recruitReadyBase, persons: recruitReadyBase.persons.map((person) =>
-        person.id === 'liu-biao' ? { ...person, status: 'deceased' as const } : person) },
-      { ...recruitReadyBase, persons: recruitReadyBase.persons.map((person) =>
-        person.id === 'liu-biao' ? { ...person, health: 'severe' as const } : person) },
-      { ...recruitReadyBase, personTransfers: [...recruitReadyBase.personTransfers, {
-        id: `actor-transit-${action.action}`, factionId: 'liu-biao', personId: 'liu-biao',
-        fromCityId: 'xiangyang', targetCityId: 'jiangling', route: ['xiangyang', 'jiangling'], remainingDays: 2
-      }] }
-    ]) {
-      const snapshot = serializeLiubiao196State(disabled);
-      assert.throws(() => applyLiubiao196Command(disabled, {
-        type: action.type, targetPersonId: action.targetPersonId
-      } as Liubiao196Command));
-      assert.equal(serializeLiubiao196State(disabled), snapshot);
-    }
-  }
-  const capped = {
-    ...base,
-    personRelations: [...base.personRelations.filter((relation) =>
-      relation.fromPersonId !== 'cai-mao' || relation.toPersonId !== 'liu-biao'),
-    { fromPersonId: 'cai-mao', toPersonId: 'liu-biao', favor: identityActionParams.visit.relationCap, trust: identityActionParams.visit.relationCap }]
-  };
-  const cappedResult = applyLiubiao196Command(capped, { type: 'visit-person', targetPersonId: 'cai-mao' });
-  assert.deepEqual(getLiubiaoPersonRelation(cappedResult, 'cai-mao', 'liu-biao'), {
-    favor: identityActionParams.visit.relationCap, trust: identityActionParams.visit.relationCap
-  });
-});
-
-test('C-25/C-26 visit cooldown is exclusive at the generated date boundary and rejection is deeply atomic', () => {
-  const base = createLiubiao196State(21421);
-  const visited = applyLiubiao196Command(base, { type: 'visit-person', targetPersonId: 'cai-mao' });
-  const cooldown = identityActionParams.visit.cooldownDays;
-  const beforeDeadline: Liubiao196State = { ...visited, date: { year: 196, month: 1, day: 1 + cooldown - 1 } };
-  const snapshot = serializeLiubiao196State(beforeDeadline);
-  assert.throws(() => applyLiubiao196Command(beforeDeadline, { type: 'visit-person', targetPersonId: 'cai-mao' }), /冷却/);
-  assert.equal(serializeLiubiao196State(beforeDeadline), snapshot);
-  const deadline: Liubiao196State = { ...visited, date: { year: 196, month: 1, day: 1 + cooldown } };
-  assert.doesNotThrow(() => applyLiubiao196Command(deadline, { type: 'visit-person', targetPersonId: 'cai-mao' }));
-  for (const invalid of [
-    { ...base, persons: base.persons.map((person) => person.id === 'cai-mao' ? { ...person, status: 'deceased' as const } : person) },
-    { ...base, persons: base.persons.map((person) => person.id === 'cai-mao' ? { ...person, cityId: 'jiangling' } : person) },
-    { ...base, persons: base.persons.map((person) => person.id === 'liu-biao' ? { ...person, health: 'severe' as const } : person) }
-  ]) {
-    const unchanged = serializeLiubiao196State(invalid);
-    assert.throws(() => applyLiubiao196Command(invalid, { type: 'visit-person', targetPersonId: 'cai-mao' }));
-    assert.equal(serializeLiubiao196State(invalid), unchanged);
-  }
-});
-
-test('C-27/C-28/C-29/C-30/C-31/C-32/C-33 recruit distinguishes rejection, success, and zero-favor failure with independent cooldown', () => {
-  const base = createLiubiao196State(21422);
-  const setup = (favor: number, actorReputation = 100): Liubiao196State => ({
+test('C-68 removed personal actions reject every command family atomically without state mutation', () => {
+  const base = createLiubiao196State(21668);
+  const legacyState: Liubiao196State = {
     ...base,
     persons: base.persons.map((person) => person.id === 'jia-xu'
-      ? { ...person, cityId: 'xiangyang', reputation: 300, office: 'none' as const }
-      : person.id === 'liu-biao' ? { ...person, reputation: actorReputation } : person),
-    personRelations: [...base.personRelations.filter((relation) =>
-      relation.fromPersonId !== 'jia-xu' || relation.toPersonId !== 'liu-biao'),
-    { fromPersonId: 'jia-xu', toPersonId: 'liu-biao', favor, trust: 37 }]
-  });
-  const acceptedInput: Liubiao196State = {
-    ...setup(identityActionParams.recruit.favorThreshold),
-    treaties: [...base.treaties, {
-      id: 'foreign-treaty-preserved', fromFactionId: 'zhang-xiu', toFactionId: 'cao-cao',
-      kind: 'alliance', formedDate: { ...base.date }
-    }],
-    campaigns: [...base.campaigns, {
-      id: 'foreign-campaign-preserved', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: 'xinye',
-      commanderId: 'zhang-xiu', deputyId: null, infantry: 100, cavalry: 20, navy: 0, food: 50,
-      remainingDays: 2, trainingAtLaunch: 50
-    }],
-    transfers: [...base.transfers, {
-      id: 'foreign-transfer-preserved', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: 'xinye',
-      route: ['wancheng', 'xiangyang', 'xinye'], infantry: 20, cavalry: 0, navy: 0, food: 10, remainingDays: 2
-    }],
-    personTransfers: [...base.personTransfers, {
-      id: 'foreign-person-transfer-preserved', factionId: 'zhang-xiu', personId: 'hu-che-er',
-      fromCityId: 'wancheng', targetCityId: 'xinye', route: ['wancheng', 'xiangyang', 'xinye'], remainingDays: 2
-    }]
+      ? { ...person, cityId: 'xiangyang' }
+      : person.id === 'liu-biao' ? { ...person, nextMemorySequence: 4 } : person),
+    personActionCooldowns: [
+      { actorPersonId: 'liu-biao', targetPersonId: 'cai-mao', action: 'visit', lastUsedDate: { ...base.date } },
+      { actorPersonId: 'liu-biao', targetPersonId: 'jia-xu', action: 'recruit', lastUsedDate: { ...base.date } },
+      { actorPersonId: 'liu-biao', targetPersonId: 'cai-mao', action: 'gift', lastUsedDate: { ...base.date } }
+    ],
+    personMemories: [
+      { id: 'memory-liu-biao-1', observerPersonId: 'liu-biao', sequence: 1, actorPersonId: 'liu-biao',
+        targetPersonId: 'cai-mao', cityId: 'xiangyang', eventType: 'visit', date: { ...base.date }, source: 'witnessed', importance: 1 },
+      { id: 'memory-liu-biao-2', observerPersonId: 'liu-biao', sequence: 2, actorPersonId: 'liu-biao',
+        targetPersonId: 'jia-xu', cityId: 'xiangyang', eventType: 'recruitment', date: { ...base.date }, source: 'witnessed', importance: 1 },
+      { id: 'memory-liu-biao-3', observerPersonId: 'liu-biao', sequence: 3, actorPersonId: 'liu-biao',
+        targetPersonId: 'cai-mao', cityId: 'xiangyang', eventType: 'gift', date: { ...base.date }, source: 'witnessed', importance: 1 }
+    ]
   };
-  const accepted = applyLiubiao196Command(acceptedInput, { type: 'recruit-person', targetPersonId: 'jia-xu' });
-  const recruited = accepted.persons.find((person) => person.id === 'jia-xu')!;
-  assert.equal(recruited.factionId, 'liu-biao');
-  assert.equal(recruited.loyalty, identityActionParams.recruit.successLoyalty);
-  assert.equal(recruited.office, 'none');
-  assert.equal(recruited.cityId, 'xiangyang');
-  assert.equal(accepted.persons.find((person) => person.id === 'liu-biao')?.reputation,
-    acceptedInput.persons.find((person) => person.id === 'liu-biao')!.reputation + identityActionParams.recruit.successReputationDelta);
-  assert.deepEqual(accepted.factions, acceptedInput.factions);
-  assert.deepEqual(accepted.cities, acceptedInput.cities);
-  assert.deepEqual(accepted.proposals, acceptedInput.proposals);
-  assert.deepEqual(accepted.treaties, acceptedInput.treaties);
-  assert.deepEqual(accepted.campaigns, acceptedInput.campaigns);
-  assert.deepEqual(accepted.transfers, acceptedInput.transfers);
-  assert.deepEqual(accepted.personTransfers, acceptedInput.personTransfers);
-  assert.deepEqual(accepted.date, acceptedInput.date);
-  assert.equal(accepted.rngState, acceptedInput.rngState);
-  assert.equal(accepted.personActionCooldowns.at(-1)?.action, 'recruit');
-  const acceptedMemory = accepted.personMemories.find((item) => item.observerPersonId === 'liu-biao'
-    && item.actorPersonId === 'liu-biao' && item.targetPersonId === 'jia-xu' && item.eventType === 'recruitment');
-  assert.ok(acceptedMemory);
-
-  const failedInput = setup(0);
-  const failed = applyLiubiao196Command(failedInput, { type: 'recruit-person', targetPersonId: 'jia-xu' });
-  assert.equal(getLiubiaoPersonRelation(failed, 'jia-xu', 'liu-biao').favor, 0,
-    'legal execution at zero favor remains a failure result without lowering below zero');
-  assert.equal(getLiubiaoPersonRelation(failed, 'jia-xu', 'liu-biao').trust, 37);
-  assert.equal(failed.persons.find((person) => person.id === 'jia-xu')?.factionId, 'zhang-xiu');
-  assert.equal(failed.persons.find((person) => person.id === 'liu-biao')?.reputation,
-    failedInput.persons.find((person) => person.id === 'liu-biao')!.reputation);
-  assert.deepEqual(failed.personActionCooldowns, [...failedInput.personActionCooldowns, {
-    actorPersonId: 'liu-biao', targetPersonId: 'jia-xu', action: 'recruit', lastUsedDate: { ...failedInput.date }
-  }]);
-  assert.ok(failed.personMemories.some((item) => item.observerPersonId === 'liu-biao'
-    && item.actorPersonId === 'liu-biao' && item.targetPersonId === 'jia-xu' && item.eventType === 'recruitment'));
-  assert.equal(failed.rngState, failedInput.rngState);
-  const withoutPermittedFailureEffects = (state: Liubiao196State): Liubiao196State => ({
-    ...state,
-    persons: state.persons.map((person) => ({
-      ...person,
-      nextMemorySequence: failedInput.persons.find((before) => before.id === person.id)!.nextMemorySequence
-    })),
-    personRelations: state.personRelations.map((relation) =>
-      relation.fromPersonId === 'jia-xu' && relation.toPersonId === 'liu-biao'
-        ? { ...relation, favor: failedInput.personRelations.find((before) =>
-          before.fromPersonId === relation.fromPersonId && before.toPersonId === relation.toPersonId)!.favor }
-        : relation),
-    personActionCooldowns: failedInput.personActionCooldowns,
-    personMemories: failedInput.personMemories,
-    log: failedInput.log
-  });
-  assert.deepEqual(withoutPermittedFailureEffects(failed), failedInput,
-    'a legal failed recruitment changes no state outside favor, cooldown, memory/sequence, and log');
-  const reputationSuccessInput = setup(0, identityActionParams.recruit.reputationMargin + 300);
-  const reputationSuccess = applyLiubiao196Command(reputationSuccessInput, { type: 'recruit-person', targetPersonId: 'jia-xu' });
-  assert.equal(reputationSuccess.persons.find((person) => person.id === 'jia-xu')?.factionId, 'liu-biao',
-    'the reputation margin independently satisfies the alternative success condition');
-  const inTransit: Liubiao196State = {
-    ...failedInput,
-    personTransfers: [...failedInput.personTransfers, {
-      id: 'recruit-target-transit', factionId: 'zhang-xiu', personId: 'jia-xu',
-      fromCityId: 'wancheng', targetCityId: 'xiangyang', route: ['wancheng', 'xiangyang'], remainingDays: 1
-    }]
-  };
-  const inTransitSnapshot = serializeLiubiao196State(inTransit);
-  assert.throws(() => applyLiubiao196Command(inTransit, { type: 'recruit-person', targetPersonId: 'jia-xu' }), /在途/);
-  assert.equal(serializeLiubiao196State(inTransit), inTransitSnapshot);
-  const cooldownFail = {
-    ...failedInput, date: { year: 196, month: 1, day: 2 },
-    personActionCooldowns: accepted.personActionCooldowns
-  };
-  const cooldownSnapshot = serializeLiubiao196State(cooldownFail);
-  assert.throws(() => applyLiubiao196Command(cooldownFail, { type: 'recruit-person', targetPersonId: 'jia-xu' }), /冷却/);
-  assert.equal(serializeLiubiao196State(cooldownFail), cooldownSnapshot);
-  const recruitReady = { ...failedInput, date: { year: 196, month: 2, day: 1 }, personActionCooldowns: accepted.personActionCooldowns };
-  assert.doesNotThrow(() => applyLiubiao196Command(recruitReady, { type: 'recruit-person', targetPersonId: 'jia-xu' }));
-
-  const invalidActor = { ...failedInput, playerPersonId: 'cai-mao' };
-  const invalidSnapshot = serializeLiubiao196State(invalidActor);
-  assert.throws(() => applyLiubiao196Command(invalidActor, { type: 'recruit-person', targetPersonId: 'jia-xu' }), /君主或目标城市太守/);
-  assert.equal(serializeLiubiao196State(invalidActor), invalidSnapshot);
-  const lordTarget: Liubiao196State = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'zhang-xiu' ? { ...person, cityId: 'xiangyang' } : person)
-  };
-  const lordSnapshot = serializeLiubiao196State(lordTarget);
-  assert.throws(() => applyLiubiao196Command(lordTarget, { type: 'recruit-person', targetPersonId: 'zhang-xiu' }), /君主/);
-  assert.equal(serializeLiubiao196State(lordTarget), lordSnapshot);
-  const cleanAccepted = applyLiubiao196Command(setup(identityActionParams.recruit.favorThreshold), {
-    type: 'recruit-person', targetPersonId: 'jia-xu'
-  });
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(cleanAccepted)), cleanAccepted);
-});
-
-test('C-34/C-35/C-36/C-37/C-38/C-39 gift charges shared gold, changes only directed favor, and rejects atomically', () => {
-  const base = createLiubiao196State(21423);
-  const relation = base.personRelations.find((item) => item.fromPersonId === 'cai-mao' && item.toPersonId === 'liu-biao')!;
-  const prepared: Liubiao196State = {
-    ...base,
-    personRelations: relation
-      ? base.personRelations.map((item) => item === relation ? { ...item, favor: 98, trust: 41 } : item)
-      : [...base.personRelations, { fromPersonId: 'cai-mao', toPersonId: 'liu-biao', favor: 98, trust: 41 }]
-  };
-  const goldBefore = prepared.factions.find((item) => item.id === 'liu-biao')!.resources.gold;
-  const gifted = applyLiubiao196Command(prepared, { type: 'gift-person', targetPersonId: 'cai-mao' });
-  assert.equal(gifted.factions.find((item) => item.id === 'liu-biao')!.resources.gold,
-    goldBefore - identityActionParams.gift.costGold);
-  assert.equal(getLiubiaoPersonRelation(gifted, 'cai-mao', 'liu-biao').favor, identityActionParams.gift.relationCap);
-  assert.equal(getLiubiaoPersonRelation(gifted, 'cai-mao', 'liu-biao').trust, 41);
-  assert.equal(gifted.persons.find((person) => person.id === 'cai-mao')?.loyalty,
-    prepared.persons.find((person) => person.id === 'cai-mao')?.loyalty);
-  assert.equal(gifted.persons.find((person) => person.id === 'cai-mao')?.factionId,
-    prepared.persons.find((person) => person.id === 'cai-mao')?.factionId);
-  assert.equal(gifted.persons.find((person) => person.id === 'cai-mao')?.cityId,
-    prepared.persons.find((person) => person.id === 'cai-mao')?.cityId);
-  assert.deepEqual(gifted.cities, prepared.cities);
-  assert.deepEqual(gifted.date, prepared.date);
-  assert.equal(gifted.rngState, prepared.rngState);
-  assert.equal(gifted.personActionCooldowns.at(-1)?.action, 'gift');
-  const memory = gifted.personMemories.find((item) => item.observerPersonId === 'liu-biao'
-    && item.actorPersonId === 'liu-biao' && item.targetPersonId === 'cai-mao' && item.eventType === 'gift');
-  assert.ok(memory);
-
-  const poor: Liubiao196State = { ...base, factions: base.factions.map((faction) =>
-    faction.id === 'liu-biao' ? { ...faction, resources: { ...faction.resources, gold: identityActionParams.gift.costGold - 1 } } : faction) };
-  const poorSnapshot = serializeLiubiao196State(poor);
-  assert.throws(() => applyLiubiao196Command(poor, { type: 'gift-person', targetPersonId: 'cai-mao' }), /库存不足/);
-  assert.equal(serializeLiubiao196State(poor), poorSnapshot);
-  const cooldownSnapshot = serializeLiubiao196State({ ...gifted, date: { year: 196, month: 1, day: 2 } });
-  const cooling = { ...gifted, date: { year: 196, month: 1, day: 2 } };
-  assert.throws(() => applyLiubiao196Command(cooling, { type: 'gift-person', targetPersonId: 'cai-mao' }), /冷却/);
-  assert.equal(serializeLiubiao196State(cooling), cooldownSnapshot);
-  const giftReady: Liubiao196State = { ...gifted, date: { year: 196, month: 2, day: 1 } };
-  assert.doesNotThrow(() => applyLiubiao196Command(giftReady, { type: 'gift-person', targetPersonId: 'cai-mao' }));
-  const ronin: Liubiao196State = { ...base, persons: base.persons.map((person) => person.id === 'liu-biao'
-    ? { ...person, factionId: null, office: 'none' as const } : person) };
-  const roninSnapshot = serializeLiubiao196State(ronin);
-  assert.throws(() => applyLiubiao196Command(ronin, { type: 'gift-person', targetPersonId: 'cai-mao' }), /浪人/);
-  assert.equal(serializeLiubiao196State(ronin), roninSnapshot);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(gifted)), gifted);
+  const commands: readonly Liubiao196Command[] = [
+    { type: 'visit-person', targetPersonId: 'cai-mao' },
+    { type: 'recruit-person', targetPersonId: 'jia-xu' },
+    { type: 'gift-person', targetPersonId: 'cai-mao' },
+    { type: 'serve-faction' },
+    { type: 'retire-from-faction' },
+    { type: 'rise-in-arms' },
+    { type: 'declare-independence' },
+    { type: 'pay-ransom' }
+  ];
+  for (const command of commands) {
+    const before = serializeLiubiao196State(legacyState);
+    assert.throws(() => applyLiubiao196Command(legacyState, command), /unsupported player-person action/i, command.type);
+    assert.equal(serializeLiubiao196State(legacyState), before,
+      `${command.type} rejection preserves state, including legacy cooldowns and memories`);
+  }
 });
 
 test('C-34/C-39 invalid gift actor or target eligibility rejects without state or memory changes', () => {
@@ -1799,233 +1613,6 @@ test('C-34/C-39 invalid gift actor or target eligibility rejects without state o
   const self = serializeLiubiao196State(base);
   assert.throws(() => applyLiubiao196Command(base, { type: 'gift-person', targetPersonId: 'liu-biao' }));
   assert.equal(serializeLiubiao196State(base), self);
-});
-
-test('C-43 rejected personal-action submissions create no visit, recruitment, or gift memories', () => {
-  const base = createLiubiao196State(21443);
-  const rejected: readonly Readonly<{ state: Liubiao196State; command: Liubiao196Command }>[] = [
-    { state: base, command: { type: 'visit-person', targetPersonId: 'liu-biao' } },
-    { state: base, command: { type: 'gift-person', targetPersonId: 'liu-biao' } },
-    { state: { ...base, persons: base.persons.map((person) => person.id === 'zhang-xiu'
-      ? { ...person, cityId: 'xiangyang' } : person) },
-    command: { type: 'recruit-person', targetPersonId: 'zhang-xiu' } }
-  ];
-  for (const item of rejected) {
-    const snapshot = serializeLiubiao196State(item.state);
-    assert.throws(() => applyLiubiao196Command(item.state, item.command));
-    assert.equal(serializeLiubiao196State(item.state), snapshot);
-    assert.equal(item.state.personMemories.some((memory) => ['visit', 'recruitment', 'gift'].includes(memory.eventType)), false);
-  }
-
-  const visited = applyLiubiao196Command(base, { type: 'visit-person', targetPersonId: 'cai-mao' });
-  assert.ok(visited.personMemories.some((memory) => memory.eventType === 'visit'
-    && memory.actorPersonId === 'liu-biao' && memory.targetPersonId === 'cai-mao'));
-  const gifted = applyLiubiao196Command(base, { type: 'gift-person', targetPersonId: 'cai-mao' });
-  assert.ok(gifted.personMemories.some((memory) => memory.eventType === 'gift'
-    && memory.actorPersonId === 'liu-biao' && memory.targetPersonId === 'cai-mao'));
-  const legalRecruitFailure: Liubiao196State = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'jia-xu'
-      ? { ...person, cityId: 'xiangyang', reputation: 300, office: 'none' as const } : person),
-    personRelations: [...base.personRelations.filter((relation) =>
-      relation.fromPersonId !== 'jia-xu' || relation.toPersonId !== 'liu-biao'),
-    { fromPersonId: 'jia-xu', toPersonId: 'liu-biao', favor: 0, trust: 0 }]
-  };
-  const failedRecruitment = applyLiubiao196Command(legalRecruitFailure, {
-    type: 'recruit-person', targetPersonId: 'jia-xu'
-  });
-  assert.equal(failedRecruitment.persons.find((person) => person.id === 'jia-xu')?.factionId, 'zhang-xiu');
-  assert.ok(failedRecruitment.personMemories.some((memory) => memory.eventType === 'recruitment'
-    && memory.actorPersonId === 'liu-biao' && memory.targetPersonId === 'jia-xu'));
-
-  const visibleRoninState: Liubiao196State = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'hu-che-er'
-      ? { ...person, factionId: null, cityId: 'wancheng', office: 'none' as const } : person)
-  };
-  const visibleVisit = applyLiubiao196Command(visibleRoninState, {
-    type: 'visit-person', targetPersonId: 'cai-mao'
-  });
-  assert.ok(visibleVisit.personMemories.some((memory) => memory.observerPersonId === 'hu-che-er'
-    && memory.actorPersonId === 'liu-biao' && memory.targetPersonId === 'cai-mao'
-    && memory.eventType === 'visit' && memory.source === 'visible'),
-  'a factionless ronin in road-adjacent Wancheng sees the Xiangyang event');
-  assert.equal(visibleVisit.personMemories.some((memory) => memory.observerPersonId === 'liu-bei'
-    && memory.actorPersonId === 'liu-biao' && memory.targetPersonId === 'cai-mao'
-    && memory.eventType === 'visit'), false, 'a distant uninformed bystander receives no memory');
-});
-
-test('C-44 visit, recruitment, and gift memories preserve event fields, date, source, and importance', () => {
-  const base = createLiubiao196State(21444);
-  const recruitedTarget: Liubiao196State = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'jia-xu' ? { ...person, cityId: 'xiangyang' }
-      : person.id === 'hu-che-er' ? { ...person, factionId: null, cityId: 'wancheng', office: 'none' as const } : person),
-    personRelations: [...base.personRelations, { fromPersonId: 'jia-xu', toPersonId: 'liu-biao', favor: 60, trust: 50 }]
-  };
-  const observerState: Liubiao196State = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'hu-che-er'
-      ? { ...person, factionId: null, cityId: 'wancheng', office: 'none' as const } : person)
-  };
-  const transitions: readonly Readonly<{ state: Liubiao196State; action: 'visit' | 'recruit' | 'gift'; target: string }>[] = [
-    { state: observerState, action: 'visit', target: 'cai-mao' },
-    { state: recruitedTarget, action: 'recruit', target: 'jia-xu' },
-    { state: observerState, action: 'gift', target: 'cai-mao' }
-  ];
-  for (const transition of transitions) {
-    const after = applyLiubiao196Command(transition.state, {
-      type: transition.action === 'visit' ? 'visit-person' : transition.action === 'recruit' ? 'recruit-person' : 'gift-person',
-      targetPersonId: transition.target
-    });
-    const eventType = transition.action === 'recruit' ? 'recruitment' : transition.action;
-    for (const observerPersonId of ['liu-biao', transition.target]) {
-      const memory = after.personMemories.find((item) => item.observerPersonId === observerPersonId
-        && item.actorPersonId === 'liu-biao' && item.targetPersonId === transition.target && item.eventType === eventType);
-      assert.ok(memory, `${observerPersonId} receives ${eventType}`);
-      assert.deepEqual({
-        cityId: memory!.cityId, date: memory!.date, source: memory!.source, importance: memory!.importance
-      }, {
-        cityId: 'xiangyang', date: transition.state.date, source: 'witnessed', importance: 1
-      });
-    }
-    const roninMemory = after.personMemories.find((item) => item.observerPersonId === 'hu-che-er'
-       && item.actorPersonId === 'liu-biao' && item.targetPersonId === transition.target && item.eventType === eventType);
-    assert.ok(roninMemory, `adjacent factionless bystander receives ${eventType}`);
-    assert.deepEqual({
-       cityId: roninMemory!.cityId, date: roninMemory!.date, source: roninMemory!.source, importance: roninMemory!.importance
-    }, { cityId: 'xiangyang', date: transition.state.date, source: 'visible', importance: 1 });
-    assert.equal(after.personMemories.some((item) => item.observerPersonId === 'liu-bei'
-       && item.actorPersonId === 'liu-biao' && item.targetPersonId === transition.target && item.eventType === eventType), false,
-    `uninformed distant bystander receives no ${eventType} memory`);
-  }
-});
-
-test('C-45 action memories receive deterministic observer sequence and record IDs', () => {
-  const base = createLiubiao196State(21445);
-  const run = (state: Liubiao196State) => applyLiubiao196Command(state, {
-    type: 'visit-person', targetPersonId: 'cai-mao'
-  });
-  const first = run(base);
-  const reversed = run({ ...base, persons: [...base.persons].reverse() });
-  const added = first.personMemories.filter((memory) => !base.personMemories.some((old) => old.id === memory.id));
-  const reversedAdded = reversed.personMemories.filter((memory) => !base.personMemories.some((old) => old.id === memory.id));
-  assert.deepEqual(added, reversedAdded);
-  assert.deepEqual(added.map((memory) => memory.observerPersonId),
-    [...added.map((memory) => memory.observerPersonId)].sort((a, b) => a.localeCompare(b)));
-  for (const memory of added) {
-    assert.equal(memory.id, `memory-${memory.observerPersonId}-${memory.sequence}`);
-    assert.equal(first.persons.find((person) => person.id === memory.observerPersonId)?.nextMemorySequence,
-      memory.sequence + 1);
-  }
-});
-
-test('C-46 personal gift memory trimming prioritizes importance, then date, then event ID', () => {
-  const base = createLiubiao196State(21446);
-  const history = Array.from({ length: 100 }, (_, index) => {
-    const sequence = index + 1;
-    const eventId = `memory-liu-biao-${sequence}`;
-    const oldImportance = sequence === 1 || sequence === 2 || sequence === 10 ? 0 as const : 1 as const;
-    const date = sequence === 1 ? { year: 195, month: 12, day: 30 }
-      : sequence === 2 || sequence === 10 ? { year: 195, month: 1, day: 1 }
-        : { year: 194, month: 1, day: 1 };
-    return {
-      id: eventId, observerPersonId: 'liu-biao', sequence,
-      actorPersonId: 'liu-biao', targetPersonId: 'liu-qi', cityId: 'xiangyang',
-      eventType: 'education' as const, date, source: 'witnessed' as const, importance: oldImportance
-    };
-  });
-  const full: Liubiao196State = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'liu-biao' ? { ...person, nextMemorySequence: 101 } : person),
-    personMemories: history
-  };
-  const gifted = applyLiubiao196Command(full, { type: 'gift-person', targetPersonId: 'cai-mao' });
-  const retained = gifted.personMemories.filter((memory) => memory.observerPersonId === 'liu-biao');
-  assert.equal(retained.length, 100);
-  assert.equal(retained.some((memory) => memory.id === 'memory-liu-biao-10'), false,
-    'importance 0 wins over older importance 1; among importance-0 earliest dates win, then lexical event ID');
-  assert.equal(retained.some((memory) => memory.id === 'memory-liu-biao-2'), true);
-  assert.equal(retained.some((memory) => memory.id === 'memory-liu-biao-1'), true);
-  assert.ok(retained.some((memory) => memory.id === 'memory-liu-biao-101' && memory.eventType === 'gift'));
-  assert.equal(gifted.persons.find((person) => person.id === 'liu-biao')?.nextMemorySequence, 102);
-});
-
-test('C-47 action memories do not repeat relationship effects or consume RNG', () => {
-  const base = createLiubiao196State(21447);
-  const actions: readonly Extract<Liubiao196Command, { targetPersonId: string }>[] = [
-    { type: 'visit-person', targetPersonId: 'cai-mao' },
-    { type: 'gift-person', targetPersonId: 'cai-mao' },
-    { type: 'recruit-person', targetPersonId: 'jia-xu' }
-  ];
-  const prepared = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'jia-xu' ? { ...person, cityId: 'xiangyang' } : person),
-    personRelations: [...base.personRelations, { fromPersonId: 'jia-xu', toPersonId: 'liu-biao', favor: 60, trust: 50 }]
-  };
-  for (const command of actions) {
-    const targetPersonId = command.targetPersonId;
-    const beforeRelation = getLiubiaoPersonRelation(prepared, targetPersonId, 'liu-biao');
-    const result = applyLiubiao196Command(prepared, command);
-    assert.equal(result.rngState, prepared.rngState);
-    const relation = getLiubiaoPersonRelation(result, targetPersonId, 'liu-biao');
-    if (command.type === 'visit-person') {
-      assert.equal(relation.favor, Math.min(identityActionParams.visit.relationCap,
-        Math.max(identityActionParams.visit.relationFloor, beforeRelation.favor + identityActionParams.visit.favorBase
-          + Math.floor(prepared.persons.find((person) => person.id === 'liu-biao')!.charisma
-            / identityActionParams.visit.charismaDivisor))));
-      assert.equal(relation.trust, beforeRelation.trust + identityActionParams.visit.trustDelta);
-    } else if (command.type === 'gift-person') {
-      assert.equal(relation.favor, Math.min(identityActionParams.gift.relationCap,
-        beforeRelation.favor + identityActionParams.gift.favorDelta));
-      assert.equal(relation.trust, beforeRelation.trust);
-    } else {
-      assert.deepEqual(relation, beforeRelation);
-    }
-    const generatedMemory = result.personMemories.find((memory) => memory.observerPersonId === 'liu-biao'
-      && memory.actorPersonId === 'liu-biao' && memory.targetPersonId === targetPersonId);
-    assert.ok(generatedMemory);
-  }
-});
-
-test('C-48 action cooldowns and memories round-trip and preserve rejection after reload', () => {
-  const base = createLiubiao196State(21448);
-  const visited = applyLiubiao196Command(base, { type: 'visit-person', targetPersonId: 'cai-mao' });
-  const gifted = applyLiubiao196Command(visited, { type: 'gift-person', targetPersonId: 'cai-mao' });
-  const recruitReady: Liubiao196State = {
-    ...gifted,
-    persons: gifted.persons.map((person) => person.id === 'jia-xu'
-      ? { ...person, cityId: 'xiangyang', reputation: 300, office: 'none' as const } : person),
-    personRelations: [...gifted.personRelations.filter((relation) =>
-      relation.fromPersonId !== 'jia-xu' || relation.toPersonId !== 'liu-biao'),
-    { fromPersonId: 'jia-xu', toPersonId: 'liu-biao', favor: 0, trust: 50 }]
-  };
-  const recruited = applyLiubiao196Command(recruitReady, { type: 'recruit-person', targetPersonId: 'jia-xu' });
-  assert.deepEqual(recruited.personActionCooldowns.map((cooldown) => cooldown.action), ['visit', 'gift', 'recruit']);
-  const serialized = serializeLiubiao196State(recruited);
-  const loaded = deserializeLiubiao196State(serialized);
-  assert.deepEqual(loaded, recruited);
-  const snapshot = serializeLiubiao196State(loaded);
-  const rejectsMalformedSave = (mutate: (saved: any) => void) => {
-    const malformed = JSON.parse(snapshot);
-    mutate(malformed);
-    assert.throws(() => deserializeLiubiao196State(JSON.stringify(malformed)), /invalid state data/);
-  };
-  rejectsMalformedSave((saved) => { saved.personActionCooldowns[0].actorPersonId = 'missing-person'; });
-  rejectsMalformedSave((saved) => { saved.personActionCooldowns[0].lastUsedDate = { year: 196, month: 13, day: 1 }; });
-  rejectsMalformedSave((saved) => { saved.personActionCooldowns[0].action = 'bribe'; });
-  rejectsMalformedSave((saved) => { saved.personActionCooldowns.push({ ...saved.personActionCooldowns[0] }); });
-  rejectsMalformedSave((saved) => { saved.personMemories[0].observerPersonId = 'missing-person'; });
-  rejectsMalformedSave((saved) => { saved.personMemories[0].date = { year: 196, month: 0, day: 1 }; });
-  rejectsMalformedSave((saved) => {
-    const first = saved.personMemories[0];
-    saved.persons.find((person: { id: string }) => person.id === first.observerPersonId)!.nextMemorySequence = first.sequence;
-  });
-  rejectsMalformedSave((saved) => { saved.personMemories.push({ ...saved.personMemories[0] }); });
-  assert.throws(() => applyLiubiao196Command(loaded, { type: 'visit-person', targetPersonId: 'cai-mao' }), /冷却/);
-  assert.throws(() => applyLiubiao196Command(loaded, { type: 'gift-person', targetPersonId: 'cai-mao' }), /冷却/);
-  assert.throws(() => applyLiubiao196Command(loaded, { type: 'recruit-person', targetPersonId: 'jia-xu' }), /冷却/);
-  assert.equal(serializeLiubiao196State(loaded), snapshot);
 });
 
 test('appointing or dismissing a court officer preserves location and replaces the single seat atomically', () => {
@@ -2132,19 +1719,12 @@ test('C-55 an officer already holding a different seat cannot be reassigned to a
   assert.equal(serializeLiubiao196State(initial), before);
 });
 
-test('C-03 public appointment and dismissal require the player to rule the target faction', () => {
+test('public appointment requires the player faction to own the target faction', () => {
   const initial = createLiubiao196State(403);
-  const nonRuler = { ...initial, playerPersonId: 'cai-mao' };
-  const nonRulerSnapshot = serializeLiubiao196State(nonRuler);
-  assert.throws(() => applyLiubiao196Command(nonRuler, {
-    type: 'appoint', factionId: 'liu-biao', personId: 'kuai-yue', cityId: 'xiangyang', office: 'strategist'
-  }), /only the faction ruler/);
-  assert.equal(serializeLiubiao196State(nonRuler), nonRulerSnapshot);
-
   const otherFactionSnapshot = serializeLiubiao196State(initial);
   assert.throws(() => applyLiubiao196Command(initial, {
     type: 'appoint', factionId: 'zhang-xiu', personId: 'jia-xu', cityId: 'wancheng', office: 'general'
-  }), /only the faction ruler/);
+  }), /only control the fixed player faction/);
   assert.equal(serializeLiubiao196State(initial), otherFactionSnapshot);
   assert.doesNotThrow(() => applyLiubiao196Command(initial, {
     type: 'appoint', factionId: 'liu-biao', personId: 'kuai-yue', cityId: 'xiangyang', office: 'strategist'
@@ -2472,10 +2052,12 @@ test('C-15 adviser recommendation queries are repeatable read-only data and neve
   assert.deepEqual(state.date, createLiubiao196State(415).date);
 });
 
-test('political bloc actions are unavailable in the MVP', () => {
+test('political bloc actions remain unavailable while faction heir designation remains available', () => {
   const initial = createLiubiao196State(43);
   assert.throws(() => applyLiubiao196Command(initial, { type: 'appease-bloc', blocId: 'cai-aligned' }), /not part of the MVP/);
-  assert.throws(() => applyLiubiao196Command(initial, { type: 'designate-heir', personId: 'liu-cong' }), /not part of the MVP/);
+  const designated = applyLiubiao196Command(initial, { type: 'designate-heir', personId: 'liu-cong' });
+  assert.equal(designated.factions.find((faction) => faction.id === initial.playerFactionId)?.designatedHeirPersonId, 'liu-cong');
+  assert.equal(designated.designatedHeirPersonId, 'liu-cong');
   assert.deepEqual(initial, createLiubiao196State(43));
 });
 
@@ -2521,22 +2103,6 @@ test('C-17 a city governor does not change the fixed monthly yield formula', () 
   assert.equal(state.persons.filter((person) => person.cityId === 'jiangling' && person.office === 'administrator').length, 1);
   const settled = applyLiubiao196Command({ ...state, date: { year: 196, month: 1, day: 31 } }, { type: 'advance-day' });
   assert.equal(settled.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold, 1248);
-});
-
-test('C-16 office alone grants no appointment authority while identity-permitted visits remain available', () => {
-  const base = createLiubiao196State(416);
-  const nonRulerOfficial: Liubiao196State = {
-    ...base,
-    playerPersonId: 'cai-mao',
-    persons: base.persons.map((person) => person.id === 'cai-mao' ? { ...person, office: 'general' as const } : person)
-  };
-  const before = serializeLiubiao196State(nonRulerOfficial);
-  assert.throws(() => applyLiubiao196Command(nonRulerOfficial, {
-    type: 'appoint', factionId: 'liu-biao', personId: 'kuai-yue', cityId: 'xiangyang', office: 'strategist'
-  }), /only the faction ruler/);
-  assert.equal(serializeLiubiao196State(nonRulerOfficial), before);
-  const visited = applyLiubiao196Command(nonRulerOfficial, { type: 'visit-person', targetPersonId: 'liu-biao' });
-  assert.equal(visited.persons.find((person) => person.id === 'cai-mao')?.office, 'general');
 });
 
 function officeBattleFixture(office: Liubiao196Office): Liubiao196State {
@@ -2625,15 +2191,8 @@ test('city commands reject remote and marching officers without changing state',
   }), /stationed/);
 });
 
-test('local officers become available only after arrival and remain at the city where their campaign ends', () => {
+test('campaign officers become available only after arrival and remain where their campaign ends', () => {
   const initial = createLiubiao196State(9);
-  const moving = applyLiubiao196Command(initial, { type: 'move-person', factionId: 'liu-biao', personId: 'wen-pin', targetCityId: 'xinye' });
-  assert.ok(!getLiubiao196CityActionPersons(moving, 'liu-biao', 'jiangling').some((item) => item.id === 'wen-pin'));
-  assert.equal(getLiubiao196CityActionPersons(moving, 'liu-biao', 'xinye').length, 0);
-  const arrived = Array.from({ length: 3 }).reduce<Liubiao196State>((state) => applyLiubiao196Command(state, { type: 'advance-day' }), moving);
-  assert.ok(getLiubiao196CityActionPersons(arrived, 'liu-biao', 'xinye').some((item) => item.id === 'wen-pin'));
-  const recruited = applyLiubiao196Command(arrived, { type: 'recruit', factionId: 'liu-biao', cityId: 'xinye', officerId: 'wen-pin', infantry: 1, cavalry: 0 });
-  assert.deepEqual(recruited.cities.find((city) => city.id === 'xinye')!.movableGarrison, garrison(1));
   const prepared = { ...initial, cities: initial.cities.map((city) => city.id === 'xiangyang' ? { ...city, movableGarrison: garrison(1000) } : city) };
   const launched = applyLiubiao196Command(prepared, {
     type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
@@ -2713,27 +2272,31 @@ test('moves garrison over the shortest friendly road route and restores it on ar
   assert.equal(maybeGarrisonTotal(arrived.cities.find((city) => city.id === 'jiangling')), 200);
 });
 
-test('moves a person over friendly roads, releases their office and updates their city on arrival', () => {
+test('fixed player faction can transfer a faction officer over friendly roads', () => {
   const initial = createLiubiao196State(16);
   const appointed = applyLiubiao196Command(initial, {
-    type: 'appoint', factionId: 'liu-biao', personId: 'cai-mao', cityId: 'xiangyang', office: 'administrator'
+    type: 'appoint', factionId: initial.playerFactionId, personId: 'cai-mao', cityId: 'xiangyang', office: 'administrator'
   });
   const dispatched = applyLiubiao196Command(appointed, {
-    type: 'move-person', factionId: 'liu-biao', personId: 'cai-mao', targetCityId: 'jiangling'
+    type: 'move-person', factionId: initial.playerFactionId, personId: 'cai-mao', targetCityId: 'jiangling'
   });
 
+  assert.equal(dispatched.playerFactionId, initial.playerFactionId);
   assert.equal(dispatched.persons.find((person) => person.id === 'cai-mao')?.cityId, 'xiangyang');
   assert.equal(dispatched.persons.find((person) => person.id === 'cai-mao')?.office, 'none');
   assert.equal(dispatched.personTransfers[0]?.remainingDays, 2);
   assert.throws(() => applyLiubiao196Command(dispatched, {
-    type: 'appoint', factionId: 'liu-biao', personId: 'cai-mao', cityId: 'jiangling', office: 'administrator'
+    type: 'appoint', factionId: initial.playerFactionId, personId: 'cai-mao', cityId: 'jiangling', office: 'administrator'
   }), /in transit/);
   assert.throws(() => applyLiubiao196Command(dispatched, {
-    type: 'move-person', factionId: 'liu-biao', personId: 'cai-mao', targetCityId: 'xinye'
+    type: 'move-person', factionId: initial.playerFactionId, personId: 'cai-mao', targetCityId: 'xinye'
   }), /already in transit/);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(dispatched)), dispatched);
 
-  const arrived = Array.from({ length: 2 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), dispatched);
+  const arrived = Array.from({ length: 2 }).reduce<Liubiao196State>(
+    (current) => applyLiubiao196Command(current, { type: 'advance-day' }), dispatched
+  );
+  assert.equal(arrived.playerFactionId, initial.playerFactionId);
   assert.equal(arrived.personTransfers.length, 0);
   assert.equal(arrived.persons.find((person) => person.id === 'cai-mao')?.cityId, 'jiangling');
   assert.equal(arrived.persons.find((person) => person.id === 'cai-mao')?.office, 'none');
@@ -2746,38 +2309,52 @@ test('new scenario saves and restores without changing state', () => {
   const oldVersion = JSON.parse(serializeLiubiao196State(state));
   oldVersion.version = 3;
   assert.throws(() => deserializeLiubiao196State(JSON.stringify(oldVersion)), /unsupported version/);
-  const previousVersion = JSON.parse(serializeLiubiao196State(state));
-  previousVersion.version = 4;
-  assert.deepEqual(deserializeLiubiao196State(JSON.stringify(previousVersion)), state);
-  const preTransferVersion = JSON.parse(serializeLiubiao196State(state));
-  preTransferVersion.version = 14;
-  delete preTransferVersion.transfers;
-  assert.deepEqual(deserializeLiubiao196State(JSON.stringify(preTransferVersion)), state);
-  const prePersonTransferVersion = JSON.parse(serializeLiubiao196State(state));
-  prePersonTransferVersion.version = 15;
-  delete prePersonTransferVersion.personTransfers;
-  assert.deepEqual(deserializeLiubiao196State(JSON.stringify(prePersonTransferVersion)), state);
-  const unifiedJingzhouVersion = JSON.parse(serializeLiubiao196State(state));
-  unifiedJingzhouVersion.version = 4;
+  const previousVersion = legacySaveAtVersion(state, 4);
+  assert.equal('playerFactionId' in previousVersion, false);
+  assert.equal('gameOutcome' in previousVersion, false);
+  assert.equal('historicalEvent' in previousVersion, false);
+  assert.equal('successionEvent' in previousVersion, false);
+  const previousVersionMigrated = deserializeLiubiao196State(JSON.stringify(previousVersion));
+  assert.equal(previousVersionMigrated.version, 30);
+  assert.deepEqual(previousVersionMigrated.persons.map((person) => person.id), state.persons.map((person) => person.id));
+  assert.deepEqual(previousVersionMigrated.date, state.date);
+  assert.deepEqual(previousVersionMigrated.log, state.log);
+  assert.deepEqual(previousVersionMigrated.notifications, state.notifications);
+  const preTransferMigrated = deserializeLiubiao196State(JSON.stringify(legacySaveAtVersion(state, 14)));
+  assert.equal(preTransferMigrated.version, 30);
+  assert.deepEqual(preTransferMigrated.transfers, []);
+  assert.deepEqual(preTransferMigrated.personTransfers, []);
+  const prePersonTransferMigrated = deserializeLiubiao196State(JSON.stringify(legacySaveAtVersion(state, 15)));
+  assert.equal(prePersonTransferMigrated.version, 30);
+  assert.deepEqual(prePersonTransferMigrated.transfers, state.transfers);
+  assert.deepEqual(prePersonTransferMigrated.personTransfers, []);
+  const unifiedJingzhouVersion = legacySaveAtVersion(state, 4);
+  unifiedJingzhouVersion.ambition = {
+    id: 'unify-jingzhou', title: '据有荆州', status: 'completed', completedDate: { ...state.date }
+  };
   unifiedJingzhouVersion.cities = unifiedJingzhouVersion.cities.map((city: { region: string; ownerFactionId: string }) => (
     city.region === 'Jingzhou' ? { ...city, ownerFactionId: 'liu-biao' } : city
   ));
   const unifiedJingzhou = deserializeLiubiao196State(JSON.stringify(unifiedJingzhouVersion));
-  assert.equal(unifiedJingzhou.ambition.status, 'active');
-  assert.equal(unifiedJingzhou.ambitionHistory.some((record) => record.ambition.id === 'AMB-L-01' && record.status === 'completed'), true);
-  const ambitionVersion = JSON.parse(serializeLiubiao196State(state));
-  ambitionVersion.version = 6;
-  delete ambitionVersion.treaties;
-  assert.deepEqual(deserializeLiubiao196State(JSON.stringify(ambitionVersion)), state);
-  const preEventVersion = JSON.parse(serializeLiubiao196State(state));
-  preEventVersion.version = 7;
+  assert.equal(unifiedJingzhou.ambition.status, 'completed');
+  assert.equal(unifiedJingzhou.playerFactionId, 'liu-biao');
+  assert.equal(unifiedJingzhou.rulerAmbitions.some((item) => item.holderPersonId === 'liu-biao' && item.status === 'active'), true);
+  const ambitionVersion = legacySaveAtVersion(state, 6);
+  const migratedAmbitionVersion = deserializeLiubiao196State(JSON.stringify(ambitionVersion));
+  assert.equal(migratedAmbitionVersion.version, 30);
+  assert.deepEqual(migratedAmbitionVersion.treaties, []);
+  assert.deepEqual(migratedAmbitionVersion.date, state.date);
+  assert.deepEqual(migratedAmbitionVersion.log, state.log);
+  assert.deepEqual(migratedAmbitionVersion.notifications, state.notifications);
+  const preEventVersion = legacySaveAtVersion(state, 7);
   preEventVersion.date = { year: 196, month: 2, day: 5 };
   delete preEventVersion.historicalEvent;
   assert.equal(deserializeLiubiao196State(JSON.stringify(preEventVersion)).historicalEvent.status, 'missed');
-  const eventVersion = JSON.parse(serializeLiubiao196State(state));
-  eventVersion.version = 8;
-  delete eventVersion.playerPersonId;
-  assert.deepEqual(deserializeLiubiao196State(JSON.stringify(eventVersion)), state);
+  const eventVersion = legacySaveAtVersion(state, 8);
+  const migratedEventVersion = deserializeLiubiao196State(JSON.stringify(eventVersion));
+  assert.equal(migratedEventVersion.version, 30);
+  assert.equal(migratedEventVersion.playerPersonId, 'liu-biao');
+  assert.equal(migratedEventVersion.playerFactionId, state.playerFactionId);
   const brokenReference = JSON.parse(serializeLiubiao196State(state));
   brokenReference.cities[0].ownerFactionId = 'missing-faction';
   assert.throws(() => deserializeLiubiao196State(JSON.stringify(brokenReference)), /invalid state data/);
@@ -2969,41 +2546,9 @@ test('ruler ambitions initialize from historical content for s196 rulers', () =>
     assert.equal(ambition?.targetRegion, region);
   }
   assert.equal(state.rulerAmbitions.find((item) => item.holderPersonId === 'liu-bei')?.targetValue, 3);
-  assert.equal(state.rulerAmbitions.length, state.factions.filter((faction) => faction.rulerPersonId && faction.rulerPersonId !== state.playerPersonId).length);
-});
-
-test('ruler ambition resolves after daily settlement, grants rewards, and starts the next link', () => {
-  const initial = createLiubiao196State(21);
-  const owner = initial.factions.find((faction) => faction.id === 'liu-biao')!;
-  const player = initial.persons.find((person) => person.id === 'liu-biao')!;
-  const ready = {
-    ...initial,
-    cities: initial.cities.map((city) => city.region === 'Jingzhou' ? { ...city, ownerFactionId: 'liu-biao' } : city)
-  };
-  assert.equal(ready.ambitionHistory.length, 0);
-  assert.equal(ready.factions.find((faction) => faction.id === 'liu-biao')?.resources.gold, owner.resources.gold);
-  const settled = applyLiubiao196Command(ready, { type: 'advance-day' });
-
-  assert.deepEqual(settled.date, { year: 196, month: 1, day: 2 });
-  assert.equal(settled.ambitionHistory.length, 1);
-  assert.equal(settled.ambitionHistory[0]?.status, 'completed');
-  assert.equal(settled.ambitionHistory[0]?.ambition.id, 'AMB-L-01');
-  assert.deepEqual(settled.ambitionHistory[0]?.reward, { gold: 600, food: 1200, reputation: 100, favor: 0 });
-  assert.equal(settled.factions.find((faction) => faction.id === 'liu-biao')?.resources.gold, owner.resources.gold + 600);
-  assert.equal(settled.factions.find((faction) => faction.id === 'liu-biao')?.resources.food, owner.resources.food + 1200);
-  assert.equal(settled.persons.find((person) => person.id === 'liu-biao')?.reputation, player.reputation + 100);
-  assert.equal(settled.ambition.status, 'active');
-  assert.equal('chain' in settled.ambition ? settled.ambition.chain : 0, 2);
-  assert.notEqual(settled.ambition.id, 'AMB-L-01');
-  assert.ok(settled.notifications.some((notification) => notification.kind === 'ambition-complete' && notification.pause));
-  const playerNotice = settled.notifications.find((notification) => notification.kind === 'ambition-complete')!;
-  assert.equal(isLiubiao196PlayerNotification(settled, playerNotice), true);
-  assert.equal(isLiubiao196PlayerNotification(settled, { ...playerNotice, pause: false }), true);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(settled)), settled);
-
-  const first = applyLiubiao196Command(ready, { type: 'advance-day' });
-  const second = applyLiubiao196Command(ready, { type: 'advance-day' });
-  assert.deepEqual(first, second);
+  assert.equal(state.rulerAmbitions.length, state.factions.filter((faction) => faction.rulerPersonId !== null).length);
+  assert.ok(state.rulerAmbitions.some((item) => item.holderPersonId === state.factions.find((faction) => faction.id === state.playerFactionId)!.rulerPersonId),
+    'the player faction ruler remains an NPC ruler with an internal ambition');
 });
 
 test('NPC ruler ambitions resolve without pausing player time', () => {
@@ -3035,23 +2580,6 @@ test('NPC ruler ambitions resolve without pausing player time', () => {
   assert.deepEqual(advanced.date, { year: 196, month: 1, day: 3 });
 });
 
-test('a player ruler ambition fails without reward when the player loses ruler identity', () => {
-  const initial = createLiubiao196State(24);
-  const gold = initial.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold;
-  const changedIdentity = {
-    ...initial,
-    rulerPersonId: 'wen-pin',
-    factions: initial.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, rulerPersonId: 'wen-pin' } : faction)
-  };
-  const settled = applyLiubiao196Command(changedIdentity, { type: 'advance-day' });
-
-  assert.equal(settled.ambition.id, 'earn-merit');
-  assert.equal(settled.ambitionHistory[0]?.status, 'failed');
-  assert.equal(settled.ambitionHistory[0]?.reward.gold, 0);
-  assert.equal(settled.factions.find((faction) => faction.id === 'liu-biao')?.resources.gold, gold);
-  assert.ok(settled.notifications.some((notification) => notification.kind === 'ambition-complete' && notification.pause));
-});
-
 test('version 17 saves migrate ruler ambitions and reject malformed chains', () => {
   const current = createLiubiao196State(23);
   const legacy = JSON.parse(serializeLiubiao196State(current));
@@ -3061,41 +2589,17 @@ test('version 17 saves migrate ruler ambitions and reject malformed chains', () 
   legacy.ambition = { id: 'unify-jingzhou', title: '据有荆州', status: 'active', completedDate: null };
   const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
 
-  assert.equal(migrated.version, 29);
-  assert.equal(migrated.ambition.id, 'AMB-L-01');
-  assert.equal(migrated.ambition.targetRegion, 'Jingzhou');
-  assert.equal(migrated.rulerAmbitions.length, migrated.factions.filter((faction) => faction.rulerPersonId && faction.rulerPersonId !== migrated.playerPersonId).length);
+  assert.equal(migrated.version, 30);
+  assert.equal(migrated.ambition.id, 'earn-merit');
+  assert.equal('holderPersonId' in migrated.ambition, false);
+  assert.equal(migrated.ambitionHistory.some((record) => record.ambition.holderPersonId === migrated.playerPersonId), false);
+  assert.equal(migrated.rulerAmbitions.length, migrated.factions.filter((faction) => faction.rulerPersonId !== null).length);
+  assert.ok(migrated.rulerAmbitions.some((item) => item.holderPersonId === migrated.factions.find((faction) => faction.id === migrated.playerFactionId)!.rulerPersonId));
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(migrated)), migrated);
 
   const malformed = JSON.parse(serializeLiubiao196State(migrated));
   malformed.rulerAmbitions[0].chain = 0;
   assert.throws(() => deserializeLiubiao196State(JSON.stringify(malformed)), /invalid state data/);
-});
-
-test('capturing a city outside the ambition target does not complete the ruler ambition', () => {
-  let state = createLiubiao196State(21);
-  state = { ...state, cities: state.cities.map((city) => city.id === 'wancheng' ? { ...city, fixedGarrison: 1000 } : city) };
-  assert.equal(state.ambition.id, 'AMB-L-01');
-  assert.equal(getLiubiao196AmbitionProgress(state, state.ambition).target, state.cities.filter((city) => city.region === 'Jingzhou').length);
-  state = applyLiubiao196Command(state, { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 1200, cavalry: 0, officerId: 'liu-biao' });
-  state = { ...state, factions: state.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, resources: { ...faction.resources, food: 5000 } } : faction) };
-  state = applyLiubiao196Command(state, { type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng', commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1200, cavalry: 0, navy: 0, food: 3600 });
-  state = Array.from({ length: 3 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), state);
-
-  assert.equal(state.ambition.id, 'AMB-L-01');
-  assert.equal(state.ambition.status, 'active');
-  assert.equal(maybeGarrisonTotal(state.cities.find((city) => city.id === 'wancheng')), 903);
-  assert.equal(state.cities.filter((city) => city.ownerFactionId === 'liu-biao').length, 4);
-  assert.equal(state.campaigns.length, 0);
-  assert.equal(state.notifications.some((notification) => notification.kind === 'ambition-complete'), false);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
-});
-
-test('the MVP keeps Liu Biao as the fixed player character', () => {
-  const state = createLiubiao196State(30);
-  assert.equal(state.playerPersonId, 'liu-biao');
-  assert.throws(() => applyLiubiao196Command(state, { type: 'select-player-character', personId: 'cai-mao' }), /not part of the MVP/);
-  assert.equal(state.playerPersonId, 'liu-biao');
 });
 
 test('Liu Biao does not die or transfer the throne in the MVP simulation', () => {
@@ -3532,57 +3036,6 @@ test('monthly health checks each living person once in ID order after the daily 
   assert.equal(advanced.persons.filter((person) => person.status === 'alive').length, 1);
 });
 
-test('a severe ruler death installs the designated adult heir and blocks time until player succession', () => {
-  let seed = 1;
-  let healthRoll = 10000;
-  while (healthRoll >= 2000) {
-    seed += 1;
-    healthRoll = randomInt(nextRandom(seed).state, 10000)[0];
-  }
-  const base = createLiubiao196State(seed);
-  const initial = {
-    ...base,
-    rngState: seed,
-    date: { year: 196, month: 1, day: 31 },
-    factions: base.factions.map((faction) => faction.id === 'liu-biao'
-      ? faction
-      : { ...faction, rulerPersonId: null, designatedHeirPersonId: null }),
-    persons: base.persons.map((person) => person.id === 'liu-biao'
-      ? { ...person, health: 'severe' as const }
-      : person.id === 'liu-qi' || person.id === 'wen-pin'
-        ? person
-        : { ...person, status: 'deceased' as const, deathDate: { year: 195, month: 1, day: 1 } })
-  };
-  const advanced = applyLiubiao196Command(initial, { type: 'advance-day' });
-  const successionNotice = advanced.notifications.find((notification) => notification.kind === 'succession-choice')!;
-
-  assert.equal(advanced.persons.find((person) => person.id === 'liu-biao')?.status, 'deceased');
-  assert.equal(advanced.ambition.status, 'failed');
-  assert.ok(advanced.ambitionHistory.some((record) => record.ambition.holderPersonId === 'liu-biao' && record.status === 'failed'));
-  assert.equal(advanced.factions.find((faction) => faction.id === 'liu-biao')?.rulerPersonId, 'liu-qi');
-  assert.equal(advanced.playerPersonId, 'liu-biao');
-  assert.ok(advanced.personMemories.some((memory) => memory.observerPersonId === 'liu-qi' && memory.actorPersonId === 'liu-biao'
-    && memory.eventType === 'death' && memory.importance === 2));
-  assert.ok(advanced.personMemories.some((memory) => memory.observerPersonId === 'liu-qi' && memory.actorPersonId === 'liu-biao'
-    && memory.targetPersonId === 'liu-qi' && memory.eventType === 'succession' && memory.source === 'witnessed'));
-  assert.deepEqual(successionNotice.candidatePersonIds, ['liu-qi', 'wen-pin']);
-  assert.equal(successionNotice.pause, true);
-  assert.deepEqual(advanced.personMemories.filter((memory) => memory.eventType === 'death' || memory.eventType === 'succession')
-    .map((memory) => `${memory.observerPersonId}:${memory.eventType}:${memory.source}:${memory.importance}:${memory.sequence}`), [
-      'liu-qi:death:visible:2:1', 'liu-qi:succession:witnessed:2:2',
-      'wen-pin:death:visible:2:1', 'wen-pin:succession:visible:2:2'
-    ]);
-  assert.deepEqual(applyLiubiao196Command(initial, { type: 'advance-day' }).personMemories, advanced.personMemories);
-  assert.deepEqual(advanced.personMemories.filter((memory) => memory.observerPersonId === 'liu-qi').map((memory) => memory.sequence), [1, 2]);
-  assert.deepEqual(applyLiubiao196Command(advanced, { type: 'advance-day' }), advanced);
-  const restoredPending = deserializeLiubiao196State(serializeLiubiao196State(advanced));
-  assert.deepEqual(restoredPending, advanced);
-  const succeeded = applyLiubiao196Command(restoredPending, { type: 'choose-successor', personId: 'liu-qi' });
-  assert.equal(succeeded.playerPersonId, 'liu-qi');
-  assert.equal(succeeded.notifications.some((notification) => notification.kind === 'succession-choice'), false);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(succeeded)), succeeded);
-});
-
 test('C-49 version 16 saves migrate to v17 with empty action cooldowns and memories', () => {
   const legacy = JSON.parse(serializeLiubiao196State(createLiubiao196State(47)));
   legacy.version = 16;
@@ -3601,7 +3054,7 @@ test('C-49 version 16 saves migrate to v17 with empty action cooldowns and memor
 
   const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
   const liuBiao = migrated.persons.find((person) => person.id === 'liu-biao')!;
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.equal(migrated.scenarioId, 's196');
   assert.equal(liuBiao.deathDate, null);
   assert.equal(liuBiao.spouseId, 'cai-lady');
@@ -3870,7 +3323,7 @@ test('TC-6 合法 version 19 存档显式迁移到 20：旧合计全量注入步
     delete transfer.navy;
   }
   const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.deepEqual(migrated.cities.find((city) => city.id === 'xinye')!.movableGarrison, garrison(300, 0, 0));
   const transfer = migrated.transfers[0]!;
   assert.deepEqual({ infantry: transfer.infantry, cavalry: transfer.cavalry, navy: transfer.navy }, garrison(200, 0, 0));
@@ -3935,7 +3388,7 @@ test('TC-8 确定性 / 存读档一致（version 20 保存→读取→继续相�
   const direct = step(state);
   const serialized = serializeLiubiao196State(state);
   const restored = deserializeLiubiao196State(serialized);
-  assert.equal(restored.version, 29);
+  assert.equal(restored.version, 30);
   assert.deepEqual(deserializeLiubiao196State(serialized), restored);
   assert.deepEqual(step(restored), direct);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(direct)), direct);
@@ -3951,7 +3404,7 @@ test('TC-10 迁移后行为变化声明：旧合计兵力注入步兵后骑/水�
   legacy.cities.find((city: any) => city.id === 'xiangyang').movableGarrison = 480;
   const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
   const xiangyang = migrated.cities.find((city) => city.id === 'xiangyang')!;
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.deepEqual(xiangyang.movableGarrison, garrison(480, 0, 0));
   assert.equal(liubiao196TroopsTotal(xiangyang.movableGarrison), 480);
   const state: Liubiao196State = {
@@ -4119,13 +3572,24 @@ test('训练度切片 TC-6 发起快照 vs 守方结算时值：攻方用 traini
   const initial = createLiubiao196State(196);
   const staged: Liubiao196State = {
     ...initial,
-    cities: initial.cities.map((c) => c.id === 'wancheng' ? { ...c, training: 100, movableGarrison: garrison(1000) }
-      : c.id === 'xinye' ? { ...c, training: 0 } : c)
+    cities: initial.cities.map((c) => c.id === 'wancheng' ? {
+      ...c, ownerFactionId: initial.playerFactionId, training: 100, movableGarrison: garrison(1000)
+    }
+      : c.id === 'xinye' ? { ...c, ownerFactionId: 'zhang-xiu', training: 0 } : c)
+    ,
+    persons: initial.persons.map((person) => person.id === 'zhang-xiu' || person.id === 'jia-xu'
+      ? { ...person, factionId: initial.playerFactionId, cityId: 'wancheng' }
+      : person)
   };
-  const launched = applyLiubiao196Command(staged, {
-    type: 'launch-campaign', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: 'xinye',
+  const command: Liubiao196Command = {
+    type: 'launch-campaign', factionId: staged.playerFactionId, fromCityId: 'wancheng', targetCityId: 'xinye',
     commanderId: 'zhang-xiu', deputyId: 'jia-xu', infantry: 1000, cavalry: 0, navy: 0, food: 1000
-  });
+  };
+  const beforeForeignCommand = serializeLiubiao196State(staged);
+  assert.throws(() => applyLiubiao196Command(staged, { ...command, factionId: 'zhang-xiu' }), /fixed player faction/);
+  assert.equal(serializeLiubiao196State(staged), beforeForeignCommand,
+    'a public player command cannot act for an NPC faction');
+  const launched = applyLiubiao196Command(staged, command);
   assert.equal(launched.campaigns[0]!.trainingAtLaunch, 100);  // 发起时锁定出发城训练度
   // 行军途中出发城训练度被改为 0，发起锁定值不受影响；守方结算时 xinye.training = 0
   const nearArrival: Liubiao196State = {
@@ -4165,7 +3629,7 @@ test('训练度切片 TC-10 存档迁移 20→21 成功：注入默认训练字�
     }]
   };
   const loaded = deserializeLiubiao196State(JSON.stringify(legacy));
-  assert.equal(loaded.version, 29);
+  assert.equal(loaded.version, 30);
   assert.ok(loaded.cities.every((c) => c.training === 50 && c.civicWorks && typeof c.civicWorks === 'object' && Object.keys(c.civicWorks).length === 0));
   assert.equal(loaded.campaigns[0]!.trainingAtLaunch, 50);
   assert.equal(loaded.rngState, legacy.rngState);
@@ -4175,9 +3639,10 @@ test('训练度切片 TC-10 存档迁移 20→21 成功：注入默认训练字�
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(loaded)), loaded);
 });
 
-test('训练度切片 TC-11 v21 缺字段/非法/越界版本整档拒绝，当前状态不变', () => {
+test('C-91 current schema v30 is accepted while truly unsupported versions and invalid records are rejected', () => {
   const current = createLiubiao196State(196);
   const before = cloneTrainingState(current);
+  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(current)), current);
   const missingTraining: any = { ...current, cities: current.cities.map(({ training, ...rest }) => rest) };
   assert.throws(() => deserializeLiubiao196State(JSON.stringify(missingTraining)), /invalid state data/);
   const missingCivicWorks: any = { ...current, cities: current.cities.map(({ civicWorks, ...rest }) => rest) };
@@ -4192,7 +3657,7 @@ test('训练度切片 TC-11 v21 缺字段/非法/越界版本整档拒绝，当�
   assert.throws(() => deserializeLiubiao196State(JSON.stringify(missingAtLaunch)), /invalid state data/);
   const badTraining: any = { ...current, cities: current.cities.map((c) => ({ ...c, training: 101 })) };
   assert.throws(() => deserializeLiubiao196State(JSON.stringify(badTraining)), /invalid state data/);
-  assert.throws(() => deserializeLiubiao196State(JSON.stringify({ ...current, version: 30 })), /unsupported version/);
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify({ ...current, version: 31 })), /unsupported version/);
   assert.throws(() => deserializeLiubiao196State(JSON.stringify({ ...current, version: 3 })), /unsupported version/);
   assert.deepEqual(current, before);  // 当前状态不变（未部分载入、未回退初始状态）
 });
@@ -4203,10 +3668,10 @@ test('训练度切片 TC-12 存档 4–18 逐级迁移链：先升 19→20 再�
     const legacy: any = JSON.parse(serializeLiubiao196State(current));
     legacy.version = version;
     const loaded = deserializeLiubiao196State(JSON.stringify(legacy));
-    assert.equal(loaded.version, 29);
+    assert.equal(loaded.version, 30);
     assert.ok(loaded.cities.every((c) => c.training === 50 && c.civicWorks && typeof c.civicWorks === 'object'));
     // 迁移后再保存→读取（v21 不注入）仍通过完整校验且版本稳定
-    assert.equal(deserializeLiubiao196State(serializeLiubiao196State(loaded)).version, 29);
+    assert.equal(deserializeLiubiao196State(serializeLiubiao196State(loaded)).version, 30);
   }
 });
 
@@ -4241,7 +3706,7 @@ test('训练度切片 TC-13 确定性 / 原子拒绝深度不变：相同状态+
 });
 
 
-test('commerce and agriculture developments use independent, atomic city works and affect only their monthly yield', () => {
+test('C-85/C-86 commerce and agriculture development follow fixed faction authority and retain qualification guards', () => {
   const initial = createLiubiao196State(8001);
   const city = initial.cities.find((item) => item.id === 'xiangyang')!;
   const initialYields = getLiubiao196CityYields(city);
@@ -4271,9 +3736,20 @@ test('commerce and agriculture developments use independent, atomic city works a
   assert.throws(() => applyLiubiao196Command(initial, { type: 'develop-commerce', factionId: 'liu-biao', cityId: 'xinye', officerId: 'liu-biao' }), /eligible resident/);
   assert.deepEqual(initial, beforeRemote);
   const unauthorized = { ...initial, playerPersonId: 'cai-mao' };
-  const beforeUnauthorized = structuredClone(unauthorized);
-  assert.throws(() => applyLiubiao196Command(unauthorized, { type: 'develop-commerce', factionId: 'liu-biao', cityId: 'xiangyang', officerId: 'liu-biao' }), /player to be the city governor or faction ruler/);
-  assert.deepEqual(unauthorized, beforeUnauthorized);
+  const pointerIndependent = applyLiubiao196Command(unauthorized, {
+    type: 'develop-commerce', factionId: 'liu-biao', cityId: 'xiangyang', officerId: 'liu-biao'
+  });
+  assert.equal(pointerIndependent.cities.find((item) => item.id === 'xiangyang')!.land, city.land + 1,
+    'legacy playerPersonId does not revoke a lawful ruler-issued faction development command');
+  const unqualified = { ...unauthorized, persons: unauthorized.persons.map((person) => person.id === 'liu-biao'
+    ? { ...person, office: 'none' as const, cityId: 'changsha' }
+    : person) };
+  const beforeUnqualified = structuredClone(unqualified);
+  assert.throws(() => applyLiubiao196Command(unqualified, {
+    type: 'develop-agriculture', factionId: 'liu-biao', cityId: 'xiangyang', officerId: 'liu-biao'
+  }), /eligible resident/);
+  assert.deepEqual(unqualified, beforeUnqualified,
+    'a missing qualified resident executor is still rejected atomically');
 });
 
 test('development boundaries allow exact cost and qualified governors; all focused rejections preserve complete state', () => {
@@ -4373,7 +3849,7 @@ function aprilSettlementState(state: Liubiao196State): Liubiao196State {
   };
 }
 
-test('city development focus is permission-checked persistent direction state, and appointed governors block manual works', () => {
+test('C-87 development direction uses fixed faction authority and appointed governors block manual works', () => {
   const initial = createLiubiao196State(8015);
   const withGovernor: Liubiao196State = {
     ...initial,
@@ -4403,21 +3879,27 @@ test('city development focus is permission-checked persistent direction state, a
   });
   assert.equal(cleared.cities.find((item) => item.id === 'xiangyang')!.developmentFocus, null);
 
-  const unauthorized: Liubiao196State = {
+  const pointerChanged: Liubiao196State = {
     ...withGovernor,
-    playerPersonId: 'cai-mao',
+    playerPersonId: 'cao-cao',
     cities: withGovernor.cities.map((item) => item.id === 'jiangling'
       ? { ...item, developmentFocus: 'agriculture' } : item)
   };
-  const unauthorizedBefore = structuredClone(unauthorized);
-  assert.throws(() => applyLiubiao196Command(unauthorized, {
+  const pointerIndependent = applyLiubiao196Command(pointerChanged, {
     type: 'set-development-focus', factionId: 'liu-biao', cityId: 'jiangling', focus: 'commerce'
-  }), /city governor or faction ruler/);
-  assert.deepEqual(unauthorized, unauthorizedBefore);
-  assert.throws(() => applyLiubiao196Command(unauthorized, {
+  });
+  assert.equal(pointerIndependent.cities.find((item) => item.id === 'jiangling')!.developmentFocus, 'commerce',
+    'legacy playerPersonId does not grant or revoke fixed-faction development authority');
+  const foreignFaction = structuredClone(pointerChanged);
+  assert.throws(() => applyLiubiao196Command(foreignFaction, {
+    type: 'set-development-focus', factionId: 'cao-cao', cityId: 'xuchang', focus: 'commerce'
+  }), /fixed player faction/);
+  assert.deepEqual(foreignFaction, pointerChanged);
+  const clearedPointer = applyLiubiao196Command(pointerIndependent, {
     type: 'set-development-focus', factionId: 'liu-biao', cityId: 'jiangling', focus: null
-  }), /city governor or faction ruler/);
-  assert.deepEqual(unauthorized, unauthorizedBefore);
+  });
+  assert.equal(clearedPointer.cities.find((item) => item.id === 'jiangling')!.developmentFocus, null);
+  assert.deepEqual(pointerChanged.cities.find((item) => item.id === 'jiangling')!.developmentFocus, 'agriculture');
   const malformed = structuredClone(withGovernor) as Liubiao196State;
   assert.throws(() => applyLiubiao196Command(malformed, {
     type: 'set-development-focus', factionId: 'liu-biao', cityId: 'xiangyang', focus: 'fortification'
@@ -4779,14 +4261,7 @@ test('city ownership changes clear development focus while retaining existing le
   const targetBefore = state.cities.find((item) => item.id === 'jiangling')!;
   const priorCommerceCooldown = structuredClone(targetBefore.cityWorks.lastDevelopDate);
   const priorAgricultureCooldown = structuredClone(targetBefore.cityWorks.lastAgricultureDate);
-  state = applyLiubiao196Command(state, { type: 'recruit', factionId: 'jingnan-gentry', cityId: 'changsha', infantry: 500, cavalry: 0, officerId: 'jingnan-commander' });
-  state = applyLiubiao196Command(state, {
-    type: 'launch-campaign', factionId: 'jingnan-gentry', fromCityId: 'changsha', targetCityId: 'jiangling',
-    commanderId: 'jingnan-commander', deputyId: 'jingnan-commander', infantry: 500, cavalry: 0, navy: 0,
-    food: getLiubiao196CampaignFoodRequirement(state, 'changsha', 'jiangling', 500)
-  });
-  const remainingDays = state.campaigns[0]!.remainingDays;
-  for (let day = 0; day < remainingDays; day += 1) state = applyLiubiao196Command(state, { type: 'advance-day' });
+  state = civicOccupationByJingnan(state).occupied;
   const captured = state.cities.find((item) => item.id === 'jiangling')!;
   assert.equal(captured.ownerFactionId, 'jingnan-gentry');
   assert.equal(captured.developmentFocus, null);
@@ -4926,7 +4401,7 @@ test('every v4-v21 save path ends at v25 with zero agriculture, empty city work 
     old.version = version;
     for (const item of old.cities) { delete item.agriculture; delete item.cityWorks; }
     const migrated = deserializeLiubiao196State(JSON.stringify(old));
-    assert.equal(migrated.version, 29);
+    assert.equal(migrated.version, 30);
     assert.ok(migrated.cities.every((item) => item.agriculture === 0 && Object.keys(item.cityWorks).length === 0 && item.developmentFocus === null));
   }
 });
@@ -4956,7 +4431,9 @@ test('v21 development migration preserves a representative complete state and in
   const legacy = { ...representative, version: 21,
     cities: representative.cities.map(({ agriculture, cityWorks, ...rest }) => rest),
     persons: representative.persons.map(({ captive: _captive, ...rest }) => rest) };
-  const expected: Liubiao196State = { ...structuredClone(legacy), version: 29, truces: [], diplomacyCooldowns: [],
+  const expected: Liubiao196State = { ...structuredClone(legacy), version: 30,
+    ambition: { id: 'earn-merit', title: '以功立名', status: 'completed', completedDate: { ...legacy.date } },
+    truces: [], diplomacyCooldowns: [],
     cities: legacy.cities.map((item) => ({ ...structuredClone(item), agriculture: 0, cityWorks: {}, developmentFocus: null })),
     persons: legacy.persons.map((item) => ({ ...structuredClone(item), captive: null })) };
   assert.deepEqual(deserializeLiubiao196State(JSON.stringify(legacy)), expected);
@@ -5176,7 +4653,7 @@ test('R-SCALE-001 preserves zero population and rejects invalid population after
     if (version < 28) for (const item of oldSave.cities) delete item.welfare;
 
     const migrated = deserializeLiubiao196State(JSON.stringify(oldSave));
-    assert.equal(migrated.version, 29, `save version ${version} reaches the current version`);
+    assert.equal(migrated.version, 30, `save version ${version} reaches the current version`);
     assert.equal(migrated.cities.find((item) => item.id === 'xiangyang')!.population, 0, `save version ${version} preserves zero city population`);
     if (version >= 19) {
       const reports = migrated.intelligenceReports.filter((item) => item.cityId === 'xiangyang');
@@ -5632,19 +5109,23 @@ test('召回 TC-6 非己方出征与不存在campaignId：整笔拒绝、状态�
   }
 });
 
-test('召回 TC-7 权限：仅势力君主可召回，非君主（含主将本人身份）失败；君主亲自挂帅仍允许', () => {
+test('C-88 recall authority stays with the fixed faction ruler and is not inferred from commander/person pointers', () => {
   const state = createRecallState();
   assert.equal(applyLiubiao196Command(state, recallCommand).campaigns.length, 0);  // commanderId=liu-biao 君主挂帅
 
-  const nonRuler: Liubiao196State = { ...state, playerPersonId: 'cai-mao' };
-  const before = serializeLiubiao196State(nonRuler);
-  assert.throws(() => applyLiubiao196Command(nonRuler, recallCommand), /only the faction ruler/);
-  assert.equal(serializeLiubiao196State(nonRuler), before);
+  const nonRulerPointer: Liubiao196State = { ...state, playerPersonId: 'cai-mao' };
+  assert.equal(applyLiubiao196Command(nonRulerPointer, recallCommand).campaigns.length, 0,
+    'legacy playerPersonId does not replace the NPC faction ruler as the faction-level authority');
 
-  const commanderOnly: Liubiao196State = { ...state, playerPersonId: 'cai-mao', campaigns: [{ ...state.campaigns[0]!, commanderId: 'cai-mao', deputyId: 'liu-biao' }] };
-  const beforeCommander = serializeLiubiao196State(commanderOnly);
-  assert.throws(() => applyLiubiao196Command(commanderOnly, recallCommand), /only the faction ruler/);
-  assert.equal(serializeLiubiao196State(commanderOnly), beforeCommander);
+  const nonRulerCommander: Liubiao196State = {
+    ...nonRulerPointer, campaigns: [{ ...state.campaigns[0]!, commanderId: 'cai-mao', deputyId: 'liu-biao' }]
+  };
+  assert.equal(applyLiubiao196Command(nonRulerCommander, recallCommand).campaigns.length, 0,
+    'the campaign commander’s personal identity does not grant or revoke faction recall authority');
+  const foreign = { ...state, campaigns: [{ ...state.campaigns[0]!, factionId: 'zhang-xiu' }] };
+  const beforeForeign = serializeLiubiao196State(foreign);
+  assert.throws(() => applyLiubiao196Command(foreign, { ...recallCommand, factionId: 'zhang-xiu' }), /fixed player faction/);
+  assert.equal(serializeLiubiao196State(foreign), beforeForeign);
 });
 
 test('召回 TC-8 出发城易主：失败、状态不变、出征仍在且remainingDays不变', () => {
@@ -6357,7 +5838,7 @@ test('事件撤离 TC-1 张绣归附默认：3 人转浪人留宛城、属性/�
   assert.equal(resolved.notifications.length, state.notifications.length + 1);
   const restored = deserializeLiubiao196State(serializeLiubiao196State(resolved));
   assert.deepEqual(restored, resolved);
-  assert.equal(restored.version, 29);
+  assert.equal(restored.version, 30);
 });
 
 test('事件撤离 TC-2/TC-4 张绣另有城：撤离者迁新野、官职随迁且不被转入曹操条款改写（U7/B2）', () => {
@@ -6460,7 +5941,7 @@ test('事件撤离 TC-5 v25 引用闭包：君主/继承人/在途/野望清理�
   assert.equal(resolved.playerPersonId, playerBefore);
   const restored = deserializeLiubiao196State(serializeLiubiao196State(resolved));
   assert.deepEqual(restored, resolved);
-  assert.equal(restored.version, 29);
+  assert.equal(restored.version, 30);
 });
 
 test('事件撤离 TC-5b 在途出征引用撤离者：按 §5 停止并报告、不静默删改', () => {
@@ -6576,7 +6057,7 @@ test('事件撤离 TC-11 同批两归属事件按目录顺序累积且重放深�
 test('事件撤离 TC-12 存档往返 v25：字段/版本/迁移结构不变', () => {
   const resolved = applyLiubiao196Command(zhangXiuEventState(), { type: 'advance-day' });
   const serialized = serializeLiubiao196State(resolved);
-  assert.equal(JSON.parse(serialized).version, 29);
+  assert.equal(JSON.parse(serialized).version, 30);
   assert.deepEqual(deserializeLiubiao196State(serialized), resolved);
   assert.equal('captives' in resolved, false);
 });
@@ -6760,15 +6241,19 @@ test('修筑城防 TC-6 执行者资格各过滤项均原子拒绝，合法驻�
   assert.deepEqual(fortifyCityOf(success).cityWorks.lastFortifyDate, base.date);
 });
 
-test('修筑城防 TC-7 玩家权限与实体合法性：非君主/非太守玩家、敌城、非法势力/城市均原子拒绝', () => {
+test('C-89 fortification uses faction authority and preserves executor and ownership eligibility boundaries', () => {
   const base = createLiubiao196State(8107);
-  const nonGovernor: Liubiao196State = { ...base, playerPersonId: 'cai-mao',
+  const nonRulerPointer: Liubiao196State = { ...base, playerPersonId: 'cao-cao',
     persons: base.persons.map((person) => person.id === 'cai-mao' ? { ...person, office: 'none' as const } : person) };
-  assertFortifyRejected(nonGovernor, fortifyCommand, 'player not ruler/governor', /player to be the city governor or faction ruler/);
+  const lawful = applyLiubiao196Command(nonRulerPointer, fortifyCommand);
+  assert.equal(fortifyCityOf(lawful).fort, fortifyCityOf(base).fort + 5,
+    'legacy playerPersonId does not revoke a lawful ruler-issued faction command');
+  assertFortifyRejected(nonRulerPointer, { ...fortifyCommand, officerId: 'cai-mao' },
+    'an unqualified non-governor executor', /eligible resident/);
   assertFortifyRejected(base, { ...fortifyCommand, cityId: 'wancheng' }, 'enemy city', /friendly city/);
-  assertFortifyRejected(base, { ...fortifyCommand, factionId: 'no-such-faction' }, 'missing faction', /does not exist/);
+  assertFortifyRejected(base, { ...fortifyCommand, factionId: 'no-such-faction' }, 'missing faction is rejected by fixed-faction authority', /fixed player faction/);
   assertFortifyRejected(base, { ...fortifyCommand, cityId: 'no-such-city' }, 'missing city', /does not exist/);
-  assertFortifyRejected(base, { ...fortifyCommand, factionId: 'zhang-xiu' }, 'player faction mismatch', /friendly city/);
+  assertFortifyRejected(base, { ...fortifyCommand, factionId: 'zhang-xiu' }, 'non-player faction command is rejected by fixed-faction authority', /fixed player faction/);
   assertFortifyRejected(base, { ...fortifyCommand, officerId: 'no-such-person' }, 'missing officer', /does not exist/);
 });
 
@@ -7048,28 +6533,10 @@ test('C-04 military advisers select legal recall and training actions with comma
   assert.equal(attackFixture.persons.find((person) => person.id === attackFixture.playerPersonId)?.captive, null);
   assert.equal(getLiubiao196AdviserRecommendations(attackFixture, 'liu-biao')
     .some((item) => item.adviserPersonId === 'cai-mao' && item.actionId === 'A-MIL-005'), false);
-  const ransomBase = createLiubiao196State(1415);
-  const ransomAmount = liubiao196PayRansomAmount(
-    ransomBase.persons.find((person) => person.id === ransomBase.playerPersonId)!.charisma
-  );
-  const unaffordable: Liubiao196State = {
-    ...ransomBase,
-    factions: ransomBase.factions.map((faction) => faction.id === 'liu-biao'
-      ? { ...faction, resources: { ...faction.resources, gold: Math.max(0, ransomAmount - 1) } } : faction),
-    persons: ransomBase.persons.map((person) => person.id === 'cai-mao'
-      ? { ...person, office: 'strategist' as const }
-      : person.id === ransomBase.playerPersonId
-        ? { ...person, captive: { byFactionId: 'cao-cao', cityId: 'xuchang', sinceDate: { ...ransomBase.date } } }
-        : person)
-  };
-  assert.equal(getLiubiao196PayRansomPreview(unaffordable).available, false);
-  assert.equal(getLiubiao196AdviserRecommendations(unaffordable, 'liu-biao')
-    .some((item) => item.adviserPersonId === 'cai-mao' && item.actionId === 'A-MIL-005'), false);
 });
 
-test('C-14 adviser skips captive disposal and selects affordable no-parameter player ransom without paying', () => {
+test('C-14 adviser skips captive disposal and never recommends personal player ransom', () => {
   const base = createLiubiao196State(1414);
-  const ransomAmount = liubiao196PayRansomAmount(base.persons.find((item) => item.id === base.playerPersonId)!.charisma);
   const fixture: Liubiao196State = {
     ...base,
     campaigns: [],
@@ -7086,17 +6553,14 @@ test('C-14 adviser skips captive disposal and selects affordable no-parameter pl
             captive: { byFactionId: 'liu-biao', cityId: 'xiangyang', sinceDate: { ...base.date } } }
           : item)
   };
-  assert.equal(getLiubiao196PayRansomPreview(fixture).available, true);
   const before = serializeLiubiao196State(fixture);
-  const recommendation = recommendationFor(fixture, 'cai-mao');
-  assert.equal(recommendation.actionId, 'A-MIL-005');
-  assert.deepEqual(recommendation.command, { type: 'pay-ransom' });
-  assert.match(recommendation.rationale, /不会自动付款/);
-  assert.equal(recommendation.command?.type === 'ransom-captive', false);
+  const recommendations = getLiubiao196AdviserRecommendations(fixture, 'liu-biao');
+  assert.equal(recommendations.some((item) => item.actionId === 'A-MIL-005'), false);
+  assert.equal(recommendations.some((item) => item.command?.type === 'pay-ransom'), false);
+  assert.notEqual(recommendationFor(fixture, 'cai-mao').actionId, 'A-MIL-005');
   assert.equal(serializeLiubiao196State(fixture), before);
   assert.equal(fixture.factions.find((item) => item.id === 'liu-biao')!.resources.gold, 100000);
   assert.equal(fixture.persons.find((item) => item.id === 'liu-biao')!.captive?.byFactionId, 'cao-cao');
-  assert.ok(ransomAmount > 0);
 });
 
 function diplomacyAdviserWithTwoSingleCityTargets(state: Liubiao196State): Liubiao196State {
@@ -7372,25 +6836,24 @@ test('21.19 TC-10 不可见城市的隐藏数值不被顾问时效归因读取',
 
 // ===== v22 -> v23 数据契约基础设施（字段/迁移/加载校验/往返） =====
 // 仅验证持久化基础设施；俘虏判定、撤离、身份权限与六类提议等玩法仍待后续切片。
-function legacySaveFromCurrent(version: number, stripCaptive: boolean): any {
-  const raw: any = JSON.parse(serializeLiubiao196State(createLiubiao196State(196)));
-  raw.version = version;
-  if (stripCaptive) for (const person of raw.persons) delete person.captive;
-  return raw;
-}
-
 test('v25 migration TC-1 v22 and earlier saves retain data and person order while reaching current version', () => {
   const base = createLiubiao196State(196);
   for (const version of [22, 21, 4]) {
-    const legacy = legacySaveFromCurrent(version, true);
+    const legacy = legacySaveAtVersion(base, version);
+    assert.equal('playerFactionId' in legacy, false, `v${version}`);
+    assert.equal('gameOutcome' in legacy, false, `v${version}`);
+    if (version === 4) {
+      assert.equal('historicalEvent' in legacy, false);
+      assert.equal('successionEvent' in legacy, false);
+    }
     const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
-    assert.equal(migrated.version, 29);
+    assert.equal(migrated.version, 30);
     assert.equal(migrated.persons.every((person) => person.captive === null), true);
     assert.deepEqual(migrated.persons.map((person) => person.id), base.persons.map((person) => person.id));
     // v22/v21 与当前数据只差新字段，迁移结果与新局深度一致（不推断旧身份、不补其它字段）。
     if (version === 22 || version === 21) assert.deepEqual(migrated, base);
     // 更早版本逐级迁移后同样保留核心数据与顺序。
-    assert.equal(migrated.rngState, base.rngState);
+    if (version >= 21) assert.equal(migrated.rngState, base.rngState);
     assert.deepEqual(migrated.date, base.date);
     assert.deepEqual(migrated.log, base.log);
     assert.deepEqual(migrated.notifications, base.notifications);
@@ -7400,7 +6863,7 @@ test('v25 migration TC-1 v22 and earlier saves retain data and person order whil
 
 test('v25 native-save TC-2 round trip is exact; legal factionId:null with office:none loads and round-trips', () => {
   const base = createLiubiao196State(196);
-  assert.equal(base.version, 29);
+  assert.equal(base.version, 30);
   const roundTrip = deserializeLiubiao196State(serializeLiubiao196State(base));
   assert.deepEqual(roundTrip, base);
   const wanderer: Liubiao196State = {
@@ -7766,9 +7229,7 @@ test('被俘 TC-11 当日新俘不误放：战斗当日写入 captive 且同一�
   assert.equal(personOf(next, 'zhang-xiu').captive !== null, true);
 });
 
-test('被俘 TC-12 NPC 俘玩家届满走专门分叉（不再保持态）、NPC 俘 NPC 仍一般释放（AC-5/7、B20/U6）', () => {
-  // 21.06 专门分支已替代本用例原断言的「玩家届满保持态」：玩家不再一般释放、也不再保持被俘，
-  // 而是按原势力 gold 与 charisma×10 门槛进入 G11 索赎或 G17 处斩核心（见本文件专门分支用例）。
+test('被俘 TC-12 玩家君主与 NPC 俘虏届满均按普通规则释放', () => {
   const since = { year: 196, month: 1, day: 1 };
   const base = makeCaptiveState();
   const state: Liubiao196State = {
@@ -7780,9 +7241,11 @@ test('被俘 TC-12 NPC 俘玩家届满走专门分叉（不再保持态）、NPC
   };
   const resolved = applyLiubiao196Command(state, { type: 'advance-day' });
   assert.equal(personOf(resolved, 'liu-biao').captive, null);
-  assert.equal(captiveLogs(resolved).some((entry) => entry.includes('刘表自动释放')), false);
+  assert.equal(personOf(resolved, 'liu-biao').status, 'alive');
+  assert.ok(captiveLogs(resolved).some((entry) => entry.includes('刘表自动释放')));
   assert.equal(personOf(resolved, 'jia-xu').captive, null);
-  assert.ok(resolved.log.some((entry) => entry.includes('索赎') || entry.includes('处斩')));
+  assert.ok(captiveLogs(resolved).some((entry) => entry.includes('贾诩自动释放')));
+  assert.equal(resolved.log.some((entry) => entry.includes('索赎') || entry.includes('处斩')), false);
 });
 
 test('被俘 TC-13 玩家俘获当日暂停通知可关闭、无死锁、无新通知 kind（AC-8、B13/U4）', () => {
@@ -7833,7 +7296,7 @@ test('被俘 TC-15 存档往返与死亡清理：被俘者死亡时 captive 清 
   };
   const restored = deserializeLiubiao196State(serializeLiubiao196State(state));
   assert.deepEqual(personOf(restored, 'liu-biao').captive, captive);
-  assert.equal(restored.version, 29);
+  assert.equal(restored.version, 30);
   const resolved = applyLiubiao196Command(state, { type: 'advance-day' });
   const deceased = personOf(resolved, 'liu-biao');
   assert.equal(deceased.status, 'deceased');
@@ -7941,12 +7404,11 @@ test('索赎 TC-2 俘获方为 NPC 时原子拒绝（AC-2、B4）', () => {
   assertUnchangedOnFailure(before, ransomCommand);
 });
 
-test('索赎 TC-3 非君主、非俘获方势力均原子拒绝（AC-2、B5/B6）', () => {
-  const nonRuler = makeRansomState({ playerPersonId: 'cai-mao' });
-  assertUnchangedOnFailure(nonRuler, ransomCommand);
-  const otherFaction = makeRansomState({ playerPersonId: 'jia-xu', captiveId: 'jia-xu' });
-  // 玩家人物属于被俘者原势力，command.factionId 仍为俘获方 → 非俘获方拒绝。
-  assertUnchangedOnFailure(otherFaction, ransomCommand);
+test('索赎 TC-3 固定玩家势力可处置；非玩家势力命令原子拒绝（AC-2、B5/B6）', () => {
+  const personAnchorChanged = applyLiubiao196Command(makeRansomState({ playerPersonId: 'cai-mao' }), ransomCommand);
+  assert.equal(personOf(personAnchorChanged, 'jia-xu').captive, null,
+    'changing the legacy player-person reference does not transfer faction control');
+  assertUnchangedOnFailure(makeRansomState(), { ...ransomCommand, factionId: 'zhang-xiu' });
 });
 
 test('索赎 TC-4 无俘虏、人物不存在与非法引用原子拒绝（AC-3、B2/B3/B16/B19）', () => {
@@ -8044,7 +7506,7 @@ test('索赎 TC-12 存档往返通过 v23、零字段/版本/迁移变化（AC-1
   const after = applyLiubiao196Command(makeRansomState(), ransomCommand);
   const restored = deserializeLiubiao196State(serializeLiubiao196State(after));
   assert.deepEqual(restored, after);
-  assert.equal(restored.version, 29);
+  assert.equal(restored.version, 30);
   assert.equal(personOf(restored, 'jia-xu').captive, null);
 });
 
@@ -8148,9 +7610,10 @@ test('登用 TC-2 俘获方为 NPC 时原子拒绝（AC-2、B2）', () => {
   assertUnchangedOnFailure(before, draftCommand);
 });
 
-test('登用 TC-3 非君主、非俘获方势力均原子拒绝（AC-2、B3）', () => {
-  assertUnchangedOnFailure(makeDraftState({ playerPersonId: 'cai-mao' }), draftCommand);
-  assertUnchangedOnFailure(makeDraftState({ playerPersonId: 'jia-xu' }), draftCommand);
+test('登用 TC-3 固定玩家势力可处置；非玩家势力命令原子拒绝（AC-2、B3）', () => {
+  const personAnchorChanged = applyLiubiao196Command(makeDraftState({ playerPersonId: 'cai-mao' }), draftCommand);
+  assert.equal(personOf(personAnchorChanged, 'jia-xu').factionId, personAnchorChanged.playerFactionId);
+  assert.equal(personOf(personAnchorChanged, 'jia-xu').captive, null);
   assertUnchangedOnFailure(makeDraftState(), { type: 'draft-captive', factionId: 'zhang-xiu', personId: 'jia-xu' });
 });
 
@@ -8316,7 +7779,7 @@ test('登用 TC-17 存档往返通过 v23、零字段/版本/迁移变化（AC-1
   const after = applyLiubiao196Command(makeDraftState(), draftCommand);
   const restored = deserializeLiubiao196State(serializeLiubiao196State(after));
   assert.deepEqual(restored, after);
-  assert.equal(restored.version, 29);
+  assert.equal(restored.version, 30);
   assert.equal(personOf(restored, 'jia-xu').captive, null);
   assert.equal(personOf(restored, 'jia-xu').factionId, 'liu-biao');
 });
@@ -8416,11 +7879,12 @@ test('处斩 TC-2 俘获方为 NPC 时原子拒绝（AC-2、B2）', () => {
   assert.equal(getLiubiao196ExecutePreview(before, 'cao-cao', 'jia-xu').available, false);
 });
 
-test('处斩 TC-3 非君主、非俘获方势力均原子拒绝（AC-2、B3）', () => {
-  assertUnchangedOnFailure(makeExecuteState({ playerPersonId: 'cai-mao' }), executeCommand);
-  assertUnchangedOnFailure(makeExecuteState({ playerPersonId: 'jia-xu' }), executeCommand);
+test('处斩 TC-3 固定玩家势力可处置；非玩家势力命令原子拒绝（AC-2、B3）', () => {
+  const personAnchorChanged = applyLiubiao196Command(makeExecuteState({ playerPersonId: 'cai-mao' }), executeCommand);
+  assert.equal(personOf(personAnchorChanged, 'jia-xu').status, 'deceased');
+  assert.equal(personOf(personAnchorChanged, 'jia-xu').captive, null);
   assertUnchangedOnFailure(makeExecuteState(), { type: 'execute-captive', factionId: 'zhang-xiu', personId: 'jia-xu' });
-  assert.equal(getLiubiao196ExecutePreview(makeExecuteState({ playerPersonId: 'cai-mao' }), 'liu-biao', 'jia-xu').disabledReason, '仅俘获方势力君主可处斩');
+  assert.equal(getLiubiao196ExecutePreview(makeExecuteState({ playerPersonId: 'cai-mao' }), 'liu-biao', 'jia-xu').available, true);
 });
 
 test('处斩 TC-4 无俘虏、人物不存在与非法引用原子拒绝（AC-3、B4）', () => {
@@ -8540,12 +8004,14 @@ test('处斩 TC-12 在途出征主/副将引用被处斩者停止并报告、状
   assert.throws(() => applyLiubiao196Command(withDeputy, executeCommand), /停止并报告/);
 });
 
-test('处斩 TC-13 玩家人物结构性不可能为目标：异常夹具原子拒绝、无 §7 接替（AC-6、B13/U11）', () => {
-  assertUnchangedOnFailure(makeExecuteState({ playerPersonId: 'jia-xu' }), executeCommand);
+test('处斩 TC-13 旧玩家人物引用不改变俘虏处置资格且不生成接替（AC-6、B13/U11）', () => {
+  const before = makeExecuteState({ playerPersonId: 'cai-mao' });
+  const executed = applyLiubiao196Command(before, executeCommand);
+  assert.equal(personOf(executed, 'jia-xu').status, 'deceased');
+  assert.equal(executed.notifications.some((notice) => notice.kind === 'succession-choice'), false);
   assertUnchangedOnFailure(makeExecuteState(), { type: 'execute-captive', factionId: 'cao-cao', personId: 'liu-biao' });
-  const before = makeExecuteState({ playerPersonId: 'jia-xu' });
   assert.equal(before.notifications.some((notice) => notice.kind === 'succession-choice'), false);
-  assert.equal(getLiubiao196ExecutePreview(before, 'liu-biao', 'jia-xu').disabledReason, '仅俘获方势力君主可处斩');
+  assert.equal(getLiubiao196ExecutePreview(before, 'liu-biao', 'jia-xu').available, true);
 });
 
 test('处斩 TC-14 原子/不变量与确定性：成功仅规定差异、失败深度不变、不耗 RNG（AC-8、B14/B17）', () => {
@@ -8607,10 +8073,9 @@ test('处斩 TC-17 与索赎/登用严格区分：无资金流、无放人/登�
   assert.equal(newExecuteMemories(before, drafted).some((memory) => memory.eventType === 'execution'), false);
 });
 
-// TC-18：§7 用例 18（魅力 70 玩家人物被 NPC 俘获、原势力 1,399、届满金钱 < 700 处斩）整条属 NPC 俘玩家
-// 专门分支 Out-of-Scope；本命令不得对其执行。TC-20 E2E：当前路径无法稳定构造「玩家俘 NPC 且未届满」的
-// 浏览器入口，按 FR-12 如实标注不适用，不伪造 E2E 证据。
-test('处斩 TC-18 与 NPC 俘玩家专门分支（用例 18）区分断言（AC-13、B21）', () => {
+// 旧用例涉及的玩家人物处斩流程已撤销；玩家势力君主只能按普通 NPC 俘虏规则届满释放。
+// 该处置命令仍须拒绝针对玩家君主的处斩请求。
+test('处斩 TC-18 玩家势力君主不是玩家俘虏处置目标', () => {
   const npcCapturedPlayer: Liubiao196State = {
     ...createLiubiao196State(196),
     campaigns: [],
@@ -8662,16 +8127,55 @@ test('G13 TC-1 主动谍报：探听接壤势力写入真实 scouted 报告/道�
   assert.deepEqual(after.notifications, initial.notifications);
 });
 
-test('G13 TC-2 主动谍报：非接壤/自身/浪人/已故/不存在/字段错误均原子拒绝', () => {
+test('C-74 fixed player faction scouts target faction without deriving observer from playerPersonId', () => {
+  const initial = createLiubiao196State(7474);
+  // The legacy person pointer now refers to an NPC in Cao Cao's faction; control remains with Liu Biao.
+  const state: Liubiao196State = { ...initial, playerPersonId: 'cao-cao' };
+  const preview = getLiubiao196ScoutPreview(state, 'cao-cao');
+  assert.equal(preview.available, true, 'the target faction is not mistaken for the acting faction');
+  assert.deepEqual(preview.cityIds, ['chen', 'chenliu', 'dingtao']);
+
+  const before = serializeLiubiao196State(state);
+  const scouted = applyLiubiao196Command(state, scoutCommand('cao-cao'));
+  assert.equal(state.playerFactionId, 'liu-biao');
+  assert.ok(scouted.intelligenceReports.some((report) => report.source === 'scouted'
+    && report.observerFactionId === state.playerFactionId && report.cityId === 'chen'));
+  assert.ok(scouted.scoutedRoads.some((road) => road.observerFactionId === state.playerFactionId
+    && road.scoutedFactionId === 'cao-cao'));
+  assert.match(scouted.log.at(-1) ?? '', /^刘表势力对曹操施行谍报探听/);
+  assert.equal(serializeLiubiao196State(state), before, 'successful scouting does not mutate its input');
+
+  const invalidBefore = serializeLiubiao196State(state);
+  assert.throws(() => applyLiubiao196Command(state, scoutCommand('liu-biao')), /command failed/);
+  assert.equal(serializeLiubiao196State(state), invalidBefore,
+    'an invalid own-faction target is rejected without changing the complete state');
+});
+
+test('G13 TC-2/C-74 scouting uses fixed faction authority across legacy person pointers and rejects invalid targets atomically', () => {
   const initial = createLiubiao196State(196);
-  const ronin: Liubiao196State = { ...initial, persons: initial.persons.map((item) => item.id === 'liu-biao' ? { ...item, factionId: null } : item) };
-  const deceased: Liubiao196State = { ...initial, persons: initial.persons.map((item) => item.id === 'liu-biao' ? { ...item, status: 'deceased' as const } : item) };
+  const roninPointer: Liubiao196State = {
+    ...initial, playerPersonId: 'jia-xu',
+    persons: initial.persons.map((item) => item.id === 'jia-xu' ? { ...item, factionId: null } : item)
+  };
+  const deceasedPointer: Liubiao196State = {
+    ...initial,
+    persons: initial.persons.map((item) => item.id === 'liu-biao' ? { ...item, status: 'deceased' as const } : item)
+  };
+  const foreignPointer: Liubiao196State = { ...initial, playerPersonId: 'cao-cao' };
+  for (const [label, state] of [
+    ['ronin', roninPointer], ['deceased', deceasedPointer], ['other faction', foreignPointer]
+  ] as const) {
+    const before = serializeLiubiao196State(state);
+    const scouted = applyLiubiao196Command(state, scoutCommand('cao-cao'));
+    assert.equal(serializeLiubiao196State(state), before, `${label} pointer state is not mutated`);
+    assert.ok(scouted.intelligenceReports.some((report) => report.source === 'scouted'
+      && report.observerFactionId === state.playerFactionId && report.cityId === 'chen'),
+    `${label} pointer does not block a legal adjacent target`);
+  }
   const cases: readonly (readonly [string, Liubiao196State, Liubiao196Command])[] = [
     ['非接壤', initial, scoutCommand('sun-quan')],
     ['自身', initial, scoutCommand('liu-biao')],
-    ['不存在', initial, scoutCommand('no-such-faction')],
-    ['浪人', ronin, scoutCommand('cao-cao')],
-    ['已故', deceased, scoutCommand('cao-cao')]
+    ['不存在', initial, scoutCommand('no-such-faction')]
   ];
   for (const [label, state, command] of cases) {
     const before = serializeLiubiao196State(state);
@@ -8684,7 +8188,7 @@ test('G13 TC-2 主动谍报：非接壤/自身/浪人/已故/不存在/字段错
   assert.equal(getLiubiao196ScoutPreview(initial, 'liu-biao').available, false);
   assert.match(getLiubiao196ScoutPreview(initial, 'liu-biao').disabledReason ?? '', /己方/);
   assert.equal(getLiubiao196ScoutPreview(initial, 'no-such-faction').available, false);
-  assert.match(getLiubiao196ScoutPreview(ronin, 'cao-cao').disabledReason ?? '', /浪人/);
+  assert.equal(getLiubiao196ScoutPreview(roninPointer, 'cao-cao').available, true);
 });
 
 test('G13 TC-3 主动谍报：当前可见城市维持 own/adjacent 来源，不被 scouted 覆盖', () => {
@@ -8748,7 +8252,7 @@ test('G13 TC-6 v23→v25 迁移：scoutedRoads 注入空数组、既有报告与
   legacy.version = 23;
   delete legacy.scoutedRoads;
   const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.deepEqual(migrated.scoutedRoads, []);
   assert.deepEqual(migrated.intelligenceReports, scouted.intelligenceReports);
   assert.deepEqual(migrated.log, scouted.log);
@@ -8759,7 +8263,7 @@ test('G13 TC-7 v25 存档往返与非法数据拒绝：source/天数/端点/引�
   const scouted = applyLiubiao196Command(createLiubiao196State(196), scoutCommand('cao-cao'));
   const serialized = serializeLiubiao196State(scouted);
   assert.deepEqual(deserializeLiubiao196State(serialized), scouted);
-  assert.equal(deserializeLiubiao196State(serialized).version, 29);
+  assert.equal(deserializeLiubiao196State(serialized).version, 30);
   const mutate = (edit: (draft: any) => void) => {
     const draft = JSON.parse(serialized);
     edit(draft);
@@ -8812,15 +8316,15 @@ test('G13 TC-10 被动视野回归：推进日期仍按 R-MAP-004 刷新 own/adj
   assert.equal(advanced.intelligenceReports.find((report) => report.observerFactionId === 'liu-biao' && report.cityId === 'chenliu')?.source, 'scouted');
 });
 
-// ===== Gap 21.06 NPC 俘玩家专门分支（spec/player-captive-ransom-21-06.md，TC-1 ~ TC-21）=====
-// 真实运行链：applyLiubiao196Command({type:'pay-ransom'}) 与 advance-day 触发的届满分叉。
-type PayRansomOptions = {
+// ===== C-68 玩家君主届满普通释放与个人赎金命令拒绝 =====
+// 旧版 pay-ransom 专属流程已撤销；期限届满测试覆盖普通 NPC 释放，命令拒绝由 C-68 用例覆盖。
+type PlayerCaptiveFixtureOptions = {
   gold?: number; capturerGold?: number; charisma?: number; playerId?: string;
   byFactionId?: string | null; captiveCityId?: string | null;
   sinceDate?: Liubiao196Date | null; date?: Liubiao196Date; pauseNotice?: boolean;
 };
 
-function makePayRansomState(options: PayRansomOptions = {}): Liubiao196State {
+function makePlayerCaptiveState(options: PlayerCaptiveFixtureOptions = {}): Liubiao196State {
   const initial = createLiubiao196State(196);
   const playerId = options.playerId ?? 'liu-biao';
   const capturerFactionId = options.byFactionId === undefined ? 'cao-cao' : options.byFactionId;
@@ -8860,138 +8364,60 @@ function newLogs(state: Liubiao196State, before: Liubiao196State) {
   return state.log.slice(before.log.length);
 }
 
-test('缴纳赎金 TC-1 用例18成功：1400/放人/俘获方不入账/恰一 log 与 release 记忆/暂停解除（AC-4/9、B1）', () => {
-  assert.equal(liubiao196PayRansomAmount(70), 1400);
-  assert.notEqual(liubiao196PayRansomAmount(70), liubiao196RansomAmount(70));
-  const before = makePayRansomState({ gold: 1500 });
-  const after = applyLiubiao196Command(before, { type: 'pay-ransom' });
-  assert.equal(goldOf(after, 'liu-biao'), 100);
-  assert.equal(goldOf(after, 'cao-cao'), goldOf(before, 'cao-cao'));
-  const target = personOf(after, 'liu-biao');
-  assert.equal(target.captive, null);
-  assert.equal(target.factionId, 'liu-biao');
-  assert.equal(target.office, 'none');
-  assert.notEqual(target.cityId, 'xiangyang');
-  assert.equal(target.status, 'alive');
-  const logs = newLogs(after, before);
-  assert.equal(logs.length, 1);
-  for (const fragment of ['缴纳赎金', '1,400', '刘表', '曹操']) assert.ok(logs[0].includes(fragment));
-  assert.equal(memoriesOfType(after, before, 'release').length > 0, true);
-  assert.equal(memoriesOfType(after, before, 'release').every((memory) => memory.cityId === null && memory.importance === 0), true);
-  assert.equal(after.notifications.some((notice) => notice.kind === 'person-event' && notice.personId === 'liu-biao'), false);
-  assert.deepEqual(after.date, before.date);
-  assert.equal(after.rngState, before.rngState);
-  assert.deepEqual(after.cities, before.cities);
-  assert.deepEqual(after.personRelations, before.personRelations);
-  assert.deepEqual(after.campaigns, before.campaigns);
-  assert.equal(after.version, 29);
+test('C-68 玩家君主被 NPC 俘获届满按普通 NPC 释放且不触发个人分支', () => {
+  for (const gold of [700, 699]) {
+    const before = makePlayerCaptiveState({ gold, capturerGold: 1000, pauseNotice: false });
+    const after = applyLiubiao196Command(before, { type: 'advance-day' });
+    const ruler = personOf(after, 'liu-biao');
+    assert.equal(ruler.status, 'alive');
+    assert.equal(ruler.deathDate, null);
+    assert.equal(ruler.captive, null);
+    assert.equal(after.playerFactionId, before.playerFactionId);
+    assert.equal(after.playerPersonId, before.playerPersonId);
+    assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.rulerPersonId, 'liu-biao');
+    assert.equal(after.rulerPersonId, before.rulerPersonId);
+    assert.equal(after.designatedHeirPersonId, before.designatedHeirPersonId);
+    assert.equal(after.notifications.some((notice) => notice.kind === 'succession-choice'), false);
+    assert.deepEqual(after.factions.map((faction) => faction.resources), before.factions.map((faction) => faction.resources));
+    assert.deepEqual(after.personRelations, before.personRelations);
+    assert.deepEqual(after.rulerAmbitions, before.rulerAmbitions);
+    assert.equal(memoriesOfType(after, before, 'release').length, 0);
+    assert.equal(memoriesOfType(after, before, 'execution').length, 0);
+    assert.equal(newLogs(after, before).some((entry) => entry.includes('索赎') || entry.includes('处斩')), false);
+    assert.ok(newLogs(after, before).some((entry) => entry.includes('30日届满') && entry.includes('自动释放')));
+  }
 });
 
-test('缴纳赎金 TC-2 库存不足 1399：整笔原子拒绝、暂停仍在、预览说明原因（AC-4/B2）', () => {
-  const before = makePayRansomState({ gold: 1399 });
-  const preview = getLiubiao196PayRansomPreview(before);
-  assert.equal(preview.amount, 1400);
-  assert.equal(preview.payerGold, 1399);
-  assert.equal(preview.available, false);
-  assert.equal(preview.disabledReason, '需 1,400 金，现有 1,399');
-  assertUnchangedOnFailure(before, { type: 'pay-ransom' });
-  assert.equal(before.notifications.some((notice) => notice.pause), true);
-});
-
-test('缴纳赎金 TC-3 非玩家被俘/非 NPC 俘获方原子拒绝、G11 路径不串用（AC-2/B3）', () => {
-  const noCaptive = makePayRansomState({ byFactionId: null });
-  assertUnchangedOnFailure(noCaptive, { type: 'pay-ransom' });
-  const sameFaction = makePayRansomState({ byFactionId: 'liu-biao' });
-  assertUnchangedOnFailure(sameFaction, { type: 'pay-ransom' });
-  const ransomBefore = makeRansomState();
-  const ransomAfter = applyLiubiao196Command(ransomBefore, ransomCommand);
-  assert.equal(goldOf(ransomAfter, 'liu-biao'), goldOf(ransomBefore, 'liu-biao') + liubiao196RansomAmount(72));
-});
-
-test('缴纳赎金 TC-4 届满当日/之后与跨年拒绝（AC-4/B4）', () => {
-  const onExpiry = makePayRansomState({ date: { year: 196, month: 1, day: 31 }, pauseNotice: false });
-  assertUnchangedOnFailure(onExpiry, { type: 'pay-ransom' });
-  const crossYear = makePayRansomState({ sinceDate: { year: 196, month: 12, day: 20 }, date: { year: 197, month: 1, day: 19 }, pauseNotice: false });
-  assertUnchangedOnFailure(crossYear, { type: 'pay-ransom' });
-  const beforeExpiry = makePayRansomState({ sinceDate: { year: 196, month: 12, day: 20 }, date: { year: 197, month: 1, day: 18 }, pauseNotice: false });
-  assert.equal(personOf(applyLiubiao196Command(beforeExpiry, { type: 'pay-ransom' }), 'liu-biao').captive, null);
-});
-
-test('缴纳赎金 TC-5 非法引用一律原子拒绝（AC-4/B5）', () => {
-  const missingPlayer = makePayRansomState({ playerId: 'no-one' });
-  assertUnchangedOnFailure(missingPlayer, { type: 'pay-ransom' });
-  const deceased = makePayRansomState();
-  const dead: Liubiao196State = { ...deceased, persons: deceased.persons.map((person) => person.id === 'liu-biao' ? { ...person, status: 'deceased' as const } : person) };
-  assertUnchangedOnFailure(dead, { type: 'pay-ransom' });
-  assertUnchangedOnFailure(makePayRansomState({ captiveCityId: null }), { type: 'pay-ransom' });
-  assertUnchangedOnFailure(makePayRansomState({ sinceDate: null }), { type: 'pay-ransom' });
-  assertUnchangedOnFailure(makePayRansomState({ sinceDate: { year: 197, month: 1, day: 1 } }), { type: 'pay-ransom' });
-  const noCapturer = makePayRansomState();
-  const broken: Liubiao196State = { ...noCapturer, factions: noCapturer.factions.filter((faction) => faction.id !== 'cao-cao') };
-  assertUnchangedOnFailure(broken, { type: 'pay-ransom' });
-});
-
-test('缴纳赎金 TC-6 单次处置：成功后再提交按无俘虏拒绝（AC-4/B6）', () => {
-  const first = applyLiubiao196Command(makePayRansomState({ gold: 1500 }), { type: 'pay-ransom' });
-  assertUnchangedOnFailure(first, { type: 'pay-ransom' });
-  assert.equal(first.log.filter((entry) => entry.includes('缴纳赎金')).length, 1);
-  assert.equal(goldOf(first, 'liu-biao'), 100);
-});
-
-test('缴纳赎金 TC-7 暂停与恢复：移除被俘通知、其它暂停来源保持（AC-3/B7）', () => {
-  const onlyCaptive = makePayRansomState({ gold: 1500 });
-  const paid = applyLiubiao196Command(onlyCaptive, { type: 'pay-ransom' });
-  assert.equal(paid.notifications.some((notice) => notice.kind === 'person-event'), false);
-  assert.deepEqual(applyLiubiao196Command(paid, { type: 'advance-day' }).date, { year: 196, month: 1, day: 31 });
-  const withOther: Liubiao196State = {
-    ...makePayRansomState({ gold: 1500 }),
-    notifications: [
-      { id: 'captive-liu-biao-196-1-1', kind: 'person-event', title: '被俘', pause: true, personId: 'liu-biao' },
-      { id: 'other-player-event', kind: 'event', title: '其它玩家通知', pause: true }
-    ]
-  };
-  const paidWithOther = applyLiubiao196Command(withOther, { type: 'pay-ransom' });
-  assert.equal(paidWithOther.notifications.some((notice) => notice.id === 'other-player-event'), true);
-  assert.deepEqual(applyLiubiao196Command(paidWithOther, { type: 'advance-day' }).date, paidWithOther.date);
-});
-
-test('缴纳赎金 TC-8 执行者权限：调用者非被俘玩家一律拒绝（AC-2/B8）', () => {
-  const base = makePayRansomState({ gold: 1500 });
-  assertUnchangedOnFailure({ ...base, playerPersonId: 'cai-mao' }, { type: 'pay-ransom' });
-  assertUnchangedOnFailure({ ...base, playerPersonId: 'no-one' }, { type: 'pay-ransom' });
-  // 被俘玩家本人即使不满足常规城市行动资格，也可执行本命令（TC-1 已验证成功路径）。
-  assert.equal(personOf(applyLiubiao196Command(base, { type: 'pay-ransom' }), 'liu-biao').captive, null);
-});
-
-test('届满索赎 TC-9 gold≥700：原势力 −700、俘获方 +700、放人、release 记忆（AC-6/B9）', () => {
-  const before = makePayRansomState({ gold: 1000, capturerGold: 1000, pauseNotice: false });
+test('届满索赎 TC-9：玩家君主金钱充足时仍普通释放且无资源转移', () => {
+  const before = makePlayerCaptiveState({ gold: 1000, capturerGold: 1000, pauseNotice: false });
   const after = applyLiubiao196Command(before, { type: 'advance-day' });
-  assert.equal(goldOf(after, 'liu-biao'), 300);
-  assert.equal(goldOf(after, 'cao-cao'), 1700);
+  assert.deepEqual(after.factions.map((faction) => faction.resources), before.factions.map((faction) => faction.resources));
   assert.equal(personOf(after, 'liu-biao').captive, null);
   assert.equal(personOf(after, 'liu-biao').status, 'alive');
-  assert.equal(newLogs(after, before).filter((entry) => entry.includes('索赎')).length, 1);
-  const releases = memoriesOfType(after, before, 'release');
-  assert.equal(releases.length > 0, true);
-  assert.equal(releases.every((memory) => memory.cityId === null), true);
+  assert.equal(newLogs(after, before).some((entry) => entry.includes('索赎')), false);
+  assert.ok(newLogs(after, before).some((entry) => entry.includes('30日届满') && entry.includes('自动释放')));
+  assert.equal(memoriesOfType(after, before, 'release').length, 0);
   assert.equal(memoriesOfType(after, before, 'execution').length, 0);
   assert.deepEqual(after.personRelations, before.personRelations);
 });
 
-test('届满索赎/处斩 TC-10 门槛边界：700 索赎、699 处斩（AC-6/B9/B10）', () => {
-  const atThreshold = applyLiubiao196Command(makePayRansomState({ gold: 700, pauseNotice: false }), { type: 'advance-day' });
+test('届满索赎 TC-10：700 与 699 金钱均不触发玩家个人索赎或处斩', () => {
+  const atThresholdBefore = makePlayerCaptiveState({ gold: 700, pauseNotice: false });
+  const atThreshold = applyLiubiao196Command(atThresholdBefore, { type: 'advance-day' });
   assert.equal(personOf(atThreshold, 'liu-biao').status, 'alive');
-  assert.equal(goldOf(atThreshold, 'liu-biao'), 0);
-  assert.equal(goldOf(atThreshold, 'cao-cao'), 1700);
-  const belowThreshold = applyLiubiao196Command(makePayRansomState({ gold: 699, pauseNotice: false }), { type: 'advance-day' });
-  assert.equal(personOf(belowThreshold, 'liu-biao').status, 'deceased');
-  assert.equal(goldOf(belowThreshold, 'liu-biao'), 699);
-  assert.equal(goldOf(belowThreshold, 'cao-cao'), 1000);
+  assert.equal(personOf(atThreshold, 'liu-biao').captive, null);
+  assert.deepEqual(atThreshold.factions.map((faction) => faction.resources), atThresholdBefore.factions.map((faction) => faction.resources));
+  const belowThresholdBefore = makePlayerCaptiveState({ gold: 699, pauseNotice: false });
+  const belowThreshold = applyLiubiao196Command(belowThresholdBefore, { type: 'advance-day' });
+  assert.equal(personOf(belowThreshold, 'liu-biao').status, 'alive');
+  assert.equal(personOf(belowThreshold, 'liu-biao').captive, null);
+  assert.deepEqual(belowThreshold.factions.map((faction) => faction.resources), belowThresholdBefore.factions.map((faction) => faction.resources));
+  assert.equal(newLogs(belowThreshold, belowThresholdBefore).some((entry) => entry.includes('索赎') || entry.includes('处斩')), false);
 });
 
-test('届满处斩 TC-11 死亡/好感−10/clamp/execution 记忆，玩家本人排除（AC-6/9/B10/U2）', () => {
+test('届满处斩 TC-11：玩家君主释放不触发死亡、好感变化或处斩记忆', () => {
   const before: Liubiao196State = {
-    ...makePayRansomState({ gold: 699, pauseNotice: false }),
+    ...makePlayerCaptiveState({ gold: 699, pauseNotice: false }),
     personRelations: [
       { fromPersonId: 'cai-mao', toPersonId: 'cao-cao', favor: 50, trust: 70 },
       { fromPersonId: 'kuai-yue', toPersonId: 'cao-cao', favor: 5, trust: 60 }
@@ -8999,56 +8425,40 @@ test('届满处斩 TC-11 死亡/好感−10/clamp/execution 记忆，玩家本�
   };
   const after = applyLiubiao196Command(before, { type: 'advance-day' });
   const target = personOf(after, 'liu-biao');
-  assert.equal(target.status, 'deceased');
-  assert.deepEqual(target.deathDate, after.date);
+  assert.equal(target.status, 'alive');
+  assert.equal(target.deathDate, null);
   assert.equal(target.captive, null);
-  assert.equal(target.office, 'none');
-  assert.equal(getLiubiaoPersonRelation(after, 'cai-mao', 'cao-cao').favor, 40);
-  assert.equal(getLiubiaoPersonRelation(after, 'cai-mao', 'cao-cao').trust, 70);
-  assert.equal(getLiubiaoPersonRelation(after, 'kuai-yue', 'cao-cao').favor, 0);
-  assert.equal(getLiubiaoPersonRelation(after, 'kuai-yue', 'cao-cao').trust, 60);
-  assert.equal(after.personRelations.some((relation) => relation.fromPersonId === 'liu-biao'), false);
-  assert.equal(newLogs(after, before).filter((entry) => entry.includes('处斩')).length, 1);
-  const executions = memoriesOfType(after, before, 'execution');
-  assert.equal(executions.length > 0, true);
-  assert.equal(executions.every((memory) => memory.cityId === 'xiangyang' && memory.importance === 2), true);
+  assert.deepEqual(after.personRelations, before.personRelations);
+  assert.equal(newLogs(after, before).some((entry) => entry.includes('处斩')), false);
+  assert.equal(memoriesOfType(after, before, 'execution').length, 0);
   assert.equal(memoriesOfType(after, before, 'release').length, 0);
-  assert.equal(goldOf(after, 'liu-biao'), 699);
-  assert.equal(goldOf(after, 'cao-cao'), 1000);
 });
 
-test('届满处斩 TC-12 玩家为原势力君主：§6 继承+§7 通知、不直接改 playerPersonId（AC-7/B12/U3/U5）', () => {
-  const before = makePayRansomState({ gold: 699, pauseNotice: false });
+test('届满处斩 TC-12：玩家君主释放后不触发继承或接替通知', () => {
+  const before = makePlayerCaptiveState({ gold: 699, pauseNotice: false });
   const after = applyLiubiao196Command(before, { type: 'advance-day' });
-  assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.rulerPersonId, 'liu-qi');
+  assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.rulerPersonId, 'liu-biao');
   assert.equal(after.playerPersonId, 'liu-biao');
-  assert.equal(after.notifications.some((notice) => notice.kind === 'succession-choice' && notice.pause && notice.personId === 'liu-biao'), true);
-  const notice = after.notifications.find((notice) => notice.kind === 'succession-choice')!;
-  assert.equal(notice.candidatePersonIds!.includes('liu-biao'), false);
-  const chosen = applyLiubiao196Command(after, { type: 'choose-successor', personId: notice.candidatePersonIds![0] });
-  assert.equal(chosen.playerPersonId, notice.candidatePersonIds![0]);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
+  assert.equal(after.rulerPersonId, before.rulerPersonId);
+  assert.equal(after.notifications.some((notice) => notice.kind === 'succession-choice'), false);
+  assert.deepEqual(after.rulerAmbitions, before.rulerAmbitions);
 });
 
-test('届满处斩 TC-13 玩家非君主：不触发 §6 继承但仍产生 §7 接替通知（AC-7/B13）', () => {
-  const base = makePayRansomState({ playerId: 'cai-mao', gold: 699, pauseNotice: false });
-  const liuBiaoAmbition = base.ambition;
+test('届满处斩 TC-13：NPC 被俘者释放不生成玩家接替流程', () => {
+  const base = makePlayerCaptiveState({ playerId: 'cai-mao', gold: 699, pauseNotice: false });
   const state: Liubiao196State = {
     ...base,
-    ambition: { id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null },
-    rulerAmbitions: [liuBiaoAmbition as Liubiao196State['rulerAmbitions'][number]],
-    factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, rulerPersonId: 'liu-biao' } : faction)
+    playerPersonId: 'liu-biao'
   };
   const after = applyLiubiao196Command(state, { type: 'advance-day' });
-  assert.equal(personOf(after, 'cai-mao').status, 'deceased');
-  assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.rulerPersonId, 'liu-biao');
-  assert.equal(after.notifications.some((notice) => notice.kind === 'succession-choice' && notice.personId === 'cai-mao'), true);
-  assert.equal(after.playerPersonId, 'cai-mao');
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
+  assert.equal(personOf(after, 'cai-mao').status, 'alive');
+  assert.equal(personOf(after, 'cai-mao').captive, null);
+  assert.equal(after.playerPersonId, 'liu-biao');
+  assert.equal(after.notifications.some((notice) => notice.kind === 'succession-choice'), false);
 });
 
 test('被俘期间 TC-14 未届满不继承：君主引用保持、无 succession-choice（AC-7/B14）', () => {
-  const before = makePayRansomState({ gold: 1500, sinceDate: { year: 196, month: 1, day: 29 }, pauseNotice: false });
+  const before = makePlayerCaptiveState({ gold: 1500, sinceDate: { year: 196, month: 1, day: 29 }, pauseNotice: false });
   const after = Array.from({ length: 3 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), before);
   assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.rulerPersonId, 'liu-biao');
   assert.equal(after.notifications.some((notice) => notice.kind === 'succession-choice'), false);
@@ -9056,64 +8466,19 @@ test('被俘期间 TC-14 未届满不继承：君主引用保持、无 successio
   assert.ok(personOf(after, 'liu-biao').captive !== null);
 });
 
-test('缴纳赎金 TC-15 原子/确定性：成功仅规定差异、失败深度不变、不耗 RNG/date（AC-8/B15）', () => {
-  const before = makePayRansomState({ gold: 1500 });
-  const snapshot = structuredClone(before);
-  const success = applyLiubiao196Command(before, { type: 'pay-ransom' });
-  assert.deepEqual(before, snapshot);
-  assert.deepEqual(applyLiubiao196Command(structuredClone(before), { type: 'pay-ransom' }), success);
-  assert.equal(success.date.day, before.date.day);
-  assert.equal(success.rngState, before.rngState);
-  assert.deepEqual(success.factions.map((faction) => faction.resources.food), before.factions.map((faction) => faction.resources.food));
-  const failing = makePayRansomState({ gold: 1399 });
-  const failingSnapshot = structuredClone(failing);
-  assert.throws(() => applyLiubiao196Command(failing, { type: 'pay-ransom' }));
-  assert.deepEqual(failing, failingSnapshot);
-});
-
-test('缴纳赎金 TC-16 现行版本存档往返（version=25，零 schema 变化，AC-11/B16）', () => {
-  const paid = applyLiubiao196Command(makePayRansomState({ gold: 1500 }), { type: 'pay-ransom' });
-  const ransomed = applyLiubiao196Command(makePayRansomState({ gold: 1000, pauseNotice: false }), { type: 'advance-day' });
-  const executed = applyLiubiao196Command(makePayRansomState({ gold: 699, pauseNotice: false }), { type: 'advance-day' });
-  for (const state of [paid, ransomed, executed]) {
-    assert.equal(state.version, 29);
-    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
-  }
-});
-
-test('缴纳赎金 TC-17 与 G11 严格区分：无参 ×20 原势力付不入账 vs 带参 ×10 俘获方入账（AC-13/B17）', () => {
-  const paidBefore = makePayRansomState({ gold: 1500, capturerGold: 1000 });
-  const paid = applyLiubiao196Command(paidBefore, { type: 'pay-ransom' });
-  assert.equal(goldOf(paidBefore, 'liu-biao') - goldOf(paid, 'liu-biao'), 1400);
-  assert.equal(goldOf(paid, 'cao-cao'), 1000);
-  const ransomBefore = makeRansomState();
-  const ransomed = applyLiubiao196Command(ransomBefore, ransomCommand);
-  assert.equal(goldOf(ransomBefore, 'zhang-xiu') - goldOf(ransomed, 'zhang-xiu'), 720);
-  assert.equal(goldOf(ransomed, 'liu-biao'), goldOf(ransomBefore, 'liu-biao') + 720);
-});
-
-test('缴纳赎金 TC-18 与 G12 区分：登用效果不串入缴纳分支（AC-13/B18）', () => {
-  const drafted = applyLiubiao196Command(makeDraftState(), draftCommand);
-  assert.equal(personOf(drafted, 'jia-xu').factionId, 'liu-biao');
-  assert.equal(personOf(drafted, 'jia-xu').loyalty, 60);
-  assert.equal(memoriesOfType(drafted, makeDraftState(), 'recruitment').length > 0, true);
-  const paid = applyLiubiao196Command(makePayRansomState({ gold: 1500 }), { type: 'pay-ransom' });
-  assert.equal(personOf(paid, 'liu-biao').factionId, 'liu-biao');
-  assert.equal(personOf(paid, 'liu-biao').loyalty, personOf(makePayRansomState({ gold: 1500 }), 'liu-biao').loyalty);
-  assert.equal(paid.personMemories.some((memory) => memory.eventType === 'recruitment'), false);
-});
-
-test('缴纳赎金 TC-19 与 G17 玩家命令区分：玩家不得以处斩顶替 NPC 分支（AC-13/B19）', () => {
-  const before = makePayRansomState({ gold: 699, pauseNotice: false });
+test('缴纳赎金 TC-19：玩家命令不得处置玩家君主，届满仍按普通释放结算', () => {
+  const before = makePlayerCaptiveState({ gold: 699, pauseNotice: false });
   assertUnchangedOnFailure(before, { type: 'execute-captive', factionId: 'cao-cao', personId: 'liu-biao' });
   assertUnchangedOnFailure(before, { type: 'execute-captive', factionId: 'liu-biao', personId: 'liu-biao' });
   const automatic = applyLiubiao196Command(before, { type: 'advance-day' });
-  assert.equal(personOf(automatic, 'liu-biao').status, 'deceased');
+  assert.equal(personOf(automatic, 'liu-biao').status, 'alive');
+  assert.equal(personOf(automatic, 'liu-biao').captive, null);
+  assert.equal(automatic.log.some((entry) => entry.includes('处斩') || entry.includes('索赎')), false);
 });
 
-test('缴纳赎金 TC-20 与 G10 区分：非玩家被俘仍一般释放、玩家进入专门分叉（AC-5/B20）', () => {
+test('缴纳赎金 TC-20：玩家势力君主与 NPC 俘虏届满均普通释放且无资源转移', () => {
   const npcBefore: Liubiao196State = {
-    ...makePayRansomState({ playerId: 'jia-xu', gold: 1500, pauseNotice: false }),
+    ...makePlayerCaptiveState({ playerId: 'jia-xu', gold: 1500, pauseNotice: false }),
     persons: createLiubiao196State(196).persons.map((person) => person.id === 'jia-xu'
       ? { ...person, factionId: 'zhang-xiu', charisma: 70, captive: { byFactionId: 'cao-cao', cityId: 'xiangyang', sinceDate: { year: 196, month: 1, day: 1 } } }
       : person),
@@ -9122,30 +8487,26 @@ test('缴纳赎金 TC-20 与 G10 区分：非玩家被俘仍一般释放、玩�
   const npcAfter = applyLiubiao196Command(npcBefore, { type: 'advance-day' });
   assert.equal(personOf(npcAfter, 'jia-xu').captive, null);
   assert.equal(newLogs(npcAfter, npcBefore).some((entry) => entry.includes('30日届满')), true);
-  const playerAfter = applyLiubiao196Command(makePayRansomState({ gold: 700, pauseNotice: false }), { type: 'advance-day' });
+  assert.deepEqual(npcAfter.factions.map((faction) => faction.resources), npcBefore.factions.map((faction) => faction.resources));
+  const playerBefore = makePlayerCaptiveState({ gold: 700, pauseNotice: false });
+  const playerAfter = applyLiubiao196Command(playerBefore, { type: 'advance-day' });
   assert.equal(personOf(playerAfter, 'liu-biao').captive, null);
-  assert.equal(newLogs(playerAfter, makePayRansomState({ gold: 700, pauseNotice: false })).some((entry) => entry.includes('索赎')), true);
+  assert.equal(personOf(playerAfter, 'liu-biao').status, 'alive');
+  assert.deepEqual(playerAfter.factions.map((faction) => faction.resources), playerBefore.factions.map((faction) => faction.resources));
+  assert.equal(newLogs(playerAfter, playerBefore).some((entry) => entry.includes('索赎') || entry.includes('处斩')), false);
 });
 
-test('缴纳赎金 TC-21 恰一事件：缴纳/届满索赎各一 release、届满处斩一 execution（AC-9/B21/U8）', () => {
-  const paidBefore = makePayRansomState({ gold: 1500 });
-  const paid = applyLiubiao196Command(paidBefore, { type: 'pay-ransom' });
-  assert.equal(new Set(memoriesOfType(paid, paidBefore, 'release').map((memory) => `${memory.actorPersonId}|${memory.targetPersonId}`)).size, 1);
-  assert.equal(memoriesOfType(paid, paidBefore, 'execution').length, 0);
-  const ransomBefore = makePayRansomState({ gold: 1000, pauseNotice: false });
-  const ransomed = applyLiubiao196Command(ransomBefore, { type: 'advance-day' });
-  assert.equal(new Set(memoriesOfType(ransomed, ransomBefore, 'release').map((memory) => `${memory.actorPersonId}|${memory.targetPersonId}`)).size, 1);
-  const executeBefore = makePayRansomState({ gold: 699, pauseNotice: false });
-  const executed = applyLiubiao196Command(executeBefore, { type: 'advance-day' });
-  const executionEvents = new Set(memoriesOfType(executed, executeBefore, 'execution').map((memory) => `${memory.actorPersonId}|${memory.targetPersonId}|${memory.cityId}`));
-  assert.equal(executionEvents.size, 1);
-  assert.equal([...executionEvents][0], 'cao-cao|liu-biao|xiangyang');
-  const kinds = new Set(['battle-complete', 'diplomacy', 'event', 'ambition-complete', 'succession-choice', 'person-event']);
-  for (const notice of executed.notifications) assert.equal(kinds.has(notice.kind), true);
+test('缴纳赎金 TC-21：玩家君主届满释放不写个人赎金、释放或处斩记忆', () => {
+  const before = makePlayerCaptiveState({ gold: 699, pauseNotice: false });
+  const after = applyLiubiao196Command(before, { type: 'advance-day' });
+  assert.equal(personOf(after, 'liu-biao').status, 'alive');
+  assert.equal(personOf(after, 'liu-biao').captive, null);
+  assert.equal(memoriesOfType(after, before, 'release').length, 0);
+  assert.equal(memoriesOfType(after, before, 'execution').length, 0);
+  assert.equal(newLogs(after, before).some((entry) => entry.includes('索赎') || entry.includes('处斩')), false);
 });
 
 // ===== Gap 21.13 / 21.14：身份即时推导 + 仕官 / 下野（spec/identity-derivation-service-retire-21-13-14.md，TC-1–TC-24）=====
-type IdentityRoninOptions = { favor?: number; reputation?: number; lordId?: string | null; cityId?: string; ownerFactionId?: string };
 type IdentityOfficerOptions = { favor?: number; reputation?: number; office?: Liubiao196Office; lordId?: string | null };
 
 // v25 整档校验要求每个非玩家势力君主都有活动野望；改君主后必须同步补条目。
@@ -9171,30 +8532,6 @@ function validatedIdentityState(state: Liubiao196State): Liubiao196State {
   return applyLiubiao196Command(withNotice, { type: 'acknowledge-notification', notificationId: '__identity_refresh__' });
 }
 
-// 玩家转浪人：势力君主改由存活武将担任、顶层君主置空、当前野望改 earn-merit，使夹具通过 v25 整档校验。
-function makeRoninPlayerState(options: IdentityRoninOptions = {}): Liubiao196State {
-  const initial = createLiubiao196State(196);
-  const lordId = options.lordId === undefined ? 'cai-mao' : options.lordId;
-  const cityId = options.cityId ?? 'xiangyang';
-  const ownerFactionId = options.ownerFactionId ?? 'liu-biao';
-  const favorFrom = lordId ?? 'cai-mao';
-  const relations = options.favor === undefined ? initial.personRelations
-    : initial.personRelations.filter((relation) => !(relation.fromPersonId === favorFrom && relation.toPersonId === 'liu-biao'))
-      .concat({ fromPersonId: favorFrom, toPersonId: 'liu-biao', favor: options.favor, trust: 70 });
-  return validatedIdentityState(withRulerAmbition({
-    ...initial,
-    rulerPersonId: null,
-    ambition: { id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null },
-    cities: initial.cities.map((city) => city.id === cityId ? { ...city, ownerFactionId } : city),
-    factions: initial.factions.map((faction) => faction.id === 'liu-biao'
-      ? { ...faction, rulerPersonId: lordId, designatedHeirPersonId: 'liu-qi' } : faction),
-    persons: initial.persons.map((person) => person.id === 'liu-biao'
-      ? { ...person, factionId: null, office: 'none' as const, cityId, reputation: options.reputation ?? person.reputation }
-      : person),
-    personRelations: relations
-  }, lordId));
-}
-
 // 玩家仍在 liu-biao 但非君主（势力君主改蔡瑁），顶层君主/野望维持原状。
 function makeOfficerPlayerState(options: IdentityOfficerOptions = {}): Liubiao196State {
   const initial = createLiubiao196State(196);
@@ -9211,25 +8548,6 @@ function makeOfficerPlayerState(options: IdentityOfficerOptions = {}): Liubiao19
       : person),
     personRelations: relations
   }, lordId));
-}
-
-// 合法执行失败（threshold-not-met）：不抛、整份状态深度不变。
-function assertSoftFailureUnchanged(before: Liubiao196State, command: Liubiao196Command) {
-  const snapshot = structuredClone(before);
-  const after = applyLiubiao196Command(before, command);
-  assert.deepEqual(after, snapshot, '合法执行失败必须整份状态深度不变');
-  assert.deepEqual(before, snapshot);
-}
-function rejectionReason(before: Liubiao196State, command: Liubiao196Command): string {
-  try { applyLiubiao196Command(before, command); } catch (error) { return error instanceof Error ? error.message : String(error); }
-  return '';
-}
-function assertRejected(before: Liubiao196State, command: Liubiao196Command, reasonCode: string) {
-  const snapshot = structuredClone(before);
-  const message = rejectionReason(before, command);
-  assert.ok(message.length > 0, `命令应原子拒绝：${reasonCode}`);
-  assert.ok(message.includes(reasonCode), `拒绝原因应含 ${reasonCode}，实际：${message}`);
-  assert.deepEqual(before, snapshot);
 }
 
 test('身份推导 TC-1：纯函数按 ronin/ruler/officer/null 推导，状态与 RNG 不变', () => {
@@ -9251,872 +8569,6 @@ test('身份推导 TC-1：纯函数按 ronin/ruler/officer/null 推导，状态�
   assert.equal(before.rngState, initial.rngState);
 });
 
-test('玩家势力 TC-2：开局君主为 liu-biao，浪人玩家为 null', () => {
-  assert.equal(getLiubiao196PlayerFactionId(createLiubiao196State(196)), 'liu-biao');
-  assert.equal(getLiubiao196PlayerFactionId(makeRoninPlayerState()), null);
-});
-
-test('关联回退 TC-3：无玩家势力时不按势力比较，回退为玩家本人', () => {
-  const state = makeRoninPlayerState();
-  assert.equal(getLiubiao196IsRelatedToPlayerFaction(state, 'liu-biao', 'cai-mao'), false);
-  assert.equal(getLiubiao196IsRelatedToPlayerFaction(state, null, state.playerPersonId), true);
-  const officerState = makeOfficerPlayerState();
-  assert.equal(getLiubiao196IsRelatedToPlayerFaction(officerState, 'liu-biao', 'cai-mao'), true);
-  assert.equal(getLiubiao196IsRelatedToPlayerFaction(officerState, 'cao-cao', 'cai-mao'), false);
-});
-
-test('仕官 TC-4 好感路径（§7 用例 6）：好感 50/名望 150 成功，只写所属/忠诚/官职 + 一 log 一 recruitment', () => {
-  const before = makeRoninPlayerState({ favor: 50, reputation: 150 });
-  const preview = getLiubiao196ServePreview(before);
-  assert.equal(preview.available, true);
-  assert.equal(preview.disabledReason, null);
-  assert.equal(preview.identity, 'ronin');
-  assert.equal(preview.targetFactionName, '刘表');
-  assert.equal(preview.lordName, '蔡瑁');
-  assert.equal(preview.currentFavor, 50);
-  assert.equal(preview.favorThreshold, 50);
-  assert.equal(preview.reputation, 150);
-  assert.equal(preview.reputationThreshold, 200);
-  assert.equal(preview.loyalty, 70);
-  const snapshot = structuredClone(before);
-  const after = applyLiubiao196Command(before, { type: 'serve-faction' });
-  assert.deepEqual(before, snapshot);
-  const actor = personOf(after, 'liu-biao');
-  assert.equal(actor.factionId, 'liu-biao');
-  assert.equal(actor.loyalty, 70);
-  assert.equal(actor.office, 'none');
-  assert.equal(actor.cityId, 'xiangyang');
-  assert.equal(actor.reputation, 150);
-  assert.equal(getLiubiao196PersonIdentity(after, 'liu-biao'), 'officer');
-  const logs = after.log.slice(before.log.length);
-  assert.equal(logs.length, 1);
-  assert.match(logs[0], /仕官/);
-  assert.match(logs[0], /刘表/);
-  const memories = after.personMemories.slice(before.personMemories.length);
-  assert.ok(memories.length > 0);
-  assert.equal(memories.every((memory) => memory.eventType === 'recruitment' && memory.importance === 1
-    && memory.actorPersonId === 'liu-biao' && memory.targetPersonId === 'liu-biao' && memory.cityId === 'xiangyang'), true);
-  assert.equal(new Set(memories.map((memory) => `${memory.actorPersonId}|${memory.targetPersonId}|${memory.eventType}`)).size, 1);
-  for (const key of Object.keys(before) as (keyof Liubiao196State)[]) {
-    if (key === 'persons' || key === 'personMemories' || key === 'log' || key === 'intelligenceReports') continue;
-    assert.deepEqual(after[key], before[key], `state.${key} must stay unchanged`);
-  }
-  for (const other of before.persons) {
-    if (other.id === 'liu-biao') continue;
-    assert.deepEqual({ ...personOf(after, other.id), nextMemorySequence: other.nextMemorySequence }, other);
-  }
-});
-
-test('仕官 TC-5 名望路径：好感 49/名望 200 取 >= 相等边界成功，好感与名望不变', () => {
-  const before = makeRoninPlayerState({ favor: 49, reputation: 200 });
-  const after = applyLiubiao196Command(before, { type: 'serve-faction' });
-  const actor = personOf(after, 'liu-biao');
-  assert.equal(actor.factionId, 'liu-biao');
-  assert.equal(actor.loyalty, 70);
-  assert.equal(actor.reputation, 200);
-  assert.equal(getLiubiaoPersonRelation(after, 'cai-mao', 'liu-biao').favor, 49);
-  assert.equal(getLiubiao196ServePreview(before).meetsThreshold, true);
-  assert.equal(getLiubiao196ServePreview(before).meetsFavor, false);
-  assert.equal(getLiubiao196ServePreview(before).meetsReputation, true);
-});
-
-test('仕官 TC-6 阈值不足为合法执行失败：49/199 与 40/150 状态深度不变、无 log、原因码可区分', () => {
-  for (const options of [{ favor: 49, reputation: 199 }, { favor: 40, reputation: 150 }]) {
-    const before = makeRoninPlayerState(options);
-    const preview = getLiubiao196ServePreview(before);
-    assert.equal(preview.available, false);
-    assert.equal(preview.disabledReason, 'threshold-not-met');
-    assertSoftFailureUnchanged(before, { type: 'serve-faction' });
-  }
-});
-
-test('仕官 TC-7 资格拒绝：武将与君主均为 not-ronin，状态深度不变', () => {
-  const officer = makeOfficerPlayerState();
-  assert.equal(getLiubiao196ServeEligibility(officer, officer.playerPersonId).reason, 'not-ronin');
-  assertRejected(officer, { type: 'serve-faction' }, 'not-ronin');
-  const ruler = createLiubiao196State(196);
-  assertRejected(ruler, { type: 'serve-faction' }, 'not-ronin');
-});
-
-test('仕官 TC-8 资格拒绝：在途/重病/被俘分别给出稳定原因码', () => {
-  const ronin = makeRoninPlayerState();
-  const inTransfer: Liubiao196State = {
-    ...ronin,
-    personTransfers: [{ id: 'pt-identity', factionId: 'liu-biao', personId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'xinye', route: ['xiangyang', 'xinye'], remainingDays: 1 }]
-  };
-  // 在途/出征引用与浪人身份在 v25 下互斥，此处为明确标注的非法夹具，仅用于断言拒绝路径。
-  assertRejected(inTransfer, { type: 'serve-faction' }, 'in-transit');
-  const asCommander: Liubiao196State = {
-    ...ronin,
-    campaigns: [{ id: 'camp-identity', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng', commanderId: 'liu-biao', deputyId: null, infantry: 100, cavalry: 0, navy: 0, food: 100, remainingDays: 1, trainingAtLaunch: 50 }]
-  };
-  assertRejected(asCommander, { type: 'serve-faction' }, 'in-transit');
-  const asDeputy: Liubiao196State = { ...asCommander, campaigns: [{ ...asCommander.campaigns[0]!, commanderId: 'cai-mao', deputyId: 'liu-biao' }] };
-  assertRejected(asDeputy, { type: 'serve-faction' }, 'in-transit');
-  const severe: Liubiao196State = {
-    ...ronin,
-    persons: ronin.persons.map((person) => person.id === 'liu-biao' ? { ...person, health: 'severe' as const } : person)
-  };
-  assertRejected(severe, { type: 'serve-faction' }, 'severe-health');
-  const captive: Liubiao196State = {
-    ...ronin,
-    persons: ronin.persons.map((person) => person.id === 'liu-biao'
-      ? { ...person, captive: { byFactionId: 'cao-cao', cityId: 'xiangyang', sinceDate: { ...ronin.date } } } : person)
-  };
-  assertRejected(captive, { type: 'serve-faction' }, 'captive');
-});
-
-test('仕官 TC-9 资格拒绝：无势力/无存活君主分别为 no-owner-faction / no-living-ruler', () => {
-  const noLord = makeRoninPlayerState({ lordId: null });
-  assertRejected(noLord, { type: 'serve-faction' }, 'no-living-ruler');
-  // 君主已故与不存在的城主势力在 v25 下均属非法夹具，仅用于断言拒绝路径。
-  const deadLord = makeRoninPlayerState();
-  const deadLordState: Liubiao196State = {
-    ...deadLord,
-    persons: deadLord.persons.map((person) => person.id === 'cai-mao' ? { ...person, status: 'deceased' as const, deathDate: { ...deadLord.date } } : person)
-  };
-  assertRejected(deadLordState, { type: 'serve-faction' }, 'no-living-ruler');
-  const noOwner: Liubiao196State = {
-    ...deadLord,
-    cities: deadLord.cities.map((city) => city.id === 'xiangyang' ? { ...city, ownerFactionId: 'ghost-faction' } : city)
-  };
-  assertRejected(noOwner, { type: 'serve-faction' }, 'no-owner-faction');
-});
-
-test('仕官 TC-10 浪人驻原俘获城：目标势力取当前城主而非旧势力', () => {
-  const base = makeRoninPlayerState({ reputation: 150, favor: 50 });
-  const capturedCity: Liubiao196State = {
-    ...base,
-    cities: base.cities.map((city) => city.id === 'xiangyang' ? { ...city, ownerFactionId: 'cao-cao' } : city)
-  };
-  const preview = getLiubiao196ServePreview(capturedCity);
-  assert.equal(preview.targetFactionName, '曹操');
-  const after = applyLiubiao196Command(capturedCity, { type: 'serve-faction' });
-  assert.equal(personOf(after, 'liu-biao').factionId, 'cao-cao');
-});
-
-test('下野 TC-11 成功（§5.4）：字段/好感−30/名望−20/一 log 无记忆，身份即时变浪人', () => {
-  const before = makeOfficerPlayerState({ favor: 60, reputation: 100, office: 'administrator' });
-  const preview = getLiubiao196RetirePreview(before);
-  assert.equal(preview.available, true);
-  assert.equal(preview.identity, 'officer');
-  assert.equal(preview.originalFactionName, '刘表');
-  assert.equal(preview.originalLordName, '蔡瑁');
-  assert.equal(preview.currentFavor, 60);
-  assert.equal(preview.favorDelta, -30);
-  assert.equal(preview.resultFavor, 30);
-  assert.equal(preview.currentReputation, 100);
-  assert.equal(preview.reputationDelta, -20);
-  assert.equal(preview.resultReputation, 80);
-  assert.equal(preview.loyaltyUnchanged, true);
-  const snapshot = structuredClone(before);
-  const after = applyLiubiao196Command(before, { type: 'retire-from-faction' });
-  assert.deepEqual(before, snapshot);
-  const actor = personOf(after, 'liu-biao');
-  assert.equal(actor.factionId, null);
-  assert.equal(actor.office, 'none');
-  assert.equal(actor.reputation, 80);
-  assert.equal(actor.cityId, 'xiangyang');
-  assert.equal(actor.loyalty, personOf(before, 'liu-biao').loyalty);
-  assert.equal(getLiubiaoPersonRelation(after, 'cai-mao', 'liu-biao').favor, 30);
-  assert.equal(getLiubiaoPersonRelation(after, 'cai-mao', 'liu-biao').trust, 70);
-  assert.equal(getLiubiao196PersonIdentity(after, 'liu-biao'), 'ronin');
-  const logs = after.log.slice(before.log.length);
-  assert.equal(logs.length, 1);
-  assert.match(logs[0], /下野/);
-  assert.match(logs[0], /名望 100 → 80/);
-  assert.deepEqual(after.personMemories, before.personMemories);
-});
-
-test('下野 TC-12 clamp 边界：名望 10→0、好感 10→0，不越界', () => {
-  const before = makeOfficerPlayerState({ favor: 10, reputation: 10 });
-  const after = applyLiubiao196Command(before, { type: 'retire-from-faction' });
-  assert.equal(personOf(after, 'liu-biao').reputation, 0);
-  assert.equal(getLiubiaoPersonRelation(after, 'cai-mao', 'liu-biao').favor, 0);
-  assert.equal(getLiubiaoPersonRelation(after, 'cai-mao', 'liu-biao').trust, 70);
-});
-
-test('下野 TC-13 资格拒绝：君主/浪人 not-officer，在途主副将 campaign-reference', () => {
-  assertRejected(createLiubiao196State(196), { type: 'retire-from-faction' }, 'not-officer');
-  assertRejected(makeRoninPlayerState(), { type: 'retire-from-faction' }, 'not-officer');
-  const officer = makeOfficerPlayerState();
-  const asCommander: Liubiao196State = {
-    ...officer,
-    campaigns: [{ id: 'camp-retire', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng', commanderId: 'liu-biao', deputyId: null, infantry: 100, cavalry: 0, navy: 0, food: 100, remainingDays: 1, trainingAtLaunch: 50 }]
-  };
-  assert.equal(getLiubiao196RetireEligibility(asCommander, 'liu-biao').reason, 'campaign-reference');
-  assertRejected(asCommander, { type: 'retire-from-faction' }, 'campaign-reference');
-  const asDeputy: Liubiao196State = { ...asCommander, campaigns: [{ ...asCommander.campaigns[0]!, commanderId: 'cai-mao', deputyId: 'liu-biao' }] };
-  assertRejected(asDeputy, { type: 'retire-from-faction' }, 'campaign-reference');
-});
-
-test('下野 TC-14 引用闭包：继承人/顶层继承人置 null、野望条目移除，顶层君主不变且 v25 往返', () => {
-  const base = makeOfficerPlayerState();
-  const holder = base.ambition as Liubiao196State['rulerAmbitions'][number];
-  const before: Liubiao196State = {
-    ...base,
-    rulerAmbitions: [...base.rulerAmbitions, { ...holder, id: 'AMB-L-02', title: '开疆拓土', targetRegion: null, targetValue: 5, status: 'active', completedDate: null }],
-    factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, designatedHeirPersonId: 'liu-biao' } : faction),
-    designatedHeirPersonId: 'liu-biao'
-  };
-  // 注：v25 校验禁止同一持有者同时拥有顶层活动野望与 rulerAmbitions 条目，故本夹具的
-  // 「指向玩家的 rulerAmbitions」在输入态不可能整档合法；这是为 §7 用例 9 构造的边界夹具，
-  // 仅要求命令产出状态合法（闭包清理后不再重复），不拿非法输入证明合法性。
-  const after = applyLiubiao196Command(before, { type: 'retire-from-faction' });
-  assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.designatedHeirPersonId, null);
-  assert.equal(after.designatedHeirPersonId, null);
-  assert.equal(after.rulerAmbitions.some((ambition) => ambition.holderPersonId === 'liu-biao'), false);
-  assert.equal(after.rulerAmbitions.length, base.rulerAmbitions.length);
-  assert.equal(after.playerPersonId, base.playerPersonId);
-  assert.equal(after.rulerPersonId, base.rulerPersonId);
-  assert.deepEqual(after.ambition, before.ambition);
-  assert.equal(after.notifications.some((notice) => notice.kind === 'succession-choice'), false);
-  assert.equal(deserializeLiubiao196State(serializeLiubiao196State(after)).version, 29);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
-});
-
-test('下野 TC-15 无存活原君主：仍成功跳过 −30、关系深度不变且 log 注明', () => {
-  const before = makeOfficerPlayerState({ lordId: null, favor: 60, reputation: 100 });
-  const preview = getLiubiao196RetirePreview(before);
-  assert.equal(preview.available, true);
-  assert.equal(preview.skipFavorChange, true);
-  assert.equal(preview.currentFavor, null);
-  const after = applyLiubiao196Command(before, { type: 'retire-from-faction' });
-  assert.equal(personOf(after, 'liu-biao').factionId, null);
-  assert.equal(personOf(after, 'liu-biao').reputation, 80);
-  assert.deepEqual(after.personRelations, before.personRelations);
-  assert.match(after.log.slice(before.log.length)[0], /跳过好感变更/);
-});
-
-test('原子与确定性 TC-16/TC-17：输入不变、失败深度相等、同状态同命令输出深度相等', () => {
-  for (const before of [makeRoninPlayerState({ favor: 50, reputation: 150 }), makeOfficerPlayerState({ favor: 60, reputation: 100 })]) {
-    const snapshot = structuredClone(before);
-    const command: Liubiao196Command = before.persons.find((person) => person.id === before.playerPersonId)!.factionId === null
-      ? { type: 'serve-faction' } : { type: 'retire-from-faction' };
-    const after = applyLiubiao196Command(before, command);
-    assert.deepEqual(before, snapshot);
-    assert.deepEqual(applyLiubiao196Command(structuredClone(before), command), after);
-  }
-  assertSoftFailureUnchanged(makeRoninPlayerState({ favor: 49, reputation: 199 }), { type: 'serve-faction' });
-  const rejected = makeOfficerPlayerState();
-  const rejectedSnapshot = structuredClone(rejected);
-  assert.throws(() => applyLiubiao196Command(rejected, { type: 'serve-faction' }));
-  assert.deepEqual(rejected, rejectedSnapshot);
-});
-
-test('存档往返 TC-18：仕官/下野/闭包成功结果均通过 v25，零迁移', () => {
-  const served = applyLiubiao196Command(makeRoninPlayerState({ favor: 50, reputation: 150 }), { type: 'serve-faction' });
-  const retired = applyLiubiao196Command(makeOfficerPlayerState({ favor: 60, reputation: 100 }), { type: 'retire-from-faction' });
-  const base = makeOfficerPlayerState();
-  const holder = base.ambition as Liubiao196State['rulerAmbitions'][number];
-  const closure = applyLiubiao196Command({
-    ...base,
-    rulerAmbitions: [...base.rulerAmbitions, { ...holder, id: 'AMB-L-02', title: '开疆拓土', targetRegion: null, targetValue: 5, status: 'active', completedDate: null }],
-    factions: base.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, designatedHeirPersonId: 'liu-biao' } : faction),
-    designatedHeirPersonId: 'liu-biao'
-  }, { type: 'retire-from-faction' });
-  for (const state of [served, retired, closure]) {
-    assert.equal(state.version, 29);
-    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
-  }
-  assert.equal(personOf(served, 'liu-biao').reputation, 150);
-  assert.equal(personOf(retired, 'liu-biao').reputation, 80);
-});
-
-test('既有命令区分 TC-19：下野后浪人不得触发出征/征募/外交，仕官不串登用数值', () => {
-  const retired = applyLiubiao196Command(makeOfficerPlayerState({ favor: 60, reputation: 100 }), { type: 'retire-from-faction' });
-  const before = structuredClone(retired);
-  assert.throws(() => applyLiubiao196Command(retired, {
-    type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-    commanderId: 'liu-biao', deputyId: '', infantry: 100, cavalry: 0, navy: 0, food: 100
-  }));
-  assert.throws(() => applyLiubiao196Command(retired, { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 10, cavalry: 0, officerId: 'liu-biao' }));
-  // FR-9 明确不改顶层 rulerPersonId，故既有 propose-diplomacy 守卫口径不变（野望/无势力分支属 21.16）。
-  const proposed = applyLiubiao196Command(retired, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'alliance' });
-  assert.equal(proposed.proposals.length, retired.proposals.length + 1);
-  assert.deepEqual(retired, before);
-  const served = applyLiubiao196Command(makeRoninPlayerState({ favor: 50, reputation: 150 }), { type: 'serve-faction' });
-  assert.equal(personOf(served, 'liu-biao').loyalty, 70);
-  assert.equal(getLiubiaoPersonRelation(served, 'cai-mao', 'liu-biao').favor, 50);
-  assert.equal(served.persons.some((person) => person.id === 'liu-biao' && person.captive !== null), false);
-});
-
-test('资源与天数 TC-20：两命令均不耗金粮/天数/RNG、不改城市数值/通知/冷却', () => {
-  const serveBefore = makeRoninPlayerState({ favor: 50, reputation: 150 });
-  const served = applyLiubiao196Command(serveBefore, { type: 'serve-faction' });
-  const retireBefore = makeOfficerPlayerState({ favor: 60, reputation: 100 });
-  const retired = applyLiubiao196Command(retireBefore, { type: 'retire-from-faction' });
-  for (const [before, after] of [[serveBefore, served], [retireBefore, retired]] as const) {
-    assert.deepEqual(after.factions.map((faction) => faction.resources), before.factions.map((faction) => faction.resources));
-    assert.deepEqual(after.cities, before.cities);
-    assert.deepEqual(after.date, before.date);
-    assert.equal(after.rngState, before.rngState);
-    assert.deepEqual(after.notifications, before.notifications);
-    assert.deepEqual(after.personActionCooldowns, before.personActionCooldowns);
-  }
-});
-
-test('身份 helper 可见消费者 TC-24：资格检查实际调用身份推导，错误身份被命令拒绝', () => {
-  const source = readFileSync('src/simulation/liubiao196.ts', 'utf8');
-  assert.match(source, /function getLiubiao196CommonPersonalEligibility[\s\S]*?getLiubiao196PersonIdentity/);
-  assert.match(source, /getLiubiao196ServeEligibility\(state, state\.playerPersonId\)/);
-  assert.match(source, /getLiubiao196RetireEligibility\(state, state\.playerPersonId\)/);
-  assert.match(source, /if \(command\.type === 'serve-faction'\) return serveFaction\(state\)/);
-  assert.match(source, /if \(command\.type === 'retire-from-faction'\) return retireFromFaction\(state\)/);
-  const ronin = makeRoninPlayerState();
-  assert.equal(getLiubiao196ServeEligibility(ronin, ronin.playerPersonId).identity, 'ronin');
-  assert.equal(getLiubiao196RetireEligibility(ronin, ronin.playerPersonId).reason, 'not-officer');
-  const officer = makeOfficerPlayerState();
-  assert.equal(getLiubiao196RetireEligibility(officer, officer.playerPersonId).identity, 'officer');
-  assert.equal(getLiubiao196ServeEligibility(officer, officer.playerPersonId).reason, 'not-ronin');
-});
-
-// ===== Gap 21.15 起兵（浪人）/ 自立（武将）（spec/rise-in-arms-21-15.md，TC-1–TC-25）=====
-// 合成夹具全部经 v25 存读档校验；成功命令会写顶层 rulerPersonId = playerPersonId，
-// 因此 ambition 必须保持 AMB-L-01（holderPersonId = playerPersonId），否则 legacy earn-merit 分支无法通过校验（U12）。
-type PoliticalRole = 'ronin' | 'officer' | 'ruler';
-type PoliticalOptions = {
-  reputation?: number; mobilized?: number; favor?: number; tension?: boolean;
-  lordId?: string | null; noLord?: boolean;
-  campaignTarget?: string; transferTarget?: string; armyCity?: string; homeCityOwner?: string;
-  rebelIdExists?: boolean; onlyOneCity?: boolean; withTreaty?: boolean;
-  transit?: 'transfer' | 'commander' | 'deputy';
-  health?: Liubiao196Person['health']; captive?: boolean;
-  office?: Liubiao196Office; doctrine?: Liubiao196Faction['doctrine'];
-};
-
-// 借临时通知的 acknowledge 走统一包装刷新情报快照，使合成夹具成为包装的不动点（拒绝用例深度相等断言成立）。
-function validatedPoliticalState(state: Liubiao196State): Liubiao196State {
-  const validated = deserializeLiubiao196State(serializeLiubiao196State(state));
-  const withNotice: Liubiao196State = {
-    ...validated,
-    notifications: [...validated.notifications, { id: '__political_refresh__', kind: 'event', title: '临时', pause: false }]
-  };
-  return applyLiubiao196Command(withNotice, { type: 'acknowledge-notification', notificationId: '__political_refresh__' });
-}
-
-function makePoliticalState(role: PoliticalRole = 'ronin', options: PoliticalOptions = {}): Liubiao196State {
-  const initial = createLiubiao196State(196);
-  const playerId = initial.playerPersonId;
-  const cityId = 'xiangyang';
-  const lordId = options.noLord ? null : options.lordId === undefined ? 'cai-mao' : options.lordId;
-  const factionRulerId = role === 'ruler' ? playerId : lordId;
-  // U12：顶层君主镜像恒为 playerPersonId，使 AMB-L-*（holder=player）通过 v25 校验；
-  // 身份仍由 factionId 即时推导（浪人 factionId=null / 武将 faction ruler=他人），与顶层镜像无关。
-  const topRulerId = playerId;
-  const tension = options.tension !== false;
-
-  const rulerAmbitions: Liubiao196State['rulerAmbitions'] = factionRulerId !== null && factionRulerId !== playerId
-    && !initial.rulerAmbitions.some((item) => item.holderPersonId === factionRulerId)
-    ? [...initial.rulerAmbitions, {
-      holderPersonId: factionRulerId, id: 'AMB-L-03', title: '广积粮草', generatedIdentity: 'ruler',
-      generatedDate: { ...initial.date }, chain: 1, targetRegion: null, targetValue: 100,
-      status: 'active', completedDate: null
-    }] : initial.rulerAmbitions;
-
-  let cities: Liubiao196State['cities'] = initial.cities.map((city) => city.id === cityId
-    ? { ...city, mobilizedPopulationPercent: options.mobilized ?? 20 } : city);
-  if (options.homeCityOwner) cities = cities.map((city) => city.id === cityId ? { ...city, ownerFactionId: options.homeCityOwner! } : city);
-  if (options.onlyOneCity) {
-    cities = cities.map((city) => city.ownerFactionId === 'liu-biao' && city.id !== cityId
-      ? { ...city, ownerFactionId: 'huang-zu' } : city);
-  }
-
-  let factions: Liubiao196State['factions'] = initial.factions.map((faction) => faction.id === 'liu-biao'
-    ? { ...faction, rulerPersonId: factionRulerId, doctrine: options.doctrine ?? faction.doctrine } : faction);
-  if (options.rebelIdExists) factions = [...factions, {
-    id: `rebel-${playerId}`, name: '既有叛军', doctrine: 'local', rulerPersonId: null,
-    designatedHeirPersonId: null, resources: { gold: 0, food: 0 }
-  }];
-
-  const persons: Liubiao196State['persons'] = initial.persons.map((person) => person.id === playerId ? {
-    ...person,
-    factionId: role === 'ronin' ? null : person.factionId,
-    office: role === 'ronin' ? 'none' : role === 'officer' ? (options.office ?? 'administrator') : person.office,
-    health: options.health ?? person.health,
-    captive: options.captive ? { byFactionId: 'huang-zu', cityId, sinceDate: { ...initial.date } } : person.captive,
-    reputation: options.reputation ?? person.reputation
-  } : person);
-
-  const favorFrom = factionRulerId ?? 'cai-mao';
-  const personRelations: Liubiao196State['personRelations'] = options.favor === undefined ? initial.personRelations
-    : initial.personRelations.filter((relation) => !(relation.fromPersonId === favorFrom && relation.toPersonId === playerId))
-      .concat({ fromPersonId: favorFrom, toPersonId: playerId, favor: options.favor, trust: 70 });
-
-  let campaigns: Liubiao196State['campaigns'] = options.campaignTarget ? [{
-    id: 'political-campaign', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: options.campaignTarget,
-    commanderId: 'zhang-xiu', deputyId: null, infantry: 100, cavalry: 0, navy: 0, food: 100,
-    remainingDays: 3, trainingAtLaunch: 50
-  }] : [];
-  // 调兵 transfers 与静态 armies 各自独立构造，用于证明 TC-5 中二者都不计入「在途出征目标」。
-  const transfers: Liubiao196State['transfers'] = options.transferTarget ? [{
-    id: 'political-troop-transfer', factionId: 'liu-biao', fromCityId: 'xinye', targetCityId: options.transferTarget,
-    route: ['xinye', options.transferTarget], infantry: 10, cavalry: 0, navy: 0, food: 10, remainingDays: 1
-  }] : [];
-  const armies: Liubiao196State['armies'] = options.armyCity ? [{
-    id: 'political-army', factionId: 'liu-biao', cityId: options.armyCity, commanderId: 'cai-mao',
-    infantry: 10, cavalry: 0, navy: 0, food: 10, morale: 50
-  }] : [];
-  let personTransfers: Liubiao196State['personTransfers'] = [];
-  if (options.transit === 'transfer') personTransfers = [...personTransfers, {
-    id: 'political-person-transit', factionId: 'liu-biao', personId: playerId, fromCityId: cityId,
-    targetCityId: 'xinye', route: [cityId, 'xinye'], remainingDays: 1
-  }];
-  if (options.transit === 'commander' || options.transit === 'deputy') campaigns = [...campaigns, {
-    id: 'political-transit-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-    commanderId: options.transit === 'commander' ? playerId : 'cai-mao',
-    deputyId: options.transit === 'deputy' ? playerId : null,
-    infantry: 100, cavalry: 0, navy: 0, food: 100, remainingDays: 1, trainingAtLaunch: 50
-  }];
-  const treaties: Liubiao196State['treaties'] = options.withTreaty ? [{
-    id: 'political-treaty', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', kind: 'peace', formedDate: { ...initial.date }
-  }] : initial.treaties;
-
-  return validatedPoliticalState({
-    ...initial,
-    rulerPersonId: topRulerId,
-    ambition: initial.ambition,
-    rulerAmbitions,
-    historicalEvent: tension
-      ? { ...initial.historicalEvent, status: 'active' as const, checkedDate: { year: 196, month: 2, day: 1 }, endsDate: { year: 197, month: 2, day: 1 } }
-      : initial.historicalEvent,
-    cities, factions, persons, personRelations, campaigns, personTransfers, transfers, armies, treaties
-  });
-}
-
-function politicalActor(state: Liubiao196State) { return state.persons.find((item) => item.id === state.playerPersonId)!; }
-function politicalCity(state: Liubiao196State) { return state.cities.find((item) => item.id === 'xiangyang')!; }
-function assertNewFaction(state: Liubiao196State) {
-  const id = `rebel-${state.playerPersonId}`;
-  const faction = state.factions.find((item) => item.id === id);
-  assert.ok(faction, `新势力 ${id} 必须存在`);
-  assert.equal(state.factions.filter((item) => item.id === id).length, 1);
-  return faction!;
-}
-function assertOnlyOccupationMemory(before: Liubiao196State, after: Liubiao196State) {
-  const memories = after.personMemories.slice(before.personMemories.length);
-  assert.ok(memories.length > 0, 'occupation 记忆事件必须写入');
-  assert.equal(memories.every((memory) => memory.eventType === 'occupation' && memory.importance === 2
-    && memory.actorPersonId === before.playerPersonId && memory.targetPersonId === null && memory.cityId === 'xiangyang'), true);
-  assert.equal(new Set(memories.map((memory) => `${memory.actorPersonId}|${memory.targetPersonId}|${memory.eventType}|${memory.cityId}`)).size, 1);
-}
-
-test('起兵 TC-1 成功（§7 用例 7 数值）：名望 300/治安 50 → 城归新势力、守军 600、金 300/粮 600、一主 log 一撤离 log 一 occupation', () => {
-  const before = makePoliticalState('ronin', { reputation: 300, mobilized: 20 });
-  assert.equal(getLiubiao196CityPublicOrder(politicalCity(before), true), 50);
-  assert.equal(getLiubiao196PersonIdentity(before, before.playerPersonId), 'ronin');
-  assert.equal(getLiubiao196RiseEligibility(before, before.playerPersonId).ok, true);
-  const snapshot = structuredClone(before);
-  const after = applyLiubiao196Command(before, { type: 'rise-in-arms' });
-  assert.deepEqual(before, snapshot);
-  const faction = assertNewFaction(after);
-  assert.equal(faction.name, '刘表');
-  assert.equal(faction.doctrine, 'wodao');
-  assert.equal(faction.rulerPersonId, before.playerPersonId);
-  assert.equal(faction.designatedHeirPersonId, null);
-  assert.deepEqual(faction.resources, { gold: 300, food: 600 });
-  const city = politicalCity(after);
-  assert.equal(city.ownerFactionId, faction.id);
-  assert.equal(city.welfare, 0, 'rise-in-arms preserves the city welfare field');
-  assert.equal(city.fixedGarrison, 0);
-  assert.deepEqual(city.movableGarrison, { infantry: 600, cavalry: 0, navy: 0 });
-  assert.equal(liubiao196TroopsTotal(city.movableGarrison), 600);
-  assert.equal(politicalActor(after).factionId, faction.id);
-  assert.equal(getLiubiao196PersonIdentity(after, after.playerPersonId), 'ruler');
-  assert.equal(getLiubiao196PlayerFactionId(after), faction.id);
-  assert.equal(after.playerPersonId, before.playerPersonId);
-  assert.equal(after.rulerPersonId, before.playerPersonId);
-  assert.deepEqual(after.cities.filter((item) => item.id !== 'xiangyang'), before.cities.filter((item) => item.id !== 'xiangyang'));
-  assert.deepEqual(after.factions.find((item) => item.id === 'liu-biao')!.resources, before.factions.find((item) => item.id === 'liu-biao')!.resources);
-  const logs = after.log.slice(before.log.length);
-  assert.equal(logs.filter((item) => item.includes('起兵：')).length, 1);
-  assert.equal(logs.filter((item) => item.includes('撤离')).length > 0, true);
-  assertOnlyOccupationMemory(before, after);
-  assert.deepEqual(after.date, before.date);
-  assert.equal(after.rngState, before.rngState);
-  assert.deepEqual(after.notifications, before.notifications);
-});
-
-test('起兵 TC-2 资格拒绝：身份/重病/被俘/在途/id 冲突分别给出稳定原因码，输入深度不变', () => {
-  const command = { type: 'rise-in-arms' } as const;
-  assertRejected(makePoliticalState('ruler'), command, 'not-ronin');
-  assertRejected(makePoliticalState('officer'), command, 'not-ronin');
-  assertRejected(makePoliticalState('ronin', { health: 'severe' }), command, 'severe-health');
-  assertRejected(makePoliticalState('ronin', { captive: true }), command, 'captive');
-  // personTransfers 要求 person.factionId 与记录一致，故用武将夹具；通用资格检查先于身份判定，仍得 in-transit。
-  assertRejected(makePoliticalState('officer', { transit: 'transfer' }), command, 'in-transit');
-  assertRejected(makePoliticalState('officer', { transit: 'commander' }), command, 'in-transit');
-  assertRejected(makePoliticalState('officer', { transit: 'deputy' }), command, 'in-transit');
-  assertRejected(makePoliticalState('ronin', { reputation: 300, rebelIdExists: true }), command, 'rebel-id-exists');
-});
-
-test('起兵 TC-3/TC-4 条件不满足：名望 299、治安 51/100 均为合法执行失败且原因码可区分', () => {
-  const lowRep = makePoliticalState('ronin', { reputation: 299, mobilized: 20 });
-  assertSoftFailureUnchanged(lowRep, { type: 'rise-in-arms' });
-  const lowRepPreview = getLiubiao196RiseInArmsPreview(lowRep);
-  assert.equal(lowRepPreview.available, false);
-  assert.equal(lowRepPreview.disabledReason, 'reputation-below-threshold');
-  const order51 = makePoliticalState('ronin', { reputation: 300, mobilized: 19.5 });
-  assert.equal(getLiubiao196CityPublicOrder(politicalCity(order51), true), 51);
-  assertSoftFailureUnchanged(order51, { type: 'rise-in-arms' });
-  assert.equal(getLiubiao196RiseEligibility(order51, order51.playerPersonId).reason, 'public-order-too-high');
-  const order100 = makePoliticalState('ronin', { reputation: 300, mobilized: 0, tension: false });
-  assert.equal(getLiubiao196CityPublicOrder(politicalCity(order100), false), 100);
-  assertSoftFailureUnchanged(order100, { type: 'rise-in-arms' });
-  assert.equal(getLiubiao196RiseInArmsPreview(order100).disabledReason, 'public-order-too-high');
-});
-
-test('起兵 TC-5 在途目标口径：仅 campaigns[].targetCityId 计入，transfers 与 armies 不计入', () => {
-  const targeted = makePoliticalState('ronin', { reputation: 300, campaignTarget: 'xiangyang' });
-  assertSoftFailureUnchanged(targeted, { type: 'rise-in-arms' });
-  assert.equal(getLiubiao196RiseInArmsPreview(targeted).disabledReason, 'city-targeted-by-campaign');
-  assert.equal(getLiubiao196RiseEligibility(targeted, targeted.playerPersonId).reason, 'city-targeted-by-campaign');
-  const transferState = makePoliticalState('ronin', { reputation: 300, transferTarget: 'xiangyang' });
-  assert.ok(assertNewFaction(applyLiubiao196Command(transferState, { type: 'rise-in-arms' })));
-  const armyState = makePoliticalState('ronin', { reputation: 300, armyCity: 'xiangyang' });
-  assert.equal(assertNewFaction(applyLiubiao196Command(armyState, { type: 'rise-in-arms' })).id, 'rebel-liu-biao');
-});
-
-test('起兵 TC-6 §5.2 撤离闭包：原势力人物撤离且保留官职，执行者留城；无其他城则转浪人并闭包', () => {
-  const before = makePoliticalState('ronin', { reputation: 300, mobilized: 20 });
-  const after = applyLiubiao196Command(before, { type: 'rise-in-arms' });
-  for (const id of ['cai-mao', 'kuai-yue']) {
-    const moved = after.persons.find((item) => item.id === id)!;
-    const original = before.persons.find((item) => item.id === id)!;
-    assert.notEqual(moved.cityId, 'xiangyang');
-    assert.equal(moved.factionId, 'liu-biao');
-    assert.equal(moved.office, original.office);
-  }
-  const actor = politicalActor(after);
-  assert.equal(actor.cityId, 'xiangyang');
-  assert.equal(actor.factionId, `rebel-${before.playerPersonId}`);
-  assert.equal(after.playerPersonId, before.playerPersonId);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
-  const noOtherCity = makePoliticalState('ronin', { reputation: 300, mobilized: 20, onlyOneCity: true });
-  const evacuated = applyLiubiao196Command(noOtherCity, { type: 'rise-in-arms' });
-  for (const id of ['cai-mao', 'kuai-yue']) {
-    const moved = evacuated.persons.find((item) => item.id === id)!;
-    assert.equal(moved.factionId, null);
-    assert.equal(moved.office, 'none');
-    assert.equal(moved.cityId, 'xiangyang');
-  }
-  assert.equal(evacuated.rulerPersonId, before.playerPersonId);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(evacuated)), evacuated);
-});
-
-test('起兵/自立 TC-7 好感 −50 clamp 与无君跳过：30/10 → 0，无君时关系深度不变且 log 注明', () => {
-  for (const [role, command] of [['ronin', { type: 'rise-in-arms' }], ['officer', { type: 'declare-independence' }]] as const) {
-    for (const favor of [30, 10]) {
-      const before = makePoliticalState(role, { reputation: role === 'ronin' ? 300 : 250, favor, mobilized: 20 });
-      const after = applyLiubiao196Command(before, command);
-      assert.deepEqual(getLiubiaoPersonRelation(after, 'cai-mao', before.playerPersonId), { favor: 0, trust: 70 });
-    }
-    const noLord = makePoliticalState(role, { reputation: role === 'ronin' ? 300 : 250, noLord: true, mobilized: 20 });
-    const afterNoLord = applyLiubiao196Command(noLord, command);
-    assert.deepEqual(afterNoLord.personRelations, noLord.personRelations);
-    assert.equal(afterNoLord.log.slice(noLord.log.length).some((item) => item.includes('跳过好感变更')), true);
-  }
-});
-
-test('自立 TC-8 成功（§6.2）：方针沿用 badao、金 500/粮 1000、守军逐字段保留、官职解除、一主 log 一 occupation', () => {
-  const initial = makePoliticalState('officer', { reputation: 250, doctrine: 'badao', favor: 80 });
-  const before = { ...initial, cities: initial.cities.map((city) => city.id === 'xiangyang' ? { ...city, welfare: 17 } : city) };
-  assert.equal(getLiubiao196IndependenceEligibility(before, before.playerPersonId).ok, true);
-  const snapshot = structuredClone(before);
-  const after = applyLiubiao196Command(before, { type: 'declare-independence' });
-  assert.deepEqual(before, snapshot);
-  const faction = assertNewFaction(after);
-  assert.equal(faction.doctrine, 'badao');
-  assert.deepEqual(faction.resources, { gold: 500, food: 1000 });
-  assert.equal(faction.rulerPersonId, before.playerPersonId);
-  assert.equal(faction.name, '刘表');
-  const cityBefore = politicalCity(before);
-  const cityAfter = politicalCity(after);
-  assert.equal(cityAfter.ownerFactionId, faction.id);
-  assert.equal(cityAfter.welfare, 17, 'declare-independence preserves the city welfare field');
-  assert.equal(cityAfter.fixedGarrison, cityBefore.fixedGarrison);
-  assert.deepEqual(cityAfter.movableGarrison, cityBefore.movableGarrison);
-  assert.equal(politicalActor(after).office, 'none');
-  assert.equal(politicalActor(after).cityId, cityBefore.id);
-  assert.equal(getLiubiao196PersonIdentity(after, after.playerPersonId), 'ruler');
-  assert.equal(getLiubiao196PlayerFactionId(after), faction.id);
-  assert.equal(after.rulerPersonId, before.playerPersonId);
-  assert.equal(after.playerPersonId, before.playerPersonId);
-  assert.deepEqual(getLiubiaoPersonRelation(after, 'cai-mao', before.playerPersonId), { favor: 30, trust: 70 });
-  assert.deepEqual(after.treaties, before.treaties);
-  const logs = after.log.slice(before.log.length);
-  assert.equal(logs.filter((item) => item.includes('自立：')).length, 1);
-  assertOnlyOccupationMemory(before, after);
-});
-
-test('自立 TC-9 单城失败（§7 用例 8）：原势力仅太守城 1 座时 fewer-than-two-cities 原子拒绝', () => {
-  const before = makePoliticalState('officer', { reputation: 250, onlyOneCity: true });
-  assertSoftFailureUnchanged(before, { type: 'declare-independence' });
-  assert.equal(getLiubiao196IndependenceEligibility(before, before.playerPersonId).reason, 'fewer-than-two-cities');
-  assert.equal(getLiubiao196DeclareIndependencePreview(before).disabledReason, 'fewer-than-two-cities');
-});
-
-test('自立 TC-10 资格拒绝：非武将/非太守/重病/被俘/在途/id 冲突分别给出稳定原因码', () => {
-  const command = { type: 'declare-independence' } as const;
-  assertRejected(makePoliticalState('ruler'), command, 'not-officer');
-  assertRejected(makePoliticalState('ronin'), command, 'not-officer');
-  const notGovernor = makePoliticalState('officer', { office: 'general', reputation: 250 });
-  assertSoftFailureUnchanged(notGovernor, command);
-  assert.equal(getLiubiao196IndependenceEligibility(notGovernor, notGovernor.playerPersonId).reason, 'not-governor');
-  assertRejected(makePoliticalState('officer', { health: 'severe' }), command, 'severe-health');
-  assertRejected(makePoliticalState('officer', { captive: true }), command, 'captive');
-  assertRejected(makePoliticalState('officer', { transit: 'commander' }), command, 'in-transit');
-  assertRejected(makePoliticalState('officer', { reputation: 250, rebelIdExists: true }), command, 'rebel-id-exists');
-});
-
-test('自立 TC-11 条件不满足：名望 249 / 城归属不符 / 在途目标均为合法执行失败且原因可区分', () => {
-  const lowRep = makePoliticalState('officer', { reputation: 249 });
-  assertSoftFailureUnchanged(lowRep, { type: 'declare-independence' });
-  assert.equal(getLiubiao196DeclareIndependencePreview(lowRep).disabledReason, 'reputation-below-threshold');
-  const wrongOwner = makePoliticalState('officer', { reputation: 250, homeCityOwner: 'huang-zu' });
-  assertSoftFailureUnchanged(wrongOwner, { type: 'declare-independence' });
-  assert.equal(getLiubiao196IndependenceEligibility(wrongOwner, wrongOwner.playerPersonId).reason, 'city-not-owned-by-faction');
-  const targeted = makePoliticalState('officer', { reputation: 250, campaignTarget: 'xiangyang' });
-  assertSoftFailureUnchanged(targeted, { type: 'declare-independence' });
-  assert.equal(getLiubiao196DeclareIndependencePreview(targeted).disabledReason, 'city-targeted-by-campaign');
-});
-
-test('自立 TC-12 撤离排除执行者：其他原势力人物撤离，新君主留城且 office=none、身份 ruler', () => {
-  const before = makePoliticalState('officer', { reputation: 250 });
-  const after = applyLiubiao196Command(before, { type: 'declare-independence' });
-  const faction = assertNewFaction(after);
-  const actor = politicalActor(after);
-  assert.equal(actor.cityId, 'xiangyang');
-  assert.equal(actor.factionId, faction.id);
-  assert.equal(actor.office, 'none');
-  assert.equal(getLiubiao196PersonIdentity(after, actor.id), 'ruler');
-  assert.equal(after.persons.filter((item) => item.factionId === faction.id).length, 1);
-  const moved = after.persons.find((item) => item.id === 'cai-mao')!;
-  assert.notEqual(moved.cityId, 'xiangyang');
-  assert.equal(moved.factionId, 'liu-biao');
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
-});
-
-test('TC-13 原子性与输入不变：全部成功/拒绝前置输入深度相等，软失败输出与输入完整深度相等', () => {
-  const successCases: readonly [Liubiao196State, Liubiao196Command][] = [
-    [makePoliticalState('ronin', { reputation: 300 }), { type: 'rise-in-arms' }],
-    [makePoliticalState('officer', { reputation: 250 }), { type: 'declare-independence' }]
-  ];
-  const softCases: readonly [Liubiao196State, Liubiao196Command][] = [
-    [makePoliticalState('ronin', { reputation: 299 }), { type: 'rise-in-arms' }],
-    [makePoliticalState('officer', { reputation: 249 }), { type: 'declare-independence' }],
-    [makePoliticalState('officer', { reputation: 250, onlyOneCity: true }), { type: 'declare-independence' }]
-  ];
-  for (const [before, command] of [...successCases, ...softCases]) {
-    const snapshot = structuredClone(before);
-    applyLiubiao196Command(before, command);
-    assert.deepEqual(before, snapshot);
-  }
-  for (const [before, command] of softCases) assertSoftFailureUnchanged(before, command);
-  for (const [before, command] of successCases) {
-    const after = applyLiubiao196Command(before, command);
-    assert.notDeepEqual(after, before);
-  }
-});
-
-test('TC-14 确定性：相同夹具与命令重复执行输出完整深度相等且 RNG 不变', () => {
-  for (const command of [{ type: 'rise-in-arms' }, { type: 'declare-independence' }] as const) {
-    const role = command.type === 'rise-in-arms' ? 'ronin' : 'officer';
-    const first = applyLiubiao196Command(makePoliticalState(role, { reputation: command.type === 'rise-in-arms' ? 300 : 250 }), command);
-    const second = applyLiubiao196Command(makePoliticalState(role, { reputation: command.type === 'rise-in-arms' ? 300 : 250 }), command);
-    assert.deepEqual(first, second);
-    assert.equal(first.rngState, second.rngState);
-  }
-  const rejectedBefore = makePoliticalState('ronin', { reputation: 299 });
-  assert.deepEqual(applyLiubiao196Command(rejectedBefore, { type: 'rise-in-arms' }),
-    applyLiubiao196Command(rejectedBefore, { type: 'rise-in-arms' }));
-});
-
-test('TC-15 v25 存档往返：起兵/自立成功结果 serialize→deserialize 深度相等且无迁移', () => {
-  const risen = applyLiubiao196Command(makePoliticalState('ronin', { reputation: 300 }), { type: 'rise-in-arms' });
-  const risenNoDestination = applyLiubiao196Command(makePoliticalState('ronin', { reputation: 300, onlyOneCity: true }), { type: 'rise-in-arms' });
-  const independent = applyLiubiao196Command(makePoliticalState('officer', { reputation: 250 }), { type: 'declare-independence' });
-  const independentNoDestination = applyLiubiao196Command(makePoliticalState('officer', { reputation: 250, onlyOneCity: true }), { type: 'declare-independence' });
-  for (const state of [risen, risenNoDestination, independent, independentNoDestination]) {
-    assert.equal(state.version, 29);
-    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
-  }
-});
-
-test('TC-16 身份即时变化与既守卫：成功后 helper 为 ruler、顶层君主镜像写入且既有外交守卫允许执行', () => {
-  for (const [role, command] of [['ronin', { type: 'rise-in-arms' }], ['officer', { type: 'declare-independence' }]] as const) {
-    const before = makePoliticalState(role, { reputation: role === 'ronin' ? 300 : 250 });
-    const after = applyLiubiao196Command(before, command);
-    assert.equal(getLiubiao196PersonIdentity(after, after.playerPersonId), 'ruler');
-    assert.equal(getLiubiao196PlayerFactionId(after), `rebel-${after.playerPersonId}`);
-    assert.equal(after.playerPersonId, before.playerPersonId);
-    assert.equal(after.rulerPersonId, after.playerPersonId);
-    const proposed = applyLiubiao196Command(after, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'alliance' });
-    assert.equal(proposed.proposals.length, after.proposals.length + 1);
-  }
-  // 顶层君主为 null 的合法浪人夹具（earn-merit 分支）仍被既有「仅君主」守卫拒绝。
-  const preRuler = makeRoninPlayerState();
-  assertRejected(preRuler, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'alliance' }, 'only the ruler');
-});
-
-test('TC-17 与仕官/下野/军事命令区分：成功后两条身份命令按既有规则拒绝，成功前行为不变', () => {
-  const risen = applyLiubiao196Command(makePoliticalState('ronin', { reputation: 300 }), { type: 'rise-in-arms' });
-  const independent = applyLiubiao196Command(makePoliticalState('officer', { reputation: 250 }), { type: 'declare-independence' });
-  for (const state of [risen, independent]) {
-    assertRejected(state, { type: 'serve-faction' }, 'not-ronin');
-    assertRejected(state, { type: 'retire-from-faction' }, 'not-officer');
-  }
-  const served = applyLiubiao196Command(makeRoninPlayerState({ favor: 50, reputation: 150 }), { type: 'serve-faction' });
-  assert.equal(personOf(served, 'liu-biao').loyalty, 70);
-  assert.deepEqual(getLiubiaoPersonRelation(served, 'cai-mao', 'liu-biao'), { favor: 50, trust: 70 });
-  const retired = applyLiubiao196Command(makeOfficerPlayerState({ favor: 60 }), { type: 'retire-from-faction' });
-  assert.equal(personOf(retired, 'liu-biao').factionId, null);
-});
-
-test('TC-18 资源与天数不变量：不耗金粮/天/RNG/通知/冷却/条约，起兵只改目标城三字段、自立守军守恒', () => {
-  for (const [role, command, reputation] of [['ronin', { type: 'rise-in-arms' }, 300], ['officer', { type: 'declare-independence' }, 250]] as const) {
-    const before = makePoliticalState(role, { reputation, favor: 80 });
-    const after = applyLiubiao196Command(before, command);
-    assert.deepEqual(after.date, before.date);
-    assert.equal(after.rngState, before.rngState);
-    assert.deepEqual(after.notifications, before.notifications);
-    assert.deepEqual(after.personActionCooldowns, before.personActionCooldowns);
-    assert.deepEqual(after.treaties, before.treaties);
-    assert.deepEqual(after.factions.find((item) => item.id === 'liu-biao')!.resources, before.factions.find((item) => item.id === 'liu-biao')!.resources);
-    assert.deepEqual(after.cities.filter((item) => item.id !== 'xiangyang'), before.cities.filter((item) => item.id !== 'xiangyang'));
-    const cityBefore = politicalCity(before);
-    const cityAfter = politicalCity(after);
-    assert.deepEqual({ ...cityAfter, ownerFactionId: cityBefore.ownerFactionId, fixedGarrison: cityBefore.fixedGarrison, movableGarrison: cityBefore.movableGarrison }, cityBefore);
-    if (command.type === 'declare-independence') {
-      assert.equal(cityAfter.fixedGarrison, cityBefore.fixedGarrison);
-      assert.deepEqual(cityAfter.movableGarrison, cityBefore.movableGarrison);
-    }
-  }
-});
-
-test('TC-19 条约不变量：既有势力条约集合完整不变且新势力不与任何势力产生新条约', () => {
-  for (const [role, command, reputation] of [['ronin', { type: 'rise-in-arms' }, 300], ['officer', { type: 'declare-independence' }, 250]] as const) {
-    const before = makePoliticalState(role, { reputation, withTreaty: true });
-    const after = applyLiubiao196Command(before, command);
-    assert.deepEqual(after.treaties, before.treaties);
-    assert.equal(after.treaties.some((treaty) => treaty.fromFactionId === `rebel-${before.playerPersonId}` || treaty.toFactionId === `rebel-${before.playerPersonId}`), false);
-  }
-});
-
-test('TC-20 预览权威派生：两预览字段与资格 helper/实际判定逐字段一致且调用不改状态', () => {
-  const riseOk = makePoliticalState('ronin', { reputation: 300, favor: 80 });
-  const risePreview = getLiubiao196RiseInArmsPreview(riseOk);
-  const riseEligibility = getLiubiao196RiseEligibility(riseOk, riseOk.playerPersonId);
-  assert.equal(risePreview.available, riseEligibility.ok);
-  assert.equal(risePreview.disabledReason, riseEligibility.reason);
-  assert.equal(risePreview.reputation, 300);
-  assert.equal(risePreview.reputationThreshold, 300);
-  assert.equal(risePreview.publicOrder, 50);
-  assert.equal(risePreview.publicOrderThreshold, 50);
-  assert.deepEqual(risePreview.garrisonAfter?.movableGarrison, { infantry: 600, cavalry: 0, navy: 0 });
-  assert.deepEqual(risePreview.resourcesAfter, { gold: 300, food: 600 });
-  assert.equal(risePreview.currentFavor, 80);
-  assert.equal(risePreview.resultFavor, 30);
-  assert.equal(risePreview.favorDelta, -50);
-  assert.equal(risePreview.skipFavorChange, false);
-  assert.equal(risePreview.playerPersonIdUnchanged, true);
-  const riseAfter = applyLiubiao196Command(riseOk, { type: 'rise-in-arms' });
-  assert.deepEqual(assertNewFaction(riseAfter).resources, risePreview.resourcesAfter);
-  assert.deepEqual(politicalCity(riseAfter).movableGarrison, risePreview.garrisonAfter!.movableGarrison);
-
-  const indOk = makePoliticalState('officer', { reputation: 250, doctrine: 'badao' });
-  const indPreview = getLiubiao196DeclareIndependencePreview(indOk);
-  assert.equal(indPreview.available, true);
-  assert.equal(indPreview.doctrine, 'badao');
-  assert.equal(indPreview.cityCount, getLiubiao196IndependenceEligibility(indOk, indOk.playerPersonId).cityCount);
-  assert.equal(indPreview.cityCountThreshold, 2);
-  assert.deepEqual(indPreview.resourcesAfter, { gold: 500, food: 1000 });
-  assert.deepEqual(indPreview.garrisonAfter, indPreview.garrisonBefore);
-  const indAfter = applyLiubiao196Command(indOk, { type: 'declare-independence' });
-  assert.deepEqual(assertNewFaction(indAfter).resources, indPreview.resourcesAfter);
-  assert.deepEqual(politicalCity(indAfter).movableGarrison, indPreview.garrisonAfter!.movableGarrison);
-
-  for (const state of [riseOk, indOk]) {
-    const snapshot = structuredClone(state);
-    getLiubiao196RiseInArmsPreview(state);
-    getLiubiao196DeclareIndependencePreview(state);
-    assert.deepEqual(state, snapshot);
-  }
-});
-
-test('身份 helper 可见消费者 TC-24：两资格路径均调用身份推导且身份错误被命令拒绝', () => {
-  const source = readFileSync('src/simulation/liubiao196.ts', 'utf8');
-  assert.match(source, /function getLiubiao196RiseEligibility[\s\S]*?getLiubiao196CommonPersonalEligibility/);
-  assert.match(source, /function getLiubiao196IndependenceEligibility[\s\S]*?getLiubiao196CommonPersonalEligibility/);
-  assert.match(source, /export function getLiubiao196RiseInArmsPreview\(state/);
-  assert.match(source, /export function getLiubiao196DeclareIndependencePreview\(state/);
-  assert.match(source, /if \(command\.type === 'rise-in-arms'\) return riseInArms\(state\)/);
-  assert.match(source, /if \(command\.type === 'declare-independence'\) return declareIndependence\(state\)/);
-  const ronin = makePoliticalState('ronin', { reputation: 300 });
-  const officer = makePoliticalState('officer', { reputation: 250 });
-  assert.equal(getLiubiao196RiseEligibility(ronin, ronin.playerPersonId).identity, 'ronin');
-  assert.equal(getLiubiao196RiseEligibility(officer, officer.playerPersonId).reason, 'not-ronin');
-  assert.equal(getLiubiao196IndependenceEligibility(officer, officer.playerPersonId).identity, 'officer');
-  assert.equal(getLiubiao196IndependenceEligibility(ronin, ronin.playerPersonId).reason, 'not-officer');
-});
-
-test('记忆与通知边界 TC-25：成功仅新增 occupation 事件、eventType/通知联合不变、拒绝不写记忆', () => {
-  const source = readFileSync('src/simulation/liubiao196.ts', 'utf8');
-  assert.equal(/eventType: 'appointment'[\s\S]*?'occupation'[\s\S]*?'death'/.test(source), true);
-  assert.match(source, /kind: 'battle-complete' \| 'diplomacy'/);
-  for (const [role, command, reputation] of [['ronin', { type: 'rise-in-arms' }, 300], ['officer', { type: 'declare-independence' }, 250]] as const) {
-    const before = makePoliticalState(role, { reputation });
-    const after = applyLiubiao196Command(before, command);
-    assertOnlyOccupationMemory(before, after);
-    assert.deepEqual(after.notifications, before.notifications);
-    assert.deepEqual(after.date, before.date);
-  }
-  const rejected = makePoliticalState('ronin', { reputation: 299 });
-  const soft = applyLiubiao196Command(rejected, { type: 'rise-in-arms' });
-  assert.deepEqual(soft.personMemories, rejected.personMemories);
-  const hardBefore = makePoliticalState('ruler');
-  assertRejected(hardBefore, { type: 'rise-in-arms' }, 'not-ronin');
-});
-
-// U12 / Simulator C2-01 回归：legacy earn-merit 野望（无 holderPersonId）要求 playerPersonId !== rulerPersonId，
-// 而起兵/自立会写顶层 rulerPersonId = playerPersonId。此类组合必须原子拒绝，不得产出非法档、不得私改野望。
-test('U12 边界回归：legacy earn-merit 野心组合下起兵/自立原子拒绝且无非法档，正常夹具仍成功', () => {
-  const cases = [
-    { role: 'ronin' as const, command: { type: 'rise-in-arms' } as const, reputation: 300,
-      eligibility: getLiubiao196RiseEligibility, preview: getLiubiao196RiseInArmsPreview },
-    { role: 'officer' as const, command: { type: 'declare-independence' } as const, reputation: 250,
-      eligibility: getLiubiao196IndependenceEligibility, preview: getLiubiao196DeclareIndependencePreview }
-  ];
-  for (const item of cases) {
-    const base = makePoliticalState(item.role, { reputation: item.reputation });
-    const conflict: Liubiao196State = validatedPoliticalState({
-      ...base,
-      ambition: { id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null },
-      rulerPersonId: null
-    });
-    // 输入自身必须是合法 v25 档：legacy earn-merit 分支要求 playerPersonId !== rulerPersonId。
-    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(conflict)), conflict);
-    assert.equal(getLiubiao196PersonIdentity(conflict, conflict.playerPersonId), item.role);
-    assert.equal(item.eligibility(conflict, conflict.playerPersonId).reason, 'ambition-mirror-conflict');
-    const preview = item.preview(conflict);
-    assert.equal(preview.available, false);
-    assert.equal(preview.disabledReason, 'ambition-mirror-conflict');
-    assert.match(preview.disabledMessage ?? '', /野望/);
-    // 合法性前提不满足按软失败处理：整份状态深度不变、无新势力/主 log/occupation 记忆，往返仍合法。
-    const after = applyLiubiao196Command(conflict, item.command);
-    assert.deepEqual(after, conflict);
-    assert.equal(after.factions.some((faction) => faction.id === `rebel-${after.playerPersonId}`), false);
-    assert.deepEqual(after.log, conflict.log);
-    assert.deepEqual(after.personMemories, conflict.personMemories);
-    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
-    // 正常夹具（holderPersonId = playerPersonId 的现代 ambition）仍成功产出合法档。
-    const normalAfter = applyLiubiao196Command(base, item.command);
-    assert.equal(normalAfter.rulerPersonId, base.playerPersonId);
-    assert.equal(getLiubiao196PersonIdentity(normalAfter, base.playerPersonId), 'ruler');
-    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(normalAfter)), normalAfter);
-  }
-});
-
 // ===== Gap 21.16：按当前玩家身份判定暂停与随机事件（spec/identity-based-pause-events-21-16.md，TC-1–TC-13）=====
 function battleReportProbe(state: Liubiao196State, attackerFactionId: string, defenderFactionId: string,
   commanderId: string, deputyId: string | null = null): Liubiao196Notification {
@@ -10132,18 +8584,6 @@ function battleReportProbe(state: Liubiao196State, attackerFactionId: string, de
 }
 function deathNoticeProbe(personId: string): Liubiao196Notification {
   return { id: `death-${personId}`, kind: 'event', title: '死亡探针', pause: false };
-}
-// 玩家 liu-biao 人物改属 cao-cao，原 liu-biao 势力仍由蔡瑁为君主；经 v25 往返校验。
-function makeCrossFactionPlayerState(): Liubiao196State {
-  const base = makeOfficerPlayerState();
-  const state: Liubiao196State = {
-    ...base,
-    persons: base.persons.map((person) => person.id === base.playerPersonId
-      ? { ...person, factionId: 'cao-cao', office: 'none' as const, cityId: 'xuchang' } : person)
-  };
-  const validated = validatedIdentityState(state);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(validated)), validated);
-  return validated;
 }
 // 将玩家势力全部事件写冷却，避免月初随机事件通知干扰同日结算断言。
 function withAllEventsOnCooldown(state: Liubiao196State): Liubiao196State {
@@ -10166,108 +8606,6 @@ test('21.16 TC-1：固定刘表君主战斗/死亡相关性保持基线不回归
   assert.equal(isLiubiao196PlayerNotification(state, deathNoticeProbe('liu-biao')), true);
   assert.equal(isLiubiao196PlayerNotification(state, deathNoticeProbe('cai-mao')), true);
   assert.equal(isLiubiao196PlayerNotification(state, deathNoticeProbe('cao-cao')), false);
-});
-
-test('21.16 TC-2：浪人随机事件候选为空，30% 判定恰耗一次 RNG', () => {
-  let rngState = 0;
-  for (let seed = 1; seed <= 2000; seed += 1) {
-    if (randomInt(nextRandom(seed).state, 100)[0] < 30) { rngState = seed; break; }
-  }
-  assert.ok(rngState > 0);
-  const ronin = makeRoninPlayerState();
-  // RNG 隔离探针：从 makeRoninPlayerState() 派生，仅玩家存活，使健康结算恰一次、出生结算零次，
-  // 从而把 30% 判定的抽取单独可观测；所在城仍属 NPC 势力 liu-biao。仅用于 RNG 消耗口径验证。
-  const before: Liubiao196State = {
-    ...ronin,
-    date: { year: 196, month: 2, day: 29 }, // 196 为闰年，2 月末为 29 日
-    historicalEvent: { id: 'jingzhou-tension-196', status: 'missed', checkedDate: { year: 196, month: 2, day: 1 }, endsDate: null },
-    persons: ronin.persons.map((person) => person.id === ronin.playerPersonId ? person
-      : { ...person, status: 'deceased' as const, deathDate: { ...ronin.date } }),
-    rngState, notifications: []
-  };
-  assert.equal(getLiubiao196PlayerFactionId(before), null);
-  const after = applyLiubiao196Command(before, { type: 'advance-day' });
-  assert.deepEqual(after.date, { year: 196, month: 3, day: 1 });
-  assert.equal(after.notifications.some((notice) => notice.kind === 'event' && notice.eventId), false);
-  assert.deepEqual(after.randomEventHistory, before.randomEventHistory);
-  // 入口 nextRandom 一次 + 30% 判定一次 + 玩家健康判定一次；若权重/城市抽取也发生则会多两次。
-  const [chance, afterChance] = randomInt(nextRandom(rngState).state, 100);
-  assert.ok(chance < 30);
-  assert.equal(after.rngState, randomInt(afterChance.state, 10000)[1].state);
-});
-
-test('21.16 TC-3：随机事件玩家势力来源为派生（非 liu-biao），粮草条件按该势力', () => {
-  const base = makeCrossFactionPlayerState();
-  assert.equal(getLiubiao196PlayerFactionId(base), 'cao-cao');
-  const playerCityIds = base.cities.filter((city) => city.ownerFactionId === 'cao-cao').map((city) => city.id);
-  const liuBiaoCityIds = base.cities.filter((city) => city.ownerFactionId === 'liu-biao').map((city) => city.id);
-  assert.ok(playerCityIds.length > 0);
-  const findEvent = (food: number, eventId: string) => {
-    for (let seed = 1; seed <= 3000; seed += 1) {
-      const next = applyLiubiao196Command({
-        ...base, date: { year: 196, month: 3, day: 31 }, rngState: seed, notifications: [],
-        historicalEvent: { id: 'jingzhou-tension-196', status: 'missed', checkedDate: { year: 196, month: 2, day: 1 }, endsDate: null },
-        factions: base.factions.map((faction) => faction.id === 'cao-cao'
-          ? { ...faction, resources: { ...faction.resources, food } } : faction)
-      }, { type: 'advance-day' });
-      const notice = next.notifications.find((item) => item.kind === 'event' && item.eventId === eventId);
-      if (notice) return { notice, state: next };
-    }
-    throw new Error(`未找到 ${eventId} 的确定种子`);
-  };
-  const low = findEvent(0, 'grain-price-rise'); // low-food
-  assert.ok(low.notice.eventCityId);
-  assert.equal(playerCityIds.includes(low.notice.eventCityId), true);
-  assert.equal(liuBiaoCityIds.includes(low.notice.eventCityId), false);
-  assert.equal(low.state.randomEventHistory.some((record) => record.id === 'grain-price-rise'
-    && record.cityId === low.notice.eventCityId), true);
-  const high = findEvent(5000, 'spoiled-grain'); // high-food
-  assert.ok(high.notice.eventCityId);
-  assert.equal(playerCityIds.includes(high.notice.eventCityId), true);
-  assert.equal(liuBiaoCityIds.includes(high.notice.eventCityId), false);
-});
-
-test('21.16 TC-4：浪人玩家下无关 NPC 战斗 pause=false 且门禁放行', () => {
-  const state: Liubiao196State = {
-    ...makeRoninPlayerState(), notifications: [],
-    campaigns: [{ id: 'npc-battle-21-16', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: 'cai-mao', deputyId: 'kuai-yue', infantry: 200, cavalry: 0, navy: 0, food: 100,
-      remainingDays: 1, trainingAtLaunch: 50 }]
-  };
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
-  const settled = applyLiubiao196Command(state, { type: 'advance-day' });
-  const notice = settled.notifications.find((item) => item.kind === 'battle-complete');
-  assert.ok(notice);
-  assert.equal(notice.pause, false);
-  assert.equal(isLiubiao196PlayerNotification(settled, notice), false);
-  const pending = settled.notifications.filter((item) => isLiubiao196PlayerNotification(settled, item));
-  assert.equal(pending.includes(notice), false);
-  const cleared = pending.reduce((current, item) => applyLiubiao196Command(current, {
-    type: 'acknowledge-notification', notificationId: item.id
-  }), settled);
-  const advanced = applyLiubiao196Command(cleared, { type: 'advance-day' });
-  assert.notDeepEqual(advanced.date, cleared.date);
-});
-
-test('21.16 TC-5：浪人玩家本人参战判为相关、pause=true 且门禁挡回', () => {
-  const ronin = makeRoninPlayerState();
-  const report = battleReportProbe(ronin, 'liu-biao', 'zhang-xiu', ronin.playerPersonId, 'cai-mao');
-  assert.equal(isLiubiao196PlayerNotification(ronin, report), true);
-  const onlyDeputy = battleReportProbe(ronin, 'liu-biao', 'zhang-xiu', 'cai-mao', ronin.playerPersonId);
-  assert.equal(isLiubiao196PlayerNotification(ronin, onlyDeputy), true);
-  // 夹具限制：v25 不允许浪人本人处于在途出征，以下 campaign 仅作 pause 谓词探针（不作为合法存档往返断言）。
-  const state: Liubiao196State = {
-    ...ronin, notifications: [],
-    campaigns: [{ id: 'ronin-player-battle-21-16', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: ronin.playerPersonId, deputyId: null, infantry: 200, cavalry: 0, navy: 0, food: 100,
-      remainingDays: 1, trainingAtLaunch: 50 }]
-  };
-  const resolved = applyLiubiao196Command(state, { type: 'advance-day' });
-  const notice = resolved.notifications.find((item) => item.kind === 'battle-complete');
-  assert.ok(notice);
-  assert.equal(notice.pause, true);
-  assert.equal(isLiubiao196PlayerNotification(resolved, notice), true);
-  assert.deepEqual(applyLiubiao196Command(resolved, { type: 'advance-day' }), resolved);
 });
 
 test('21.16 TC-6：第 3 步暂停不截断第 4~12 步，恢复后不重放', () => {
@@ -10305,62 +8643,6 @@ test('21.16 TC-6：第 3 步暂停不截断第 4~12 步，恢复后不重放', (
   assert.equal(third.ambitionHistory.length, first.ambitionHistory.length);
 });
 
-test('21.16 TC-7：浪人玩家死亡相关、NPC 死亡不相关', () => {
-  const state = makeRoninPlayerState();
-  assert.equal(getLiubiao196PlayerFactionId(state), null);
-  assert.equal(isLiubiao196PlayerNotification(state, deathNoticeProbe(state.playerPersonId)), true);
-  assert.equal(isLiubiao196PlayerNotification(state, deathNoticeProbe('cai-mao')), false);
-});
-
-test('21.16 TC-8：玩家有势力时死亡相关性按派生势力而非固定势力', () => {
-  const state = makeCrossFactionPlayerState();
-  assert.equal(isLiubiao196PlayerNotification(state, deathNoticeProbe('cao-cao')), true);
-  assert.equal(isLiubiao196PlayerNotification(state, deathNoticeProbe('cai-mao')), false);
-});
-
-test('21.16 TC-9：v25 往返保浪人状态与两类通知等价', () => {
-  const ronin = makeRoninPlayerState();
-  const state: Liubiao196State = {
-    ...ronin,
-    notifications: [
-      battleReportProbe(ronin, 'cao-cao', 'zhang-xiu', 'cao-cao'),
-      { id: 'person-event-21-16', kind: 'person-event', title: '人物事件', pause: true, personId: ronin.playerPersonId }
-    ]
-  };
-  const restored = deserializeLiubiao196State(serializeLiubiao196State(state));
-  assert.equal(restored.version, 29);
-  assert.deepEqual(restored, state);
-  assert.equal(restored.notifications[0]?.pause, false);
-  assert.ok(restored.notifications[0]?.battleReport);
-  assert.equal(restored.notifications[1]?.pause, true);
-  assert.equal(getLiubiao196PlayerFactionId(restored), null);
-  assert.equal(isLiubiao196PlayerNotification(restored, restored.notifications[0]!), false);
-  assert.equal(isLiubiao196PlayerNotification(restored, restored.notifications[1]!), true);
-});
-
-test('21.16 TC-10：未处理玩家通知时 advance-day 原子返回原状态', () => {
-  const ronin = makeRoninPlayerState();
-  const state: Liubiao196State = {
-    ...ronin,
-    notifications: [{ id: 'person-event-21-16', kind: 'person-event', title: '人物事件', pause: true, personId: ronin.playerPersonId }]
-  };
-  assert.deepEqual(applyLiubiao196Command(state, { type: 'advance-day' }), state);
-});
-
-test('21.16 TC-11：相同种子与操作序列逐字段确定', () => {
-  const run = (seed: number, makeState: () => Liubiao196State) => {
-    let state = withAllEventsOnCooldown({ ...makeState(), rngState: seed, date: { year: 196, month: 2, day: 28 }, notifications: [] });
-    state = applyLiubiao196Command(state, { type: 'advance-day' });
-    for (const notice of state.notifications.filter((item) => isLiubiao196PlayerNotification(state, item))) {
-      state = applyLiubiao196Command(state, { type: 'acknowledge-notification', notificationId: notice.id });
-    }
-    state = applyLiubiao196Command(state, { type: 'advance-day' });
-    return state;
-  };
-  assert.equal(serializeLiubiao196State(run(123, makeRoninPlayerState)), serializeLiubiao196State(run(123, makeRoninPlayerState)));
-  assert.equal(serializeLiubiao196State(run(456, makeCrossFactionPlayerState)), serializeLiubiao196State(run(456, makeCrossFactionPlayerState)));
-});
-
 test('21.16 TC-12：随机事件通知语义未改（两选项/pause/确认不重复）', () => {
   let found: Liubiao196State | undefined;
   for (let seed = 1; seed <= 1000 && !found; seed += 1) {
@@ -10385,23 +8667,20 @@ test('21.16 TC-12：随机事件通知语义未改（两选项/pause/确认不�
   assert.deepEqual(confirmed.randomEventHistory, resolved.randomEventHistory);
 });
 
-test('21.16 TC-13：不改点非回归（历史 pause / 外交文案 / 权限原因码）', () => {
+test('21.16 TC-13：保留历史事件暂停与势力外交文案', () => {
   const intervened = applyLiubiao196Command({
     ...createLiubiao196State(44), date: { year: 206, month: 12, day: 31 },
     historicalEvent: { id: 'jingzhou-tension-196', status: 'ended', checkedDate: { year: 196, month: 2, day: 1 }, endsDate: { year: 197, month: 2, day: 1 } }
   }, { type: 'advance-day' });
   const caiNotice = intervened.notifications.find((item) => item.id === 'event-cai-intervention-207');
   assert.ok(caiNotice);
-  assert.equal(caiNotice.pause, true); // O-2：本切片不按浪人身份改判
+  assert.equal(caiNotice.pause, true);
   let diplomacy = applyLiubiao196Command(createLiubiao196State(24), {
     type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu', action: 'alliance'
   });
   diplomacy = applyLiubiao196Command(diplomacy, { type: 'acknowledge-notification', notificationId: diplomacy.notifications[0]!.id });
   diplomacy = Array.from({ length: 7 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), diplomacy);
   assert.equal(diplomacy.notifications.some((item) => item.title.includes('刘表提出的结盟请求')), true); // U9
-  assertRejected(makeRoninPlayerState(), {
-    type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'alliance'
-  }, 'only the ruler'); // U2：权限守卫原因码不变
 });
 
 // ===== 21.17 浪人婚配与被俘家庭资格（spec/ronin-marriage-captive-family-21-17.md，FR-1..FR-7 / TC-1..TC-14）=====
@@ -10420,32 +8699,8 @@ function m21AssertAtomicReject(before: Liubiao196State, command: Liubiao196Comma
     '21.17 拒绝前后完整序列化必须深度相等（log / 记忆 / 履历 / RNG / 日期 / 通知）');
 }
 function m21AssertV24RoundTrip(state: Liubiao196State) {
-  assert.equal(state.version, 29);
+  assert.equal(state.version, 30);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
-}
-function m21RoninMarriageState(favor = 60): Liubiao196State {
-  const base = makeRoninPlayerState();
-  return {
-    ...base,
-    persons: base.persons.map((entry) => entry.id === 'cai-lady'
-      ? { ...entry, factionId: null, spouseId: null, captive: null, health: 'healthy' as const, status: 'alive' as const, deathDate: null }
-      : entry.id === 'liu-biao' ? { ...entry, spouseId: null } : entry),
-    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor, trust: 50 }]
-  };
-}
-function m21RoninConcubineState(favor = 60): Liubiao196State {
-  const base = m21RoninMarriageState(favor);
-  const wife = { ...base.persons.find((entry) => entry.id === 'cai-lady')!, spouseId: 'liu-biao' };
-  const candidate = { ...wife, id: 'test-ronin-concubine', name: '浪人妾室', spouseId: null, concubineIds: [], politicalBlocId: null };
-  return {
-    ...base,
-    persons: [
-      ...base.persons.map((entry) => entry.id === 'liu-biao' ? { ...entry, spouseId: 'cai-lady' }
-        : entry.id === 'cai-lady' ? wife : entry),
-      candidate
-    ],
-    personRelations: [{ fromPersonId: candidate.id, toPersonId: 'liu-biao', favor, trust: 50 }]
-  };
 }
 function m21OfficerMarriageState(favor = 60): Liubiao196State {
   const base = makeOfficerPlayerState();
@@ -10506,37 +8761,20 @@ test('21.17 TC-2：好感 59 与未成年/重病/同性/已有配偶均原子拒
   }
 });
 
-test('21.17 TC-3：双方浪人同城婚配成功，身份与势力保持（U1 行为等价回归）', () => {
-  const ready = m21RoninMarriageState(60);
-  assert.equal(getLiubiao196PersonIdentity(ready, 'liu-biao'), 'ronin');
-  assert.equal(getLiubiao196PersonIdentity(ready, 'cai-lady'), 'ronin');
-  const married = applyLiubiao196Command(ready, { type: 'marry-person', targetPersonId: 'cai-lady' });
-  assert.equal(married.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, 'cai-lady');
-  assert.equal(married.persons.find((entry) => entry.id === 'cai-lady')?.spouseId, 'liu-biao');
-  assert.equal(married.familyHistory.length, ready.familyHistory.length + 1);
-  assert.equal(married.familyHistory.at(-1)!.kind, 'spouse');
-  assert.ok(married.personMemories.some((memory) => memory.observerPersonId === 'liu-biao' && memory.eventType === 'marriage'));
-  assert.equal(married.log.length, ready.log.length + 1);
-  assert.equal(married.persons.find((entry) => entry.id === 'liu-biao')?.factionId, null);
-  assert.equal(married.persons.find((entry) => entry.id === 'cai-lady')?.factionId, null);
-  assert.equal(married.playerPersonId, ready.playerPersonId);
-  assert.equal(getLiubiao196PersonIdentity(married, 'liu-biao'), 'ronin');
-  assert.equal(getLiubiao196PersonIdentity(married, 'cai-lady'), 'ronin');
-  m21AssertV24RoundTrip(married);
+test('21.17 TC-3：无所属浪人不作为玩家势力家庭管理婚配目标', () => {
+  const ready = createMarriageReadyState(60);
+  const roninTarget = {
+    ...ready,
+    persons: ready.persons.map((entry) => entry.id === 'cai-lady'
+      ? { ...entry, factionId: null, office: 'none' as const }
+      : entry)
+  };
+  assert.equal(roninTarget.persons.find((entry) => entry.id === 'liu-biao')?.factionId, 'liu-biao');
+  assert.equal(roninTarget.persons.find((entry) => entry.id === 'cai-lady')?.factionId, null);
+  m21AssertAtomicReject(roninTarget, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/);
 });
 
-test('21.17 TC-4：混合身份与跨势力婚配均原子拒绝（FR-1 口径边界）', () => {
-  const mixedBase = makeRoninPlayerState();
-  const mixed: Liubiao196State = {
-    ...mixedBase,
-    persons: mixedBase.persons.map((entry) => entry.id === 'cai-lady' ? { ...entry, spouseId: null }
-      : entry.id === 'liu-biao' ? { ...entry, spouseId: null } : entry),
-    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 }]
-  };
-  assert.equal(mixed.persons.find((entry) => entry.id === 'liu-biao')?.factionId, null);
-  assert.notEqual(mixed.persons.find((entry) => entry.id === 'cai-lady')?.factionId, null);
-  m21AssertAtomicReject(mixed, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/);
-
+test('21.17 TC-4：跨势力婚配原子拒绝（FR-1 口径边界）', () => {
   const ready = createMarriageReadyState(60);
   const crossFaction: Liubiao196State = {
     ...ready,
@@ -10564,22 +8802,17 @@ test('21.17 TC-6：被俘妾室候选原子拒绝（FR-3）', () => {
   m21AssertAtomicReject(captiveState, { type: 'take-concubine', targetPersonId: 'test-concubine' }, /concubine requirements/);
 });
 
-test('21.17 TC-7：浪人纳妾原子拒绝（FR-4，修复前 FAILED / 修复后 PASS 的判别用例）', () => {
-  const ronin = m21RoninConcubineState(60);
-  assert.equal(getLiubiao196PersonIdentity(ronin, 'liu-biao'), 'ronin');
-  assert.equal(ronin.persons.find((entry) => entry.id === 'liu-biao')?.spouseId, 'cai-lady');
-  assert.equal(ronin.persons.find((entry) => entry.id === 'test-ronin-concubine')?.spouseId, null);
-  assert.equal(ronin.persons.find((entry) => entry.id === 'test-ronin-concubine')?.captive, null);
-  m21AssertAtomicReject(ronin, { type: 'take-concubine', targetPersonId: 'test-ronin-concubine' }, /concubine requirements/);
-
-  // 同一夹具仅把双方所属改为同一个非空势力，其余资格不变即成功，证明唯一阻断是 FR-4 守卫。
-  const sameQualificationsButOfficer: Liubiao196State = {
-    ...ronin,
-    persons: ronin.persons.map((entry) => entry.id === 'liu-biao' || entry.id === 'test-ronin-concubine'
-      ? { ...entry, factionId: 'liu-biao' } : entry)
+test('21.17 TC-7：无所属妾室候选不能进入玩家势力家庭管理（FR-4）', () => {
+  const ready = createConcubineReadyState();
+  const roninCandidate: Liubiao196State = {
+    ...ready,
+    persons: ready.persons.map((entry) => entry.id === 'test-concubine'
+      ? { ...entry, factionId: null, office: 'none' as const }
+      : entry)
   };
-  const taken = applyLiubiao196Command(sameQualificationsButOfficer, { type: 'take-concubine', targetPersonId: 'test-ronin-concubine' });
-  assert.deepEqual(taken.persons.find((entry) => entry.id === 'liu-biao')?.concubineIds, ['test-ronin-concubine']);
+  assert.equal(roninCandidate.persons.find((entry) => entry.id === 'liu-biao')?.factionId, 'liu-biao');
+  assert.equal(roninCandidate.persons.find((entry) => entry.id === 'test-concubine')?.factionId, null);
+  m21AssertAtomicReject(roninCandidate, { type: 'take-concubine', targetPersonId: 'test-concubine' }, /concubine requirements/);
 });
 
 test('21.17 TC-8：纳妾成功写入一条履历与记忆；三妾上限/好感 59 原子拒绝', () => {
@@ -10658,19 +8891,11 @@ test('21.17 TC-9：配偶死亡后再婚新增履历、不覆盖历史、不改�
 test('21.17 TC-10：拒绝重复执行原子一致，合法重复执行终态确定，日期/RNG/资源/通知不变', () => {
   const ready = createMarriageReadyState(60);
   const concubineReady = createConcubineReadyState();
-  const mixedBase = makeRoninPlayerState();
-  const mixed: Liubiao196State = {
-    ...mixedBase,
-    persons: mixedBase.persons.map((entry) => entry.id === 'cai-lady' || entry.id === 'liu-biao' ? { ...entry, spouseId: null } : entry),
-    personRelations: [{ fromPersonId: 'cai-lady', toPersonId: 'liu-biao', favor: 60, trust: 50 }]
-  };
   const rejections: readonly [Liubiao196State, Liubiao196Command, RegExp][] = [
     [createMarriageReadyState(59), { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/],
-    [mixed, { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/],
     [m21Captive(ready, 'liu-biao'), { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/],
     [m21Captive(ready, 'cai-lady'), { type: 'marry-person', targetPersonId: 'cai-lady' }, /marriage requirements/],
-    [m21Captive(concubineReady, 'test-concubine'), { type: 'take-concubine', targetPersonId: 'test-concubine' }, /concubine requirements/],
-    [m21RoninConcubineState(), { type: 'take-concubine', targetPersonId: 'test-ronin-concubine' }, /concubine requirements/]
+    [m21Captive(concubineReady, 'test-concubine'), { type: 'take-concubine', targetPersonId: 'test-concubine' }, /concubine requirements/]
   ];
   for (const [before, command, reason] of rejections) {
     const snapshot = serializeLiubiao196State(before);
@@ -10699,11 +8924,10 @@ test('21.17 TC-10：拒绝重复执行原子一致，合法重复执行终态确
   }
 });
 
-test('21.17 TC-11：正式婚配三身份皆可，纳妾仅君主/武将，身份不被旁路（§3 权限表）', () => {
+test('21.17 TC-11：正式婚配与纳妾保留君主/武将势力家庭管理资格（§3 权限表）', () => {
   for (const [state, label] of [
     [createMarriageReadyState(60), 'ruler'],
-    [m21OfficerMarriageState(60), 'officer'],
-    [m21RoninMarriageState(60), 'ronin']
+    [m21OfficerMarriageState(60), 'officer']
   ] as const) {
     const identity = getLiubiao196PersonIdentity(state, state.playerPersonId);
     assert.ok(identity === 'ruler' || identity === 'officer' || identity === 'ronin');
@@ -10720,12 +8944,9 @@ test('21.17 TC-11：正式婚配三身份皆可，纳妾仅君主/武将，身�
     const taken = applyLiubiao196Command(state, { type: 'take-concubine', targetPersonId: targetId });
     assert.deepEqual(taken.persons.find((entry) => entry.id === 'liu-biao')?.concubineIds, [targetId]);
   }
-  const ronin = m21RoninConcubineState(60);
-  assert.equal(getLiubiao196PersonIdentity(ronin, ronin.playerPersonId), 'ronin');
-  m21AssertAtomicReject(ronin, { type: 'take-concubine', targetPersonId: 'test-ronin-concubine' }, /concubine requirements/);
 });
 
-test('21.17 TC-12：联姻条约/子女/收养与非婚配身份权限均不被本切片改变', () => {
+test('21.17 TC-12：联姻条约、子女与收养关系不被婚配改变', () => {
   const base = createConcubineReadyState();
   const source = base.persons.find((entry) => entry.id === 'cai-lady')!;
   const child = {
@@ -10762,10 +8983,6 @@ test('21.17 TC-12：联姻条约/子女/收养与非婚配身份权限均不被�
   assert.deepEqual(taken.familyHistory.slice(0, state.familyHistory.length), state.familyHistory);
   assert.equal(taken.familyHistory.at(-1)!.kind, 'concubine');
   m21AssertV24RoundTrip(taken);
-  assert.equal(getLiubiao196PersonIdentity(makeRoninPlayerState(), 'liu-biao'), 'ronin');
-  m21AssertAtomicReject(makeRoninPlayerState(), {
-    type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'alliance'
-  }, /only the ruler/);
 });
 
 test('21.17 TC-14：v25 零 schema，成功往返深度相等且拒绝无可持久化差分', () => {
@@ -10774,7 +8991,7 @@ test('21.17 TC-14：v25 零 schema，成功往返深度相等且拒绝无可持�
   const concubineReady = createConcubineReadyState();
   const taken = applyLiubiao196Command(concubineReady, { type: 'take-concubine', targetPersonId: 'test-concubine' });
   for (const state of [married, taken]) {
-    assert.equal(state.version, 29);
+    assert.equal(state.version, 30);
     assert.deepEqual(Object.keys(state).sort(), Object.keys(ready).sort());
     m21AssertV24RoundTrip(state);
   }
@@ -10870,9 +9087,10 @@ test('21.07 TC-3 借兵盟约前置：无盟约/仅待回应结盟拒绝，生�
   assert.equal(after.proposals.at(-1)?.action, 'aid');
 });
 
-test('21.07 TC-4 发起权限与目标：非君主/NPC/自指/不存在目标拒绝且状态深度不变', () => {
+test('21.07 TC-4 发起权限与目标：固定玩家势力可发起，NPC/自指/不存在目标拒绝且状态不变', () => {
   const base = s07State(417);
-  s07AssertReject({ ...base, rulerPersonId: 'cai-mao' }, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', action: 'peace' });
+  const personAnchorChanged = { ...base, playerPersonId: 'cai-mao' };
+  assert.equal(s07Propose(personAnchorChanged, 'huang-zu', 'peace').proposals.length, base.proposals.length + 1);
   s07AssertReject(base, { type: 'propose-diplomacy', fromFactionId: 'cao-cao', toFactionId: 'huang-zu', action: 'peace' });
   s07AssertReject(base, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'liu-biao', action: 'peace' });
   s07AssertReject(base, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'no-such-faction', action: 'peace' });
@@ -10887,7 +9105,7 @@ test('21.07 TC-5 同类去重与不同类共存', () => {
   assert.equal(after.proposals.at(-1)?.action, 'truce');
 });
 
-test('21.07 TC-6 撤回：仅玩家君主撤回本方 pending，非君主/NPC/非本方/非pending拒绝', () => {
+test('21.07 TC-6 撤回：固定玩家势力撤回本方 pending，NPC/非本方/非pending拒绝', () => {
   const state = s07Propose(s07State(420), 'huang-zu', 'peace');
   const id = state.proposals.at(-1)!.id;
   const withdrawn = applyLiubiao196Command(state, { type: 'withdraw-diplomacy', proposalId: id });
@@ -10901,7 +9119,10 @@ test('21.07 TC-6 撤回：仅玩家君主撤回本方 pending，非君主/NPC/�
   assert.equal(addedNotices[0]!.pause, true);
   assert.equal(addedNotices[0]!.id, `diplomacy-withdraw-${id}`);
   assert.deepEqual(withdrawn.notifications.slice(0, state.notifications.length), state.notifications);
-  s07AssertReject({ ...state, rulerPersonId: 'cai-mao' }, { type: 'withdraw-diplomacy', proposalId: id });
+  const personAnchorChanged = applyLiubiao196Command({ ...state, playerPersonId: 'cai-mao' }, {
+    type: 'withdraw-diplomacy', proposalId: id
+  });
+  assert.equal(personAnchorChanged.proposals.find((proposal) => proposal.id === id)?.status, 'withdrawn');
   const incoming = { ...s07State(421), proposals: [{ ...state.proposals.at(-1)!, id: 's07-incoming', fromFactionId: 'cao-cao', toFactionId: 'liu-biao', status: 'pending' as const }] };
   s07AssertReject(incoming, { type: 'withdraw-diplomacy', proposalId: 's07-incoming' });
   const notPending = { ...state, proposals: state.proposals.map((proposal) => proposal.id === id ? { ...proposal, status: 'withdrawn' as const } : proposal) };
@@ -11015,7 +9236,7 @@ test('DIP-WD-06 撤回冷却跨存读档保留：逐项一致且 D+29 拒绝/D+3
     const restored = deserializeLiubiao196State(serializeLiubiao196State(withdrawn));
     assert.deepEqual(restored, withdrawn);
     assert.deepEqual(restored.diplomacyCooldowns, withdrawn.diplomacyCooldowns);
-    assert.equal(restored.version, 29);
+    assert.equal(restored.version, 30);
     const command: Liubiao196Command = { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: target, action };
     const day29: Liubiao196State = { ...restored, date: { year: 196, month: 1, day: 30 } };
     assert.equal(getLiubiao196DiplomacyCooldownRemaining(day29, 'liu-biao', target, action), 1);
@@ -11051,13 +9272,12 @@ test('DIP-WD-07 预览与提交同口径中文原因：剩余天数一致且预�
   }
 });
 
-test('DIP-WD-08 拒绝路径原子性：撤回资格拒绝与冷却重发拒绝全字段不变', () => {
+test('DIP-WD-08 拒绝路径原子性：非本方/非pending撤回与冷却重发拒绝全字段不变', () => {
   const base = s07State(512);
   const { proposed, withdrawn, id } = s07ProposeAndWithdraw(base, 'zhang-xiu', 'submission');
   const incoming = { ...s07State(513), proposals: [{ ...proposed.proposals[0]!, id: 's07-wd-incoming', fromFactionId: 'cao-cao', toFactionId: 'liu-biao', status: 'pending' as const }] };
   const notPending = { ...proposed, proposals: proposed.proposals.map((proposal) => proposal.id === id ? { ...proposal, status: 'withdrawn' as const } : proposal) };
   const cases: ReadonlyArray<{ state: Liubiao196State; command: Liubiao196Command }> = [
-    { state: { ...proposed, rulerPersonId: 'cai-mao' }, command: { type: 'withdraw-diplomacy', proposalId: id } },
     { state: incoming, command: { type: 'withdraw-diplomacy', proposalId: 's07-wd-incoming' } },
     { state: notPending, command: { type: 'withdraw-diplomacy', proposalId: id } },
     { state: withdrawn, command: { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu', action: 'submission' } }
@@ -11145,7 +9365,7 @@ test('21.07 TC-8 遗产：劝降/借兵第7日回应终态与一条暂停通知�
   }
 });
 
-test('21.07 TC-9 只读资格 helper：六类资格与中文原因从权威状态派生且不改状态', () => {
+test('21.07 TC-9 只读资格 helper：六类资格与中文原因从固定玩家势力派生且不改状态', () => {
   const state = s07State(460);
   const snapshot = serializeLiubiao196State(state);
   for (const action of liubiao196DiplomacyActions) {
@@ -11159,7 +9379,9 @@ test('21.07 TC-9 只读资格 helper：六类资格与中文原因从权威状�
   assert.equal(getLiubiao196ProposalPreview(allied, 'cao-cao', 'aid').available, true);
   assert.equal(getLiubiao196ProposalPreview(state, 'missing', 'peace').disabledReason, '目标势力不存在');
   assert.equal(getLiubiao196ProposalPreview(state, 'liu-biao', 'peace').disabledReason, '不能向己方势力发起外交提议');
-  assert.equal(getLiubiao196ProposalPreview({ ...state, rulerPersonId: 'cai-mao' }, 'cao-cao', 'peace').disabledReason, '仅势力君主可发起外交提议');
+  const personAnchorChanged = { ...state, playerPersonId: 'cai-mao' };
+  assert.equal(getLiubiao196ProposalPreview(personAnchorChanged, 'cao-cao', 'peace').available, true,
+    'legacy player-person changes do not remove fixed faction eligibility');
   assert.equal(serializeLiubiao196State(state), snapshot);
 });
 
@@ -11170,7 +9392,7 @@ test('21.07 TC-10 v26 往返：版本与字段集合不变，六类存档深度�
     const proposed = s07Propose(base, 'huang-zu', action);
     const restored = deserializeLiubiao196State(serializeLiubiao196State(proposed));
     assert.deepEqual(restored, proposed);
-    assert.equal(restored.version, 29);
+    assert.equal(restored.version, 30);
     assert.deepEqual(Object.keys(restored).sort(), keys);
   }
 });
@@ -11360,15 +9582,15 @@ test('21.09 TC-1 v25→v26 迁移：注入 truces=[] 且其余字段/RNG/日志/
   raw.version = 25;
   delete raw.truces;
   const migrated = deserializeLiubiao196State(JSON.stringify(raw));
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.deepEqual(migrated.truces, []);
-  assert.deepEqual(migrated, { ...base, version: 29, truces: [], diplomacyCooldowns: [] });
+  assert.deepEqual(migrated, { ...base, version: 30, truces: [], diplomacyCooldowns: [] });
   for (const version of [4, 24]) {
     const legacy: any = JSON.parse(serializeLiubiao196State(base));
     legacy.version = version;
     delete legacy.truces;
     const loaded = deserializeLiubiao196State(JSON.stringify(legacy));
-    assert.equal(loaded.version, 29);
+    assert.equal(loaded.version, 30);
     assert.deepEqual(loaded.truces, []);
     assert.deepEqual(loaded.proposals, base.proposals);
     assert.deepEqual(loaded.treaties, base.treaties);
@@ -11587,7 +9809,7 @@ test('21.09 TC-9 存档往返：truces 字段一致，读档后第1步继续递�
   const restored = deserializeLiubiao196State(serialized);
   assert.deepEqual(restored, active);
   assert.deepEqual(restored.truces, active.truces);
-  assert.equal(restored.version, 29);
+  assert.equal(restored.version, 30);
   const expired = s09AdvanceDays(restored, 60);
   assert.deepEqual(expired.date, { year: 196, month: 3, day: 8 });
   assert.deepEqual(expired.truces, []);
@@ -11693,26 +9915,31 @@ function aAssertNoActiveRef(state: Liubiao196State, extinctId: string): void {
 test('A-TC-1/AC-1 v26→v27 迁移：注入 diplomacyCooldowns=[] 且其余字段/RNG/日志/通知不变，v4/v25/v26 逐级到 27', () => {
   // 逐级迁移路径需保留场景自带 NPC 君主野望（旧档迁移会在 <18 分支按君主重建），故此处用原始工厂。
   const base = createLiubiao196State(1001);
-  const raw: any = JSON.parse(serializeLiubiao196State(base));
-  raw.version = 26;
-  delete raw.diplomacyCooldowns;
+  const raw = legacySaveAtVersion(base, 26);
+  assert.equal('playerFactionId' in raw, false);
+  assert.equal('gameOutcome' in raw, false);
   const migrated = deserializeLiubiao196State(JSON.stringify(raw));
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.deepEqual(migrated.diplomacyCooldowns, []);
-  assert.deepEqual(migrated, { ...base, version: 29 });
+  assert.deepEqual(migrated, { ...base, version: 30 });
   const withProposal = aPropose(base, 'zhang-xiu', 'submission');
+  const v4MigrationRngState = deserializeLiubiao196State(JSON.stringify(legacySaveAtVersion(base, 4))).rngState;
   for (const version of [4, 25, 26]) {
-    const legacy: any = JSON.parse(serializeLiubiao196State(withProposal));
-    legacy.version = version;
-    delete legacy.diplomacyCooldowns;
+    const legacy = legacySaveAtVersion(withProposal, version);
+    assert.equal('playerFactionId' in legacy, false, `v${version}`);
+    assert.equal('gameOutcome' in legacy, false, `v${version}`);
+    if (version === 4) {
+      assert.equal('historicalEvent' in legacy, false);
+      assert.equal('successionEvent' in legacy, false);
+    }
     const loaded = deserializeLiubiao196State(JSON.stringify(legacy));
-    assert.equal(loaded.version, 29, `v${version}`);
+    assert.equal(loaded.version, 30, `v${version}`);
     assert.deepEqual(loaded.diplomacyCooldowns, [], `v${version}`);
     assert.deepEqual(loaded.proposals, withProposal.proposals, `v${version}`);
-    assert.deepEqual(loaded.treaties, withProposal.treaties, `v${version}`);
+    assert.deepEqual(loaded.treaties, version < 7 ? [] : withProposal.treaties, `v${version}`);
     assert.deepEqual(loaded.notifications, withProposal.notifications, `v${version}`);
     assert.deepEqual(loaded.log, withProposal.log, `v${version}`);
-    assert.equal(loaded.rngState, withProposal.rngState, `v${version}`);
+    assert.equal(loaded.rngState, version === 4 ? v4MigrationRngState : withProposal.rngState, `v${version}`);
   }
 });
 
@@ -12104,18 +10331,22 @@ function cgAmbition(holderPersonId: string, date: Liubiao196Date): Liubiao196Sta
   };
 }
 
-test('被俘全面联动 TC-1/AC-1：被俘玩家执行玩家面向命令一律原子拒绝', () => {
+test('被俘全面联动 TC-1/AC-1：君主被俘不阻断势力命令，人物资格仍独立校验', () => {
   const base = cgCaptiveState(1031);
-  const commands: readonly Liubiao196Command[] = [
-    { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'peace' },
-    { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 1, cavalry: 0, officerId: 'cai-mao' },
-    { type: 'resolve-random-event', notificationId: 'any-notice', choiceId: 'choice-a' },
-    { type: 'move-person', factionId: 'liu-biao', personId: 'liu-biao', targetCityId: 'xinye' },
-    { type: 'scout-faction', factionId: 'cao-cao' }
-  ];
-  for (const command of commands) {
-    assertUnchangedOnFailure(base, command);
-  }
+  const proposal = applyLiubiao196Command(base, {
+    type: 'propose-diplomacy', fromFactionId: base.playerFactionId, toFactionId: 'cao-cao', action: 'peace'
+  });
+  assert.equal(proposal.proposals.length, base.proposals.length + 1);
+  assert.notEqual(personOf(proposal, 'liu-biao').captive, null, 'the captured NPC ruler remains captured');
+  const recruited = applyLiubiao196Command(base, {
+    type: 'recruit', factionId: base.playerFactionId, cityId: 'xiangyang', infantry: 1, cavalry: 0, officerId: 'cai-mao'
+  });
+  assert.notDeepEqual(recruited.cities.find((city) => city.id === 'xiangyang')?.movableGarrison,
+    base.cities.find((city) => city.id === 'xiangyang')?.movableGarrison);
+  assertUnchangedOnFailure(base, { type: 'resolve-random-event', notificationId: 'any-notice', choiceId: 'choice-a' });
+  assertUnchangedOnFailure(base, {
+    type: 'move-person', factionId: base.playerFactionId, personId: 'liu-biao', targetCityId: 'xinye'
+  });
 });
 
 test('被俘全面联动 TC-2/AC-1：被俘的执行者/目标/主副将字段均被统一守卫拒绝', () => {
@@ -12133,45 +10364,24 @@ test('被俘全面联动 TC-2/AC-1：被俘的执行者/目标/主副将字段�
   });
 });
 
-test('被俘全面联动 TC-3/AC-2：advance-day 与 pay-ransom 例外、俘虏处置目标豁免不回归', () => {
+test('被俘全面联动 TC-3/AC-2：推进仍可执行，已移除的 pay-ransom 原子拒绝', () => {
   const advanced = applyLiubiao196Command(cgCaptiveState(1033), { type: 'advance-day' });
   assert.deepEqual(advanced.date, { year: 196, month: 1, day: 2 });
   const payBase = makeRansomState({
     captiveId: 'liu-biao', capturerId: 'cao-cao', originalFactionId: 'liu-biao',
     playerPersonId: 'liu-biao', payerGold: 1500
   });
-  const paid = applyLiubiao196Command({
+  const before = {
     ...payBase, persons: payBase.persons.map((person) => person.id === 'liu-biao' ? { ...person, charisma: 70 } : person)
-  }, { type: 'pay-ransom' });
-  assert.equal(personOf(paid, 'liu-biao').captive, null);
-  assert.equal(paid.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold, 100);
+  };
+  assertUnchangedOnFailure(before, { type: 'pay-ransom' });
   const lawfulRansom = applyLiubiao196Command(makeRansomState({}), ransomCommand);
   assert.equal(personOf(lawfulRansom, 'jia-xu').captive, null);
 });
 
-test('被俘全面联动 TC-4/AC-3：被俘玩家野望当日不判定，非被俘对照正常完成', () => {
-  const base = aState(1035);
-  const ambitious = {
-    ...base, notifications: [], ambition: cgAmbition('liu-biao', base.date)
-  };
-  const captive = {
-    ...ambitious,
-    persons: ambitious.persons.map((person) => person.id === 'liu-biao'
-      ? { ...person, captive: { byFactionId: 'cao-cao', cityId: person.cityId, sinceDate: { ...base.date } } }
-      : person)
-  };
-  const skipped = applyLiubiao196Command(captive, { type: 'advance-day' });
-  assert.deepEqual(skipped.ambition, ambitious.ambition);
-  assert.deepEqual(skipped.ambitionHistory, []);
-  assert.equal(skipped.notifications.some((notice) => notice.kind === 'ambition-complete'), false);
-  const judged = applyLiubiao196Command(ambitious, { type: 'advance-day' });
-  assert.notEqual(judged.ambition.id, 'AMB-L-05');
-  assert.equal(judged.ambitionHistory.some((record) => record.ambition.id === 'AMB-L-05'), true);
-});
-
 test('被俘全面联动 TC-5/AC-4：当日结算内释放仍跳过，次日恢复判定', () => {
   const base = { ...aState(1036), date: { year: 196, month: 1, day: 31 } };
-  const ambition = cgAmbition('zhang-xiu', base.date);
+  const ambition = { ...cgAmbition('zhang-xiu', base.date), targetValue: Math.max(1, personOf(base, 'zhang-xiu').reputation) };
   const withAmbition = {
     ...base, notifications: [], rulerAmbitions: [ambition],
     cities: base.cities.map((city) => city.id === 'xinye' ? { ...city, ownerFactionId: 'zhang-xiu' } : city)
@@ -12186,7 +10396,10 @@ test('被俘全面联动 TC-5/AC-4：当日结算内释放仍跳过，次日恢�
   assert.equal(personOf(skipped, 'zhang-xiu').captive, null);
   assert.equal(skipped.rulerAmbitions.some((item) => item.holderPersonId === 'zhang-xiu' && item.id === 'AMB-L-05'), true);
   assert.equal(skipped.ambitionHistory.some((record) => record.ambition.holderPersonId === 'zhang-xiu' && record.ambition.id === 'AMB-L-05'), false);
-  const recovered = applyLiubiao196Command(skipped, { type: 'advance-day' });
+  assert.equal(skipped.historicalEvent.status, 'missed', 'the event check runs and misses because the northern gate condition is false');
+  const resolvedNotifications = resolvePlayerNotifications(skipped);
+  assert.deepEqual(resolvedNotifications.date, skipped.date, 'resolving the monthly event choice does not advance time');
+  const recovered = applyLiubiao196Command(resolvedNotifications, { type: 'advance-day' });
   assert.equal(recovered.ambitionHistory.some((record) => record.ambition.holderPersonId === 'zhang-xiu' && record.ambition.id === 'AMB-L-05'), true);
   const control = applyLiubiao196Command(withAmbition, { type: 'advance-day' });
   assert.equal(control.ambitionHistory.some((record) => record.ambition.holderPersonId === 'zhang-xiu' && record.ambition.id === 'AMB-L-05'), true);
@@ -12207,13 +10420,17 @@ test('被俘全面联动 TC-6/AC-5~AC-6：非被俘命令零回归、确定性�
   const compound = {
     ...payBase, persons: payBase.persons.map((person) => person.id === 'liu-biao' ? { ...person, charisma: 70 } : person)
   };
-  const first = applyLiubiao196Command(compound, { type: 'pay-ransom' });
-  const second = applyLiubiao196Command(compound, { type: 'pay-ransom' });
-  assert.deepEqual(first, second);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(first)), first);
+  const captiveSnapshot = serializeLiubiao196State(compound);
+  assertUnchangedOnFailure(compound, { type: 'pay-ransom' });
+  assert.equal(serializeLiubiao196State(compound), captiveSnapshot);
+  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(compound)), compound);
+  const npcCaptiveState = makeRansomState();
+  const npcDisposition = applyLiubiao196Command(npcCaptiveState, ransomCommand);
+  assert.equal(personOf(npcDisposition, 'jia-xu').captive, null,
+    'faction-level ransom of an NPC captive remains available');
 });
 
-test('被俘全面联动 TC-7/AC-2/U4：被俘玩家不得反向处置他人俘虏（目标豁免不放宽执行者）', () => {
+test('被俘全面联动 TC-7/AC-2/U4：被俘君主仍不能执行人物个人命令', () => {
   const base = makeRansomState({ payerGold: 100000, capturerGold: 100000 });
   const before: Liubiao196State = {
     ...base,
@@ -12222,9 +10439,7 @@ test('被俘全面联动 TC-7/AC-2/U4：被俘玩家不得反向处置他人俘�
       : person)
   };
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(before)), before);
-  for (const type of ['ransom-captive', 'draft-captive', 'execute-captive'] as const) {
-    assertUnchangedOnFailure(before, { type, factionId: 'liu-biao', personId: 'jia-xu' });
-  }
+  assertUnchangedOnFailure(before, { type: 'move-person', factionId: 'liu-biao', personId: 'liu-biao', targetCityId: 'xinye' });
 });
 
 // ===== 21.05/21.06 验证型收口（spec/captive-guard-closure-21-05-06.md，checklist C-01–C-16）=====
@@ -12234,15 +10449,13 @@ function cgAssertRejected(before: Liubiao196State, command: Liubiao196Command, r
   assert.equal(serializeLiubiao196State(before), snapshot);
 }
 
-test('被俘资格联动收口 C-01：多类玩家面向命令被统一守卫原子拒绝且保留失败原因', () => {
+test('被俘资格联动收口 C-01：被俘君主作为人物执行者时命令被原子拒绝', () => {
   const base = cgCaptiveState(1041);
   const commands: readonly Liubiao196Command[] = [
-    { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'peace' },
-    { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 1, cavalry: 0, officerId: 'cai-mao' },
+    { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 1, cavalry: 0, officerId: 'liu-biao' },
     { type: 'move-person', factionId: 'liu-biao', personId: 'liu-biao', targetCityId: 'xinye' },
     { type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: 'cai-mao', deputyId: 'cai-mao', infantry: 100, cavalry: 0, navy: 0, food: 200 },
-    { type: 'scout-faction', factionId: 'cao-cao' }
+      commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 100, cavalry: 0, navy: 0, food: 200 }
   ];
   for (const command of commands) cgAssertRejected(base, command, /a captive person cannot execute commands/);
 });
@@ -12259,20 +10472,17 @@ test('被俘资格联动收口 C-02：appoint 目标被俘保留专用原因码�
   assert.deepEqual({ office: after.office, factionId: after.factionId, cityId: after.cityId }, before);
 });
 
-test('被俘资格联动收口 C-24：被俘玩家不得任命非俘目标', () => {
+test('被俘资格联动收口 C-24：君主被俘时玩家势力仍可任命非俘目标', () => {
   const base = cgCaptiveState(1042);
   const actor = personOf(base, 'liu-biao');
   const official = personOf(base, 'kuai-yue');
   assert.ok(actor.captive !== null);
   assert.equal(official.captive, null);
-  const before = { office: official.office, factionId: official.factionId, cityId: official.cityId };
-  const logsBefore = [...base.log];
-  cgAssertRejected(base, {
+  const appointed = applyLiubiao196Command(base, {
     type: 'appoint', factionId: 'liu-biao', personId: 'kuai-yue', cityId: official.cityId, office: 'principal-clerk'
-  }, /a captive person cannot be appointed/);
-  const after = personOf(base, 'kuai-yue');
-  assert.deepEqual({ office: after.office, factionId: after.factionId, cityId: after.cityId }, before);
-  assert.deepEqual(base.log, logsBefore);
+  });
+  assert.equal(personOf(appointed, 'kuai-yue').office, 'principal-clerk');
+  assert.ok(personOf(appointed, 'liu-biao').captive !== null, 'the NPC ruler remains captured');
 });
 
 test('被俘资格联动收口 C-03：顾问建议排除被俘者且其余条目逐项一致、查询只读', () => {
@@ -12304,7 +10514,7 @@ test('被俘资格联动收口 C-03：顾问建议排除被俘者且其余条目
   assert.equal(serializeLiubiao196State(captive), snapshot);
 });
 
-test('被俘资格联动收口 C-04：继承/接替候选排除被俘者且继承与接替照常完成', () => {
+test('被俘资格联动收口 C-04：NPC 君主处置后按势力规则继承，排除被俘继承人', () => {
   const base = makeRansomState({ captiveId: 'zhang-xiu', capturerId: 'liu-biao', originalFactionId: 'zhang-xiu', payerGold: 100000 });
   const withHeirs: Liubiao196State = {
     ...base,
@@ -12330,49 +10540,29 @@ test('被俘资格联动收口 C-04：继承/接替候选排除被俘者且继�
   assert.equal(inherited.personMemories.some((memory) => memory.eventType === 'succession' && memory.targetPersonId === 'hu-che-er'), true);
   assert.equal(inherited.rulerAmbitions.some((ambition) => ambition.holderPersonId === 'jia-xu'), false);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(inherited)), inherited);
-
-  const dyingPlayer = makePayRansomState({ gold: 699, pauseNotice: false });
-  const withCaptiveCandidate: Liubiao196State = {
-    ...dyingPlayer,
-    persons: dyingPlayer.persons.map((person) => person.id === 'cai-mao'
-      ? { ...person, captive: { byFactionId: 'cao-cao', cityId: person.cityId, sinceDate: { ...dyingPlayer.date } } }
-      : person)
-  };
-  const succession = applyLiubiao196Command(withCaptiveCandidate, { type: 'advance-day' });
-  const notice = succession.notifications.find((item) => item.kind === 'succession-choice')!;
-  assert.equal(notice.candidatePersonIds!.includes('cai-mao'), false);
-  assert.equal(notice.candidatePersonIds!.length > 0, true);
-  const chosen = applyLiubiao196Command(succession, { type: 'choose-successor', personId: notice.candidatePersonIds![0] });
-  assert.equal(chosen.playerPersonId, notice.candidatePersonIds![0]);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(succession)), succession);
 });
 
-test('被俘资格联动收口 C-05：被俘野望持有者整日跳过且不发奖/不写史/不生成/不额外耗 RNG', () => {
+test('被俘资格联动收口 C-05：被俘 NPC 君主野望跳过且不阻断其他 NPC 奖励', () => {
   const base = { ...aState(1047), date: { year: 196, month: 1, day: 2 }, notifications: [], rulerAmbitions: [] };
-  const playerAmbition = cgAmbition('liu-biao', base.date);
-  const npcAmbition = cgAmbition('cao-cao', base.date);
+  const captiveRulerAmbition = cgAmbition('zhang-xiu', base.date);
+  const otherNpcAmbition = cgAmbition('cao-cao', base.date);
   const captive = {
     ...base,
-    ambition: playerAmbition,
-    rulerAmbitions: [npcAmbition],
-    persons: base.persons.map((person) => person.id === 'liu-biao'
+    rulerAmbitions: [captiveRulerAmbition, otherNpcAmbition],
+    persons: base.persons.map((person) => person.id === 'zhang-xiu'
       ? { ...person, captive: { byFactionId: 'cao-cao', cityId: person.cityId, sinceDate: { ...base.date } } }
       : person)
   };
-  const inertControl = { ...captive, ambition: { ...playerAmbition, targetValue: 100000 } };
   const skipped = applyLiubiao196Command(captive, { type: 'advance-day' });
-  const control = applyLiubiao196Command(inertControl, { type: 'advance-day' });
-  assert.deepEqual(skipped.ambition, playerAmbition);
-  assert.equal(skipped.ambitionHistory.some((record) => record.ambition.holderPersonId === 'liu-biao'), false);
-  assert.equal(skipped.rngState, control.rngState);
-  assert.deepEqual(skipped.factions, control.factions);
-  assert.deepEqual(skipped.personRelations, control.personRelations);
-  assert.equal(personOf(skipped, 'liu-biao').reputation, personOf(control, 'liu-biao').reputation);
-  assert.equal(skipped.ambitionHistory.some((record) => record.ambition.holderPersonId === 'cao-cao' && record.status === 'completed'), true);
-  assert.equal(skipped.rulerAmbitions.some((ambition) => ambition.holderPersonId === 'cao-cao' && ambition.id === npcAmbition.id), false);
-  const free = { ...captive, persons: captive.persons.map((person) => person.id === 'liu-biao' ? { ...person, captive: null } : person) };
-  const judged = applyLiubiao196Command(free, { type: 'advance-day' });
-  assert.equal(judged.ambitionHistory.some((record) => record.ambition.holderPersonId === 'liu-biao' && record.status === 'completed'), true);
+  assert.ok(personOf(skipped, 'zhang-xiu').captive, 'the NPC ruler remains captive before the ordinary release deadline');
+  assert.equal(skipped.ambitionHistory.some((record) =>
+    record.ambition.holderPersonId === 'zhang-xiu' && record.status === 'completed'), false);
+  assert.equal(skipped.rulerAmbitions.some((ambition) =>
+    ambition.holderPersonId === 'zhang-xiu' && ambition.id === captiveRulerAmbition.id), true);
+  assert.equal(skipped.ambitionHistory.some((record) =>
+    record.ambition.holderPersonId === 'cao-cao' && record.status === 'completed'), true);
+  assert.equal(skipped.rulerAmbitions.some((ambition) =>
+    ambition.holderPersonId === 'cao-cao' && ambition.id === otherNpcAmbition.id), false);
 });
 
 test('被俘资格联动收口 C-06：被俘玩家提交 advance-day 不被守卫拦截且按既有日结算推进', () => {
@@ -12394,39 +10584,67 @@ test('被俘资格联动收口 C-07：被俘玩家确认通知不被拦截、仅
   assert.deepEqual(after.persons, before.persons);
 });
 
-test('被俘资格联动收口 C-08：pay-ransom 是被俘玩家唯一成功命令并按既有赎金语义释放', () => {
-  const before = makePayRansomState({ gold: 1500, charisma: 70 });
-  const after = applyLiubiao196Command(before, { type: 'pay-ransom' });
-  assert.equal(personOf(after, 'liu-biao').captive, null);
-  assert.equal(after.notifications.some((item) => item.personId === 'liu-biao' && item.pause), false);
-  assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold, 1500 - liubiao196PayRansomAmount(70));
-  cgAssertRejected(before, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'peace' },
-    /a captive person cannot execute commands/);
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
+test('C-68 被俘玩家的 pay-ransom 命令原子拒绝', () => {
+  const before = makePlayerCaptiveState({ gold: 1500, charisma: 70 });
+  assertUnchangedOnFailure(before, { type: 'pay-ransom' });
 });
 
-test('被俘资格联动收口 C-09：三类处置目标豁免统一守卫、被俘执行者由专用守卫拒绝', () => {
+test('被俘资格联动收口 C-09：君主被俘时玩家势力仍可处置 NPC 俘虏', () => {
   const base = makeRansomState({ payerGold: 100000, capturerGold: 100000 });
-  const commands = [
-    { type: 'ransom-captive', factionId: 'liu-biao', personId: 'jia-xu' },
-    { type: 'draft-captive', factionId: 'liu-biao', personId: 'jia-xu' },
-    { type: 'execute-captive', factionId: 'liu-biao', personId: 'jia-xu' }
-  ] as const;
-  for (const command of commands) {
-    const after = applyLiubiao196Command(base, command as Liubiao196Command);
-    assert.equal(personOf(after, 'jia-xu').captive, null);
-    assert.equal(personOf(after, 'jia-xu').status, command.type === 'execute-captive' ? 'deceased' : 'alive');
-    assert.equal(after.log.length > base.log.length, true);
-  }
-  const captiveExecutor: Liubiao196State = {
+  const captiveRuler: Liubiao196State = {
     ...base,
     persons: base.persons.map((person) => person.id === 'liu-biao'
       ? { ...person, captive: { byFactionId: 'cao-cao', cityId: person.cityId, sinceDate: { ...base.date } } }
       : person)
   };
-  for (const command of commands) {
-    cgAssertRejected(captiveExecutor, command as Liubiao196Command, /a captive person cannot execute commands/);
-  }
+  const playerAnchor = {
+    playerFactionId: captiveRuler.playerFactionId,
+    playerPersonId: captiveRuler.playerPersonId,
+    rulerPersonId: captiveRuler.rulerPersonId,
+    factionRulerPersonId: captiveRuler.factions.find((faction) => faction.id === 'liu-biao')!.rulerPersonId
+  };
+  const assertCapturedRulerAndAnchorRemain = (after: Liubiao196State) => {
+    assert.deepEqual(personOf(after, 'liu-biao').captive, personOf(captiveRuler, 'liu-biao').captive);
+    assert.deepEqual({
+      playerFactionId: after.playerFactionId,
+      playerPersonId: after.playerPersonId,
+      rulerPersonId: after.rulerPersonId,
+      factionRulerPersonId: after.factions.find((faction) => faction.id === 'liu-biao')!.rulerPersonId
+    }, playerAnchor);
+  };
+
+  const ransomAmount = ransomAmountOf(captiveRuler);
+  const ransomed = applyLiubiao196Command(captiveRuler, {
+    type: 'ransom-captive', factionId: captiveRuler.playerFactionId, personId: 'jia-xu'
+  });
+  assertCapturedRulerAndAnchorRemain(ransomed);
+  assert.equal(personOf(ransomed, 'jia-xu').status, 'alive');
+  assert.equal(personOf(ransomed, 'jia-xu').captive, null);
+  assert.equal(goldOf(ransomed, captiveRuler.playerFactionId), goldOf(captiveRuler, captiveRuler.playerFactionId) + ransomAmount);
+  assert.equal(goldOf(ransomed, 'zhang-xiu'), goldOf(captiveRuler, 'zhang-xiu') - ransomAmount);
+
+  const drafted = applyLiubiao196Command(captiveRuler, {
+    type: 'draft-captive', factionId: captiveRuler.playerFactionId, personId: 'jia-xu'
+  });
+  assertCapturedRulerAndAnchorRemain(drafted);
+  assert.equal(personOf(drafted, 'jia-xu').status, 'alive');
+  assert.equal(personOf(drafted, 'jia-xu').captive, null);
+  assert.equal(personOf(drafted, 'jia-xu').factionId, captiveRuler.playerFactionId);
+  assert.equal(goldOf(drafted, captiveRuler.playerFactionId), goldOf(captiveRuler, captiveRuler.playerFactionId));
+
+  const executed = applyLiubiao196Command(captiveRuler, {
+    type: 'execute-captive', factionId: captiveRuler.playerFactionId, personId: 'jia-xu'
+  });
+  assertCapturedRulerAndAnchorRemain(executed);
+  assert.equal(personOf(executed, 'jia-xu').status, 'deceased');
+  assert.equal(personOf(executed, 'jia-xu').captive, null);
+  assert.equal(goldOf(executed, captiveRuler.playerFactionId), goldOf(captiveRuler, captiveRuler.playerFactionId));
+
+  cgAssertRejected(captiveRuler, {
+    type: 'move-person', factionId: captiveRuler.playerFactionId, personId: 'liu-biao', targetCityId: 'xinye'
+  }, /a captive person cannot execute commands/);
+  assert.equal(getLiubiao196AdviserRecommendations(captiveRuler, captiveRuler.playerFactionId)
+    .some((item) => item.adviserPersonId === 'liu-biao'), false);
 });
 
 test('被俘资格联动收口 C-10：玩家被俘时 NPC 内部调用不继承玩家被俘态', () => {
@@ -12446,11 +10664,11 @@ test('被俘资格联动收口 C-10：玩家被俘时 NPC 内部调用不继承�
 
 test('被俘资格联动收口 C-11：日内释放仍按起始快照跳过、次日恢复且零奖励/零额外 RNG', () => {
   const base = { ...aState(1048), date: { year: 196, month: 1, day: 31 }, notifications: [], rulerAmbitions: [] };
-  const ambition = cgAmbition('zhang-xiu', base.date);
+  const ambition = { ...cgAmbition('zhang-xiu', base.date), targetValue: Math.max(1, personOf(base, 'zhang-xiu').reputation) };
   const withAmbition = {
     ...base,
-    cities: base.cities.map((city) => city.id === 'xinye' ? { ...city, ownerFactionId: 'zhang-xiu' } : city),
-    rulerAmbitions: [ambition]
+    rulerAmbitions: [ambition],
+    cities: base.cities.map((city) => city.id === 'xinye' ? { ...city, ownerFactionId: 'zhang-xiu' } : city)
   };
   const captive = {
     ...withAmbition,
@@ -12467,7 +10685,10 @@ test('被俘资格联动收口 C-11：日内释放仍按起始快照跳过、次
   assert.equal(skipped.rngState, control.rngState);
   assert.deepEqual(skipped.factions, control.factions);
   assert.equal(skipped.ambitionHistory.length, control.ambitionHistory.length);
-  const recovered = applyLiubiao196Command(skipped, { type: 'advance-day' });
+  assert.equal(skipped.historicalEvent.status, 'missed', 'the event check runs and misses because the northern gate condition is false');
+  const resolvedNotifications = resolvePlayerNotifications(skipped);
+  assert.deepEqual(resolvedNotifications.date, skipped.date, 'resolving the monthly event choice does not advance time');
+  const recovered = applyLiubiao196Command(resolvedNotifications, { type: 'advance-day' });
   assert.equal(recovered.ambitionHistory.some((record) => record.ambition.holderPersonId === 'zhang-xiu' && record.status === 'completed'), true);
 });
 
@@ -12481,31 +10702,37 @@ test('被俘资格联动收口 C-12：命令提前释放后当日起始快照不
   assert.equal(advanced.rulerAmbitions.some((item) => item.holderPersonId === 'jia-xu'), false);
 });
 
-test('被俘资格联动收口 C-13：被俘持有者死亡终止照常执行、不被跳过遮蔽且不发奖', () => {
-  const base = { ...createLiubiao196State(1050), date: { year: 196, month: 1, day: 31 }, notifications: [],
-    ambition: { ...cgAmbition('liu-biao', { year: 196, month: 1, day: 31 }), targetValue: 1 } };
-  const dying = {
-    ...base,
-    persons: base.persons.map((person) => person.id === 'liu-biao'
-      ? { ...person, health: 'severe' as const, deathYear: 196,
-          captive: { byFactionId: 'cao-cao', cityId: 'xiangyang', sinceDate: { ...base.date } } }
-      : person)
-  };
-  const after = applyLiubiao196Command(dying, { type: 'advance-day' });
+test('被俘资格联动收口 C-13：被俘 NPC 君主死亡终止野望且不发奖', () => {
+  let after: Liubiao196State | undefined;
+  for (let seed = 1; seed <= 2000 && !after; seed += 1) {
+    const initial = createLiubiao196State(seed);
+    const base: Liubiao196State = {
+      ...initial, date: { year: 196, month: 1, day: 31 }, notifications: [],
+      rulerAmbitions: initial.rulerAmbitions.map((ambition) => ambition.holderPersonId === 'liu-biao'
+        ? { ...ambition, targetValue: 1 } : ambition)
+    };
+    const dying: Liubiao196State = {
+      ...base,
+      persons: base.persons.map((person) => person.id === 'liu-biao'
+        ? { ...person, health: 'severe' as const, deathYear: 196,
+            captive: { byFactionId: 'cao-cao', cityId: 'xiangyang', sinceDate: { ...base.date } } }
+        : person)
+    };
+    const settled = applyLiubiao196Command(dying, { type: 'advance-day' });
+    if (personOf(settled, 'liu-biao').status === 'deceased') after = settled;
+  }
+  assert.ok(after, 'a seeded NPC ruler death fixture must be found');
   assert.equal(personOf(after, 'liu-biao').status, 'deceased');
   assert.equal(personOf(after, 'liu-biao').captive, null);
-  assert.equal(after.ambition.id, base.ambition.id);
-  assert.equal(after.ambition.status, 'failed');
-  assert.deepEqual(after.ambition.completedDate, null);
-  const record = after.ambitionHistory.find((item) => item.ambition.holderPersonId === 'liu-biao')!;
-  assert.equal(record.status, 'failed');
-  assert.deepEqual(record.reward, { gold: 0, food: 0, reputation: 0, favor: 0 });
+  assert.equal(after.rulerAmbitions.some((ambition) => ambition.holderPersonId === 'liu-biao'), false);
+  assert.equal(after.ambitionHistory.some((item) =>
+    item.ambition.holderPersonId === 'liu-biao' && item.status === 'completed'), false);
   assert.equal(after.notifications.some((item) => item.kind === 'ambition-complete'), false);
   assert.equal(after.log.some((line) => line.includes('去世')), true);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(after)), after);
 });
 
-test('被俘资格联动收口 C-15：拒绝/例外/野望判定的相同命令序列两次执行完整状态深度相等', () => {
+test('被俘资格联动收口 C-15：拒绝与日结算的相同命令序列两次执行完整状态深度相等', () => {
   const base = {
     ...makeRansomState({ captiveId: 'liu-biao', capturerId: 'cao-cao', originalFactionId: 'liu-biao', playerPersonId: 'liu-biao', payerGold: 3000 }),
     notifications: [], rulerAmbitions: []
@@ -12523,23 +10750,9 @@ test('被俘资格联动收口 C-15：拒绝/例外/野望判定的相同命令�
     }
   }, base);
   const first = run();
-  assert.equal(personOf(first, 'liu-biao').captive, null);
+  assert.notEqual(personOf(first, 'liu-biao').captive, null,
+    'the removed personal ransom command must not release the player ruler');
   assert.deepEqual(run(), first);
-});
-
-test('被俘资格联动收口 C-16：拒绝态与野望跳过态经现行整档校验与序列化往返逐字段不变', () => {
-  const base = makeRansomState({ captiveId: 'liu-biao', capturerId: 'cao-cao', originalFactionId: 'liu-biao', playerPersonId: 'liu-biao' });
-  assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(base)), base);
-  const snapshot = serializeLiubiao196State(base);
-  cgAssertRejected(base, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'peace' },
-    /a captive person cannot execute commands/);
-  const skipped = applyLiubiao196Command({ ...base, ambition: { ...cgAmbition('liu-biao', base.date), targetValue: 100000 } }, { type: 'advance-day' });
-  for (const state of [base, skipped]) {
-    const restored = deserializeLiubiao196State(serializeLiubiao196State(state));
-    assert.deepEqual(restored, state);
-    assert.equal(restored.version, state.version);
-  }
-  assert.equal(serializeLiubiao196State(base), snapshot);
 });
 
 // ===== 21.10 切片 B：AC-1..AC-11 / B-TC-1..B-TC-8（spec/gift-break-diplomacy-21-10-b.md）=====
@@ -12567,16 +10780,19 @@ test('B-TC-1/AC-1 赠礼足额：扣金、好感十点、冷却、单条暂停�
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(next)), next);
 });
 
-test('B-TC-2/AC-2 赠礼失败原子：199 金、非玩家势力、己方目标与非君主均拒绝且深度不变', () => {
+test('B-TC-2/AC-2 赠礼失败原子：199 金、非玩家势力与己方目标拒绝；旧人物锚点不转移势力权限', () => {
   const poor = aSetResources(createLiubiao196State(1041), 'liu-biao', 199, 1000);
   const gift = { type: 'gift-diplomacy' as const, fromFactionId: 'liu-biao', toFactionId: 'cao-cao' };
   aAssertReject(poor, gift, /insufficient gold/);
   const rich = aSetResources(poor, 'liu-biao', 1000, 1000);
-  aAssertReject(rich, { ...gift, fromFactionId: 'cao-cao', toFactionId: 'liu-biao' }, /only the player faction/);
-  aAssertReject(rich, { ...gift, toFactionId: 'liu-biao' }, /only the player faction/);
+  aAssertReject(rich, { ...gift, fromFactionId: 'cao-cao', toFactionId: 'liu-biao' }, /only the player faction|fixed player faction/i);
+  aAssertReject(rich, { ...gift, toFactionId: 'liu-biao' }, /only the player faction|fixed player faction/i);
   const otherPerson = rich.persons.find((person) => person.id !== rich.rulerPersonId && person.factionId === 'liu-biao' && person.status === 'alive');
   assert.ok(otherPerson);
-  aAssertReject({ ...rich, playerPersonId: otherPerson!.id }, gift, /only the player ruler/);
+  const personAnchorChanged = applyLiubiao196Command({ ...rich, playerPersonId: otherPerson!.id }, gift);
+  assert.equal(personAnchorChanged.playerFactionId, rich.playerFactionId);
+  assert.equal(personAnchorChanged.factions.find((faction) => faction.id === rich.playerFactionId)!.resources.gold,
+    rich.factions.find((faction) => faction.id === rich.playerFactionId)!.resources.gold - diplomacyParams.giftCostGold);
 });
 
 test('B-TC-3/AC-3/AC-4 赠礼冷却与保护期：30 日内拒绝、方向隔离、第 31 日恢复', () => {
@@ -12624,7 +10840,7 @@ test('B-TC-5/AC-6 断交无条约拒绝；30 日内冻结被解除类型提议�
   const base = createLiubiao196State(1044);
   const brokenCommand = { type: 'break-treaty' as const, fromFactionId: 'liu-biao', toFactionId: 'cao-cao' };
   aAssertReject(base, brokenCommand, /no permanent treaty/);
-  aAssertReject(base, { ...brokenCommand, fromFactionId: 'cao-cao', toFactionId: 'liu-biao' }, /only the player faction/);
+  aAssertReject(base, { ...brokenCommand, fromFactionId: 'cao-cao', toFactionId: 'liu-biao' }, /only the player faction|fixed player faction/i);
   const withPeace = aAddTreaty(base, 'liu-biao', 'cao-cao', 'peace');
   const broken = applyLiubiao196Command(withPeace, brokenCommand);
   aAssertReject(broken, { type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'cao-cao', action: 'peace' }, /断交后30日/);
@@ -12652,7 +10868,7 @@ test('B-TC-6/AC-7/AC-8 v27 往返保留断交冷却；空/重复 treatyKinds 整
   const base = aAddTreaty(createLiubiao196State(1045), 'liu-biao', 'cao-cao', 'peace');
   const broken = applyLiubiao196Command(base, { type: 'break-treaty', fromFactionId: 'liu-biao', toFactionId: 'cao-cao' });
   const saved = JSON.parse(serializeLiubiao196State(broken));
-  assert.equal(saved.version, 29);
+  assert.equal(saved.version, 30);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(broken)), broken);
   const emptyKinds = JSON.parse(serializeLiubiao196State(broken));
   emptyKinds.diplomacyCooldowns[0].treatyKinds = [];
@@ -13060,17 +11276,17 @@ test('C-15/CIV-AC1/2/B10/B11 every ineligible actor and target is rejected witho
   assert.doesNotThrow(() => applyLiubiao196Command(base, valid), 'the ruler may act in any friendly city regardless of its incumbent governor');
 });
 
-test('C-18 v29 版本常量、序列化与读档范围 4–29', () => {
+test('C-18 v30 版本常量、序列化与读档范围 4–30', () => {
   const state = civicState();
-  assert.equal(state.version, 29);
+  assert.equal(state.version, 30);
   const serialized = serializeLiubiao196State(state);
-  assert.equal((JSON.parse(serialized) as { version: number }).version, 29);
+  assert.equal((JSON.parse(serialized) as { version: number }).version, 30);
   assert.deepEqual(deserializeLiubiao196State(serialized), state);
-  const v30 = JSON.parse(serialized) as { version: number };
-  v30.version = 30;
-  assert.throws(() => deserializeLiubiao196State(JSON.stringify(v30)), /unsupported version/);
-  (v30 as { version: number }).version = 3;
-  assert.throws(() => deserializeLiubiao196State(JSON.stringify(v30)), /unsupported version/);
+  const unsupportedVersion = JSON.parse(serialized) as { version: number };
+  unsupportedVersion.version = 31;
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(unsupportedVersion)), /unsupported version/);
+  unsupportedVersion.version = 3;
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(unsupportedVersion)), /unsupported version/);
   const v4 = JSON.parse(serialized) as Record<string, unknown>;
   v4.version = 4;
   delete v4.treaties; delete v4.personRelations; delete v4.playerPersonId; delete v4.playerPersonId;
@@ -13087,7 +11303,7 @@ test('C-18 v29 版本常量、序列化与读档范围 4–29', () => {
   }
   for (const person of v4.persons as Array<Record<string, unknown>>) delete person.captive;
   for (const campaign of v4.campaigns as Array<Record<string, unknown>>) delete campaign.trainingAtLaunch;
-  assert.equal(deserializeLiubiao196State(JSON.stringify(v4)).version, 29, 'the oldest accepted version migrates step by step to 29');
+  assert.equal(deserializeLiubiao196State(JSON.stringify(v4)).version, 30, 'the oldest accepted version migrates step by step to current schema 30');
 });
 
 test('C-19 28→29 迁移取较晚冷却并删除 lastRelieveDate', () => {
@@ -13110,7 +11326,7 @@ test('C-19 28→29 迁移取较晚冷却并删除 lastRelieveDate', () => {
   assert.deepEqual(migratedCity.civicWorks.lastTrainDate, { year: 195, month: 10, day: 1 });
   assert.deepEqual(migrated.cities.find((city) => city.id === 'jiangling')!.civicWorks, otherWorks);
   assert.equal(migrated.rngState, save.rngState);
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   assert.deepEqual(migrated.log, base.log);
   assert.deepEqual(migrated.notifications, base.notifications);
   assert.deepEqual(migrated.factions, base.factions);
@@ -13127,7 +11343,7 @@ test('C-19 28→29 迁移取较晚冷却并删除 lastRelieveDate', () => {
   assert.deepEqual(relieveOnly.cities.find((city) => city.id === 'xiangyang')!.civicWorks.lastPacifyDate, { year: 195, month: 12, day: 2 });
 });
 
-test('C-20 v4/v21/v27/v28 旧档逐级迁移到 29 后重跑完整校验', () => {
+test('C-20 v4/v21/v27/v28 旧档逐级迁移到 30 后重跑完整校验', () => {
   const state = withCivicCity(civicState(), 'xiangyang', (city) => ({
     ...city, welfare: 5,
     civicWorks: { ...city.civicWorks, lastPacifyDate: { year: 195, month: 12, day: 1 }, lastRelieveDate: { year: 195, month: 12, day: 2 } }
@@ -13163,7 +11379,7 @@ test('C-20 v4/v21/v27/v28 旧档逐级迁移到 29 后重跑完整校验', () =>
     if (version < 27) delete oldSave.diplomacyCooldowns;
     if (version < 28) for (const item of oldSave.cities) delete item.welfare;
     const loaded = deserializeLiubiao196State(JSON.stringify(oldSave));
-    assert.equal(loaded.version, 29, `v${version} reaches 29`);
+    assert.equal(loaded.version, 30, `v${version} reaches current schema 30`);
     const city = loaded.cities.find((item) => item.id === 'xiangyang')!;
     if (version >= 21) {
       assert.deepEqual(city.civicWorks.lastPacifyDate, { year: 195, month: 12, day: 2 });
@@ -13172,11 +11388,11 @@ test('C-20 v4/v21/v27/v28 旧档逐级迁移到 29 后重跑完整校验', () =>
     const invalid = JSON.parse(JSON.stringify(oldSave)) as Record<string, any>;
     invalid.rngState = -1;
     assert.throws(() => deserializeLiubiao196State(JSON.stringify(invalid)), /invalid state data/, `full validation reruns after v${version} migration`);
-    assert.equal(state.version, 29, 'failed load leaves the current state untouched');
+    assert.equal(state.version, 30, 'failed load leaves the current state untouched');
   }
 });
 
-test('C-21 v29 原生档含 lastRelieveDate 整档拒绝', () => {
+test('C-21 v30 原生档含 lastRelieveDate 整档拒绝', () => {
   const state = civicState();
   const snapshot = structuredClone(state);
   const save = JSON.parse(serializeLiubiao196State(state)) as { cities: Array<{ id: string; civicWorks: Record<string, unknown> }> };
@@ -13185,7 +11401,7 @@ test('C-21 v29 原生档含 lastRelieveDate 整档拒绝', () => {
   assert.deepEqual(state, snapshot);
 });
 
-test('C-22 v29 冷却字段/民生非法值整档拒绝且合法档往返一致', () => {
+test('C-22 v30 冷却字段/民生非法值整档拒绝且合法档往返一致', () => {
   const base = withCivicCity(civicState(), 'xiangyang', (city) => ({
     ...city, welfare: 3, civicWorks: { ...city.civicWorks, lastPacifyDate: { year: 195, month: 12, day: 1 } }
   }));
@@ -13240,21 +11456,15 @@ test('C-23 迁移后按较晚冷却判定安民重新可用日', () => {
   }
 });
 
-test('C-12/C-24 易主后安民冷却与 welfare 随城保留并跨存读档生效', () => {
+test('C-12/C-24 NPC易主后安民冷却与 welfare 随城保留并跨存读档生效', () => {
   let state = civicState();
   state = withCivicCity(state, 'jiangling', (city) => ({
     ...city, welfare: 17,
     civicWorks: { ...city.civicWorks, lastPacifyDate: { ...state.date }, lastLevyDate: { year: 195, month: 11, day: 2 } }
   }));
-  state = applyLiubiao196Command(state, { type: 'recruit', factionId: 'jingnan-gentry', cityId: 'changsha', infantry: 500, cavalry: 0, officerId: 'jingnan-commander' });
-  state = applyLiubiao196Command(state, { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 600, cavalry: 0, officerId: 'cai-mao' });
-  state = applyLiubiao196Command(state, {
-    type: 'launch-campaign', factionId: 'jingnan-gentry', fromCityId: 'changsha', targetCityId: 'jiangling',
-    commanderId: 'jingnan-commander', deputyId: 'jingnan-commander', infantry: 500, cavalry: 0, navy: 0,
-    food: getLiubiao196CampaignFoodRequirement(state, 'changsha', 'jiangling', 500)
-  });
-  const travelDays = state.campaigns[0]!.remainingDays;
-  for (let day = 0; day < travelDays; day += 1) state = applyLiubiao196Command(state, { type: 'advance-day' });
+  const occupiedByNpc = civicOccupationByJingnan(state);
+  state = occupiedByNpc.occupied;
+  const travelDays = occupiedByNpc.travelDays;
   const occupied = state.cities.find((city) => city.id === 'jiangling')!;
   assert.equal(occupied.ownerFactionId, 'jingnan-gentry');
   assert.equal(occupied.welfare, 17);
@@ -13266,37 +11476,40 @@ test('C-12/C-24 易主后安民冷却与 welfare 随城保留并跨存读档生�
     ...restored,
     persons: restored.persons.map((person) => person.id === 'cao-cao' ? { ...person, cityId: 'jiangling' } : person)
   };
-  assert.throws(() => civicCommand(newOwnerState, 'pacify-city', 'jiangling'), /civic action requires/);
+  assert.throws(() => civicCommand(newOwnerState, 'pacify-city', 'jiangling'), /fixed player faction/i);
   assert.equal(getLiubiao196PacifyCooldownRemaining(restored, restored.cities.find((city) => city.id === 'jiangling')!),
     liubiao196CivicParams.pacifyCooldownDays - travelDays, 'the cooldown keeps running across the save round-trip');
 });
 
-// 把玩家视角切到攻占后的新势力君主；同步野心持有人以维持 v29 存档校验口径。
-function withJingnanPlayer(state: Liubiao196State): Liubiao196State {
-  return {
-    ...state,
-    playerPersonId: 'jingnan-commander',
-    rulerPersonId: 'jingnan-commander',
-    ambition: { ...state.ambition, holderPersonId: 'jingnan-commander' } as Liubiao196State['ambition'],
-    rulerAmbitions: state.rulerAmbitions.filter((ambition) => ambition.holderPersonId !== 'jingnan-commander'),
-    factions: state.factions.map((faction) => faction.id === 'liu-biao' ? { ...faction, rulerPersonId: null } : faction)
-  };
-}
-
 function civicOccupationByJingnan(input: Liubiao196State): { occupied: Liubiao196State; travelDays: number } {
-  let state = applyLiubiao196Command(input, { type: 'recruit', factionId: 'jingnan-gentry', cityId: 'changsha', infantry: 500, cavalry: 0, officerId: 'jingnan-commander' });
-  state = applyLiubiao196Command(state, { type: 'recruit', factionId: 'liu-biao', cityId: 'xiangyang', infantry: 600, cavalry: 0, officerId: 'cai-mao' });
-  state = applyLiubiao196Command(state, {
-    type: 'launch-campaign', factionId: 'jingnan-gentry', fromCityId: 'changsha', targetCityId: 'jiangling',
-    commanderId: 'jingnan-commander', deputyId: 'jingnan-commander', infantry: 500, cavalry: 0, navy: 0,
-    food: getLiubiao196CampaignFoodRequirement(state, 'changsha', 'jiangling', 500)
+  const source = input.cities.find((city) => city.id === 'changsha')!;
+  const road = liubiao196Roads.find(([roadFrom, roadTo]) => {
+    const from: string = roadFrom;
+    const to: string = roadTo;
+    return from === 'changsha' && to === 'jiangling' || from === 'jiangling' && to === 'changsha';
   });
-  const travelDays = state.campaigns[0]!.remainingDays;
+  assert.ok(road, 'the NPC save fixture uses a documented road');
+  const travelDays = road[2];
+  const food = getLiubiao196CampaignFoodRequirement(input, 'changsha', 'jiangling', 500);
+  let state = deserializeLiubiao196State(serializeLiubiao196State({
+    ...input,
+    cities: input.cities.map((city) => city.id === source.id
+      ? { ...city, movableGarrison: garrison(0) }
+      : city),
+    factions: input.factions.map((faction) => faction.id === 'jingnan-gentry'
+      ? { ...faction, resources: { ...faction.resources, food: faction.resources.food - food } }
+      : faction),
+    campaigns: [{
+      id: 'npc-jingnan-civic-test-campaign', factionId: 'jingnan-gentry', fromCityId: 'changsha', targetCityId: 'jiangling',
+      commanderId: 'jingnan-commander', deputyId: 'jingnan-commander', infantry: 500, cavalry: 0, navy: 0,
+      food, remainingDays: travelDays, trainingAtLaunch: source.training
+    }]
+  }));
   for (let day = 0; day < travelDays; day += 1) state = applyLiubiao196Command(state, { type: 'advance-day' });
   return { occupied: state, travelDays };
 }
 
-test('C-42 合法新势力在易主城受原安民冷却约束，第29日拒绝第30日成功', () => {
+test('C-42 NPC capture preserves city pacification cooldown without granting player control of the new faction', () => {
   const initial = civicState();
   let state = withCivicCity(initial, 'jiangling', (city) => ({ ...city, welfare: 9 }));
   state = { ...state, persons: state.persons.map((person) => person.id === 'wen-pin' ? { ...person, office: 'administrator' as const } : person) };
@@ -13312,37 +11525,22 @@ test('C-42 合法新势力在易主城受原安民冷却约束，第29日拒绝�
   assert.equal(occupiedCity.welfare, 17);
   assert.deepEqual(occupiedCity.civicWorks.lastPacifyDate, initial.date);
 
-  const legalOwner = withJingnanPlayer(occupied);
-  assert.equal(legalOwner.factions.find((faction) => faction.id === 'jingnan-gentry')!.rulerPersonId, 'jingnan-commander');
-  assert.equal(getLiubiao196CivicActionOfficers(legalOwner, 'jingnan-gentry', 'jiangling').some((person) => person.id === 'jingnan-commander'), true);
   const command = {
     type: 'pacify-city' as const,
     factionId: 'jingnan-gentry', cityId: 'jiangling', officerId: 'jingnan-commander'
   };
-  const day29 = { ...legalOwner, date: addCivicDays(initial.date, liubiao196CivicParams.pacifyCooldownDays - 1) };
+  const day29 = { ...occupied, date: addCivicDays(initial.date, liubiao196CivicParams.pacifyCooldownDays - 1) };
   const day29Snapshot = structuredClone(day29);
-  let rejection: unknown;
-  try { applyLiubiao196Command(day29, command); } catch (error) { rejection = error; }
-  assert.ok(rejection instanceof Error, 'the day-29 command must be rejected');
-  assert.match(rejection.message, /cooldown/);
-  assert.equal(/civic action requires/.test(rejection.message), false, 'the rejection must be the cooldown, not faction eligibility');
-  assert.deepEqual(day29, day29Snapshot);
+  assert.equal(getLiubiao196PacifyCooldownRemaining(day29, day29.cities.find((city) => city.id === 'jiangling')!), 1);
+  assert.throws(() => applyLiubiao196Command(day29, command), /fixed player faction/i);
+  assert.deepEqual(day29, day29Snapshot, 'the player cannot issue commands for the captured Jingnan faction');
   assert.equal(getLiubiao196PacifyCooldownRemaining(day29, day29.cities.find((city) => city.id === 'jiangling')!), 1);
 
-  const day30 = { ...legalOwner, date: addCivicDays(initial.date, liubiao196CivicParams.pacifyCooldownDays) };
-  const beforeCity = structuredClone(day30.cities.find((city) => city.id === 'jiangling')!);
-  const beforeGold = day30.factions.find((faction) => faction.id === 'jingnan-gentry')!.resources.gold;
-  const success = applyLiubiao196Command(day30, command);
-  const afterCity = success.cities.find((city) => city.id === 'jiangling')!;
-  assert.deepEqual(afterCity, {
-    ...beforeCity,
-    welfare: 25,
-    civicWorks: { ...beforeCity.civicWorks, lastPacifyDate: { ...day30.date } }
-  });
-  assert.equal(Object.hasOwn(afterCity.civicWorks, 'lastRelieveDate'), false);
-  assert.equal(success.factions.find((faction) => faction.id === 'jingnan-gentry')!.resources.gold, beforeGold - liubiao196CivicParams.pacifyCostGold);
-  assert.equal(success.log.length, day30.log.length + 1);
-  assert.match(success.log.at(-1)!, /江陵安民，民生修正由17变为25.*耗费80金与250粮/);
+  const day30 = { ...occupied, date: addCivicDays(initial.date, liubiao196CivicParams.pacifyCooldownDays) };
+  assert.equal(getLiubiao196PacifyCooldownRemaining(day30, day30.cities.find((city) => city.id === 'jiangling')!), 0);
+  const day30Snapshot = structuredClone(day30);
+  assert.throws(() => applyLiubiao196Command(day30, command), /fixed player faction/i);
+  assert.deepEqual(day30, day30Snapshot, 'cooldown expiry does not transfer control to the non-player faction');
 });
 
 test('C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持续', () => {
@@ -13359,7 +11557,7 @@ test('C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持�
     lastTrainDate: { year: 195, month: 10, day: 1 }
   };
   const migrated = deserializeLiubiao196State(JSON.stringify(save));
-  assert.equal(migrated.version, 29);
+  assert.equal(migrated.version, 30);
   const migratedCity = migrated.cities.find((city) => city.id === 'jiangling')!;
   assert.deepEqual(migratedCity.civicWorks.lastPacifyDate, legacyDate);
   assert.equal(Object.hasOwn(migratedCity.civicWorks, 'lastRelieveDate'), false);
@@ -13374,46 +11572,22 @@ test('C-43 v28 迁移往返后易主城安民冷却与 welfare 跨存读档持�
   assert.equal(occupiedCity.welfare, 9);
   assert.deepEqual(occupiedCity.civicWorks.lastPacifyDate, legacyDate);
 
-  const legalOwner = withJingnanPlayer(occupied);
-  assert.equal(getLiubiao196CivicActionOfficers(legalOwner, 'jingnan-gentry', 'jiangling').some((person) => person.id === 'jingnan-commander'), true);
   const command = {
     type: 'pacify-city' as const,
     factionId: 'jingnan-gentry', cityId: 'jiangling', officerId: 'jingnan-commander'
   };
-  const day29 = { ...legalOwner, date: addCivicDays(legacyDate, liubiao196CivicParams.pacifyCooldownDays - 1) };
+  const day29 = { ...occupied, date: addCivicDays(legacyDate, liubiao196CivicParams.pacifyCooldownDays - 1) };
   const day29Snapshot = structuredClone(day29);
-  let rejection: unknown;
-  try { applyLiubiao196Command(day29, command); } catch (error) { rejection = error; }
-  assert.ok(rejection instanceof Error, 'the day-29 command must be rejected');
-  assert.match(rejection.message, /cooldown/);
-  assert.equal(/civic action requires/.test(rejection.message), false, 'the rejection must be the cooldown, not faction eligibility');
+  assert.equal(getLiubiao196PacifyCooldownRemaining(day29, day29.cities.find((city) => city.id === 'jiangling')!), 1);
+  assert.throws(() => applyLiubiao196Command(day29, command), /fixed player faction/i);
   assert.deepEqual(day29, day29Snapshot);
   assert.equal(getLiubiao196PacifyCooldownRemaining(day29, day29.cities.find((city) => city.id === 'jiangling')!), 1);
 
-  const day30 = { ...legalOwner, date: addCivicDays(legacyDate, liubiao196CivicParams.pacifyCooldownDays) };
-  const beforeCity = structuredClone(day30.cities.find((city) => city.id === 'jiangling')!);
-  const success = applyLiubiao196Command(day30, command);
-  const afterCity = success.cities.find((city) => city.id === 'jiangling')!;
-  assert.deepEqual(afterCity, {
-    ...beforeCity,
-    welfare: 17,
-    civicWorks: { ...beforeCity.civicWorks, lastPacifyDate: { ...day30.date } }
-  });
-  assert.notDeepEqual(afterCity.civicWorks.lastPacifyDate, legacyDate);
-  assert.match(success.log.at(-1)!, /江陵安民，民生修正由9变为17.*耗费80金与250粮/);
-
-  const reloaded = deserializeLiubiao196State(serializeLiubiao196State(success));
-  assert.deepEqual(reloaded, success);
-  const reloadedCity = reloaded.cities.find((city) => city.id === 'jiangling')!;
-  assert.equal(reloadedCity.welfare, 17);
-  assert.deepEqual(reloadedCity.civicWorks.lastPacifyDate, day30.date);
-  assert.equal(getLiubiao196PacifyCooldownRemaining(reloaded, reloadedCity), liubiao196CivicParams.pacifyCooldownDays);
-  const reloadedSnapshot = structuredClone(reloaded);
-  let reloadRejection: unknown;
-  try { applyLiubiao196Command(reloaded, command); } catch (error) { reloadRejection = error; }
-  assert.ok(reloadRejection instanceof Error, 'the cooldown must survive the save round-trip');
-  assert.match(reloadRejection.message, /cooldown/);
-  assert.deepEqual(reloaded, reloadedSnapshot);
+  const day30 = { ...occupied, date: addCivicDays(legacyDate, liubiao196CivicParams.pacifyCooldownDays) };
+  assert.equal(getLiubiao196PacifyCooldownRemaining(day30, day30.cities.find((city) => city.id === 'jiangling')!), 0);
+  const day30Snapshot = structuredClone(day30);
+  assert.throws(() => applyLiubiao196Command(day30, command), /fixed player faction/i);
+  assert.deepEqual(day30, day30Snapshot);
 });
 
 function npcCivicMonth(incomingToYe: boolean, trainingPass: boolean, reverseCities = false): Liubiao196State {

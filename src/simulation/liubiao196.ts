@@ -2,7 +2,6 @@ import { normalizeSeed, nextRandom, randomInt } from './rng';
 import { additionalHistoricalEvents, randomEventCatalog, type EventEffect } from './eventCatalog';
 import { domesticDevelopmentParams } from './generated/domesticDevelopmentParams';
 import { diplomacyParams } from './generated/diplomacyParams';
-import { identityActionParams } from './generated/identityActionParams';
 
 export type Liubiao196Troops = Readonly<{ infantry: number; cavalry: number; navy: number }>;
 
@@ -186,7 +185,10 @@ export type Liubiao196HistoricalEvent = Readonly<{
   checkedDate: Liubiao196Date | null; endsDate: Liubiao196Date | null;
 }>;
 export type Liubiao196State = Readonly<{
-  version: 29; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208'; playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
+  version: 30; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208';
+  playerFactionId: string; gameOutcome: Readonly<{ result: 'defeat'; reason: 'last-city-lost'; date: Liubiao196Date }> | null;
+  /** Current NPC ruler used as the legacy action executor; never determines player control. */
+  playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
   rulerAmbitions: readonly Liubiao196Ambition[]; ambitionHistory: readonly Liubiao196AmbitionRecord[];
   historicalEvent: Liubiao196HistoricalEvent;
   historicalEvents: readonly Liubiao196HistoricalEventRecord[]; randomEventHistory: readonly Liubiao196RandomEventRecord[];
@@ -252,17 +254,26 @@ function isBattleReportRelatedToPlayer(state: Liubiao196State, report: Liubiao19
 }
 
 export function isLiubiao196PlayerNotification(state: Liubiao196State, notification: Liubiao196Notification): boolean {
-  if (notification.kind === 'succession-choice' || notification.kind === 'person-event') return notification.personId === state.playerPersonId;
-  if (notification.kind === 'ambition-complete') return notification.id.startsWith(`ambition-${state.playerPersonId}-`);
+  if (notification.kind === 'succession-choice' || notification.kind === 'person-event') return false;
+  if (notification.kind === 'ambition-complete') return false;
   if (notification.battleReport) return isBattleReportRelatedToPlayer(state, notification.battleReport);
   const historicalEvent = additionalHistoricalEvents.find((event) => notification.id === `event-${event.id}`);
-  if (historicalEvent) return historicalEvent.factionIds.includes('liu-biao');
+  if (historicalEvent) return historicalEvent.factionIds.includes(state.playerFactionId);
   if (notification.id.startsWith('death-')) {
     const person = state.persons.find((item) => notification.id === `death-${item.id}`);
     return person ? getLiubiao196IsRelatedToPlayerFaction(state, person.factionId, person.id) : false;
   }
   // Other current notices concern the player; legacy battle notices may lack a report.
   return true;
+}
+
+export function isLiubiao196WorldNotification(state: Liubiao196State, notification: Liubiao196Notification): boolean {
+  if (notification.kind === 'person-event' || notification.kind === 'succession-choice') return false;
+  if (notification.kind === 'ambition-complete') {
+    const holder = state.persons.find((person) => notification.id.startsWith(`ambition-${person.id}-`));
+    return holder !== undefined && holder.factionId !== state.playerFactionId;
+  }
+  return !isLiubiao196BlockingNotification(state, notification);
 }
 
 // R-TIME-005 / rules/01_time.md §7.1：只有「与玩家相关」且要求暂停的通知才阻断时间。
@@ -281,7 +292,7 @@ export type Liubiao196Command =
   | Readonly<{ type: 'take-concubine'; targetPersonId: string }>
   | Readonly<{ type: 'adopt-child'; targetPersonId: string }>
   | Readonly<{ type: 'set-education-focus'; targetPersonId: string; focus: NonNullable<Liubiao196Person['educationFocus']> }>
-  | Readonly<{ type: 'designate-heir'; personId: 'liu-qi' | 'liu-cong' }>
+  | Readonly<{ type: 'designate-heir'; personId: string }>
   | Readonly<{ type: 'appoint'; factionId: string; personId: string; cityId: string; office: Liubiao196Office }>
   | Readonly<{ type: 'move-person'; factionId: string; personId: string; targetCityId: string }>
   | Readonly<{ type: 'appease-bloc'; blocId: Liubiao196BlocId }>
@@ -296,6 +307,7 @@ export type Liubiao196Command =
   | Readonly<{ type: 'move-garrison'; factionId: string; fromCityId: string; targetCityId: string; officerId: string; infantry: number; cavalry: number; navy: number; food: number }>
   | Readonly<{ type: 'launch-campaign'; factionId: string; fromCityId: string; targetCityId: string; commanderId: string; deputyId: string; infantry: number; cavalry: number; navy: number; food: number }>
   | Readonly<{ type: 'recall-campaign'; factionId: string; campaignId: string }>
+  | Readonly<{ type: 'release-captive'; factionId: string; personId: string }>
   // 21.06 §5.3:142 索赎单一命令：factionId = 俘获方，personId = 被俘者（U1，零 state schema 变化）。
   | Readonly<{ type: 'ransom-captive'; factionId: string; personId: string }>
   // 21.06 §5.3:140 登用单一命令：factionId = 俘获方，personId = 被俘者（U1，零 state schema 变化）。
@@ -373,11 +385,21 @@ export function getLiubiao196FriendlyRoute(state: Liubiao196State, factionId: st
 
   const remaining = new Set(state.cities.filter((city) => city.ownerFactionId === factionId).map((city) => city.id));
   const distances = new Map([...remaining].map((cityId) => [cityId, Number.POSITIVE_INFINITY]));
-  const previous = new Map<string, string>();
+  const routes = new Map<string, readonly string[]>();
   distances.set(fromCityId, 0);
+  routes.set(fromCityId, [fromCityId]);
+  const compareRoutes = (first: readonly string[], second: readonly string[]) => {
+    for (let index = 0; index < Math.min(first.length, second.length); index += 1) {
+      const compared = first[index]!.localeCompare(second[index]!);
+      if (compared !== 0) return compared;
+    }
+    return first.length - second.length;
+  };
 
   while (remaining.size > 0) {
-    const current = [...remaining].sort((first, second) => distances.get(first)! - distances.get(second)! || first.localeCompare(second))[0]!;
+    const current = [...remaining].sort((first, second) =>
+      distances.get(first)! - distances.get(second)!
+      || compareRoutes(routes.get(first) ?? [first], routes.get(second) ?? [second]))[0]!;
     const currentDistance = distances.get(current)!;
     if (!Number.isFinite(currentDistance)) break;
     remaining.delete(current);
@@ -386,21 +408,20 @@ export function getLiubiao196FriendlyRoute(state: Liubiao196State, factionId: st
       const neighbor = first === current ? second : second === current ? first : null;
       if (!neighbor || !remaining.has(neighbor)) continue;
       const nextDistance = currentDistance + days;
-      if (nextDistance >= distances.get(neighbor)!) continue;
+      const nextRoute = [...routes.get(current)!, neighbor];
+      const knownRoute = routes.get(neighbor);
+      if (nextDistance > distances.get(neighbor)!
+        || nextDistance === distances.get(neighbor)! && knownRoute && compareRoutes(nextRoute, knownRoute) >= 0) continue;
       distances.set(neighbor, nextDistance);
-      previous.set(neighbor, current);
+      routes.set(neighbor, nextRoute);
     }
   }
 
   const days = distances.get(targetCityId)!;
   if (!Number.isFinite(days)) return null;
-  const route = [targetCityId];
-  while (route[0] !== fromCityId) {
-    const predecessor = previous.get(route[0]!);
-    if (!predecessor) return null;
-    route.unshift(predecessor);
-  }
-  return { cityIds: route, days } as const;
+  const route = routes.get(targetCityId);
+  if (!route) return null;
+  return { cityIds: [...route], days } as const;
 }
 
 export function getLiubiao196TransferFoodRequirement(state: Liubiao196State, troops: number, days: number) {
@@ -724,7 +745,7 @@ function diplomacyCooldownBlock(
 export function getLiubiao196GiftProtectionRemaining(
   state: Liubiao196State, attackerFactionId: string, targetFactionId: string
 ): number {
-  if (attackerFactionId === 'liu-biao' || targetFactionId !== 'liu-biao') return 0;
+  if (attackerFactionId === state.playerFactionId || targetFactionId !== state.playerFactionId) return 0;
   const record = diplomacyCooldownRecord(state, attackerFactionId, targetFactionId, 'gift');
   if (!record) return 0;
   const deadline = addDays(record.lastUsedDate, diplomacyParams.giftProtectionDays);
@@ -907,11 +928,11 @@ function ensureRulerAmbitions(state: Liubiao196State, useHistoricalAmbitions = f
     ...state,
     rulerAmbitions: state.rulerAmbitions.filter((ambition) => {
       const owner = factionForPerson(state, ambition.holderPersonId);
-      return ambition.holderPersonId !== state.playerPersonId && owner?.rulerPersonId === ambition.holderPersonId;
+      return owner?.rulerPersonId === ambition.holderPersonId;
     })
   };
   const rulers = next.factions.map((owner) => owner.rulerPersonId)
-    .filter((personId): personId is string => personId !== null && personId !== state.playerPersonId
+    .filter((personId): personId is string => personId !== null
       && next.persons.some((person) => person.id === personId && person.status === 'alive'))
     .sort((first, second) => first.localeCompare(second));
   for (const holderPersonId of rulers) {
@@ -962,27 +983,12 @@ export function getLiubiao196AmbitionProgress(state: Liubiao196State, ambition: 
 // 21.05/21.06 §5.3:137 + 09_ambition.md §5:57：当日开始即被俘的持有者整日跳过判定，
 // 即使当日结算中释放也从次日恢复。captiveAtStart 由 advanceDay 在释放/日期推进前快照。
 function settleDailyAmbitions(state: Liubiao196State, captiveAtStart: ReadonlySet<string> = new Set()): Liubiao196State {
-  const ordered = [state.ambition, ...state.rulerAmbitions]
-    .filter((ambition): ambition is Liubiao196Ambition => 'holderPersonId' in ambition)
-    .filter((ambition, index, ambitions) => ambitions.findIndex((entry) => entry.holderPersonId === ambition.holderPersonId) === index)
-    .sort((first, second) => first.holderPersonId === state.playerPersonId ? -1
-      : second.holderPersonId === state.playerPersonId ? 1 : first.holderPersonId.localeCompare(second.holderPersonId));
+  const ordered = [...state.rulerAmbitions].sort((first, second) => first.holderPersonId.localeCompare(second.holderPersonId));
   let next = state;
   for (const ambition of ordered) {
     const holder = next.persons.find((person) => person.id === ambition.holderPersonId);
     if (!holder || holder.status !== 'alive') {
-      if (ambition.holderPersonId === next.playerPersonId && ambition.status === 'active') {
-        const terminated = { ...ambition, status: 'failed' as const, completedDate: null };
-        next = {
-          ...next, ambition: terminated,
-          ambitionHistory: [...next.ambitionHistory, {
-            ambition: terminated, status: 'failed', resolvedDate: { ...next.date },
-            reward: { gold: 0, food: 0, reputation: 0, favor: 0 }
-          }]
-        };
-      } else if (ambition.holderPersonId !== next.playerPersonId) {
-        next = { ...next, rulerAmbitions: next.rulerAmbitions.filter((item) => item.holderPersonId !== ambition.holderPersonId) };
-      }
+      next = { ...next, rulerAmbitions: next.rulerAmbitions.filter((item) => item.holderPersonId !== ambition.holderPersonId) };
       continue;
     }
     // §5:56 死亡终止仍照常处理；§5:57 只暂停达成/失效判定，不暂停死亡收尾。
@@ -1017,31 +1023,7 @@ function settleDailyAmbitions(state: Liubiao196State, captiveAtStart: ReadonlySe
     const chain = completed ? ambition.chain + 1 : ambition.chain;
     const generated = isRuler ? generateRulerAmbition(next, holder.id, chain, ambition.id, next.date) : null;
     if (generated) next = { ...next, rngState: generated.rngState };
-    if (holder.id === next.playerPersonId) {
-      const nextAmbition: Liubiao196Ambition | Liubiao196LegacyAmbition = generated?.ambition ?? {
-        id: 'earn-merit', title: '以功立名', status: 'active', completedDate: null
-      };
-      next = { ...next, ambition: nextAmbition };
-      if (completed || identityChanged) {
-        const rewardText = [
-          reward.gold ? `金钱 +${reward.gold}` : '',
-          reward.food ? `粮草 +${reward.food}` : '',
-          reward.reputation ? `名望 +${reward.reputation}` : '',
-          reward.favor ? `君主好感 +${reward.favor}` : ''
-        ].filter(Boolean).join('、');
-        next = {
-          ...next,
-          notifications: [...next.notifications, {
-            id: `ambition-${holder.id}-${dateOrdinal(next.date)}-${next.ambitionHistory.length}`,
-            kind: 'ambition-complete',
-            title: completed
-              ? `${ambition.title}达成：${rewardText || '无奖励'}；新野望：${nextAmbition.title}`
-              : `${ambition.title}因身份改变而失效；新野望：${nextAmbition.title}`,
-            pause: true
-          }]
-        };
-      }
-    } else if (generated) {
+    if (generated) {
       next = {
         ...next,
         rulerAmbitions: [...next.rulerAmbitions.filter((item) => item.holderPersonId !== holder.id), generated.ambition]
@@ -1049,12 +1031,12 @@ function settleDailyAmbitions(state: Liubiao196State, captiveAtStart: ReadonlySe
     } else {
       next = { ...next, rulerAmbitions: next.rulerAmbitions.filter((item) => item.holderPersonId !== holder.id) };
     }
-    if (holder.id !== next.playerPersonId) {
-      const rewardText = [
-        reward.gold ? `金钱 +${reward.gold}` : '',
-        reward.food ? `粮草 +${reward.food}` : '',
-        reward.reputation ? `名望 +${reward.reputation}` : ''
-      ].filter(Boolean).join('、');
+    const rewardText = [
+      reward.gold ? `金钱 +${reward.gold}` : '',
+      reward.food ? `粮草 +${reward.food}` : '',
+      reward.reputation ? `名望 +${reward.reputation}` : ''
+    ].filter(Boolean).join('、');
+    if (owner?.id !== next.playerFactionId) {
       next = {
         ...next,
         notifications: [...next.notifications, {
@@ -1147,12 +1129,9 @@ export function planLiubiao196Recruitment(
 export function createLiubiao196State(seed: number): Liubiao196State {
   const normalized = normalizeSeed(seed);
   const initial: Liubiao196State = {
-    version: 29, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196', playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
-    ambition: {
-      holderPersonId: 'liu-biao', id: 'AMB-L-01', title: '据有一州', generatedIdentity: 'ruler',
-      generatedDate: { year: 196, month: 1, day: 1 }, chain: 1, targetRegion: 'Jingzhou',
-      targetValue: null, status: 'active', completedDate: null
-    },
+    version: 30, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196',
+    playerFactionId: 'liu-biao', gameOutcome: null, playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
+    ambition: { id: 'earn-merit', title: '以功立名', status: 'completed', completedDate: { year: 196, month: 1, day: 1 } },
     rulerAmbitions: [], ambitionHistory: [],
     historicalEvent: { id: 'jingzhou-tension-196', status: 'unseen', checkedDate: null, endsDate: null },
     historicalEvents: additionalHistoricalEvents.map((event) => ({ id: event.id, status: 'unseen', checkedDate: null })),
@@ -1380,19 +1359,33 @@ function releaseCaptiveCore(state: Liubiao196State, captivePerson: Liubiao196Per
   };
 }
 
+function releaseCaptive(state: Liubiao196State, command: { factionId: string; personId: string }): Liubiao196State {
+  const owner = faction(state, command.factionId);
+  if (owner.id !== state.playerFactionId) fail('only the player faction may release a captive');
+  const target = person(state, command.personId);
+  if (target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== owner.id) {
+    fail('no such captive held by this faction');
+  }
+  if (dateOrdinal(state.date) >= dateOrdinal(addDays(target.captive.sinceDate, 30))) fail('captive decision deadline has expired');
+  city(state, target.captive.cityId);
+  if (!isValidDate(target.captive.sinceDate) || dateOrdinal(target.captive.sinceDate) > dateOrdinal(state.date)) fail('invalid captive reference');
+  const released = releaseCaptiveCore(state, target);
+  const actorPersonId = owner.rulerPersonId ?? state.playerPersonId;
+  const label = released.destinationName === null
+    ? `释放：${owner.name}释放${target.name}，其原势力无可达城市，转为浪人并留于${released.originName}。`
+    : `释放：${owner.name}释放${target.name}，其迁往${released.destinationName}。`;
+  const memory = recordPersonMemory(released.next, {
+    actorPersonId, targetPersonId: target.id, cityId: null, eventType: 'release'
+  });
+  return { ...released.next, persons: memory.persons, personMemories: memory.personMemories, log: [...released.next.log, label] };
+}
+
 function releaseExpiredCaptives(state: Liubiao196State): Liubiao196State {
-  const playerFactionId = state.persons.find((item) => item.id === state.playerPersonId)?.factionId ?? null;
   let next = state;
   for (const original of state.persons) {
     const captive = original.captive;
     if (captive === null) continue;
     if (dateOrdinal(next.date) < dateOrdinal(addDays(captive.sinceDate, 30))) continue;
-    // FR-5/FR-6：captive.byFactionId 为 NPC 且被俘者为玩家人物时，一般届满释放 MUST NOT 生效，
-    // 改由专门分叉按原势力 gold 与 charisma×10 门槛走 G11 索赎核心或 G17 处斩核心（U7）。
-    if (original.id === state.playerPersonId && captive.byFactionId !== playerFactionId) {
-      next = resolveExpiredPlayerCaptive(next, original, captive);
-      continue;
-    }
     const current = next.persons.find((item) => item.id === original.id);
     if (!current || current.captive === null) continue;
     const released = releaseCaptiveCore(next, current);
@@ -1453,10 +1446,9 @@ export function getLiubiao196RansomPreview(state: Liubiao196State, factionId: st
   if (!target || target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== factionId) {
     return { amount, payerFactionName: null, sufficient: false, disabledReason: '无此俘虏' };
   }
-  const actor = state.persons.find((item) => item.id === state.playerPersonId);
   const owner = state.factions.find((item) => item.id === factionId);
-  if (!actor || !owner || actor.factionId !== factionId || owner.rulerPersonId !== actor.id) {
-    return { amount, payerFactionName: null, sufficient: false, disabledReason: '仅俘获方势力君主可索赎' };
+  if (!owner || owner.id !== state.playerFactionId) {
+    return { amount, payerFactionName: null, sufficient: false, disabledReason: '仅玩家势力可处置俘虏' };
   }
   if (liubiao196RansomExpired(state, target.captive)) {
     return { amount, payerFactionName: null, sufficient: false, disabledReason: '处置期限已满' };
@@ -1476,13 +1468,8 @@ export function getLiubiao196RansomPreview(state: Liubiao196State, factionId: st
 // U1/U3/FR-1~FR-8：单一索赎命令。任一前置条件不满足均以 fail 原子拒绝（状态深度不变）；
 // 成功只改双方 resources.gold、被俘者释放字段、一条 log 与一条复用 'release' 的记忆，不碰通知/pause/战报/RNG/date。
 function ransomCaptive(state: Liubiao196State, command: { factionId: string; personId: string }): Liubiao196State {
-  const actor = person(state, state.playerPersonId);
-  if (actor.factionId === null || actor.status !== 'alive') fail('ruler must belong to a faction');
-  // 21.05/21.06 U4：personId 是目标（豁免），但被俘玩家本人不得反向处置他人。
-  if (actor.captive !== null) fail('a captive person cannot execute commands');
   const owner = faction(state, command.factionId);
-  // U3：玩家人物必须为命令势力（俘获方）君主；NPC 俘获方、非俘获方、非君主一律拒绝。
-  if (actor.factionId !== command.factionId || owner.rulerPersonId !== actor.id) fail('only the capturing faction ruler may demand ransom');
+  if (owner.id !== state.playerFactionId) fail('only the player faction may demand ransom');
   const target = person(state, command.personId);
   // FR-3/B2/B3/B19：被俘者存活、captive 非空且俘获方等于命令 factionId。
   if (target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== command.factionId) fail('no such captive held by this faction');
@@ -1498,7 +1485,7 @@ function ransomCaptive(state: Liubiao196State, command: { factionId: string; per
   // U2/FR-4：金额从权威 charisma 派生（× 10，非 × 20）；原势力不足整笔拒绝，不造负资源、不部分转移。
   const ransom = liubiao196RansomAmount(target.charisma);
   if (payer.resources.gold < ransom) fail('the original faction cannot afford the ransom');
-  return ransomCaptiveCore(state, target, command.factionId, actor.id);
+  return ransomCaptiveCore(state, target, command.factionId, owner.rulerPersonId ?? state.playerPersonId);
 }
 
 // U7/FR-6：索赎共享核心——原势力 −charisma×10、俘获方 +charisma×10、releaseCaptiveCore 放人、
@@ -1562,9 +1549,8 @@ export function getLiubiao196DraftPreview(state: Liubiao196State, factionId: str
     skipReason: null, available: false, disabledReason: '无此俘虏' as string | null
   };
   if (!target || target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== factionId) return base;
-  const actor = state.persons.find((item) => item.id === state.playerPersonId);
-  if (!actor || !owner || actor.factionId !== factionId || owner.rulerPersonId !== actor.id) {
-    return { ...base, disabledReason: '仅俘获方势力君主可登用' };
+  if (!owner || owner.id !== state.playerFactionId) {
+    return { ...base, disabledReason: '仅玩家势力可处置俘虏' };
   }
   if (liubiao196DraftExpired(state, target.captive)) return { ...base, disabledReason: '处置期限已满' };
   const originalFactionId = target.factionId;
@@ -1587,13 +1573,8 @@ export function getLiubiao196DraftPreview(state: Liubiao196State, factionId: str
 // U1/FR-1~FR-8：单一登用命令。失败原子拒绝（深度不变）；成功只改被登用者字段、指定关系好感、
 // 必要引用清理、一条 log 与一条既有 'recruitment' 记忆；不迁城、不耗天/RNG、不碰资源/通知/战报。
 function draftCaptive(state: Liubiao196State, command: { factionId: string; personId: string }): Liubiao196State {
-  const actor = person(state, state.playerPersonId);
-  if (actor.factionId === null || actor.status !== 'alive') fail('ruler must belong to a faction');
-  // 21.05/21.06 U4：personId 是目标（豁免），但被俘玩家本人不得反向处置他人。
-  if (actor.captive !== null) fail('a captive person cannot execute commands');
   const owner = faction(state, command.factionId);
-  // U2/FR-2：玩家人物必须为命令势力（俘获方）君主；NPC 俘获方、非俘获方、非君主一律拒绝。
-  if (actor.factionId !== command.factionId || owner.rulerPersonId !== actor.id) fail('only the capturing faction ruler may draft a captive');
+  if (owner.id !== state.playerFactionId) fail('only the player faction may draft a captive');
   const target = person(state, command.personId);
   // FR-3：存活、captive 非空且俘获方等于命令 factionId。
   if (target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== command.factionId) fail('no such captive held by this faction');
@@ -1612,7 +1593,7 @@ function draftCaptive(state: Liubiao196State, command: { factionId: string; pers
   }
   const targetId = target.id;
   const { originalLordId, skipReason } = draftOriginalLord(originalFaction, target);
-  const capturingLordId = owner.rulerPersonId;
+  const capturingLordId = owner.rulerPersonId ?? state.playerPersonId;
   // U2：原君主 → 俘获方君主 favor −40、trust 不变、clamp 0–100；U3/U4 跳过时关系不变。
   const relations = originalLordId !== null && capturingLordId !== null
     ? adjustPersonRelation(state.personRelations, originalLordId, capturingLordId, DRAFT_FAVOR_DELTA, 0)
@@ -1639,7 +1620,7 @@ function draftCaptive(state: Liubiao196State, command: { factionId: string; pers
   };
   // U6：复用 'recruitment'，不新增 eventType；cityId=null 使观察者最小化为君主（执行者）与被登用者。
   const memoryState = recordPersonMemory(next, {
-    actorPersonId: actor.id, targetPersonId: target.id, cityId: null, eventType: 'recruitment'
+    actorPersonId: capturingLordId, targetPersonId: target.id, cityId: null, eventType: 'recruitment'
   });
   return { ...next, persons: memoryState.persons, personMemories: memoryState.personMemories };
 }
@@ -1674,9 +1655,8 @@ export function getLiubiao196ExecutePreview(state: Liubiao196State, factionId: s
     successionHint: null, available: false, disabledReason: '无此俘虏' as string | null
   };
   if (!target || target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== factionId) return base;
-  const actor = state.persons.find((item) => item.id === state.playerPersonId);
-  if (!actor || !owner || !owner.rulerPersonId || actor.factionId !== factionId || owner.rulerPersonId !== actor.id) {
-    return { ...base, disabledReason: '仅俘获方势力君主可处斩' };
+  if (!owner || owner.id !== state.playerFactionId) {
+    return { ...base, disabledReason: '仅玩家势力可处置俘虏' };
   }
   if (target.id === state.playerPersonId) return { ...base, disabledReason: '不能处斩玩家人物' };
   if (liubiao196ExecuteExpired(state, target.captive)) return { ...base, disabledReason: '处置期限已满' };
@@ -1691,9 +1671,10 @@ export function getLiubiao196ExecutePreview(state: Liubiao196State, factionId: s
   if (state.campaigns.some((campaign) => campaign.commanderId === target.id || campaign.deputyId === target.id)) {
     return { ...base, disabledReason: '在途出征引用该人物，须先停止并报告' };
   }
-  const affected = executeAffectedPersons(state, originalFactionId, target.id, owner.rulerPersonId);
+  const capturingLordId = owner.rulerPersonId ?? state.playerPersonId;
+  const affected = executeAffectedPersons(state, originalFactionId, target.id, capturingLordId);
   const favorChanges = affected.map((item) => {
-    const currentFavor = getLiubiaoPersonRelation(state, item.id, owner.rulerPersonId!).favor;
+    const currentFavor = getLiubiaoPersonRelation(state, item.id, capturingLordId).favor;
     return { personId: item.id, personName: item.name, currentFavor, resultFavor: clamp(currentFavor + EXECUTE_FAVOR_DELTA, 0, 100) };
   });
   return {
@@ -1708,23 +1689,16 @@ export function getLiubiao196ExecutePreview(state: Liubiao196State, factionId: s
 // 逐对象写原势力存活人物对俘获方君主好感 −10，显式清 rulerAmbitions，追加一条处斩 log 与恰一条 execution 记忆。
 // 不新增字段/version/迁移/校验结构，不耗天/RNG，不碰资源/城市数值/通知/pause/战报。
 function executeCaptive(state: Liubiao196State, command: { factionId: string; personId: string }): Liubiao196State {
-  const actor = person(state, state.playerPersonId);
-  if (actor.factionId === null || actor.status !== 'alive') fail('ruler must belong to a faction');
-  // 21.05/21.06 U4：personId 是目标（豁免），但被俘玩家本人不得反向处置他人。
-  if (actor.captive !== null) fail('a captive person cannot execute commands');
   const owner = faction(state, command.factionId);
-  const capturingLordId = owner.rulerPersonId;
-  // U2/FR-2：玩家人物必须为命令势力（俘获方）君主；NPC 俘获方、非俘获方、非君主一律拒绝。
-  if (capturingLordId === null || actor.factionId !== command.factionId || capturingLordId !== actor.id) {
-    fail('only the capturing faction ruler may execute a captive');
-  }
+  if (owner.id !== state.playerFactionId) fail('only the player faction may execute a captive');
+  const capturingLordId = owner.rulerPersonId ?? state.playerPersonId;
   const target = person(state, command.personId);
   // FR-3：存活、captive 非空且俘获方等于命令 factionId；已释放/已索赎/已登用/已故/二次处斩均在此拒绝。
   if (target.status !== 'alive' || target.captive === null || target.captive.byFactionId !== command.factionId) {
     fail('no such captive held by this faction');
   }
   // FR-7/U11：玩家人物结构性不可能成为目标；异常夹具显式拒绝，不触发 §7 玩家接替。
-  if (target.id === state.playerPersonId) fail('the player person cannot be executed by this command');
+  if (target.id === state.playerPersonId) fail('the current faction ruler cannot be executed by this command');
   // FR-3：届满当日或之后拒绝（G10 自动释放先于玩家命令）。
   if (liubiao196ExecuteExpired(state, target.captive)) fail('execute deadline has expired');
   // FR-3：俘虏城/日期合法性按现行整档校验既有约束校验，不产出不通过校验的状态。
@@ -1798,122 +1772,11 @@ function executeCaptiveCore(state: Liubiao196State, target: Liubiao196Person, ca
   return { ...next, persons: memoryState.persons, personMemories: memoryState.personMemories };
 }
 
-// ===== Gap 21.06 §5.3:144 NPC 俘玩家专门分支（spec/player-captive-ransom-21-06.md，FR-1~FR-10、U1/U4/U6/U8）=====
-// 赎金金额唯一来源（×20，与 G11 索赎 ×10 严格分离）；命令结算与 UI 预览共用，MUST NOT 在 UI 复制公式。
-// 用例 18：魅力 70 → 1,400。
-export function liubiao196PayRansomAmount(charisma: number): number { return charisma * 20; }
-
-// FR-3/U4：定位「针对该被俘玩家的暂停通知」——优先 person-event（本切片生成的 captive-* 通知），
-// 其次复用战斗结算已产出的同日同城同原势力的 battle-complete 暂停通知；不新增 kind/字段、不改 pause 判定。
-// 其它暂停来源（手动暂停、其它玩家通知、人物健康通知）一律不在此匹配，缴纳后保持暂停。
-function captivePauseNotificationIds(state: Liubiao196State, target: Liubiao196Person): readonly string[] {
-  const captive = target.captive!;
-  return state.notifications.filter((notice) => {
-    if (!notice.pause || !isLiubiao196PlayerNotification(state, notice)) return false;
-    if (notice.kind === 'person-event' && notice.personId === target.id && notice.id.startsWith(`captive-${target.id}-`)) return true;
-    const report = notice.battleReport;
-    return notice.kind === 'battle-complete' && !!report && report.targetCityId === captive.cityId
-      && report.defenderFactionId === target.factionId && dateOrdinal(report.date) === dateOrdinal(captive.sinceDate);
-  }).map((notice) => notice.id);
-}
-
-// FR-10/U11：最小 UI 入口的缴纳赎金预览，金额/库存/原因/届满日期全部从权威状态派生。
-// 无参（U1）：personId = state.playerPersonId、capturerFactionId = captive.byFactionId。
-export function getLiubiao196PayRansomPreview(state: Liubiao196State): {
-  amount: number; personId: string | null; personName: string | null;
-  payerFactionName: string | null; payerGold: number | null;
-  capturerFactionName: string | null; destinationName: string | null;
-  expiryDate: Liubiao196Date | null; sufficient: boolean; available: boolean; disabledReason: string | null
-} {
-  const target = state.persons.find((item) => item.id === state.playerPersonId);
-  const amount = target ? liubiao196PayRansomAmount(target.charisma) : 0;
-  const base = {
-    amount, personId: target?.id ?? null, personName: target?.name ?? null,
-    payerFactionName: null, payerGold: null, capturerFactionName: null,
-    destinationName: null, expiryDate: null, sufficient: false, available: false,
-    disabledReason: '无此被俘玩家' as string | null
-  };
-  if (!target || target.status !== 'alive' || target.captive === null) return base;
-  const capturerFactionId = target.captive.byFactionId;
-  const owner = state.factions.find((item) => item.id === capturerFactionId);
-  const playerFactionId = target.factionId;
-  if (playerFactionId === null || playerFactionId === capturerFactionId) {
-    return { ...base, disabledReason: '俘获方不是 NPC' };
-  }
-  if (!owner) return { ...base, disabledReason: '俘获方势力不存在' };
-  if (liubiao196RansomExpired(state, target.captive)) return { ...base, disabledReason: '处置期限已满' };
-  if (!state.cities.some((item) => item.id === target.captive!.cityId)
-    || !isValidDate(target.captive.sinceDate) || dateOrdinal(target.captive.sinceDate) > dateOrdinal(state.date)) {
-    return { ...base, disabledReason: '俘虏引用不合法' };
-  }
-  const payer = state.factions.find((item) => item.id === playerFactionId);
-  if (!payer) return { ...base, disabledReason: '原势力已不存在' };
-  const destinationId = evacuationDestination(state, playerFactionId, target.captive.cityId);
-  const expiry = addDays(target.captive.sinceDate, 30);
-  const sufficient = payer.resources.gold >= amount;
-  return {
-    amount, personId: target.id, personName: target.name,
-    payerFactionName: payer.name, payerGold: payer.resources.gold,
-    capturerFactionName: owner.name,
-    destinationName: destinationId === null ? null : city(state, destinationId).name,
-    expiryDate: expiry, sufficient, available: sufficient,
-    disabledReason: sufficient ? null : `需 ${amount.toLocaleString()} 金，现有 ${payer.resources.gold.toLocaleString()}`
-  };
-}
-
-// FR-1~FR-4/U1/U6：无参缴纳赎金命令。执行者 = 被俘玩家本人（state.playerPersonId），
-// capturerFactionId 从 captive.byFactionId 派生；不要求任何君主/在城/官职资格，不经 captive!==null 过滤。
-// 任一前置不满足均 fail 原子拒绝（状态深度不变）；成功只扣原势力 charisma×20、复用 releaseCaptiveCore 放人、
-// 移除该被俘暂停通知、恰一条 log 与一条 'release' 记忆；俘获方 NPC 库存不入账，不耗天/RNG、不碰城市数值。
-function payRansom(state: Liubiao196State): Liubiao196State {
-  // FR-2/B5：被俘玩家本人必须存在、存活且仍被俘（playerPersonId 缺失/已故/captive===null 一律拒绝）。
-  const target = person(state, state.playerPersonId);
-  if (target.status !== 'alive' || target.captive === null) fail('the player person is not a captive');
-  const captive = target.captive;
-  const capturerFactionId = captive.byFactionId;
-  const originalFactionId = target.factionId;
-  // FR-2/B3：俘获方必须为 NPC（不等于被俘者原势力），原势力必须存在且非俘获方。
-  if (originalFactionId === null || originalFactionId === capturerFactionId) fail('captive was not taken by an NPC faction');
-  const owner = faction(state, capturerFactionId);
-  const payer = faction(state, originalFactionId);
-  // FR-2/FR-8：玩家不能同时是俘获方君主（夹具越权）；本命令无参，调用者非被俘玩家时上面 captive 检查已拒绝。
-  if (owner.rulerPersonId === target.id) fail('the captured player cannot be the capturing lord');
-  // FR-8/B4：届满当日或之后拒绝；日期序数支持跨月跨年，不耗天/RNG。
-  if (liubiao196RansomExpired(state, captive)) fail('ransom deadline has expired');
-  // FR-8/B5：俘虏城/日期合法性校验，不产出不通过现行整档校验的状态。
-  city(state, captive.cityId);
-  if (!isValidDate(captive.sinceDate) || dateOrdinal(captive.sinceDate) > dateOrdinal(state.date)) fail('invalid captive reference');
-  // FR-4/B2：金额 charisma×20 由原势力库存整笔支付；不足原子拒绝、不造负资源、不部分支付。
-  const amount = liubiao196PayRansomAmount(target.charisma);
-  if (payer.resources.gold < amount) fail('the original faction cannot afford the ransom');
-  // FR-4/U6：放人复用 G10 释放核心；俘获方 NPC 库存不入账。
-  const released = releaseCaptiveCore(state, target);
-  const pauseNoticeIds = captivePauseNotificationIds(state, target);
-  let next: Liubiao196State = {
-    ...released.next,
-    factions: released.next.factions.map((item) => item.id === originalFactionId
-      ? { ...item, resources: { ...item.resources, gold: item.resources.gold - amount } }
-      : item),
-    notifications: pauseNoticeIds.length > 0
-      ? released.next.notifications.filter((notice) => !pauseNoticeIds.includes(notice.id))
-      : released.next.notifications,
-    log: [...released.next.log, released.destinationName === null
-      ? `缴纳赎金：${owner.name}俘获的${target.name}由原势力${payer.name}支付${amount.toLocaleString()}金赎身，按释放口径转浪人，留于${released.originName}。`
-      : `缴纳赎金：${owner.name}俘获的${target.name}由原势力${payer.name}支付${amount.toLocaleString()}金赎身，按释放口径迁往${released.destinationName}。`]
-  };
-  // FR-9/U8：恰一条 release 记忆（cityId:null，最小化观察者），actor = 被俘玩家本人。
-  const memoryState = recordPersonMemory(next, {
-    actorPersonId: target.id, targetPersonId: target.id, cityId: null, eventType: 'release'
-  });
-  next = { ...next, persons: memoryState.persons, personMemories: memoryState.personMemories };
-  return next;
-}
-
 function resolveCampaigns(state: Liubiao196State): Liubiao196State {
   const resolved = state.campaigns.filter((campaign) => campaign.remainingDays <= 0);
   if (resolved.length === 0) return state;
   let next: Liubiao196State = { ...state, campaigns: state.campaigns.filter((campaign) => campaign.remainingDays > 0) };
-  for (const campaign of resolved) {
+  for (const [campaignIndex, campaign] of resolved.entries()) {
     const target = city(next, campaign.targetCityId);
     const commander = person(next, campaign.commanderId);
     const campaignTroops: Liubiao196Troops = { infantry: campaign.infantry, cavalry: campaign.cavalry, navy: campaign.navy };
@@ -2029,20 +1892,6 @@ function resolveCampaigns(state: Liubiao196State): Liubiao196State {
             : person),
           log: [...next.log, `${captivePerson.name}被${faction(next, campaign.factionId).name}俘获于${target.name}。`]
         };
-        // FR-3/U4：玩家人物被俘当日 MUST 暂停——复用既有 person-event 通知（pause:true），不新增 kind/字段、
-        // 不改 isLiubiao196PlayerNotification；缴纳赎金成功后由 payRansom 移除该条通知恢复时间。
-        // NPC 俘 NPC 不产生此通知，G10 既有路径不变。
-        if (captivePerson.id === next.playerPersonId) {
-          next = {
-            ...next,
-            notifications: [...next.notifications, {
-              id: `captive-${captivePerson.id}-${next.date.year}-${next.date.month}-${next.date.day}`,
-              kind: 'person-event' as const,
-              title: `${captivePerson.name}被${faction(next, campaign.factionId).name}俘获，需要缴纳赎金或等待处置。`,
-              pause: true, personId: captivePerson.id
-            }]
-          };
-        }
         // 其余守方人物按 §5.2 撤离；从写入 captive 后的 next.persons 取集合，
         // evacuatePersons 的 captive === null 过滤自然排除被俘者（避免同人既被俘又撤离）。
         next = evacuatePersons(
@@ -2076,8 +1925,28 @@ function resolveCampaigns(state: Liubiao196State): Liubiao196State {
         );
       }
     }
+    next = setPlayerDefeatIfLastCityLost(state, next, next.notifications.filter((notice) => notice.id !== `battle-${campaign.id}`));
+    if (next.gameOutcome) {
+      next = { ...next, campaigns: [...next.campaigns, ...resolved.slice(campaignIndex + 1)] };
+      break;
+    }
   }
   return next;
+}
+
+function setPlayerDefeatIfLastCityLost(
+  before: Liubiao196State,
+  after: Liubiao196State,
+  notifications: readonly Liubiao196Notification[] = after.notifications
+): Liubiao196State {
+  const beforeCount = before.cities.filter((item) => item.ownerFactionId === before.playerFactionId).length;
+  const afterCount = after.cities.filter((item) => item.ownerFactionId === after.playerFactionId).length;
+  if (after.gameOutcome || beforeCount === 0 || afterCount !== 0) return after;
+  return {
+    ...after,
+    gameOutcome: { result: 'defeat', reason: 'last-city-lost', date: { ...after.date } },
+    notifications: [...notifications]
+  };
 }
 
 function resolveTransfers(state: Liubiao196State): Liubiao196State {
@@ -2129,32 +1998,6 @@ function isPersonInTransit(state: Liubiao196State, personId: string) {
 // ===== Gap 21.13 / 21.14：身份即时推导 + 仕官 / 下野（spec/identity-derivation-service-retire-21-13-14.md）=====
 // [状态: 推断] 规则全文 docs/rules/10_identity.md 为推断；下列数值均引用其 §4/§5.3/§5.4 明文，非用户逐项确认。
 export type Liubiao196PersonIdentity = 'ruler' | 'officer' | 'ronin' | null;
-// [状态: 推断] 21.15 起兵/自立分层原因码：资格拒绝类与合法条件不满足类均可区分，均为类型层联合、不落库。
-export type Liubiao196PersonalActionReason =
-  | 'person-missing' | 'not-alive' | 'in-transit' | 'severe-health' | 'captive'
-  | 'not-ronin' | 'no-home-city' | 'no-owner-faction' | 'no-living-ruler' | 'threshold-not-met'
-  | 'not-officer' | 'campaign-reference'
-  // 资格拒绝类（起兵/自立）。
-  | 'rebel-id-exists'
-  // 合法条件不满足类（起兵/自立）：与资格拒绝类严格区分。
-  | 'reputation-below-threshold' | 'public-order-too-high' | 'city-targeted-by-campaign'
-  | 'not-governor' | 'fewer-than-two-cities' | 'city-not-owned-by-faction'
-  // U12 合法性前提：写顶层 rulerPersonId 会与 legacy earn-merit 野望的 v24 校验冲突。
-  | 'ambition-mirror-conflict';
-
-export const liubiao196ServeFavorThreshold = 50;
-export const liubiao196ServeReputationThreshold = 200;
-export const liubiao196ServeLoyalty = 70;
-export const liubiao196RetireFavorDelta = -30;
-export const liubiao196RetireReputationDelta = -20;
-// [状态: 推断] 21.15 起兵/自立数值均引用 docs/rules/10_identity.md §6.1/§6.2、§7 用例 7/8 明文。
-export const liubiao196RiseReputationThreshold = 300;
-export const liubiao196RisePublicOrderThreshold = 50;
-export const liubiao196IndependenceReputationThreshold = 250;
-export const liubiao196IndependenceCityCountThreshold = 2;
-export const liubiao196PoliticalActionFavorDelta = -50;
-export const liubiao196IndependenceGold = 500;
-export const liubiao196IndependenceFood = 1000;
 
 // FR-1/U2：身份只由状态即时推导，不落库、不读 RNG、不改状态；非法所属不产生第四种身份。
 export function getLiubiao196PersonIdentity(state: Liubiao196State, personId: string): Liubiao196PersonIdentity {
@@ -2164,661 +2007,21 @@ export function getLiubiao196PersonIdentity(state: Liubiao196State, personId: st
   return state.factions.some((item) => item.rulerPersonId === personId) ? 'ruler' : 'officer';
 }
 
-// FR-2/U3：玩家势力从 playerPersonId 派生；浪人/已故时为 null。
+// 玩家势力始终来自固定存档字段；不得从人物所属或存活状态推导。
 export function getLiubiao196PlayerFactionId(state: Liubiao196State): string | null {
-  const player = state.persons.find((item) => item.id === state.playerPersonId);
-  return player && player.status === 'alive' ? player.factionId : null;
+  return state.playerFactionId;
 }
 
-// FR-2/U3：无玩家势力时回退为「玩家人物本人参与」，不把「无玩家势力」当作额外门槛。
 export function getLiubiao196IsRelatedToPlayerFaction(state: Liubiao196State, candidateFactionId: string | null, candidatePersonId: string): boolean {
-  const playerFactionId = getLiubiao196PlayerFactionId(state);
-  return playerFactionId !== null ? candidateFactionId === playerFactionId : candidatePersonId === state.playerPersonId;
-}
-
-function getLiubiao196CommonPersonalEligibility(state: Liubiao196State, personId: string): Readonly<{
-  ok: boolean; reason: Liubiao196PersonalActionReason | null;
-  actor: Liubiao196Person | null; identity: Liubiao196PersonIdentity;
-}> {
-  const actor = state.persons.find((item) => item.id === personId) ?? null;
-  const identity = getLiubiao196PersonIdentity(state, personId);
-  if (!actor) return { ok: false, reason: 'person-missing', actor: null, identity };
-  if (actor.status !== 'alive') return { ok: false, reason: 'not-alive', actor, identity };
-  if (isPersonInTransit(state, personId)) return { ok: false, reason: 'in-transit', actor, identity };
-  if (actor.health === 'severe') return { ok: false, reason: 'severe-health', actor, identity };
-  if (actor.captive !== null) return { ok: false, reason: 'captive', actor, identity };
-  return { ok: true, reason: null, actor, identity };
-}
-
-// FR-2/FR-4：玩家与未来 NPC 共用的仕官资格；稳定原因码与派生数据供命令拒绝与 UI 禁用共用。
-export function getLiubiao196ServeEligibility(state: Liubiao196State, personId: string): Readonly<{
-  ok: boolean; reason: Liubiao196PersonalActionReason | null; identity: Liubiao196PersonIdentity;
-  actor: Liubiao196Person | null; city: Liubiao196City | null; ownerFaction: Liubiao196Faction | null; lord: Liubiao196Person | null;
-  currentFavor: number; reputation: number; favorThreshold: number; reputationThreshold: number; loyalty: number;
-  meetsFavor: boolean; meetsReputation: boolean; meetsThreshold: boolean; relatedToPlayer: boolean;
-}> {
-  const common = getLiubiao196CommonPersonalEligibility(state, personId);
-  const actor = common.actor;
-  const base = {
-    ok: false, reason: common.reason, identity: common.identity, actor,
-    city: null as Liubiao196City | null, ownerFaction: null as Liubiao196Faction | null, lord: null as Liubiao196Person | null,
-    currentFavor: 50, reputation: actor?.reputation ?? 0,
-    favorThreshold: liubiao196ServeFavorThreshold, reputationThreshold: liubiao196ServeReputationThreshold, loyalty: liubiao196ServeLoyalty,
-    meetsFavor: false, meetsReputation: false, meetsThreshold: false, relatedToPlayer: false
-  };
-  if (!common.ok || !actor) return base;
-  if (common.identity !== 'ronin') return { ...base, reason: 'not-ronin' };
-  const homeCity = state.cities.find((item) => item.id === actor.cityId);
-  if (!homeCity) return { ...base, reason: 'no-home-city' };
-  const owner = state.factions.find((item) => item.id === homeCity.ownerFactionId);
-  if (!owner) return { ...base, city: homeCity, reason: 'no-owner-faction' };
-  const lord = owner.rulerPersonId === null
-    ? null : state.persons.find((item) => item.id === owner.rulerPersonId && item.status === 'alive') ?? null;
-  if (!lord) return { ...base, city: homeCity, ownerFaction: owner, reason: 'no-living-ruler' };
-  const currentFavor = getLiubiaoPersonRelation(state, lord.id, actor.id).favor;
-  const meetsFavor = currentFavor >= liubiao196ServeFavorThreshold;
-  const meetsReputation = actor.reputation >= liubiao196ServeReputationThreshold;
-  const meetsThreshold = meetsFavor || meetsReputation;
-  // FR-4：与玩家势力相关的判定纳入同一次资格检查；浪人玩家经回退仍因「玩家本人参与」而相关。
-  const relatedToPlayer = getLiubiao196IsRelatedToPlayerFaction(state, actor.factionId, actor.id);
-  return {
-    ok: meetsThreshold, reason: meetsThreshold ? null : 'threshold-not-met', identity: common.identity, actor,
-    city: homeCity, ownerFaction: owner, lord, currentFavor, reputation: actor.reputation,
-    favorThreshold: liubiao196ServeFavorThreshold, reputationThreshold: liubiao196ServeReputationThreshold, loyalty: liubiao196ServeLoyalty,
-    meetsFavor, meetsReputation, meetsThreshold, relatedToPlayer
-  };
-}
-
-// FR-2/FR-8：玩家与未来 NPC 共用的下野资格；在途出征主副将单列 campaign-reference 与阈值类失败区分。
-export function getLiubiao196RetireEligibility(state: Liubiao196State, personId: string): Readonly<{
-  ok: boolean; reason: Liubiao196PersonalActionReason | null; identity: Liubiao196PersonIdentity;
-  actor: Liubiao196Person | null; ownerFaction: Liubiao196Faction | null; lordId: string | null; lordName: string | null;
-  currentFavor: number | null; resultFavor: number | null; favorDelta: number; skipFavorChange: boolean;
-  currentReputation: number; resultReputation: number; reputationDelta: number; loyaltyUnchanged: boolean;
-  clearsHeir: boolean; clearsTransfer: boolean; clearsAmbition: boolean;
-}> {
-  const common = getLiubiao196CommonPersonalEligibility(state, personId);
-  const actor = common.actor;
-  const inCampaign = state.campaigns.some((campaign) => campaign.commanderId === personId || campaign.deputyId === personId);
-  const commonReason: Liubiao196PersonalActionReason | null = inCampaign ? 'campaign-reference' : common.reason;
-  const base = {
-    ok: false, reason: commonReason, identity: common.identity, actor,
-    ownerFaction: null as Liubiao196Faction | null, lordId: null as string | null, lordName: null as string | null,
-    currentFavor: null as number | null, resultFavor: null as number | null, favorDelta: liubiao196RetireFavorDelta, skipFavorChange: true,
-    currentReputation: actor?.reputation ?? 0, resultReputation: clamp((actor?.reputation ?? 0) + liubiao196RetireReputationDelta, 0, 1000),
-    reputationDelta: liubiao196RetireReputationDelta, loyaltyUnchanged: true,
-    clearsHeir: false, clearsTransfer: false, clearsAmbition: false
-  };
-  if (!common.ok || !actor || inCampaign) return base;
-  if (common.identity !== 'officer') return { ...base, reason: 'not-officer' };
-  if (actor.factionId === null) return { ...base, reason: 'no-owner-faction' };
-  const owner = state.factions.find((item) => item.id === actor.factionId);
-  if (!owner) return { ...base, reason: 'no-owner-faction' };
-  const lord = owner.rulerPersonId === null
-    ? null : state.persons.find((item) => item.id === owner.rulerPersonId && item.status === 'alive') ?? null;
-  const skipFavorChange = lord === null || lord.id === actor.id;
-  const currentFavor = lord ? getLiubiaoPersonRelation(state, lord.id, actor.id).favor : null;
-  const resultFavor = skipFavorChange || currentFavor === null
-    ? currentFavor : clamp(currentFavor + liubiao196RetireFavorDelta, 0, 100);
-  return {
-    ok: true, reason: null, identity: common.identity, actor, ownerFaction: owner,
-    lordId: lord?.id ?? null, lordName: lord?.name ?? null, currentFavor, resultFavor,
-    favorDelta: liubiao196RetireFavorDelta, skipFavorChange,
-    currentReputation: actor.reputation, resultReputation: clamp(actor.reputation + liubiao196RetireReputationDelta, 0, 1000),
-    reputationDelta: liubiao196RetireReputationDelta, loyaltyUnchanged: true,
-    clearsHeir: state.factions.some((item) => item.designatedHeirPersonId === actor.id) || state.designatedHeirPersonId === actor.id,
-    clearsTransfer: state.personTransfers.some((item) => item.personId === actor.id),
-    clearsAmbition: state.rulerAmbitions.some((item) => item.holderPersonId === actor.id)
-  };
-}
-
-function personalActionReasonLabel(reason: Liubiao196PersonalActionReason | null): string | null {
-  if (reason === null) return null;
-  const labels: Record<Liubiao196PersonalActionReason, string> = {
-    'person-missing': '人物不存在', 'not-alive': '人物已故', 'in-transit': '人物在途',
-    'severe-health': '人物重病', 'captive': '人物被俘', 'not-ronin': '仅浪人可仕官',
-    'not-officer': '仅武将可下野', 'no-home-city': '无所在城市', 'no-owner-faction': '所在城无所属势力',
-    'no-living-ruler': '目标势力无存活君主', 'threshold-not-met': '君主好感不足 50 且名望不足 200',
-    'campaign-reference': '人物为在途出征主将或副将',
-    // 资格拒绝类（21.15）：身份/在途/健康/被俘/城与势力/新势力 id 冲突。
-    'rebel-id-exists': '新势力 id 已存在，无法起兵或自立',
-    // 合法条件不满足类（21.15）：名望/治安/在途目标/太守/城数/城归属。
-    'reputation-below-threshold': '名望未达门槛',
-    'public-order-too-high': '所在城治安高于 50，无法起兵',
-    'city-targeted-by-campaign': '所在城为在途出征目标',
-    'not-governor': '仅太守可自立',
-    'fewer-than-two-cities': '原势力不足两座城，无法自立',
-    'city-not-owned-by-faction': '太守城不属原势力',
-    'ambition-mirror-conflict': '当前野望与起兵/自立后的君主镜像冲突，无法执行'
-  };
-  return labels[reason];
-}
-
-// FR-3：只读预览；UI 直接消费，不复制阈值、好感或名望公式。
-export function getLiubiao196ServePreview(state: Liubiao196State): Readonly<{
-  available: boolean; disabledReason: Liubiao196PersonalActionReason | null; disabledMessage: string | null;
-  identity: Liubiao196PersonIdentity; personId: string; targetFactionName: string | null; lordName: string | null;
-  currentFavor: number; favorThreshold: number; meetsFavor: boolean;
-  reputation: number; reputationThreshold: number; meetsReputation: boolean; meetsThreshold: boolean; loyalty: number;
-}> {
-  const eligibility = getLiubiao196ServeEligibility(state, state.playerPersonId);
-  return {
-    available: eligibility.ok, disabledReason: eligibility.reason, disabledMessage: personalActionReasonLabel(eligibility.reason),
-    identity: eligibility.identity, personId: state.playerPersonId,
-    targetFactionName: eligibility.ownerFaction?.name ?? null, lordName: eligibility.lord?.name ?? null,
-    currentFavor: eligibility.currentFavor, favorThreshold: eligibility.favorThreshold, meetsFavor: eligibility.meetsFavor,
-    reputation: eligibility.reputation, reputationThreshold: eligibility.reputationThreshold, meetsReputation: eligibility.meetsReputation,
-    meetsThreshold: eligibility.meetsThreshold, loyalty: eligibility.loyalty
-  };
-}
-
-// FR-7：只读预览；好感/名望变化与引用清理提示全部从权威字段派生。
-export function getLiubiao196RetirePreview(state: Liubiao196State): Readonly<{
-  available: boolean; disabledReason: Liubiao196PersonalActionReason | null; disabledMessage: string | null;
-  identity: Liubiao196PersonIdentity; personId: string; originalFactionName: string | null; originalLordName: string | null;
-  currentFavor: number | null; favorDelta: number; resultFavor: number | null; skipFavorChange: boolean;
-  currentReputation: number; reputationDelta: number; resultReputation: number; loyaltyUnchanged: boolean;
-  clearsHeir: boolean; clearsTransfer: boolean; clearsAmbition: boolean;
-}> {
-  const eligibility = getLiubiao196RetireEligibility(state, state.playerPersonId);
-  return {
-    available: eligibility.ok, disabledReason: eligibility.reason, disabledMessage: personalActionReasonLabel(eligibility.reason),
-    identity: eligibility.identity, personId: state.playerPersonId,
-    originalFactionName: eligibility.ownerFaction?.name ?? null, originalLordName: eligibility.lordName,
-    currentFavor: eligibility.currentFavor, favorDelta: eligibility.favorDelta, resultFavor: eligibility.resultFavor,
-    skipFavorChange: eligibility.skipFavorChange,
-    currentReputation: eligibility.currentReputation, reputationDelta: eligibility.reputationDelta, resultReputation: eligibility.resultReputation,
-    loyaltyUnchanged: eligibility.loyaltyUnchanged,
-    clearsHeir: eligibility.clearsHeir, clearsTransfer: eligibility.clearsTransfer, clearsAmbition: eligibility.clearsAmbition
-  };
-}
-
-// ===== Gap 21.15：起兵（浪人）/ 自立（武将）（spec/rise-in-arms-21-15.md，FR-1–FR-13，U1–U16）=====
-// [状态: 推断] 下列数值均引用 docs/rules/10_identity.md §6.1/§6.2、§7 用例 7/8 明文，非用户逐项确认。
-// FR-9/U12 合法性前提：v24 整档校验（:4499-4500、:4963-4969）对无 holderPersonId 的 legacy 野望
-// 恒要求 playerPersonId !== rulerPersonId；起兵/自立会把顶层 rulerPersonId 写成执行者。
-// 执行者即玩家时二者不可调和，必须原子拒绝，既不产出非法档也不私自改写野望（野望转型属 21.16/21.18）。
-function ambitionBlocksRulerMirror(state: Liubiao196State, personId: string): boolean {
-  return personId === state.playerPersonId && !('holderPersonId' in state.ambition);
-}
-
-// FR-2/U3：起兵资格；通用部分复用身份推导与通用个人资格，原因码分资格拒绝类/合法条件不满足类。
-export function getLiubiao196RiseEligibility(state: Liubiao196State, personId: string): Readonly<{
-  ok: boolean; reason: Liubiao196PersonalActionReason | null; identity: Liubiao196PersonIdentity;
-  actor: Liubiao196Person | null; homeCity: Liubiao196City | null; originalFaction: Liubiao196Faction | null;
-  lord: Liubiao196Person | null; newFactionId: string;
-  reputation: number; reputationThreshold: number;
-  publicOrder: number | null; publicOrderThreshold: number; campaignTargeting: boolean;
-  currentFavor: number | null; favorDelta: number; resultFavor: number | null; skipFavorChange: boolean;
-  rebelIdExists: boolean;
-}> {
-  const common = getLiubiao196CommonPersonalEligibility(state, personId);
-  const actor = common.actor;
-  const newFactionId = `rebel-${personId}`;
-  const base = {
-    ok: false, reason: common.reason, identity: common.identity, actor,
-    homeCity: null as Liubiao196City | null, originalFaction: null as Liubiao196Faction | null,
-    lord: null as Liubiao196Person | null, newFactionId,
-    reputation: actor?.reputation ?? 0, reputationThreshold: liubiao196RiseReputationThreshold,
-    publicOrder: null as number | null, publicOrderThreshold: liubiao196RisePublicOrderThreshold,
-    campaignTargeting: false,
-    currentFavor: null as number | null, favorDelta: liubiao196PoliticalActionFavorDelta,
-    resultFavor: null as number | null, skipFavorChange: true, rebelIdExists: false
-  };
-  if (!common.ok || !actor) return base;
-  if (common.identity !== 'ronin') return { ...base, reason: 'not-ronin' };
-  const homeCity = state.cities.find((item) => item.id === actor.cityId);
-  if (!homeCity) return { ...base, reason: 'no-home-city' };
-  const originalFaction = state.factions.find((item) => item.id === homeCity.ownerFactionId);
-  if (!originalFaction) return { ...base, homeCity, reason: 'no-owner-faction' };
-  const lord = originalFaction.rulerPersonId === null
-    ? null : state.persons.find((item) => item.id === originalFaction.rulerPersonId && item.status === 'alive') ?? null;
-  const campaignTargeting = state.campaigns.some((item) => item.targetCityId === homeCity.id);
-  const publicOrder = getLiubiao196CityPublicOrder(homeCity, isJingzhouTensionActive(state));
-  const currentFavor = lord !== null && lord.id !== actor.id ? getLiubiaoPersonRelation(state, lord.id, actor.id).favor : null;
-  const skipFavorChange = currentFavor === null;
-  const resultFavor = skipFavorChange ? null : clamp(currentFavor + liubiao196PoliticalActionFavorDelta, 0, 100);
-  const rebelIdExists = state.factions.some((item) => item.id === newFactionId);
-  const derived = { ...base, homeCity, originalFaction, lord, publicOrder, campaignTargeting,
-    currentFavor, resultFavor, skipFavorChange, rebelIdExists };
-  if (actor.reputation < liubiao196RiseReputationThreshold) return { ...derived, reason: 'reputation-below-threshold' };
-  if (publicOrder > liubiao196RisePublicOrderThreshold) return { ...derived, reason: 'public-order-too-high' };
-  if (campaignTargeting) return { ...derived, reason: 'city-targeted-by-campaign' };
-  if (rebelIdExists) return { ...derived, reason: 'rebel-id-exists' };
-  if (ambitionBlocksRulerMirror(state, personId)) return { ...derived, reason: 'ambition-mirror-conflict' };
-  return { ...derived, ok: true, reason: null };
-}
-
-// FR-2/U3：自立资格；太守/城归属/城数为合法条件不满足类，身份与通用资格为资格拒绝类。
-export function getLiubiao196IndependenceEligibility(state: Liubiao196State, personId: string): Readonly<{
-  ok: boolean; reason: Liubiao196PersonalActionReason | null; identity: Liubiao196PersonIdentity;
-  actor: Liubiao196Person | null; homeCity: Liubiao196City | null; originalFaction: Liubiao196Faction | null;
-  lord: Liubiao196Person | null; newFactionId: string;
-  reputation: number; reputationThreshold: number;
-  cityCount: number; cityCountThreshold: number; campaignTargeting: boolean; governor: boolean;
-  doctrine: Liubiao196Faction['doctrine'] | null;
-  currentFavor: number | null; favorDelta: number; resultFavor: number | null; skipFavorChange: boolean;
-  rebelIdExists: boolean;
-}> {
-  const common = getLiubiao196CommonPersonalEligibility(state, personId);
-  const actor = common.actor;
-  const newFactionId = `rebel-${personId}`;
-  const base = {
-    ok: false, reason: common.reason, identity: common.identity, actor,
-    homeCity: null as Liubiao196City | null, originalFaction: null as Liubiao196Faction | null,
-    lord: null as Liubiao196Person | null, newFactionId,
-    reputation: actor?.reputation ?? 0, reputationThreshold: liubiao196IndependenceReputationThreshold,
-    cityCount: 0, cityCountThreshold: liubiao196IndependenceCityCountThreshold,
-    campaignTargeting: false, governor: false, doctrine: null as Liubiao196Faction['doctrine'] | null,
-    currentFavor: null as number | null, favorDelta: liubiao196PoliticalActionFavorDelta,
-    resultFavor: null as number | null, skipFavorChange: true, rebelIdExists: false
-  };
-  if (!common.ok || !actor) return base;
-  if (common.identity !== 'officer') return { ...base, reason: 'not-officer' };
-  if (actor.factionId === null) return { ...base, reason: 'no-owner-faction' };
-  const originalFaction = state.factions.find((item) => item.id === actor.factionId);
-  if (!originalFaction) return { ...base, reason: 'no-owner-faction' };
-  const homeCity = state.cities.find((item) => item.id === actor.cityId);
-  if (!homeCity) return { ...base, originalFaction, doctrine: originalFaction.doctrine, reason: 'no-home-city' };
-  if (homeCity.ownerFactionId !== actor.factionId) {
-    return { ...base, homeCity, originalFaction, doctrine: originalFaction.doctrine, reason: 'city-not-owned-by-faction' };
-  }
-  const governor = actor.office === 'administrator';
-  const lord = originalFaction.rulerPersonId === null
-    ? null : state.persons.find((item) => item.id === originalFaction.rulerPersonId && item.status === 'alive') ?? null;
-  const campaignTargeting = state.campaigns.some((item) => item.targetCityId === homeCity.id);
-  const cityCount = state.cities.filter((item) => item.ownerFactionId === actor.factionId).length;
-  const currentFavor = lord !== null && lord.id !== actor.id ? getLiubiaoPersonRelation(state, lord.id, actor.id).favor : null;
-  const skipFavorChange = currentFavor === null;
-  const resultFavor = skipFavorChange ? null : clamp(currentFavor + liubiao196PoliticalActionFavorDelta, 0, 100);
-  const rebelIdExists = state.factions.some((item) => item.id === newFactionId);
-  const derived = { ...base, homeCity, originalFaction, lord, doctrine: originalFaction.doctrine,
-    governor, campaignTargeting, cityCount, currentFavor, resultFavor, skipFavorChange, rebelIdExists };
-  if (!governor) return { ...derived, reason: 'not-governor' };
-  if (actor.reputation < liubiao196IndependenceReputationThreshold) return { ...derived, reason: 'reputation-below-threshold' };
-  if (cityCount < liubiao196IndependenceCityCountThreshold) return { ...derived, reason: 'fewer-than-two-cities' };
-  if (campaignTargeting) return { ...derived, reason: 'city-targeted-by-campaign' };
-  if (rebelIdExists) return { ...derived, reason: 'rebel-id-exists' };
-  if (ambitionBlocksRulerMirror(state, personId)) return { ...derived, reason: 'ambition-mirror-conflict' };
-  return { ...derived, ok: true, reason: null };
-}
-
-// FR-3/U14：只读权威预览；UI 直接消费，不复制阈值、治安、城数、守军、资源或好感公式。
-export function getLiubiao196RiseInArmsPreview(state: Liubiao196State): Readonly<{
-  available: boolean; disabledReason: Liubiao196PersonalActionReason | null; disabledMessage: string | null;
-  identity: Liubiao196PersonIdentity; personId: string; factionName: string; doctrine: Liubiao196Faction['doctrine'];
-  homeCityName: string | null; reputation: number; reputationThreshold: number;
-  publicOrder: number | null; publicOrderThreshold: number; campaignTargeting: boolean;
-  garrisonBefore: Readonly<{ fixedGarrison: number; movableGarrison: Liubiao196Troops; total: number }> | null;
-  garrisonAfter: Readonly<{ fixedGarrison: number; movableGarrison: Liubiao196Troops; total: number }>;
-  resourcesBefore: Readonly<{ gold: number; food: number }>;
-  resourcesAfter: Readonly<{ gold: number; food: number }>;
-  currentFavor: number | null; favorDelta: number; resultFavor: number | null; skipFavorChange: boolean;
-  playerPersonIdUnchanged: true;
-}> {
-  const eligibility = getLiubiao196RiseEligibility(state, state.playerPersonId);
-  const homeCity = eligibility.homeCity;
-  const afterMovable: Liubiao196Troops = { infantry: eligibility.reputation * 2, cavalry: 0, navy: 0 };
-  return {
-    available: eligibility.ok, disabledReason: eligibility.reason, disabledMessage: personalActionReasonLabel(eligibility.reason),
-    identity: eligibility.identity, personId: state.playerPersonId, factionName: eligibility.newFactionId, doctrine: 'wodao',
-    homeCityName: homeCity?.name ?? null,
-    reputation: eligibility.reputation, reputationThreshold: eligibility.reputationThreshold,
-    publicOrder: eligibility.publicOrder, publicOrderThreshold: eligibility.publicOrderThreshold,
-    campaignTargeting: eligibility.campaignTargeting,
-    garrisonBefore: homeCity ? { fixedGarrison: homeCity.fixedGarrison, movableGarrison: { ...homeCity.movableGarrison }, total: liubiao196TroopsTotal(homeCity.movableGarrison) } : null,
-    garrisonAfter: { fixedGarrison: 0, movableGarrison: afterMovable, total: liubiao196TroopsTotal(afterMovable) },
-    resourcesBefore: { gold: 0, food: 0 },
-    resourcesAfter: { gold: eligibility.reputation, food: eligibility.reputation * 2 },
-    currentFavor: eligibility.currentFavor, favorDelta: eligibility.favorDelta,
-    resultFavor: eligibility.resultFavor, skipFavorChange: eligibility.skipFavorChange,
-    playerPersonIdUnchanged: true
-  };
-}
-
-export function getLiubiao196DeclareIndependencePreview(state: Liubiao196State): Readonly<{
-  available: boolean; disabledReason: Liubiao196PersonalActionReason | null; disabledMessage: string | null;
-  identity: Liubiao196PersonIdentity; personId: string; factionName: string;
-  doctrine: Liubiao196Faction['doctrine'] | null; homeCityName: string | null;
-  reputation: number; reputationThreshold: number; cityCount: number; cityCountThreshold: number;
-  campaignTargeting: boolean; governor: boolean;
-  garrisonBefore: Readonly<{ fixedGarrison: number; movableGarrison: Liubiao196Troops; total: number }> | null;
-  garrisonAfter: Readonly<{ fixedGarrison: number; movableGarrison: Liubiao196Troops; total: number }> | null;
-  resourcesBefore: Readonly<{ gold: number; food: number }>;
-  resourcesAfter: Readonly<{ gold: number; food: number }>;
-  currentFavor: number | null; favorDelta: number; resultFavor: number | null; skipFavorChange: boolean;
-  playerPersonIdUnchanged: true;
-}> {
-  const eligibility = getLiubiao196IndependenceEligibility(state, state.playerPersonId);
-  const homeCity = eligibility.homeCity;
-  const garrisonBefore = homeCity ? { fixedGarrison: homeCity.fixedGarrison, movableGarrison: { ...homeCity.movableGarrison }, total: liubiao196TroopsTotal(homeCity.movableGarrison) } : null;
-  return {
-    available: eligibility.ok, disabledReason: eligibility.reason, disabledMessage: personalActionReasonLabel(eligibility.reason),
-    identity: eligibility.identity, personId: state.playerPersonId, factionName: eligibility.newFactionId,
-    doctrine: eligibility.doctrine, homeCityName: homeCity?.name ?? null,
-    reputation: eligibility.reputation, reputationThreshold: eligibility.reputationThreshold,
-    cityCount: eligibility.cityCount, cityCountThreshold: eligibility.cityCountThreshold,
-    campaignTargeting: eligibility.campaignTargeting, governor: eligibility.governor,
-    garrisonBefore, garrisonAfter: garrisonBefore,
-    resourcesBefore: { gold: 0, food: 0 },
-    resourcesAfter: { gold: liubiao196IndependenceGold, food: liubiao196IndependenceFood },
-    currentFavor: eligibility.currentFavor, favorDelta: eligibility.favorDelta,
-    resultFavor: eligibility.resultFavor, skipFavorChange: eligibility.skipFavorChange,
-    playerPersonIdUnchanged: true
-  };
-}
-
-// FR-2/U3：资格拒绝类走 fail 原子拒绝；合法条件不满足类为合法执行失败（软失败，整份状态深度不变）。
-function isPoliticalQualificationRejection(reason: Liubiao196PersonalActionReason | null): boolean {
-  if (reason === null) return false;
-  const qualificationReasons: readonly Liubiao196PersonalActionReason[] = [
-    'person-missing', 'not-alive', 'in-transit', 'severe-health', 'captive',
-    'not-ronin', 'not-officer', 'no-home-city', 'no-owner-faction', 'rebel-id-exists'
-  ];
-  return qualificationReasons.includes(reason);
-}
-
-// FR-5/FR-8/FR-9/FR-10/U7/U8/U9/U12/U15：起兵原子转换。资格拒绝原子不变；成功按
-// 「建势力/写城与人物/好感 → G9 撤离（逐人 log）→ 一条主 log → 一条 occupation 记忆」固定顺序。
-function riseInArms(state: Liubiao196State): Liubiao196State {
-  const eligibility = getLiubiao196RiseEligibility(state, state.playerPersonId);
-  if (isPoliticalQualificationRejection(eligibility.reason)) fail(`rise-in-arms rejected: ${eligibility.reason}`);
-  if (!eligibility.ok) return state;
-  if (!eligibility.actor || !eligibility.homeCity || !eligibility.originalFaction) {
-    fail(`rise-in-arms rejected: ${eligibility.reason ?? 'person-missing'}`);
-  }
-  const actor = eligibility.actor;
-  const homeCity = eligibility.homeCity;
-  const originalFaction = eligibility.originalFaction;
-  const newFactionId = eligibility.newFactionId;
-  const garrisonAfter: Liubiao196Troops = { infantry: actor.reputation * 2, cavalry: 0, navy: 0 };
-  let next: Liubiao196State = {
-    ...state,
-    factions: [...state.factions, {
-      id: newFactionId, name: actor.name, doctrine: 'wodao', rulerPersonId: actor.id, designatedHeirPersonId: null,
-      resources: { gold: actor.reputation, food: actor.reputation * 2 }
-    }],
-    cities: state.cities.map((item) => item.id === homeCity.id ? {
-      ...item, ownerFactionId: newFactionId, fixedGarrison: 0, movableGarrison: garrisonAfter, developmentFocus: null
-    } : item),
-    persons: state.persons.map((item) => item.id === actor.id ? { ...item, factionId: newFactionId } : item),
-    rulerPersonId: actor.id
-  };
-  if (!eligibility.skipFavorChange && eligibility.lord !== null) {
-    next = { ...next, personRelations: adjustPersonRelation(next.personRelations, eligibility.lord.id, actor.id, liubiao196PoliticalActionFavorDelta, 0) };
-  }
-  const evacuees = next.persons.filter((item) => item.id !== actor.id && item.status === 'alive' && item.captive === null
-    && item.cityId === homeCity.id && item.factionId === originalFaction.id);
-  next = evacuatePersons(next, evacuees, homeCity.id, originalFaction.id);
-  const favorText = eligibility.skipFavorChange
-    ? '原势力无存活君主或君主即本人，跳过好感变更'
-    : `原君主${eligibility.lord?.name ?? ''}好感 ${eligibility.currentFavor} → ${eligibility.resultFavor}（${eligibility.favorDelta}）`;
-  next = { ...next, log: [...next.log, `起兵：${actor.name}于${homeCity.name}起兵，建立${actor.name}（我道）；城池归新势力，固定守军 0、可调守军 ${liubiao196TroopsTotal(garrisonAfter)}（步 ${garrisonAfter.infantry}/骑 ${garrisonAfter.cavalry}/水 ${garrisonAfter.navy}），新势力金 ${actor.reputation}/粮 ${actor.reputation * 2}，${favorText}。`] };
-  const memory = recordPersonMemory(next, { actorPersonId: actor.id, targetPersonId: null, cityId: homeCity.id, eventType: 'occupation' });
-  return { ...next, persons: memory.persons, personMemories: memory.personMemories };
-}
-
-// FR-6/FR-7/FR-8/FR-9/FR-10/U7/U8/U9/U12/U15：自立原子转换；守军逐字段保留，方针沿用原势力，官职解除。
-function declareIndependence(state: Liubiao196State): Liubiao196State {
-  const eligibility = getLiubiao196IndependenceEligibility(state, state.playerPersonId);
-  if (isPoliticalQualificationRejection(eligibility.reason)) fail(`declare-independence rejected: ${eligibility.reason}`);
-  if (!eligibility.ok) return state;
-  if (!eligibility.actor || !eligibility.homeCity || !eligibility.originalFaction) {
-    fail(`declare-independence rejected: ${eligibility.reason ?? 'person-missing'}`);
-  }
-  const actor = eligibility.actor;
-  const homeCity = eligibility.homeCity;
-  const originalFaction = eligibility.originalFaction;
-  const newFactionId = eligibility.newFactionId;
-  let next: Liubiao196State = {
-    ...state,
-    factions: [...state.factions, {
-      id: newFactionId, name: actor.name, doctrine: originalFaction.doctrine, rulerPersonId: actor.id, designatedHeirPersonId: null,
-      resources: { gold: liubiao196IndependenceGold, food: liubiao196IndependenceFood }
-    }],
-    cities: state.cities.map((item) => item.id === homeCity.id ? { ...item, ownerFactionId: newFactionId, developmentFocus: null } : item),
-    // 必须先把执行者 factionId 改为新势力 id，使 §5.2 撤离谓词自然排除新君主（U8）。
-    persons: state.persons.map((item) => item.id === actor.id ? { ...item, factionId: newFactionId, office: 'none' as const } : item),
-    rulerPersonId: actor.id
-  };
-  if (!eligibility.skipFavorChange && eligibility.lord !== null) {
-    next = { ...next, personRelations: adjustPersonRelation(next.personRelations, eligibility.lord.id, actor.id, liubiao196PoliticalActionFavorDelta, 0) };
-  }
-  const evacuees = next.persons.filter((item) => item.id !== actor.id && item.status === 'alive' && item.captive === null
-    && item.cityId === homeCity.id && item.factionId === originalFaction.id);
-  next = evacuatePersons(next, evacuees, homeCity.id, originalFaction.id);
-  const favorText = eligibility.skipFavorChange
-    ? '原势力无存活君主或君主即本人，跳过好感变更'
-    : `原君主${eligibility.lord?.name ?? ''}好感 ${eligibility.currentFavor} → ${eligibility.resultFavor}（${eligibility.favorDelta}）`;
-  next = { ...next, log: [...next.log, `自立：${actor.name}于${homeCity.name}自立，建立${actor.name}（方针沿用${originalFaction.name}）；城池归新势力且守军保留（固定 ${homeCity.fixedGarrison}/可调 ${liubiao196TroopsTotal(homeCity.movableGarrison)}），新势力金 ${liubiao196IndependenceGold}/粮 ${liubiao196IndependenceFood}，官职解除，${favorText}，无条约。`] };
-  const memory = recordPersonMemory(next, { actorPersonId: actor.id, targetPersonId: null, cityId: homeCity.id, eventType: 'occupation' });
-  return { ...next, persons: memory.persons, personMemories: memory.personMemories };
-}
-
-// FR-4~FR-6/U5/U6：浪人仕官。阈值不足是合法执行失败（状态深度不变、无 log/记忆/通知），
-// 其余前置不足一律 fail 原子拒绝；成功仅写所属/忠诚/官职，身份由 helper 即时变化。
-function serveFaction(state: Liubiao196State): Liubiao196State {
-  const eligibility = getLiubiao196ServeEligibility(state, state.playerPersonId);
-  if (eligibility.reason !== null && eligibility.reason !== 'threshold-not-met') {
-    fail(`serve-faction rejected: ${eligibility.reason}`);
-  }
-  if (!eligibility.actor || !eligibility.city || !eligibility.ownerFaction || !eligibility.lord) {
-    fail(`serve-faction rejected: ${eligibility.reason ?? 'person-missing'}`);
-  }
-  if (!eligibility.meetsThreshold) return state;
-  const actor = eligibility.actor;
-  const owner = eligibility.ownerFaction;
-  const served: Liubiao196State = {
-    ...state,
-    persons: state.persons.map((item) => item.id === actor.id
-      ? { ...item, factionId: owner.id, loyalty: liubiao196ServeLoyalty, office: 'none' as const }
-      : item),
-    log: [...state.log, `仕官：${actor.name}仕官于${owner.name}，忠诚设为 ${liubiao196ServeLoyalty}。`]
-  };
-  // FR-11/U11：复用 'recruitment'（importance 1 由既有 helper 推导），不新增 eventType。
-  const memoryState = recordPersonMemory(served, {
-    actorPersonId: actor.id, targetPersonId: actor.id, cityId: actor.cityId, eventType: 'recruitment'
-  });
-  return { ...served, persons: memoryState.persons, personMemories: memoryState.personMemories };
-}
-
-// FR-8~FR-10/U8/U9/U10：武将下野。资格拒绝原子不变；成功仅写所属/官职/名望/原君主好感并清理引用闭包，
-// log-only 不写记忆（eventType 联合无「下野」类），不触发继承、不改顶层玩家/君主引用。
-function retireFromFaction(state: Liubiao196State): Liubiao196State {
-  const eligibility = getLiubiao196RetireEligibility(state, state.playerPersonId);
-  if (!eligibility.ok || !eligibility.actor || !eligibility.ownerFaction) {
-    fail(`retire-from-faction rejected: ${eligibility.reason ?? 'person-missing'}`);
-  }
-  const actor = eligibility.actor;
-  const cleaned = clearFactionlessReferences(state, new Set([actor.id]));
-  const persons = cleaned.persons.map((item) => item.id === actor.id
-    ? { ...item, factionId: null, office: 'none' as const, reputation: eligibility.resultReputation }
-    : item);
-  const relations = eligibility.skipFavorChange || eligibility.currentFavor === null || eligibility.lordId === null
-    ? cleaned.personRelations
-    : adjustPersonRelation(cleaned.personRelations, eligibility.lordId, actor.id, liubiao196RetireFavorDelta, 0);
-  const favorText = eligibility.skipFavorChange
-    ? '原君主已故或不存在，跳过好感变更'
-    : `原君主好感 ${eligibility.currentFavor} → ${eligibility.resultFavor}（${liubiao196RetireFavorDelta}）`;
-  return {
-    ...cleaned,
-    persons,
-    personRelations: relations,
-    log: [...cleaned.log, `下野：${actor.name}离开${eligibility.ownerFaction.name}，驻地${actor.cityId}不变，${favorText}，名望 ${eligibility.currentReputation} → ${eligibility.resultReputation}（${liubiao196RetireReputationDelta}）。`]
-  };
+  void state;
+  void candidatePersonId;
+  return candidateFactionId === state.playerFactionId;
 }
 
 export function getLiubiao196CityActionPersons(state: Liubiao196State, factionId: string, cityId: string) {
   return state.persons.filter((item) => item.factionId === factionId && item.cityId === cityId
     && item.status === 'alive' && getLiubiao196PersonAge(item, state.date) >= 16
     && item.health !== 'severe' && !isPersonInTransit(state, item.id));
-}
-
-export type Liubiao196PersonAction = 'visit' | 'recruit' | 'gift';
-export type Liubiao196PersonActionPreview = Readonly<{
-  action: Liubiao196PersonAction; actorPersonId: string; targetPersonId: string;
-  available: boolean; disabledReason: string | null; cooldownRemaining: number;
-  favor: number; trust: number; resultFavor: number; resultTrust: number;
-  costGold: number; reputationThreshold: number | null; result: 'success' | 'failure' | null;
-}>;
-
-function personActionCooldownDays(action: Liubiao196PersonAction) {
-  return identityActionParams[action].cooldownDays;
-}
-
-function identityActionRelation(
-  relations: readonly Liubiao196PersonRelation[], fromPersonId: string, toPersonId: string,
-  favorDelta: number, trustDelta: number
-) {
-  const { relationInitial, relationFloor, relationCap } = identityActionParams.visit;
-  const current = relations.find((item) => item.fromPersonId === fromPersonId && item.toPersonId === toPersonId)
-    ?? { fromPersonId, toPersonId, favor: relationInitial, trust: relationInitial };
-  const updated = {
-    ...current,
-    favor: clamp(current.favor + favorDelta, relationFloor, relationCap),
-    trust: clamp(current.trust + trustDelta, relationFloor, relationCap)
-  };
-  return relations.some((item) => item.fromPersonId === fromPersonId && item.toPersonId === toPersonId)
-    ? relations.map((item) => item.fromPersonId === fromPersonId && item.toPersonId === toPersonId ? updated : item)
-    : [...relations, updated];
-}
-
-function getIdentityActionRelation(state: Liubiao196State, fromPersonId: string, toPersonId: string) {
-  const { relationInitial } = identityActionParams.visit;
-  if (fromPersonId === toPersonId) return { favor: identityActionParams.visit.relationCap, trust: identityActionParams.visit.relationCap };
-  const relation = state.personRelations.find((item) => item.fromPersonId === fromPersonId && item.toPersonId === toPersonId);
-  return relation ? { favor: relation.favor, trust: relation.trust } : { favor: relationInitial, trust: relationInitial };
-}
-
-function personActionCooldownRemaining(
-  state: Liubiao196State, actorPersonId: string, targetPersonId: string, action: Liubiao196PersonAction
-) {
-  const record = state.personActionCooldowns.find((item) => item.actorPersonId === actorPersonId
-    && item.targetPersonId === targetPersonId && item.action === action);
-  if (!record) return 0;
-  return Math.max(0, dateOrdinal(addDays(record.lastUsedDate, personActionCooldownDays(action))) - dateOrdinal(state.date));
-}
-
-export function getLiubiao196PersonActionPreview(
-  state: Liubiao196State, action: Liubiao196PersonAction, targetPersonId: string
-): Liubiao196PersonActionPreview {
-  const actor = state.persons.find((item) => item.id === state.playerPersonId);
-  const target = state.persons.find((item) => item.id === targetPersonId);
-  const actorPersonId = actor?.id ?? state.playerPersonId;
-  const cooldownRemaining = actor && target
-    ? personActionCooldownRemaining(state, actor.id, target.id, action) : 0;
-  const relation = actor && target ? getIdentityActionRelation(state, target.id, actor.id)
-    : { favor: identityActionParams.visit.relationInitial, trust: identityActionParams.visit.relationInitial };
-  const favor = relation.favor;
-  const trust = relation.trust;
-  const reputationThreshold = action === 'recruit' && target
-    ? target.reputation + identityActionParams.recruit.reputationMargin : null;
-  const unavailable = (disabledReason: string): Liubiao196PersonActionPreview => ({
-    action, actorPersonId, targetPersonId, available: false, disabledReason, cooldownRemaining,
-    favor, trust, resultFavor: favor, resultTrust: trust,
-    costGold: action === 'gift' ? identityActionParams.gift.costGold : 0, reputationThreshold, result: null
-  });
-  if (!actor || actor.status !== 'alive') return unavailable('玩家人物不存在或已故');
-  if (actor.health === 'severe' || isPersonInTransit(state, actor.id)) return unavailable('执行者处于重病或在途状态');
-  if (!target) return unavailable('目标人物不存在');
-  if (target.id === actor.id) return unavailable('不能对自己执行人物行动');
-  if (target.status !== 'alive') return unavailable('目标人物已故');
-  if (isPersonInTransit(state, target.id)) return unavailable('目标人物处于在途状态');
-  if (target.cityId !== actor.cityId) return unavailable('目标人物不在同一城市');
-  if (action === 'recruit') {
-    if (actor.factionId === null) return unavailable('浪人不能执行登用');
-    const owner = state.factions.find((item) => item.id === actor.factionId);
-    const targetFaction = target.factionId === null ? null : state.factions.find((item) => item.id === target.factionId);
-    if (!owner || !(owner.rulerPersonId === actor.id
-      || actor.office === 'administrator' && actor.cityId === target.cityId)) return unavailable('仅君主或目标城市太守可执行登用');
-    if (target.captive !== null) return unavailable('被俘人物不能被登用');
-    if (target.factionId === actor.factionId) return unavailable('目标已属于本方');
-    if (targetFaction?.rulerPersonId === target.id) return unavailable('不能登用其他势力君主');
-  }
-  if (action === 'gift') {
-    if (actor.factionId === null) return unavailable('浪人没有势力共同库存，不能赠礼');
-    const owner = state.factions.find((item) => item.id === actor.factionId);
-    if (!owner || owner.resources.gold < identityActionParams.gift.costGold) return unavailable('势力共同库存不足');
-  }
-  if (cooldownRemaining > 0) return unavailable(`行动冷却未届满：还需 ${cooldownRemaining} 日`);
-  const result = action === 'recruit'
-    ? favor >= identityActionParams.recruit.favorThreshold
-      || actor.reputation >= target.reputation + identityActionParams.recruit.reputationMargin ? 'success' : 'failure'
-    : null;
-  const resultFavor = action === 'visit'
-    ? Math.min(identityActionParams.visit.relationCap, favor + identityActionParams.visit.favorBase
-      + Math.floor(actor.charisma / identityActionParams.visit.charismaDivisor))
-    : action === 'gift' ? Math.min(identityActionParams.gift.relationCap, favor + identityActionParams.gift.favorDelta)
-      : result === 'failure' ? Math.max(identityActionParams.visit.relationFloor,
-        favor + identityActionParams.recruit.failureFavorDelta) : favor;
-  const resultTrust = action === 'visit'
-    ? Math.min(identityActionParams.visit.relationCap, trust + identityActionParams.visit.trustDelta) : trust;
-  return {
-    action, actorPersonId, targetPersonId, available: true, disabledReason: null, cooldownRemaining,
-    favor, trust, resultFavor, resultTrust,
-    costGold: action === 'gift' ? identityActionParams.gift.costGold : 0, reputationThreshold, result
-  };
-}
-
-function withPersonActionCooldown(
-  state: Liubiao196State, actorPersonId: string, targetPersonId: string, action: Liubiao196PersonAction
-) {
-  const cooldown = { actorPersonId, targetPersonId, action, lastUsedDate: { ...state.date } } as const;
-  return [
-    ...state.personActionCooldowns.filter((item) =>
-      item.actorPersonId !== actorPersonId || item.targetPersonId !== targetPersonId || item.action !== action),
-    cooldown
-  ];
-}
-
-function executePersonAction(
-  state: Liubiao196State, action: Liubiao196PersonAction, targetPersonId: string
-): Liubiao196State {
-  const preview = getLiubiao196PersonActionPreview(state, action, targetPersonId);
-  if (!preview.available) fail(preview.disabledReason ?? 'person action is not available');
-  const actor = person(state, preview.actorPersonId);
-  const target = person(state, targetPersonId);
-  const params = identityActionParams;
-  let persons = state.persons;
-  let personRelations = state.personRelations;
-  let factions = state.factions;
-  if (action === 'visit') {
-    personRelations = identityActionRelation(
-      personRelations, target.id, actor.id,
-      params.visit.favorBase + Math.floor(actor.charisma / params.visit.charismaDivisor),
-      params.visit.trustDelta
-    );
-  } else if (action === 'gift') {
-    const owner = faction(state, actor.factionId!);
-    factions = factions.map((item) => item.id === owner.id ? {
-      ...item, resources: { ...item.resources, gold: item.resources.gold - params.gift.costGold }
-    } : item);
-    personRelations = identityActionRelation(personRelations, target.id, actor.id, params.gift.favorDelta, 0);
-  } else if (preview.result === 'success') {
-    persons = persons.map((item) => item.id === actor.id
-      ? { ...item, reputation: clamp(item.reputation + params.recruit.successReputationDelta, 0, 1000) }
-      : item.id === target.id
-        ? { ...item, factionId: actor.factionId, loyalty: params.recruit.successLoyalty, office: 'none' as const }
-        : item);
-  } else {
-    personRelations = identityActionRelation(personRelations, target.id, actor.id, params.recruit.failureFavorDelta, 0);
-  }
-  const interim: Liubiao196State = {
-    ...state, persons, personRelations, factions,
-    personActionCooldowns: withPersonActionCooldown(state, actor.id, target.id, action),
-    log: [...state.log, action === 'visit'
-      ? `${actor.name}拜访${target.name}，好感 ${preview.favor}→${preview.resultFavor}，信任 ${preview.trust}→${preview.resultTrust}。`
-      : action === 'gift'
-        ? `${actor.name}向${target.name}赠礼，耗费${params.gift.costGold}金，好感 ${preview.favor}→${preview.resultFavor}。`
-        : preview.result === 'success'
-          ? `${actor.name}登用${target.name}，对方加入本方，忠诚设为${params.recruit.successLoyalty}。`
-          : `${actor.name}登用${target.name}失败，好感 ${preview.favor}→${preview.resultFavor}。`]
-  };
-  const memoryState = recordPersonMemory(interim, {
-    actorPersonId: actor.id, targetPersonId: target.id, cityId: actor.cityId,
-    eventType: action === 'visit' ? 'visit' : action === 'gift' ? 'gift' : 'recruitment'
-  });
-  return { ...interim, persons: memoryState.persons, personMemories: memoryState.personMemories };
 }
 
 type Liubiao196MemoryEvent = Readonly<{
@@ -3015,9 +2218,7 @@ function getAdviserObservationAttribution(
 }
 
 export function getLiubiao196AdviserRecommendations(state: Liubiao196State, factionId: string): Liubiao196AdviserRecommendation[] {
-  if (state.playerPersonId !== state.rulerPersonId || state.rulerPersonId !== faction(state, factionId).rulerPersonId) return [];
-  const player = person(state, state.playerPersonId);
-  if (player.status !== 'alive' || getLiubiao196PersonAge(player, state.date) < 16 || player.health === 'severe' || isPersonInTransit(state, player.id)) return [];
+  if (factionId !== state.playerFactionId || faction(state, factionId).rulerPersonId === null) return [];
   const domainByOffice: Partial<Record<Liubiao196Office, 'governance' | 'military' | 'diplomacy'>> = {
     administrator: 'governance', strategist: 'military', 'chief-of-staff': 'diplomacy',
     'principal-clerk': 'governance', 'regional-inspector': 'governance', 'regional-clerk': 'governance',
@@ -3214,12 +2415,6 @@ export function getLiubiao196AdviserRecommendations(state: Liubiao196State, fact
           });
         }
       }
-      const ransomPreview = getLiubiao196PayRansomPreview(state);
-      if (ransomPreview.available) candidates.push({
-        actionId: 'A-MIL-005', targetId: state.playerPersonId,
-        command: { type: 'pay-ransom' },
-        rationale: `玩家人物被 NPC ${ransomPreview.capturerFactionName}俘获，原势力库存足以支付赎金；此建议不会自动付款。`
-      });
       for (const target of state.cities.filter((item) => item.ownerFactionId === factionId && visibleCityIds.has(item.id))
         .sort((first, second) => first.id.localeCompare(second.id))) {
         const officer = getLiubiao196TrainTroopsOfficers(state, factionId, target.id)
@@ -3385,15 +2580,6 @@ function resolvePersonDeaths(state: Liubiao196State): Liubiao196State {
     const title = succeedsToRuler && successorPerson
       ? `${deceased.name}去世，${successorPerson.name}继位。`
       : `${deceased.name}去世。`;
-    // U3 最小 guard：玩家接替候选中排除被俘者。
-    const candidatePeople = remainingPersons.filter((item) => item.status === 'alive' && item.captive === null && getLiubiao196PersonAge(item, next.date) >= 16 && item.health !== 'severe');
-    const playerCandidates = next.playerPersonId === deceased.id
-      ? [
-        ...candidatePeople.filter((item) => item.factionId === deceased.factionId).sort((first, second) => Number(second.id === successorPerson?.id) - Number(first.id === successorPerson?.id) || first.id.localeCompare(second.id)),
-        ...candidatePeople.filter((item) => item.factionId !== deceased.factionId && getLiubiaoPersonRelation(next, item.id, deceased.id).favor >= 50).sort((first, second) => first.id.localeCompare(second.id)),
-        ...candidatePeople.filter((item) => item.factionId !== deceased.factionId && getLiubiaoPersonRelation(next, item.id, deceased.id).favor < 50).sort((first, second) => first.id.localeCompare(second.id))
-      ] : [];
-    const uniquePlayerCandidates = [...new Map(playerCandidates.map((item) => [item.id, item])).values()];
     const familyHistory = next.familyHistory.map((record) => record.kind !== 'adoption'
       && (record.personAId === deceased.id || record.personBId === deceased.id)
       ? { ...record, endedDate: record.endedDate ?? (deceased.deathDate ?? next.date) }
@@ -3409,9 +2595,6 @@ function resolvePersonDeaths(state: Liubiao196State): Liubiao196State {
     const campaigns = next.campaigns.map((campaign) => campaign.commanderId === deceased.id && campaign.deputyId
       ? { ...campaign, commanderId: campaign.deputyId, deputyId: null }
       : campaign.deputyId === deceased.id ? { ...campaign, deputyId: null } : campaign);
-    const notifications = next.playerPersonId === deceased.id
-      ? [...next.notifications, { id: `successor-choice-${deceased.id}-${next.date.year}-${next.date.month}-${next.date.day}`, kind: 'succession-choice' as const, title: '请选择接替人物。', pause: true, personId: deceased.id, candidatePersonIds: uniquePlayerCandidates.map((item) => item.id) }]
-      : next.notifications;
     next = {
       ...next,
       persons: memoryState.persons,
@@ -3424,9 +2607,10 @@ function resolvePersonDeaths(state: Liubiao196State): Liubiao196State {
         if (succeedsToRuler) return { ...item, name: successorPerson?.name ?? item.name, rulerPersonId: successorPerson?.id ?? null, designatedHeirPersonId: null };
         return item.designatedHeirPersonId === deceased.id ? { ...item, designatedHeirPersonId: null } : item;
       }),
+      playerPersonId: succeedsToRuler && deceased.factionId === next.playerFactionId && successorPerson
+        ? successorPerson.id : next.playerPersonId,
       rulerPersonId: succeedsToRuler ? successorPerson?.id ?? null : next.rulerPersonId,
       designatedHeirPersonId: succeedsToRuler || next.designatedHeirPersonId === deceased.id ? null : next.designatedHeirPersonId,
-      notifications,
       log: [...next.log, title]
     };
   }
@@ -3506,7 +2690,7 @@ function submissionForceCondition(state: Liubiao196State, senderId: string, targ
 function resolveNpcDiplomacy(state: Liubiao196State): Liubiao196State {
   let next = state;
   const pending = state.proposals.filter((proposal) => proposal.status === 'pending'
-    && proposal.fromFactionId === 'liu-biao'
+    && proposal.fromFactionId === state.playerFactionId
     && proposal.daysRemaining <= diplomacyParams.proposalDays - diplomacyParams.responseDay);
   for (const proposal of pending) {
     // 前一条劝降并入可能已移除本提议的接受方；该提议跳过（随后按过期清理），不产生悬挂引用。
@@ -3590,16 +2774,20 @@ function resolveNpcDiplomacy(state: Liubiao196State): Liubiao196State {
       // 21.09 D1/U4/D4：一条回应通知承载判定与结果且 pause=true，并入/转账不追加第二条通知。
       notifications: [...base.notifications, {
         id: `diplomacy-response-${proposal.id}`, kind: 'diplomacy',
-        title: `${recipient.name}${decision}了刘表提出的${actionName}请求。`, pause: true
+        title: `${recipient.name}${decision}了${sender.name}提出的${actionName}请求。`, pause: true
       }],
-      log: [...base.log, `${recipient.name}${decision}了刘表提出的${actionName}请求。`, ...truceLog]
+      log: [...base.log, `${recipient.name}${decision}了${sender.name}提出的${actionName}请求。`, ...truceLog]
     };
     const memoryState = recordPersonMemory(resolved, {
       actorPersonId: sender.rulerPersonId,
       targetPersonId: recipient.rulerPersonId, cityId: null,
       eventType: accepted ? isAid ? 'aid' : 'treaty' : 'proposal'
     });
-    next = { ...resolved, persons: memoryState.persons, personMemories: memoryState.personMemories };
+    const completed = { ...resolved, persons: memoryState.persons, personMemories: memoryState.personMemories };
+    next = isSubmission && accepted
+      ? setPlayerDefeatIfLastCityLost(next, completed, completed.notifications)
+      : completed;
+    if (next.gameOutcome) break;
   }
   return next;
 }
@@ -3778,12 +2966,6 @@ function updateAdditionalHistoricalEvents(state: Liubiao196State): Liubiao196Sta
       if (triggered) result = '曹操由宛城向襄阳发动南下攻势，战事按常规战斗规则推进。';
     }
 
-    if (definition.id !== 'cai-intervention-207' && triggered) {
-      next = {
-        ...next,
-        notifications: [...next.notifications, { id: `event-${definition.id}`, kind: 'event', title: result, pause: definition.factionIds.includes('liu-biao') }]
-      };
-    }
     next = {
       ...next,
       historicalEvents: next.historicalEvents.map((item) => item.id === definition.id
@@ -3791,6 +2973,14 @@ function updateAdditionalHistoricalEvents(state: Liubiao196State): Liubiao196Sta
         : item),
       log: [...next.log, triggered ? `历史事件：${result}` : `历史事件错过：${definition.title}的必要前提未满足，史实不再强行推进。`]
     };
+    next = setPlayerDefeatIfLastCityLost(state, next, next.notifications);
+    if (next.gameOutcome) return next;
+    if (definition.id !== 'cai-intervention-207' && triggered) {
+      next = {
+        ...next,
+        notifications: [...next.notifications, { id: `event-${definition.id}`, kind: 'event', title: result, pause: definition.factionIds.includes(state.playerFactionId) }]
+      };
+    }
   }
   return next;
 }
@@ -3870,13 +3060,9 @@ function settleMonthlyPersonHealth(state: Liubiao196State): Liubiao196State {
     if (outcome.health === currentPerson.health) continue;
     const healthLabel = outcome.health === 'healthy' ? '痊愈' : outcome.health === 'ill' ? '患病' : '转为重病';
     const title = `${currentPerson.name}${healthLabel}。`;
-    const playerHealthNotice = currentPerson.id === next.playerPersonId && outcome.health === 'severe'
-      ? [{ id: `person-health-${currentPerson.id}-${next.date.year}-${next.date.month}`, kind: 'person-event' as const, title, pause: true, personId: currentPerson.id }]
-      : [];
     next = {
       ...next,
       persons: next.persons.map((item) => item.id === personId ? { ...item, health: outcome.health } : item),
-      notifications: [...next.notifications, ...playerHealthNotice],
       log: [...next.log, title]
     };
   }
@@ -3913,7 +3099,7 @@ function applyEventEffect(state: Liubiao196State, cityId: string, effect: EventE
   const soldiers = effect.soldiers ?? 0;
   return {
     ...state,
-    factions: state.factions.map((item) => item.id === 'liu-biao' ? {
+    factions: state.factions.map((item) => item.id === state.playerFactionId ? {
       ...item,
       resources: {
         gold: clamp(item.resources.gold + (effect.gold ?? 0)),
@@ -3937,7 +3123,7 @@ function reinforceNpcCampaignTargets(state: Liubiao196State): Liubiao196State {
   for (const campaign of incomingCampaigns) {
     const target = city(next, campaign.targetCityId);
     const defenderId = target.ownerFactionId;
-    if (defenderId === 'liu-biao' || defenderId === campaign.factionId) continue;
+    if (defenderId === state.playerFactionId || defenderId === campaign.factionId) continue;
     if (faction(next, defenderId).rulerPersonId === null) continue;
     const attacker = person(next, campaign.commanderId);
     const attack = liubiao196AttackPower(campaign.infantry + campaign.cavalry + campaign.navy, attacker, campaign.trainingAtLaunch);
@@ -3967,7 +3153,7 @@ function reinforceNpcCampaignTargets(state: Liubiao196State): Liubiao196State {
 function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
   let next = state;
   for (const currentFaction of next.factions) {
-    if (currentFaction.id === 'liu-biao' || currentFaction.rulerPersonId === null) continue;
+    if (currentFaction.id === state.playerFactionId || currentFaction.rulerPersonId === null) continue;
     const officers = next.persons
       .filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16
         && item.health !== 'severe' && !isPersonInTransit(next, item.id))
@@ -4184,6 +3370,7 @@ function decrementTrucesForNewDay(state: Liubiao196State): Liubiao196State {
 }
 
 function advanceDay(state: Liubiao196State): Liubiao196State {
+  if (state.gameOutcome) return state;
   if (state.notifications.some((notification) => isLiubiao196BlockingNotification(state, notification))) return state;
   // U5：野望暂停以当日开始被俘态为准，必须在任何释放/日期推进前取快照。
   const captiveAtStart = new Set([state.ambition, ...state.rulerAmbitions]
@@ -4211,6 +3398,7 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
   next = advanceAnnualEducation(next);
   next = reinforceNpcCampaignTargets(next);
   next = resolveCampaigns(next);
+  if (next.gameOutcome) return next;
   next = releaseExpiredCaptives(next);
   next = resolveTransfers(next);
   next = resolvePersonTransfers(next);
@@ -4235,7 +3423,9 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
   }
   next = updateJingzhouTension(next);
   next = updateAdditionalHistoricalEvents(next);
+  if (next.gameOutcome) return next;
   next = resolveNpcDiplomacy(next);
+  if (next.gameOutcome) return next;
   const expired = next.proposals.filter((proposal) => proposal.status === 'pending' && proposal.daysRemaining <= 0);
   if (expired.length > 0) next = {
     ...next,
@@ -4267,16 +3457,20 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
 // advance-day 是系统日历、acknowledge-notification 是通知确认，二者不属人物行动；
 // pay-ransom 是被俘玩家唯一例外；已有专用资格/原因码的命令保持原失败契约。
 function assertNoCaptiveCommandActor(state: Liubiao196State, command: Liubiao196Command, includePlayer: boolean): void {
+  void includePlayer;
   if (command.type === 'advance-day' || command.type === 'pay-ransom' || command.type === 'acknowledge-notification') return;
   if (command.type === 'marry-person' || command.type === 'take-concubine' || command.type === 'adopt-child'
     || command.type === 'set-education-focus' || command.type === 'select-player-character' || command.type === 'choose-successor'
     || command.type === 'designate-heir' || command.type === 'appoint' || command.type === 'serve-faction'
     || command.type === 'retire-from-faction' || command.type === 'rise-in-arms' || command.type === 'declare-independence'
-    || command.type === 'ransom-captive' || command.type === 'draft-captive' || command.type === 'execute-captive') {
+    || command.type === 'release-captive' || command.type === 'ransom-captive'
+    || command.type === 'draft-captive' || command.type === 'execute-captive') {
     // 这些命令已有 captive 守卫与稳定原因码，MUST NOT 用统一消息覆盖既有契约。
     return;
   }
-  const personIds: string[] = includePlayer ? [state.playerPersonId] : [];
+  // Control belongs to the player faction, not its current ruler. Do not block
+  // faction commands when that NPC is captive; explicit officer actors remain guarded.
+  const personIds: string[] = [];
   switch (command.type) {
     case 'move-person':
       personIds.push(command.personId);
@@ -4314,14 +3508,7 @@ function applyCivicAction(
   const target = city(state, command.cityId);
   const officer = person(state, command.officerId);
   if (target.ownerFactionId !== owner.id || officer.factionId !== owner.id) fail('civic action requires a friendly city and faction officer');
-  if (playerCommand) {
-    const playerCharacter = person(state, state.playerPersonId);
-    const playerIsRuler = owner.rulerPersonId === playerCharacter.id;
-    const playerIsGovernor = playerCharacter.office === 'administrator' && playerCharacter.cityId === target.id;
-    if (playerCharacter.status !== 'alive' || playerCharacter.factionId !== owner.id || (!playerIsRuler && !playerIsGovernor)) {
-      fail('civic action requires the player to be the city governor or faction ruler');
-    }
-  }
+  if (playerCommand && owner.id !== state.playerFactionId) fail('civic actions may only control the fixed player faction');
   if (!getLiubiao196CivicActionOfficers(state, owner.id, target.id).some((item) => item.id === officer.id)) {
     fail('civic action requires the city governor or the faction ruler as an eligible resident officer');
   }
@@ -4362,10 +3549,16 @@ function applyCivicAction(
 }
 
 function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196Command, playerCommand = true): Liubiao196State {
+  if (state.gameOutcome) fail('the game has ended in defeat and cannot be continued');
+  if (command.type === 'visit-person' || command.type === 'recruit-person'
+    || command.type === 'gift-person' || command.type === 'serve-faction' || command.type === 'retire-from-faction'
+    || command.type === 'rise-in-arms' || command.type === 'declare-independence' || command.type === 'pay-ransom') {
+    fail('unsupported player-person action; control remains with the fixed player faction');
+  }
+  if (playerCommand && (command.type === 'select-player-character' || command.type === 'choose-successor')) {
+    fail('unsupported player-person action; control remains with the fixed player faction');
+  }
   if (command.type === 'advance-day') return advanceDay(state);
-  if (command.type === 'visit-person') return executePersonAction(state, 'visit', command.targetPersonId);
-  if (command.type === 'recruit-person') return executePersonAction(state, 'recruit', command.targetPersonId);
-  if (command.type === 'gift-person') return executePersonAction(state, 'gift', command.targetPersonId);
   if (command.type === 'select-player-character') {
     void command;
     fail('selecting another player character is not part of the MVP');
@@ -4519,8 +3712,23 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     return { ...updated, persons: memoryState.persons, personMemories: memoryState.personMemories };
   }
   if (command.type === 'designate-heir') {
-    void command;
-    fail('heir designation is not part of the MVP');
+    const owner = faction(state, state.playerFactionId);
+    if (owner.rulerPersonId === null || owner.rulerPersonId !== state.playerPersonId) {
+      fail('only the player-faction ruler may designate an heir');
+    }
+    const candidate = person(state, command.personId);
+    if (candidate.status !== 'alive' || candidate.factionId !== owner.id
+      || getLiubiao196PersonAge(candidate, state.date) < 16 || candidate.captive !== null) {
+      fail('heir must be a living adult member of the player faction who is not captive');
+    }
+    return {
+      ...state,
+      designatedHeirPersonId: candidate.id,
+      factions: state.factions.map((item) => item.id === owner.id
+        ? { ...item, designatedHeirPersonId: candidate.id }
+        : item),
+      log: [...state.log, `${owner.name}指定${candidate.name}为继承人。`]
+    };
   }
   if (command.type === 'appease-bloc') {
     void command;
@@ -4532,17 +3740,8 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       'regional-inspector', 'regional-clerk', 'staff-officer', 'general'].includes(String(command.office))) {
       fail('invalid office');
     }
-    // 21.05/21.06 §5.3:137：统一守卫对 appoint 保留专用原因码，故在此显式检查执行方。
-    // 玩家执行者，以及命令语义中的任命方（势力君主，可能与玩家执行者不同）被俘时整笔拒绝。
-    if (playerCommand) {
-      const actor = person(state, state.playerPersonId);
-      if (actor.factionId !== owner.id || owner.rulerPersonId !== actor.id) {
-        fail('only the faction ruler may manage offices');
-      }
-      if (actor.captive !== null) fail('a captive person cannot be appointed');
-      const appointingRuler = owner.rulerPersonId === null ? null : state.persons.find((item) => item.id === owner.rulerPersonId);
-      if (appointingRuler && appointingRuler.id !== actor.id && appointingRuler.captive !== null) fail('a captive person cannot be appointed');
-    }
+    // The player issues governance commands through the fixed faction even when
+    // its NPC ruler is captive; the public faction-scope guard authorizes this command.
     if (owner.rulerPersonId === null || official.factionId !== owner.id || official.id === owner.rulerPersonId) fail('office management requires a ruling faction and a non-ruler person');
     if (command.office === 'none') {
       if (official.office === 'none') fail('the person does not hold an office');
@@ -4613,7 +3812,6 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     if (hasNonAggressionAgreement(state, owner.id, target.ownerFactionId)) fail('campaign blocked by an active non-aggression agreement');
     // 21.09 FR-6：停战独立判据，不修改上方永久条约语义；拒绝发生在扣兵/扣粮/写入在途出征之前。
     if (hasActiveTruce(state, owner.id, target.ownerFactionId)) fail('campaign blocked by an active truce');
-    if (owner.id === 'liu-biao' && state.playerPersonId !== state.rulerPersonId && (commander.id !== state.playerPersonId || commander.cityId !== source.id)) fail('the selected officer must lead a campaign from their assigned city');
     if (commander.status !== 'alive' || deputy.status !== 'alive' || getLiubiao196PersonAge(commander, state.date) < 16
       || getLiubiao196PersonAge(deputy, state.date) < 16 || commander.health === 'severe' || deputy.health === 'severe'
       || isPersonInTransit(state, commander.id) || isPersonInTransit(state, deputy.id)) fail('campaign commanders must be eligible, alive, and present');
@@ -4636,8 +3834,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     const campaign = state.campaigns.find((item) => item.id === command.campaignId);
     // FR-1：仅己方、remainingDays > 0 的在途出征可召回；到达当日实体已由 resolveCampaigns 移除。
     if (!campaign || campaign.factionId !== owner.id || campaign.remainingDays <= 0) fail('campaign is not eligible for recall');
-    // FR-2 / U2：授权来自君主身份（该势力 rulerPersonId === 当前玩家人物），与 launch-campaign 的权限口径一致。
-    if (owner.rulerPersonId !== state.playerPersonId) fail('only the faction ruler can recall a campaign');
+    if (owner.id !== state.playerFactionId) fail('only the player faction can recall a campaign');
     // FR-7：出发城已易主则整笔拒绝，部队继续按到达日结算。
     const origin = city(state, campaign.fromCityId);
     if (origin.ownerFactionId !== campaign.factionId) fail('the departure city is no longer held by this faction');
@@ -4669,10 +3866,8 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   // 21.10 切片 B / FR-1：赠礼为即时动作，不是提议；任何失败均原子拒绝，序列化状态深度不变。
   if (command.type === 'gift-diplomacy') {
     const sender = faction(state, command.fromFactionId); const recipient = faction(state, command.toFactionId);
-    if (sender.id !== 'liu-biao' || command.toFactionId === sender.id) fail('only the player faction can send gifts to another faction');
-    if (state.playerPersonId !== state.rulerPersonId || sender.rulerPersonId === null || recipient.rulerPersonId === null) {
-      fail('only the player ruler can send gifts');
-    }
+    if (sender.id !== state.playerFactionId || command.toFactionId === sender.id) fail('only the player faction can send gifts to another faction');
+    if (sender.rulerPersonId === null || recipient.rulerPersonId === null) fail('both factions must have rulers to send gifts');
     const cooldown = cooldownBlockForAction(state, sender.id, recipient.id, 'gift');
     if (cooldown.blocked) fail(cooldown.reason!);
     if (sender.resources.gold < diplomacyParams.giftCostGold) fail('insufficient gold for a diplomatic gift');
@@ -4698,10 +3893,8 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   // 21.10 切片 B / FR-3：断交即时解除该对势力全部永久条约，冻结被解除类型 30 日；停战不受影响。
   if (command.type === 'break-treaty') {
     const sender = faction(state, command.fromFactionId); const recipient = faction(state, command.toFactionId);
-    if (sender.id !== 'liu-biao' || command.toFactionId === sender.id) fail('only the player faction can break treaties');
-    if (state.playerPersonId !== state.rulerPersonId || sender.rulerPersonId === null || recipient.rulerPersonId === null) {
-      fail('only the player ruler can break treaties');
-    }
+    if (sender.id !== state.playerFactionId || command.toFactionId === sender.id) fail('only the player faction can break treaties');
+    if (sender.rulerPersonId === null || recipient.rulerPersonId === null) fail('both factions must have rulers to break treaties');
     const isPair = (treaty: Liubiao196Treaty) => treaty.fromFactionId === sender.id && treaty.toFactionId === recipient.id
       || treaty.fromFactionId === recipient.id && treaty.toFactionId === sender.id;
     const brokenKinds = [...new Set(state.treaties.filter((treaty) => isPair(treaty) && treatyKindOrder.includes(treaty.kind)).map((treaty) => treaty.kind))]
@@ -4733,8 +3926,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   }
   if (command.type === 'propose-diplomacy') {
     const sender = faction(state, command.fromFactionId); const recipient = faction(state, command.toFactionId);
-    if (sender.id !== 'liu-biao') fail('only the player faction can send diplomacy proposals');
-    if (state.playerPersonId !== state.rulerPersonId) fail('only the ruler can send diplomacy proposals');
+    if (sender.id !== state.playerFactionId) fail('only the player faction can send diplomacy proposals');
     if (command.fromFactionId === command.toFactionId) fail('cannot propose diplomacy to self');
     if (state.treaties.some((treaty) => treaty.fromFactionId === sender.id && treaty.toFactionId === command.toFactionId && treaty.kind === command.action
       || treaty.fromFactionId === command.toFactionId && treaty.toFactionId === sender.id && treaty.kind === command.action)) fail('an equivalent diplomacy agreement is already active');
@@ -4763,8 +3955,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   }
   if (command.type === 'withdraw-diplomacy') {
     const proposal = state.proposals.find((item) => item.id === command.proposalId);
-    if (state.playerPersonId !== state.rulerPersonId) fail('only the ruler can manage diplomacy proposals');
-    if (!proposal || proposal.status !== 'pending' || proposal.fromFactionId !== 'liu-biao') fail('only a pending player proposal can be withdrawn');
+    if (!proposal || proposal.status !== 'pending' || proposal.fromFactionId !== state.playerFactionId) fail('only a pending player proposal can be withdrawn');
     const recipient = faction(state, proposal.toFactionId);
     // 21.07 撤回收口：劝降/借兵撤回按结果日（撤回当日）写 30 日冷却，起点与重发/预览共用派生判据；
     // 只终止本方 pending 提议，冷却写入本身不另产通知；撤回本身按规则补一条暂停通知。
@@ -4794,14 +3985,8 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   if (command.type === 'set-development-focus') {
     const owner = faction(state, command.factionId);
     const target = city(state, command.cityId);
-    const playerCharacter = person(state, state.playerPersonId);
     if (command.focus !== null && command.focus !== 'commerce' && command.focus !== 'agriculture') fail('development focus is invalid');
-    if (target.ownerFactionId !== owner.id || playerCharacter.factionId !== owner.id) fail("development focus requires the player faction's friendly city");
-    const playerIsRuler = owner.rulerPersonId === playerCharacter.id;
-    const playerIsGovernor = playerCharacter.office === 'administrator' && playerCharacter.cityId === target.id;
-    if (playerCharacter.status !== 'alive' || (!playerIsRuler && !playerIsGovernor)) {
-      fail('development focus requires the player to be the city governor or faction ruler');
-    }
+    if (target.ownerFactionId !== owner.id) fail("development focus requires the player faction's friendly city");
     return {
       ...state,
       cities: state.cities.map((item) => item.id === target.id ? { ...item, developmentFocus: command.focus } : item)
@@ -4810,24 +3995,16 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   if (command.type === 'develop-commerce' || command.type === 'develop-agriculture') {
     const owner = faction(state, command.factionId);
     const target = city(state, command.cityId);
-    const playerCharacter = person(state, state.playerPersonId);
     const kind = command.type === 'develop-commerce' ? 'commerce' : 'agriculture';
-    if (target.ownerFactionId !== owner.id || playerCharacter.factionId !== owner.id) fail("development requires the player faction's friendly city");
+    if (target.ownerFactionId !== owner.id) fail("development requires the player faction's friendly city");
     if (getLiubiao196IncumbentGovernor(state, target.id)) fail('manual development is unavailable for a city with an appointed governor');
-    const playerIsRuler = owner.rulerPersonId === playerCharacter.id;
-    const playerIsGovernor = playerCharacter.office === 'administrator' && playerCharacter.cityId === target.id;
-    if (!playerIsRuler && !playerIsGovernor) fail('development requires the player to be the city governor or faction ruler');
     return applyCityDevelopment(state, owner.id, target.id, command.officerId, kind);
   }
   if (command.type === 'fortify-city') {
     const owner = faction(state, command.factionId);
     const target = city(state, command.cityId);
     const officer = person(state, command.officerId);
-    const playerCharacter = person(state, state.playerPersonId);
-    if (target.ownerFactionId !== owner.id || playerCharacter.factionId !== owner.id) fail('fortification requires the player faction\'s friendly city');
-    const playerIsRuler = owner.rulerPersonId === playerCharacter.id;
-    const playerIsGovernor = playerCharacter.office === 'administrator' && playerCharacter.cityId === target.id;
-    if (!playerIsRuler && !playerIsGovernor) fail('fortification requires the player to be the city governor or faction ruler');
+    if (target.ownerFactionId !== owner.id) fail('fortification requires the player faction\'s friendly city');
     // §1.1 资格口径与发展/训练共用同一 helper：太守或君主、驻城、存活、成年、非重病、非在途。
     if (!getLiubiao196DevelopmentOfficers(state, owner.id, target.id).some((item) => item.id === officer.id)) fail('fortification requires an eligible resident city governor or faction ruler as executor');
     if (target.fort >= liubiao196FortifyParams.maxFort) fail('fortification has reached the cap');
@@ -4940,7 +4117,6 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   }
   if (command.type === 'recruit-muster') {
     const owner = faction(state, command.factionId);
-    if (owner.id === 'liu-biao' && state.playerPersonId !== state.rulerPersonId) fail('only the ruler can issue a faction-wide recruitment order');
     if (!Array.isArray(command.allocations) || command.allocations.length === 0) fail('recruitment order has no city allocations');
     const allocationByCity = new Map<string, Liubiao196RecruitmentAllocation>();
     let goldCost = 0;
@@ -4970,17 +4146,11 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       log: [...state.log, `${owner.name}颁布征兵令：共征募步军${command.allocations.reduce((total, item) => total + item.infantry, 0)}、马军${command.allocations.reduce((total, item) => total + item.cavalry, 0)}。`]
     };
   }
-  // U1：索赎/登用/处斩/缴纳赎金单一命令经既有分派与 applyLiubiao196Command 统一包装（日志裁剪 + 情报刷新）。
+  // U1：索赎/登用/处斩命令经既有分派与 applyLiubiao196Command 统一包装（日志裁剪 + 情报刷新）。
+  if (command.type === 'release-captive') return releaseCaptive(state, command);
   if (command.type === 'ransom-captive') return ransomCaptive(state, command);
   if (command.type === 'draft-captive') return draftCaptive(state, command);
   if (command.type === 'execute-captive') return executeCaptive(state, command);
-  if (command.type === 'pay-ransom') return payRansom(state);
-  // 21.13/21.14 仕官 / 下野经既有分派与 applyLiubiao196Command 统一包装（日志裁剪 + 情报刷新）。
-  if (command.type === 'serve-faction') return serveFaction(state);
-  if (command.type === 'retire-from-faction') return retireFromFaction(state);
-  // 21.15 起兵 / 自立经既有分派与 applyLiubiao196Command 统一包装（日志裁剪 + 情报刷新）。
-  if (command.type === 'rise-in-arms') return riseInArms(state);
-  if (command.type === 'declare-independence') return declareIndependence(state);
   // R-MAP-005 主动谍报同样经既有包装：失败原子拒绝，成功后刷新被动视野情报。
   if (command.type === 'scout-faction') return scoutFaction(state, command);
   if (command.type !== 'recruit') fail('unsupported command');
@@ -4988,7 +4158,6 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
   if (target.ownerFactionId !== owner.id || officer.factionId !== owner.id) fail('recruitment requires a friendly city and officer');
   if (officer.status !== 'alive' || getLiubiao196PersonAge(officer, state.date) < 16 || officer.health === 'severe') fail('the officer is not eligible to recruit');
   if (officer.cityId !== target.id) fail('recruitment requires an officer stationed in the target city');
-  if (owner.id === 'liu-biao' && state.playerPersonId !== state.rulerPersonId && (officer.id !== state.playerPersonId || officer.cityId !== target.id)) fail('the selected officer can only recruit at their assigned city');
   if (!Number.isInteger(command.infantry) || !Number.isInteger(command.cavalry) || command.infantry < 0 || command.cavalry < 0) fail('recruitment numbers must be non-negative integers');
   const recruits = command.infantry + command.cavalry;
   if (recruits <= 0) fail('recruitment must include soldiers');
@@ -5013,6 +4182,15 @@ function applyLiubiao196CommandInternal(
   command: Liubiao196Command,
   options: Readonly<{ playerGuard: boolean }> = { playerGuard: true }
 ): Liubiao196State {
+  if (options.playerGuard && state.gameOutcome) fail('the game has ended in defeat and cannot be continued');
+  if (options.playerGuard) {
+    // scout-faction.factionId identifies the target, not the acting faction.
+    const scopedFaction = command.type === 'scout-faction' ? null : 'factionId' in command ? command.factionId
+      : 'fromFactionId' in command ? command.fromFactionId : null;
+    if (scopedFaction !== null && scopedFaction !== state.playerFactionId) {
+      fail('commands may only control the fixed player faction');
+    }
+  }
   assertNoCaptiveCommandActor(state, command, options.playerGuard);
   const next = applyLiubiao196CommandCore(state, command, options.playerGuard);
   const logged = next.log.length > maxLogEntries ? { ...next, log: next.log.slice(-maxLogEntries) } : next;
@@ -5163,13 +4341,10 @@ export type Liubiao196ScoutPreview = Readonly<{
 export function getLiubiao196ScoutPreview(state: Liubiao196State, factionId: string): Liubiao196ScoutPreview {
   const target = state.factions.find((item) => item.id === factionId);
   const factionName = target?.name ?? factionId;
-  const player = state.persons.find((item) => item.id === state.playerPersonId);
   const unavailable = (reason: string): Liubiao196ScoutPreview => ({ factionId, factionName, available: false, disabledReason: reason, cityIds: [], roads: [] });
   if (typeof factionId !== 'string' || !target) return unavailable('目标势力不存在');
-  if (!player || player.status !== 'alive') return unavailable('玩家人物已故');
-  if (player.factionId === null) return unavailable('玩家为浪人，无所属势力');
-  const observerFactionId: string = player.factionId;
-  if (!state.factions.some((item) => item.id === observerFactionId)) return unavailable('玩家所属势力不存在');
+  const observerFactionId = state.playerFactionId;
+  if (!state.factions.some((item) => item.id === observerFactionId)) return unavailable('固定玩家势力不存在');
   if (factionId === observerFactionId) return unavailable('不能探听己方势力');
   if (!isAdjacentFaction(state, observerFactionId, factionId)) return unavailable('目标势力与己方不接壤');
 
@@ -5200,23 +4375,23 @@ export type Liubiao196ProposalPreview = Readonly<{
 }>;
 
 export function getLiubiao196ProposalPreview(state: Liubiao196State, targetFactionId: string, action: Liubiao196DiplomacyAction): Liubiao196ProposalPreview {
+  const playerFactionId = state.playerFactionId;
   const target = state.factions.find((item) => item.id === targetFactionId);
   const targetFactionName = target?.name ?? targetFactionId;
   const label = liubiao196DiplomacyActionLabel(action);
   const unavailable = (disabledReason: string): Liubiao196ProposalPreview => ({ action, label, targetFactionId, targetFactionName, available: false, disabledReason });
-  if (state.playerPersonId !== state.rulerPersonId) return unavailable('仅势力君主可发起外交提议');
   if (!target) return unavailable('目标势力不存在');
-  if (targetFactionId === 'liu-biao') return unavailable('不能向己方势力发起外交提议');
-  if (state.treaties.some((treaty) => treaty.fromFactionId === 'liu-biao' && treaty.toFactionId === targetFactionId && treaty.kind === action
-    || treaty.fromFactionId === targetFactionId && treaty.toFactionId === 'liu-biao' && treaty.kind === action)) return unavailable('双方已有同类生效条约');
-  if (state.proposals.some((proposal) => proposal.status === 'pending' && proposal.fromFactionId === 'liu-biao' && proposal.toFactionId === targetFactionId && proposal.action === action)) return unavailable('已有同类待回应提议');
-  if (action === 'truce' && hasActiveTruce(state, 'liu-biao', targetFactionId)) return unavailable('已有未到期停战');
+  if (targetFactionId === playerFactionId) return unavailable('不能向己方势力发起外交提议');
+  if (state.treaties.some((treaty) => treaty.fromFactionId === playerFactionId && treaty.toFactionId === targetFactionId && treaty.kind === action
+    || treaty.fromFactionId === targetFactionId && treaty.toFactionId === playerFactionId && treaty.kind === action)) return unavailable('双方已有同类生效条约');
+  if (state.proposals.some((proposal) => proposal.status === 'pending' && proposal.fromFactionId === playerFactionId && proposal.toFactionId === targetFactionId && proposal.action === action)) return unavailable('已有同类待回应提议');
+  if (action === 'truce' && hasActiveTruce(state, playerFactionId, targetFactionId)) return unavailable('已有未到期停战');
   if (action === 'submission' && state.cities.filter((city) => city.ownerFactionId === targetFactionId).length > 1) return unavailable('目标势力城池数超过 1，无法劝降');
   if (action === 'aid' && !state.treaties.some((treaty) => treaty.kind === 'alliance'
-    && ((treaty.fromFactionId === 'liu-biao' && treaty.toFactionId === targetFactionId)
-      || (treaty.fromFactionId === targetFactionId && treaty.toFactionId === 'liu-biao')))) return unavailable('双方尚无结盟条约，无法借兵');
+    && ((treaty.fromFactionId === playerFactionId && treaty.toFactionId === targetFactionId)
+      || (treaty.fromFactionId === targetFactionId && treaty.toFactionId === playerFactionId)))) return unavailable('双方尚无结盟条约，无法借兵');
   // 21.08/21.10 FR-4/FR-5：与 propose-diplomacy 同判据的中文冷却禁用原因，剩余天数从持久化记录派生。
-  const cooldown = diplomacyCooldownBlock(state, 'liu-biao', targetFactionId, action);
+  const cooldown = diplomacyCooldownBlock(state, playerFactionId, targetFactionId, action);
   if (cooldown.blocked) return unavailable(cooldown.reason!);
   return { action, label, targetFactionId, targetFactionName, available: true, disabledReason: null };
 }
@@ -5231,25 +4406,25 @@ export type Liubiao196InstantDiplomacyPreview = Readonly<{
 export function getLiubiao196InstantDiplomacyPreview(
   state: Liubiao196State, action: Liubiao196InstantDiplomacyAction, targetFactionId: string
 ): Liubiao196InstantDiplomacyPreview {
+  const playerFactionId = state.playerFactionId;
   const target = state.factions.find((item) => item.id === targetFactionId);
   const targetFactionName = target?.name ?? targetFactionId;
   const label = action === 'gift' ? '赠礼' : '断交';
   const unavailable = (disabledReason: string): Liubiao196InstantDiplomacyPreview => ({
     action, label, targetFactionId, targetFactionName, available: false, disabledReason
   });
-  if (state.playerPersonId !== state.rulerPersonId) return unavailable('仅势力君主可办理即时外交');
   if (!target) return unavailable('目标势力不存在');
-  if (targetFactionId === 'liu-biao') return unavailable('不能对己方势力办理即时外交');
-  const cooldown = cooldownBlockForAction(state, 'liu-biao', targetFactionId, action);
+  if (targetFactionId === playerFactionId) return unavailable('不能对己方势力办理即时外交');
+  const cooldown = cooldownBlockForAction(state, playerFactionId, targetFactionId, action);
   if (cooldown.blocked) return unavailable(cooldown.reason!);
   if (action === 'gift') {
-    if (faction(state, 'liu-biao').resources.gold < diplomacyParams.giftCostGold) {
+    if (faction(state, playerFactionId).resources.gold < diplomacyParams.giftCostGold) {
       return unavailable(`金钱不足 ${diplomacyParams.giftCostGold}`);
     }
   } else {
     const hasPermanentTreaty = state.treaties.some((treaty) => treatyKindOrder.includes(treaty.kind)
-      && (treaty.fromFactionId === 'liu-biao' && treaty.toFactionId === targetFactionId
-        || treaty.fromFactionId === targetFactionId && treaty.toFactionId === 'liu-biao'));
+      && (treaty.fromFactionId === playerFactionId && treaty.toFactionId === targetFactionId
+        || treaty.fromFactionId === targetFactionId && treaty.toFactionId === playerFactionId));
     if (!hasPermanentTreaty) return unavailable('双方没有可解除的永久条约');
   }
   return { action, label, targetFactionId, targetFactionName, available: true, disabledReason: null };
@@ -5278,10 +4453,9 @@ export function getLiubiao196ScoutedRoadsForObserver(state: Liubiao196State, obs
 
 function scoutFaction(state: Liubiao196State, command: Extract<Liubiao196Command, { type: 'scout-faction' }>): Liubiao196State {
   if (typeof command.factionId !== 'string' || command.factionId.length === 0) fail('scout-faction requires a faction id');
-  const player = state.persons.find((item) => item.id === state.playerPersonId);
-  if (!player || player.status !== 'alive' || player.factionId === null) fail('scout-faction requires a living player character belonging to a faction');
-  const observerFactionId: string = player.factionId;
-  if (!state.factions.some((item) => item.id === observerFactionId)) fail('player faction does not exist');
+  const observerFactionId = state.playerFactionId;
+  const observerFaction = state.factions.find((item) => item.id === observerFactionId);
+  if (!observerFaction) fail('fixed player faction does not exist');
   const target = state.factions.find((item) => item.id === command.factionId);
   if (!target) fail('target faction does not exist');
   if (target.id === observerFactionId) fail('cannot scout own faction');
@@ -5321,16 +4495,16 @@ function scoutFaction(state: Liubiao196State, command: Extract<Liubiao196Command
     ...state,
     intelligenceReports: [...reports.values()],
     scoutedRoads: sortScoutedRoads([...roads.values()]),
-    log: [...state.log, `${player.name}对${target.name}施行谍报探听，揭示${revealedCities}座城市、${revealedRoads}条道路。`]
+    log: [...state.log, `${observerFaction.name}势力对${target.name}施行谍报探听，揭示${revealedCities}座城市、${revealedRoads}条道路。`]
   };
 }
 
 export function deserializeLiubiao196State(serialized: string): Liubiao196State {
   let parsed: unknown;
   try { parsed = JSON.parse(serialized); } catch { throw new Error('Invalid Liubiao 196 save: invalid JSON'); }
-  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
+  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
   const saveVersion = Number(parsed.version);
-  parsed.version = 29;
+  parsed.version = 30;
   // v29 原生存档不得再含已移除的 lastRelieveDate；MUST 整档拒绝，不做静默忽略。
   if (saveVersion >= 29) {
     const nativeCities = parsed.cities;
@@ -5413,6 +4587,44 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       entry.deathDate = entry.id === 'liu-biao' ? { year: 208, month: 1, day: 1 } : null;
       entry.successorId = entry.id === 'liu-biao' ? 'liu-cong' : null;
     }
+  }
+  if (saveVersion < 30) {
+    if (typeof parsed.playerPersonId !== 'string') {
+      throw new Error('Invalid Liubiao 196 save: legacy player person reference is missing or invalid');
+    }
+    const legacyPlayer = savedPersons.find((entry) => isRecord(entry) && entry.id === parsed.playerPersonId);
+    if (!isRecord(legacyPlayer)) {
+      throw new Error('Invalid Liubiao 196 save: legacy player person reference does not exist');
+    }
+    if (legacyPlayer.status !== 'alive') {
+      throw new Error('Invalid Liubiao 196 save: legacy player person is deceased');
+    }
+    if (typeof legacyPlayer.factionId !== 'string') {
+      throw new Error('Invalid Liubiao 196 save: legacy player person has no faction');
+    }
+    const mappedFaction = savedFactions.find((entry) => isRecord(entry) && entry.id === legacyPlayer.factionId);
+    if (!isRecord(mappedFaction)) {
+      throw new Error('Invalid Liubiao 196 save: legacy player faction reference is invalid');
+    }
+    parsed.playerFactionId = legacyPlayer.factionId;
+    const playerCityCount = savedCities.filter((entry) => isRecord(entry) && entry.ownerFactionId === legacyPlayer.factionId).length;
+    parsed.gameOutcome = playerCityCount === 0
+      ? { result: 'defeat', reason: 'last-city-lost', date: { ...(parsed.date as Liubiao196Date) } }
+      : null;
+    const legacyPlayerName = typeof legacyPlayer.name === 'string' ? legacyPlayer.name : '';
+    parsed.notifications = savedNotifications.filter((entry) => {
+      if (!isRecord(entry)) return false;
+      const noticeId = typeof entry.id === 'string' ? entry.id : '';
+      const title = typeof entry.title === 'string' ? entry.title : '';
+      const referencesLegacyPlayer = entry.personId === parsed.playerPersonId
+        || noticeId.includes(String(parsed.playerPersonId))
+        || (legacyPlayerName.length > 0 && title.includes(legacyPlayerName));
+      if (entry.kind === 'succession-choice') return false;
+      if (entry.kind === 'person-event' && referencesLegacyPlayer) return false;
+      if (entry.kind === 'ambition-complete' && referencesLegacyPlayer) return false;
+      if (referencesLegacyPlayer && /ransom|赎金|death|死亡|succession|继承/i.test(`${noticeId} ${title}`)) return false;
+      return true;
+    });
   }
   if (saveVersion < 12) {
     const knownPersonIds = new Set<string>();
@@ -5570,7 +4782,12 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   const hasPendingSuccession = Array.isArray(parsed.notifications) && parsed.notifications.some((entry) => isRecord(entry) && entry.kind === 'succession-choice');
   if (parsed.scenarioId !== 's196' || !Array.isArray(savedFamilyHistory)
     || !Array.isArray(savedPersonActionCooldowns) || !Array.isArray(savedPersonMemories)) invalid();
-  if (typeof parsed.playerPersonId !== 'string' || parsed.rulerPersonId !== null && typeof parsed.rulerPersonId !== 'string'
+  if (saveVersion < 30 && typeof parsed.playerPersonId !== 'string') {
+    throw new Error('Invalid Liubiao 196 save: legacy player person reference is missing or invalid');
+  }
+  if (saveVersion >= 30 && (typeof parsed.playerFactionId !== 'string' || typeof parsed.playerPersonId !== 'string'
+    || !('gameOutcome' in parsed))) invalid();
+  if (parsed.rulerPersonId !== null && typeof parsed.rulerPersonId !== 'string'
     || parsed.designatedHeirPersonId !== null && typeof parsed.designatedHeirPersonId !== 'string') invalid();
 
   const factionIds = new Set<string>();
@@ -5654,32 +4871,6 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     };
   }
   if (!isRecord(parsed.ambition)) invalid();
-  if (saveVersion < 18) {
-    if (!('holderPersonId' in parsed.ambition)) {
-      const ambitionForPlayer = parsed.playerPersonId === parsed.rulerPersonId
-        ? parsed.ambition.id === 'unify-jingzhou' && parsed.ambition.title === '据有荆州'
-        : parsed.ambition.id === 'earn-merit' && parsed.ambition.title === '以功立名';
-      if (!hasPendingSuccession && !ambitionForPlayer) invalid();
-      if (!['active', 'completed'].includes(String(parsed.ambition.status))) invalid();
-      if (parsed.ambition.status === 'active' && parsed.ambition.completedDate !== null) invalid();
-      if (parsed.ambition.status === 'completed' && (!isValidDate(parsed.ambition.completedDate) || dateOrdinal(parsed.ambition.completedDate) > dateOrdinal(parsed.date as Liubiao196Date))) invalid();
-    }
-  } else if ('holderPersonId' in parsed.ambition) {
-    if (typeof parsed.ambition.holderPersonId !== 'string' || parsed.ambition.holderPersonId !== parsed.playerPersonId
-      || !['AMB-L-01', 'AMB-L-02', 'AMB-L-03', 'AMB-L-04', 'AMB-L-05'].includes(String(parsed.ambition.id))
-      || typeof parsed.ambition.title !== 'string' || parsed.ambition.generatedIdentity !== 'ruler'
-      || !isValidDate(parsed.ambition.generatedDate) || !isIntegerInRange(parsed.ambition.chain, 1, Number.MAX_SAFE_INTEGER)
-      || parsed.ambition.targetRegion !== null && !['Jizhou', 'Qingzhou', 'Yanzhou', 'Yuzhou', 'Xuzhou', 'Yangzhou', 'Jingzhou', 'Yizhou', 'Liangzhou'].includes(String(parsed.ambition.targetRegion))
-      || parsed.ambition.targetValue !== null && !isIntegerInRange(parsed.ambition.targetValue, 1, Number.MAX_SAFE_INTEGER)
-      || parsed.ambition.id === 'AMB-L-01' && (!parsed.ambition.targetRegion || parsed.ambition.targetValue !== null)
-      || parsed.ambition.id !== 'AMB-L-01' && (parsed.ambition.targetRegion !== null || !isIntegerInRange(parsed.ambition.targetValue, 1, Number.MAX_SAFE_INTEGER))
-      || !['active', 'failed'].includes(String(parsed.ambition.status))
-      || parsed.ambition.status === 'failed' && !hasPendingSuccession) invalid();
-    if (parsed.ambition.status === 'active' && parsed.ambition.completedDate !== null
-      || parsed.ambition.status === 'completed' && !isValidDate(parsed.ambition.completedDate)
-      || parsed.ambition.status === 'failed' && parsed.ambition.completedDate !== null) invalid();
-  } else if (!hasPendingSuccession && (parsed.ambition.id !== 'earn-merit' || parsed.ambition.title !== '以功立名'
-    || parsed.playerPersonId === parsed.rulerPersonId || !['active', 'completed'].includes(String(parsed.ambition.status)))) invalid();
 
   if (saveVersion < 8) {
     const openingDate = { year: 196, month: 2, day: 1 };
@@ -5765,8 +4956,37 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     if (typeof entry.deputyId === 'string') factionlessForbiddenRefs.add(entry.deputyId);
   }
   if (savedPersons.some((entry) => isRecord(entry) && entry.factionId === null && factionlessForbiddenRefs.has(String(entry.id)))) invalid();
-  if (parsed.rulerPersonId !== null && (!personIds.has(parsed.rulerPersonId) || !savedPersons.some((entry) => isRecord(entry) && entry.id === parsed.rulerPersonId && entry.status === 'alive'))) invalid();
-  if (!personIds.has(parsed.playerPersonId) || !hasPendingSuccession && !savedPersons.some((entry) => isRecord(entry) && entry.id === parsed.playerPersonId && entry.status === 'alive')) invalid();
+  if (saveVersion < 30) {
+    const legacyPlayer = savedPersons.find((entry) => isRecord(entry) && entry.id === parsed.playerPersonId);
+    if (!isRecord(legacyPlayer)) {
+      throw new Error('Invalid Liubiao 196 save: legacy player person reference does not exist');
+    }
+    if (legacyPlayer.status !== 'alive') {
+      throw new Error('Invalid Liubiao 196 save: legacy player person is deceased');
+    }
+    if (typeof legacyPlayer.factionId !== 'string') {
+      throw new Error('Invalid Liubiao 196 save: legacy player person has no faction');
+    }
+    const mappedFaction = savedFactions.find((entry) => isRecord(entry) && entry.id === legacyPlayer.factionId);
+    if (!isRecord(mappedFaction)) {
+      throw new Error('Invalid Liubiao 196 save: legacy player faction reference is invalid');
+    }
+    parsed.playerFactionId = legacyPlayer.factionId;
+    parsed.playerPersonId = typeof mappedFaction.rulerPersonId === 'string'
+      && savedPersons.some((entry) => isRecord(entry) && entry.id === mappedFaction.rulerPersonId && entry.status === 'alive')
+      ? mappedFaction.rulerPersonId : legacyPlayer.id;
+    parsed.rulerPersonId = typeof mappedFaction.rulerPersonId === 'string' ? mappedFaction.rulerPersonId : null;
+    parsed.designatedHeirPersonId = typeof mappedFaction.designatedHeirPersonId === 'string' ? mappedFaction.designatedHeirPersonId : null;
+    parsed.ambition = {
+      id: 'earn-merit', title: '以功立名', status: 'completed', completedDate: { ...(parsed.date as Liubiao196Date) }
+    };
+  }
+  const savedRulerPersonId = parsed.rulerPersonId;
+  if (savedRulerPersonId !== null && (typeof savedRulerPersonId !== 'string' || !personIds.has(savedRulerPersonId)
+    || !savedPersons.some((entry) => isRecord(entry) && entry.id === savedRulerPersonId && entry.status === 'alive'))) invalid();
+  const savedPlayerPersonId = parsed.playerPersonId;
+  if (typeof savedPlayerPersonId !== 'string' || !personIds.has(savedPlayerPersonId) || saveVersion < 30 && !hasPendingSuccession
+    && !savedPersons.some((entry) => isRecord(entry) && entry.id === savedPlayerPersonId && entry.status === 'alive')) invalid();
   for (const entry of savedFactions) {
     if (!isRecord(entry) || entry.rulerPersonId === null) continue;
     const ruler = savedPersons.find((candidate) => isRecord(candidate) && candidate.id === entry.rulerPersonId);
@@ -5840,7 +5060,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   }
   if (politicalBlocIds.size !== initialPoliticalBlocs.length) invalid();
   const designatedHeir = parsed.designatedHeirPersonId === null ? null : savedPersons.find((entry) => isRecord(entry) && entry.id === parsed.designatedHeirPersonId);
-  if (parsed.designatedHeirPersonId !== null && (!isRecord(designatedHeir) || designatedHeir.status !== 'alive' || designatedHeir.factionId !== 'liu-biao')) invalid();
+  if (parsed.designatedHeirPersonId !== null && (!isRecord(designatedHeir) || designatedHeir.status !== 'alive' || designatedHeir.factionId !== parsed.playerFactionId)) invalid();
   if (!isRecord(parsed.successionEvent) || parsed.successionEvent.id !== 'cai-intervention-207'
     || !['unseen', 'triggered', 'missed'].includes(String(parsed.successionEvent.status))) invalid();
   if (parsed.successionEvent.status === 'unseen') {
@@ -5962,7 +5182,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     // 21.07 FR-3/FR-6：玩家发起的提议由 NPC 在第 7 日结算为 accepted/rejected（合法 v24 状态），必须能存读往返。
     // 仅拒绝「两端同为玩家势力或同为非玩家势力」的结算记录；原有对伪造外来结算的拒绝全部保留，零放松。
     const settledProposal = entry.status === 'accepted' || entry.status === 'rejected';
-    if (settledProposal && (entry.fromFactionId === 'liu-biao') === (entry.toFactionId === 'liu-biao')) invalid();
+    if (settledProposal && (entry.fromFactionId === parsed.playerFactionId) === (entry.toFactionId === parsed.playerFactionId)) invalid();
     proposalIds.add(entry.id);
   }
 
@@ -6104,7 +5324,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     const savedRulerAmbitions = Array.isArray(parsed.rulerAmbitions) ? parsed.rulerAmbitions : [];
     let migrated = {
       ...parsed,
-      version: 29,
+      version: 30,
       rulerAmbitions: savedRulerAmbitions.filter((entry) => isRecord(entry) && typeof entry.holderPersonId === 'string'
         && savedPersons.some((person) => isRecord(person) && person.id === entry.holderPersonId && person.status === 'alive')
         && savedFactions.some((faction) => isRecord(faction) && faction.rulerPersonId === entry.holderPersonId)),
@@ -6183,9 +5403,17 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   }
 
   if (!Array.isArray(parsed.rulerAmbitions) || !Array.isArray(parsed.ambitionHistory)) invalid();
+  if (saveVersion < 30) {
+    parsed.version = 30;
+    parsed.ambition = {
+      id: 'earn-merit', title: '以功立名', status: 'completed', completedDate: { ...(parsed.date as Liubiao196Date) }
+    };
+    Object.assign(parsed, ensureRulerAmbitions(parsed as unknown as Liubiao196State, true));
+  }
   const activeAmbitionHolders = new Set<string>();
+  const savedPlayerAmbition = parsed.ambition as Record<string, unknown>;
   const currentAmbitions = [
-    ...('holderPersonId' in (parsed.ambition as Record<string, unknown>) && parsed.ambition.status === 'active' ? [parsed.ambition] : []),
+    ...('holderPersonId' in savedPlayerAmbition && savedPlayerAmbition.status === 'active' ? [savedPlayerAmbition] : []),
     ...parsed.rulerAmbitions
   ];
   for (const entry of currentAmbitions) {
@@ -6208,14 +5436,15 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     } else if (parsed.rulerPersonId !== entry.holderPersonId) invalid();
     activeAmbitionHolders.add(entry.holderPersonId);
   }
-  if ('holderPersonId' in (parsed.ambition as Record<string, unknown>) && parsed.ambition.status === 'failed') {
+  if ('holderPersonId' in savedPlayerAmbition && savedPlayerAmbition.status === 'failed') {
     const formerPlayer = savedPersons.find((entry) => isRecord(entry) && entry.id === parsed.playerPersonId);
     if (!isRecord(formerPlayer) || formerPlayer.status !== 'deceased' || !hasPendingSuccession) invalid();
   }
   if (!('holderPersonId' in (parsed.ambition as Record<string, unknown>))) {
     const legacy = parsed.ambition as Record<string, unknown>;
     if (legacy.id !== 'earn-merit' || legacy.title !== '以功立名'
-      || !['active', 'completed'].includes(String(legacy.status)) || parsed.rulerPersonId === parsed.playerPersonId
+      || !['active', 'completed'].includes(String(legacy.status))
+      || parsed.rulerPersonId === parsed.playerPersonId && legacy.status !== 'completed'
       || legacy.status === 'active' && legacy.completedDate !== null
       || legacy.status === 'completed' && (!isValidDate(legacy.completedDate)
         || dateOrdinal(legacy.completedDate) > dateOrdinal(parsed.date as Liubiao196Date))) invalid();
@@ -6302,6 +5531,14 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     )) invalid();
     previousScoutedRoad = { observerFactionId: entry.observerFactionId, fromCityId: entry.fromCityId, toCityId: entry.toCityId };
   }
+
+  if (typeof parsed.playerFactionId !== 'string' || !factionIds.has(parsed.playerFactionId)) invalid();
+  const playerCityCount = savedCities.filter((entry) => isRecord(entry) && entry.ownerFactionId === parsed.playerFactionId).length;
+  if (parsed.gameOutcome === null) {
+    if (playerCityCount === 0) invalid();
+  } else if (!isRecord(parsed.gameOutcome) || parsed.gameOutcome.result !== 'defeat'
+    || parsed.gameOutcome.reason !== 'last-city-lost' || !isValidDate(parsed.gameOutcome.date)
+    || dateOrdinal(parsed.gameOutcome.date) !== dateOrdinal(parsed.date as Liubiao196Date) || playerCityCount !== 0) invalid();
 
   return parsed as unknown as Liubiao196State;
 }

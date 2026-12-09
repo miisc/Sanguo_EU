@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { applyLiubiao196Command, createLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196CityYields, liubiao196CivicParams, liubiao196Roads, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
-import { createJianglingSelectionState } from '../tests/jiangling-fixture';
+import { createPlayerCampaignSelectionState } from '../tests/jiangling-fixture';
 
-async function openJianglingCampaign(page: Page, state: Liubiao196State, draftFood?: number) {
+async function openXiangyangCampaign(page: Page, state: Liubiao196State, draftFood?: number) {
   await page.goto('/');
   await page.getByRole('button', { name: '暂停', exact: true }).click();
   await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(state));
@@ -12,22 +12,22 @@ async function openJianglingCampaign(page: Page, state: Liubiao196State, draftFo
   const map = page.getByRole('region', { name: '天下九州战略地图' });
   await map.getByRole('button', { name: '襄阳', exact: true }).click();
   const military = page.getByRole('dialog', { name: '襄阳军事' });
-  await military.getByLabel('粮草', { exact: true }).fill(String(draftFood ?? Math.min(1200, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food)));
+  await military.getByLabel('粮草', { exact: true }).fill(String(draftFood ?? Math.min(1800, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food)));
   await military.getByRole('button', { name: '编组并选择地图目标' }).click();
   return map;
 }
 
 for (const width of [1024, 1280, 1440]) {
 for (const confirmation of ['button', 'same-city']) {
-  test(`Jiangling occupation map selection confirms via ${confirmation} at ${width}px`, async ({ page }) => {
+  test(`Xiangyang campaign map selection confirms via ${confirmation} at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
-    const state = createJianglingSelectionState();
-    const map = await openJianglingCampaign(page, state);
-    const target = map.getByRole('button', { name: '江陵', exact: true });
+    const state = createPlayerCampaignSelectionState();
+    const map = await openXiangyangCampaign(page, state);
+    const target = map.getByRole('button', { name: '宛城', exact: true });
     await expect(target).toBeEnabled();
-    await expect(target).toHaveAttribute('aria-description', /2日行军 · 粮草至少 1200/);
+    await expect(target).toHaveAttribute('aria-description', /3日行军 · 粮草至少 1800/);
     await target.click();
     await expect(page.getByTestId('campaign-army-marker')).toHaveCount(0);
     await expect(page.locator('.map-hover-card')).toContainText('再次点击确认出征');
@@ -38,17 +38,17 @@ for (const confirmation of ['button', 'same-city']) {
     await expect(page.getByTestId('campaign-army-marker')).toBeVisible();
     await page.getByRole('button', { name: '保存槽位 2' }).click();
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
-    expect(after.campaigns[0]).toMatchObject({ targetCityId: 'jiangling', fromCityId: 'xiangyang', food: 1200, infantry: 600 });
-    expect(after.factions.find((faction) => faction.id === 'liu-biao')!.resources.food).toBe(600);
+    expect(after.campaigns[0]).toMatchObject({ targetCityId: 'wancheng', fromCityId: 'xiangyang', food: 1800, infantry: 600 });
+    expect(after.factions.find((faction) => faction.id === 'liu-biao')!.resources.food).toBe(0);
   });
 }
 }
 
-test('Jiangling map targeting cancel remains clickable and preserves state', async ({ page }) => {
+test('Xiangyang campaign map targeting cancel remains clickable and preserves state', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
-  const state = createJianglingSelectionState();
-  await openJianglingCampaign(page, state);
+  const state = createPlayerCampaignSelectionState();
+  await openXiangyangCampaign(page, state);
   await page.getByRole('button', { name: '取消出征', exact: true }).click();
   await expect(page.getByRole('button', { name: '确认出征', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '保存槽位 2' }).click();
@@ -58,24 +58,30 @@ test('Jiangling map targeting cancel remains clickable and preserves state', asy
 for (const scenario of [
   { name: 'own', city: '新野', hint: '己方城市不能作为出征目标' },
   { name: 'non-adjacent', city: '许昌', hint: '与出发城市不相邻' },
-  { name: 'food', city: '江陵', hint: null },
+  { name: 'food', city: '宛城', hint: null },
   { name: 'unknown', city: '成都', hint: '情报不足，无法判定出征目标' },
-  { name: 'expired', city: '长沙', hint: '情报不足，无法判定出征目标' }
+  { name: 'expired', city: '成都', hint: '情报不足，无法判定出征目标' }
 ]) {
-  test(`Jiangling map unavailable feedback ${scenario.name} preserves state`, async ({ page }) => {
+  test(`Xiangyang map unavailable feedback ${scenario.name} preserves state`, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
-    const initial = createJianglingSelectionState();
-    const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'jiangling', 600);
-    const roadDays = liubiao196Roads.find(([from, to]: readonly [string, string, number]) => from === 'xiangyang' && to === 'jiangling' || from === 'jiangling' && to === 'xiangyang')![2];
+    const initial = createPlayerCampaignSelectionState();
+    const targetId = scenario.name === 'food' ? 'wancheng' : 'jiangling';
+    const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', targetId, 600);
+    const roadDays = liubiao196Roads.find(([from, to]: readonly [string, string, number]) => from === 'xiangyang' && to === targetId || from === targetId && to === 'xiangyang')![2];
     const state: Liubiao196State = {
       ...initial,
       factions: initial.factions.map((faction) => scenario.name === 'food' && faction.id === 'liu-biao'
         ? { ...faction, resources: { ...faction.resources, food: minimumFood - 1 } } : faction),
-      intelligenceReports: initial.intelligenceReports.map((report) => scenario.name === 'expired' && report.cityId === 'changsha'
-        ? { ...report, observedDate: { year: 195, month: 11, day: 30 } } : report)
+      intelligenceReports: scenario.name === 'expired'
+        ? [...initial.intelligenceReports, {
+          observerFactionId: 'liu-biao', observerPersonId: null, cityId: 'chengdu',
+          observedDate: { year: 195, month: 11, day: 30 }, source: 'scouted' as const,
+          ownerFactionName: '刘焉', population: 7000, land: 7, fort: 50, fixedGarrison: 300, movableGarrison: 0
+        }]
+        : initial.intelligenceReports
     };
-    const map = await openJianglingCampaign(page, state, scenario.name === 'food' ? minimumFood - 2 : undefined);
+    const map = await openXiangyangCampaign(page, state, scenario.name === 'food' ? minimumFood - 2 : undefined);
     const target = map.getByRole('button', { name: scenario.city, exact: true });
     await expect(target).toBeDisabled();
     await target.hover();
@@ -96,18 +102,18 @@ for (const scenario of [
   });
 }
 
-test('Jiangling map unavailable feedback food uses faction inventory when draft is below minimum', async ({ page }) => {
+test('Xiangyang map unavailable feedback uses faction food when draft is below minimum', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
-  const initial = createJianglingSelectionState();
-  const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'jiangling', 600);
+  const initial = createPlayerCampaignSelectionState();
+  const minimumFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'wancheng', 600);
   const state: Liubiao196State = {
     ...initial,
     factions: initial.factions.map((faction) => faction.id === 'liu-biao'
       ? { ...faction, resources: { ...faction.resources, food: minimumFood } } : faction)
   };
-  const map = await openJianglingCampaign(page, state, minimumFood - 2);
-  const target = map.getByRole('button', { name: '江陵', exact: true });
+  const map = await openXiangyangCampaign(page, state, minimumFood - 2);
+  const target = map.getByRole('button', { name: '宛城', exact: true });
   await expect(target).toBeEnabled();
   await target.hover();
   const card = page.locator('.map-hover-card');
@@ -1038,21 +1044,6 @@ test('21.08/21.10 A-TC-22/AC-20 劝降发起→第7日拒绝→文书冷却→�
   await expect(submission).toBeDisabled();
   await expect(submission).toHaveAttribute('title', /冷却至/);
   await expect(reloaded).toContainText(/劝降：30日内已发起，冷却至/);
-});
-
-test('shows Liu Biao and the initial personal ambition with progress and rewards', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('.topbar-brand .muted')).toHaveText('扮演：刘表 · 荆州牧 · 襄阳');
-  await expect(page.locator('.character-drop')).toHaveCount(0);
-  const ambition = page.getByTestId('ambition-status');
-  await expect(ambition).toBeVisible();
-  await expect(ambition).toContainText('据有一州');
-  await expect(ambition).toContainText('进度 3 / 7');
-  await expect(ambition).toContainText('荆州');
-  await expect(ambition).toContainText('金钱 +600');
-  await expect(ambition).toContainText('粮草 +1200');
-  await expect(ambition).toContainText('名望 +100');
-  await expect(page.locator('.outliner-panel')).not.toContainText('历史局势');
 });
 
 test('triggers the first historical event on February 1 and omits seasonal harvest', async ({ page }) => {

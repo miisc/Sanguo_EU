@@ -1,7 +1,10 @@
 import { assert, test } from './test-harness';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { authorizePath, loadAuthorizationRules, normalizeRepositoryPath } from '../src/agentFramework/authorization';
+import fs, { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mock } from 'node:test';
+import { syncBuiltinESMExports } from 'node:module';
+import { basename, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { authorizeOperation, authorizePath, CANONICAL_ROLES, loadAuthorizationRules, normalizeRepositoryPath } from '../src/agentFramework/authorization';
 import { executeAgentRequest, loadModelToolMappings, LOGICAL_OPERATIONS, mappingResolverCallCount, resetMappingResolverInstrumentation, resolveMapping, resolveModel } from '../src/agentFramework/modelToolMapping';
 import { performCapabilityHandshake } from '../src/agentFramework/capabilityHandshake';
 
@@ -38,11 +41,15 @@ test('MTM-03 canonical roles and Reviewer alias', () => {
 test('MTM-04 role path permission matrix', () => {
   const markdown = readFileSync(resolve('.github/authorization-scope.md'), 'utf8');
   const rules = loadAuthorizationRules(markdown);
-  for (const role of ['Orchestrator', 'Designer', 'Developer', 'Verifier']) {
+  for (const role of ['Orchestrator', 'Discovery', 'Designer', 'Developer', 'Verifier']) {
     for (const rule of rules.filter(row => row.role === role)) {
-      const path = rule.pathPrefix === '*' ? 'runtime/file.ts' : `${rule.pathPrefix}runtime-file.ts`;
+      const path = rule.pathPrefix === '*' ? 'runtime/file.ts'
+        : rule.pathPrefix.endsWith('/') ? `${rule.pathPrefix}runtime-file.ts`
+          : rule.pathPrefix;
       for (const mode of ['read', 'write'] as const) {
-        const expected = rules.some(row => row.role === role && (row.pathPrefix === '*' || path.startsWith(row.pathPrefix)) && row[mode]);
+        const expected = rules.some(row => row.role === role
+          && (row.pathPrefix === '*' || (row.pathPrefix.endsWith('/') ? path.startsWith(row.pathPrefix) : path === row.pathPrefix))
+          && row[mode]);
         assert.equal(authorizePath(role, path, mode, 'read_file', markdown).ok, expected);
       }
     }
@@ -54,6 +61,71 @@ test('MTM-04 role path permission matrix', () => {
   assert.equal(authorizePath('Developer', 'src/runtime-file.ts', 'read', 'read_file', markdown).ok, true);
   for (const path of ['', '/outside', 'src/../x.ts', 'src//x.ts', 'src/./x.ts']) {
     assert.equal(authorizePath('Developer', path, 'read', 'read_file', markdown).ok, false);
+  }
+});
+
+test('Discovery authorization permits repository reads and only its documented spec prefix writes', () => {
+  assert.equal(CANONICAL_ROLES.includes('Discovery'), true);
+  assert.equal(authorizePath('Discovery', 'src/simulation/file.ts', 'read').ok, true);
+  assert.equal(authorizePath('Discovery', 'docs/rules/01_time.md', 'read').ok, true);
+  assert.equal(authorizePath('Discovery', 'spec/campaign.product.md', 'write').ok, true);
+  // The existing authorization schema grants the whole spec/ prefix; product-only is a reviewed textual boundary.
+  assert.equal(authorizePath('Discovery', 'spec/task.checklist.json', 'write').ok, true);
+  for (const path of ['.github/agents/discovery.agent.md', 'README.md']) {
+    assert.equal(authorizePath('Discovery', path, 'write').ok, false, path);
+  }
+});
+
+test('Discovery denied writes make no tool calls or state changes for invalid and out-of-scope paths', () => {
+  const snapshot = { calls: 0, target: 'unchanged' };
+  const deniedTools = { apply_patch: () => { snapshot.calls++; snapshot.target = 'changed'; } };
+  resetMappingResolverInstrumentation();
+  for (const path of ['README.md', 'spec-lookalike/file.product.md', '../spec/file.product.md', '/spec/file.product.md', 'C:\\outside\\file.md']) {
+    const result = executeAgentRequest({
+      role: 'Discovery', operation: 'patch_file', model: 'gpt-5.6-luna', path, mode: 'write', input: 'changed'
+    }, deniedTools);
+    assert.equal(result.ok, false, path);
+    if (!result.ok) assert.equal(result.error.code, 'AUTHORIZATION_DENIED', path);
+  }
+  assert.deepEqual(snapshot, { calls: 0, target: 'unchanged' });
+  assert.equal(mappingResolverCallCount(), 0);
+});
+
+test('Discovery addition preserves prior role permissions, Reviewer normalization, and fail-closed boundaries', () => {
+  const expected: Array<[string, string, 'read' | 'write', boolean]> = [
+    ['Orchestrator', '.github/copilot-instructions.md', 'read', true],
+    ['Orchestrator', '.github/copilot-instructions.md', 'write', false],
+    ['Designer', 'spec/task.md', 'write', true],
+    ['Designer', 'src/task.ts', 'write', false],
+    ['Developer', 'src/task.ts', 'write', true],
+    ['Developer', 'package.json', 'write', true],
+    ['Developer', 'scripts/generate-domestic-development-params.ts', 'write', true],
+    ['Developer', 'package.json.lock', 'write', false],
+    ['Verifier', 'spec/task.checklist.json', 'read', true],
+    ['Verifier', 'spec/task.checklist.json', 'write', true],
+    ['Reviewer', 'spec/task.checklist.json', 'read', true],
+    ['Reviewer', 'spec/task.checklist.json', 'write', true],
+  ];
+  for (const [role, path, mode, allowed] of expected) assert.equal(authorizePath(role, path, mode).ok, allowed, `${role} ${mode} ${path}`);
+  assert.equal(authorizePath('Discovery', 'spec/file.product.md', 'write', 'patch_file', 'invalid authorization').ok, false);
+  assert.equal(authorizePath('Discovery', 'spec/file.product.md', 'write', 'patch_file',
+    '| role | pathPrefix | read | write |\n|---|---|---|---|\n| Discovery | spec/ | true | true |\n| Discovery | spec/ | true | true |').ok, false);
+});
+
+test('capability handshake advertises Discovery from canonical roles without a duplicate role list', () => {
+  const handshake = performCapabilityHandshake('gpt-5.6-luna', tools, 'Discovery', 'spec/example.product.md');
+  assert.equal(handshake.ready, true);
+  assert.deepEqual(handshake.roles, [...CANONICAL_ROLES]);
+  assert.equal(handshake.roles.includes('Discovery'), true);
+});
+
+test('MTM-19 exact-file authorization does not widen directory or file lookalikes', () => {
+  const markdown = readFileSync(resolve('.github/authorization-scope.md'), 'utf8');
+  for (const path of ['package.json', 'scripts/generate-domestic-development-params.ts']) {
+    assert.equal(authorizePath('Developer', path, 'write', 'patch_file', markdown).ok, true, path);
+  }
+  for (const path of ['package.json.lock', 'nested/package.json', 'scripts-lookalike/generator.ts']) {
+    assert.equal(authorizePath('Developer', path, 'write', 'patch_file', markdown).ok, false, path);
   }
 });
 
@@ -126,13 +198,17 @@ test('MTM-09 mapping error schema', () => {
 
 test('MTM-10 successful capability handshake', () => {
   const expectedRead = ['read_file', 'search_text', 'list_files'];
+  const expectedVerifierRead = [...expectedRead, 'run_command'];
+  const expectedVerifierChecklist = [...expectedRead, 'patch_file', 'run_command'];
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Orchestrator').operations, expectedRead);
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Designer', 'spec/task.md').operations, [...LOGICAL_OPERATIONS]);
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Designer', 'src/task.ts').operations, expectedRead);
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Developer', 'src/task.ts').operations, [...LOGICAL_OPERATIONS]);
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Developer', 'spec/task.md').operations, expectedRead);
-  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Verifier', 'spec/task.md').operations, expectedRead);
-  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Reviewer', 'spec/task.md').operations, expectedRead);
+  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Verifier', 'spec/task.md').operations, expectedVerifierRead);
+  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Reviewer', 'spec/task.md').operations, expectedVerifierRead);
+  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Verifier', 'spec/verifier-operation-scope.checklist.json').operations, expectedVerifierChecklist);
+  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Reviewer', 'spec/verifier-operation-scope.checklist.json').operations, expectedVerifierChecklist);
   assert.equal(performCapabilityHandshake('gpt-5.6-luna', tools, 'Developer', 'src/task.ts').ready, true);
 });
 
@@ -250,6 +326,166 @@ test('MTM-12 authorization-before-mapping', () => {
     assert.deepEqual(request, before);
     assert.equal(mappingResolverCallCount(), 0);
   }
+});
+
+test('MTM-20 Verifier operation gate rejects spoofed and unsafe requests before resolution', () => {
+  const observed = { toolCalls: 0, target: 'unchanged' };
+  const registered = {
+    view: () => { observed.toolCalls++; },
+    rg: () => { observed.toolCalls++; },
+    glob: () => { observed.toolCalls++; },
+    apply_patch: () => { observed.toolCalls++; observed.target = 'changed'; },
+    execute: () => { observed.toolCalls++; },
+  };
+  const cases = [
+    { role: 'Verifier', operation: 'patch_file', model: 'gpt-5.6-luna', path: 'src/a.ts', mode: 'write' as const },
+    { role: 'Reviewer', operation: 'patch_file', model: 'gpt-5.6-luna', path: 'spec/verifier-operation-scope.checklist.json', mode: 'read' as const },
+    { role: 'Verifier', operation: 'create_file', model: 'gpt-5.6-luna', path: 'spec/verifier-operation-scope.checklist.json', mode: 'write' as const },
+    { role: 'Reviewer', operation: 'create_file', model: 'gpt-5.6-luna', path: 'spec/verifier-operation-scope.checklist.json', mode: 'read' as const },
+    { role: 'Verifier', operation: 'read_file', model: 'gpt-5.6-luna', path: '../outside.ts', mode: 'read' as const },
+    { role: 'Verifier', operation: 'run_command', model: 'gpt-5.6-luna', path: 'src/a.ts', mode: 'write' as const },
+  ];
+  const ready = performCapabilityHandshake('gpt-5.6-luna', registered, 'Verifier', 'spec/verifier-operation-scope.checklist.json').readyContext;
+  resetMappingResolverInstrumentation();
+  for (const request of cases) {
+    const before = structuredClone(request);
+    const result = executeAgentRequest(request, registered, ready);
+    assert.equal(result.ok, false, `${request.operation} ${request.mode} ${request.path}`);
+    if (!result.ok) assert.equal(result.error.code, 'AUTHORIZATION_DENIED');
+    assert.deepEqual(request, before);
+  }
+  assert.deepEqual(observed, { toolCalls: 0, target: 'unchanged' });
+  assert.equal(mappingResolverCallCount(), 0);
+});
+
+test('MTM-21 Verifier patch gate accepts only existing regular checklist files', () => {
+  const targetPath = 'spec/verifier-operation-scope.checklist.json';
+  const before = readFileSync(resolve(targetPath), 'utf8');
+  const observed = { calls: 0, target: before };
+  const registered = {
+    view: tools.view, rg: tools.rg, glob: tools.glob,
+    apply_patch: (input: unknown) => { observed.calls++; return input; },
+    execute: tools.execute,
+  };
+  const ready = performCapabilityHandshake('gpt-5.6-luna', registered, 'Reviewer', targetPath).readyContext;
+  resetMappingResolverInstrumentation();
+  const input = { patch: 'mock-only' };
+  const success = executeAgentRequest(
+    { role: 'Reviewer', operation: 'patch_file', model: 'gpt-5.6-luna', path: targetPath, mode: 'write', input },
+    registered, ready,
+  );
+  assert.equal(success.ok, true);
+  if (success.ok) assert.deepEqual(success.result, input);
+  assert.equal(observed.calls, 1);
+  assert.equal(readFileSync(resolve(targetPath), 'utf8'), before);
+  const resolverCallsBeforeMissing = mappingResolverCallCount();
+
+  const missing = executeAgentRequest(
+    { role: 'Verifier', operation: 'patch_file', model: 'gpt-5.6-luna', path: 'spec/missing-verifier-fixture.checklist.json', mode: 'write' },
+    registered,
+  );
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.equal(missing.error.code, 'AUTHORIZATION_DENIED');
+  assert.equal(observed.calls, 1);
+  assert.equal(mappingResolverCallCount(), resolverCallsBeforeMissing);
+  assert.equal(observed.target, before);
+
+  const root = mkdtempSync(join(resolve('spec'), '.verifier-patch-target-'));
+  const fixturePrefix = basename(root);
+  const directoryTarget = join(resolve('spec'), `${fixturePrefix}-directory.checklist.json`);
+  const directorySentinel = join(directoryTarget, 'sentinel.txt');
+  const eligibleTarget = join(resolve('spec'), `${fixturePrefix}-eligible.checklist.json`);
+  const nonChecklistTarget = join(resolve('spec'), `${fixturePrefix}-notes.json`);
+  try {
+    mkdirSync(directoryTarget);
+    writeFileSync(directorySentinel, 'directory-untouched');
+    writeFileSync(eligibleTarget, 'eligible-target-untouched');
+    writeFileSync(nonChecklistTarget, 'non-checklist-target-untouched');
+    assert.equal(authorizeOperation('Reviewer', `spec/${basename(eligibleTarget)}`, 'patch_file', 'write', undefined).ok, true);
+    assert.equal(authorizeOperation('Verifier', `spec/${basename(directoryTarget)}`, 'patch_file', 'write', undefined).ok, false);
+    assert.equal(lstatSync(eligibleTarget).isFile(), true);
+
+    const executionCases = [
+      `spec/${basename(directoryTarget)}`,
+      `spec/${basename(nonChecklistTarget)}`,
+    ];
+    const snapshotTargets = () => ({
+      eligible: readFileSync(eligibleTarget, 'utf8'),
+      directorySentinel: readFileSync(directorySentinel, 'utf8'),
+      nonChecklist: readFileSync(nonChecklistTarget, 'utf8'),
+      directoryExists: lstatSync(directoryTarget).isDirectory(),
+    });
+    const targetState = snapshotTargets();
+    observed.calls = 0;
+    resetMappingResolverInstrumentation();
+    const assertRejectedBeforeResolution = (path: string) => {
+      const request = { role: 'Verifier', operation: 'patch_file', model: 'gpt-5.6-luna', path, mode: 'write' as const, input: { fixture: path } };
+      const requestBefore = structuredClone(request);
+      const result = executeAgentRequest(request, registered);
+      assert.equal(result.ok, false, path);
+      if (!result.ok) assert.equal(result.error.code, 'AUTHORIZATION_DENIED', path);
+      assert.deepEqual(request, requestBefore, path);
+      assert.deepEqual(snapshotTargets(), targetState, path);
+      assert.equal(observed.calls, 0, path);
+      assert.equal(mappingResolverCallCount(), 0, path);
+    };
+    for (const path of executionCases) {
+      assertRejectedBeforeResolution(path);
+    }
+
+    // Simulate symlink metadata only: no OS symlink or traversal is exercised.
+    const metadataTarget = fs.realpathSync(eligibleTarget);
+    const originalLstatSync = fs.lstatSync;
+    const metadata = originalLstatSync(metadataTarget);
+    const symbolicLinkMock = mock.method(metadata, 'isSymbolicLink', () => true);
+    try {
+      const lstatMock = mock.method(fs, 'lstatSync', (...args: Parameters<typeof fs.lstatSync>) =>
+        args[0] === metadataTarget ? metadata : originalLstatSync(...args));
+      try {
+        syncBuiltinESMExports();
+        assertRejectedBeforeResolution(`spec/${basename(eligibleTarget)}`);
+        assert.ok(symbolicLinkMock.mock.callCount() > 0, 'execution must inspect simulated symlink metadata');
+      } finally {
+        lstatMock.mock.restore();
+        syncBuiltinESMExports();
+      }
+    } finally {
+      symbolicLinkMock.mock.restore();
+    }
+    assert.equal(fs.lstatSync, originalLstatSync);
+    assert.equal(metadata.isSymbolicLink(), false);
+    assert.deepEqual(snapshotTargets(), targetState);
+  } finally {
+    for (const path of [directoryTarget, eligibleTarget, nonChecklistTarget, root]) {
+      rmSync(path, { recursive: true, force: true });
+    }
+  }
+});
+
+test('MTM-22 Verifier run_command uses readable path without write grant', () => {
+  const path = 'src/agentFramework/authorization.ts';
+  const observed = { calls: 0 };
+  const registered = {
+    view: tools.view, rg: tools.rg, glob: tools.glob, apply_patch: tools.apply_patch,
+    execute: () => { observed.calls++; return 'diagnostic'; },
+  };
+  const expected = ['read_file', 'search_text', 'list_files', 'run_command'];
+  const handshake = performCapabilityHandshake('gpt-5.6-luna', registered, 'Reviewer', path);
+  assert.equal(handshake.ready, true);
+  assert.deepEqual(handshake.operations, expected);
+  assert.equal(authorizePath('Verifier', path, 'read').ok, true);
+  assert.equal(authorizePath('Verifier', path, 'write').ok, false);
+
+  const result = executeAgentRequest(
+    { role: 'Verifier', operation: 'run_command', model: 'gpt-5.6-luna', path, mode: 'read', input: { command: 'test-only' } },
+    registered, handshake.readyContext,
+  );
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.tool, 'execute');
+    assert.equal(result.result, 'diagnostic');
+  }
+  assert.equal(observed.calls, 1);
 });
 
 test('MTM-13 implementation documentation sync', () => {

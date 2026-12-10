@@ -46,7 +46,7 @@ partial mapping set.
 | `randomEventHistory` | `RandomEventRecord[]` | 是 | 至多一条 `pending` | `rules/07_events.md` §3–§4 |
 | `successionEvent` | `SuccessionEvent` | 是 | 蔡夫人干政检查记录 | `content/02_events.md` §1.1 |
 | `politicalBlocs` | `PoliticalBloc[]` | 是 | 领袖与继承候选必须存在于 `persons` | `content/02_events.md` §1.1 |
-| `court` | `{ capital: 'changan'; rank }` | 是 | `rank` 整数 `1..100` | `content/01_world.md` §1.1 |
+| `court` | `{ capital: 'changan'; rank }` | 是 | `rank` 整数 `1..100` | `capital: content/01_world.md §1.1；rank: 无权威来源，待确认（见 tasks/18 §8.2 #2）` |
 | `factions` | `Faction[]` | 是 | 至少 1 个势力 | `content/01_world.md` §3.4 |
 | `cities` | `City[]` | 是 | 至少 1 座城市 | `content/01_world.md` §3.3 |
 | `persons` | `Person[]` | 是 | 至少 1 名人物 | `content/01_world.md` §3.5 |

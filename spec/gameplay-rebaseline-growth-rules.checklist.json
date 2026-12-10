@@ -1,0 +1,181 @@
+{
+  "task": "Gameplay Rebaseline — leader growth and faction/city systems",
+  "request": "Implement approved R5 CAP-14–CAP-18; establish rule/content authority for traits, technology, faction measures, facilities, specialties, and loyalty before code.",
+  "spec": "spec/gameplay-rebaseline-growth-rules.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-16, §10 D-29; docs/rules/08_character.md §§2–4",
+      "then": "The authoritative character rule defines the finite D-29 personality set and each permitted battle/domestic modifier.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-16, §10 D-29; docs/rules/04_military.md §2; docs/rules/03_economy.md §§2, 8",
+      "then": "The authoritative character rule defines the at-most-one-specialty constraint and restricts each specialty to its specified troop/defense modifier.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-16, §9 AC-18, §10 D-29; docs/rules/01_time.md §5; docs/rules/08_character.md §§2–4",
+      "then": "The authoritative growth rule defines qualifying participation, experience threshold, deterministic attribute tie order, attribute cap, and age cutoff as testable clauses.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-16, §10 D-29; docs/rules/04_military.md §2; docs/rules/03_economy.md §§2, 8",
+      "then": "The authoritative rule defines modifier composition and explicitly preserves the existing base attribute-formula structure.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-29; docs/content/01_world.md §§3.5, 3.7–3.10; docs/README.md §§2.2, 4",
+      "then": "The content catalog assigns a personality and zero-or-one specialty to every person in the complete relevant person roster specified by D-29; each historical attribution has a checkable source or remains `[待确认]`, never promoted to verified fact.",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-17, §9 AC-19, §10 D-30",
+      "then": "The authoritative research rule specifies exactly the two lines and three levels per D-30 and explicitly excludes branching, prerequisites, and technology-tree structure, as required by the original user request.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-17, §9 AC-19, §10 D-30; docs/rules/03_economy.md §2",
+      "then": "The authoritative research rule defines funds and one-active-project eligibility, progress/completion/effect contract, and references authoritative economy costs; runtime rejection and notice behavior is verified only in growth-implementation.",
+      "dependsOn": [
+        "C-06"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-17, §9 AC-19, §10 D-30; docs/rules/06_npc.md §§1, 6",
+      "then": "The authoritative NPC/research rules specify shared player/NPC project effects and the strategic-step eligibility condition.",
+      "dependsOn": [
+        "C-07"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-09",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-18, §6, §9 AC-20, §10 D-31; docs/rules/05_diplomacy.md §4",
+      "then": "The authoritative faction rule enumerates reputation change sources and defines the bounded NPC-favor mapping without bypassing existing rejection clauses.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-18, §6, §9 AC-20, §10 D-18, D-31; docs/rules/07_events.md §3",
+      "then": "The authoritative stability rule enumerates monthly/event changes and confines the low-stability branch to the existing revolt eligibility rule.",
+      "dependsOn": [
+        "C-09"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-19, §9 AC-21, §10 D-32; docs/rules/03_economy.md §8; docs/rules/04_military.md §5",
+      "then": "The authoritative facility rule defines slots, uniqueness, construction, effects, ownership transfer, and siege destruction, and references content for specialty bonuses.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-12",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-19, §9 AC-21, §10 D-32; docs/rules/03_economy.md §8",
+      "then": "The authoritative facility rule defines city-work exclusivity and separately names full-slot, duplicate, cooldown, and insufficient-resource rejection conditions.",
+      "dependsOn": [
+        "C-11"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-19, §10 D-32; docs/content/01_world.md §§3.3, 3.6; docs/README.md §§2.2, 4",
+      "then": "The content-layer facility directory contains every D-32 facility with its approved fields and links to the authoritative rule; each inferred numeric value retains `[状态: 推断]`, provenance, and reason.",
+      "dependsOn": [
+        "C-11"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-19, §10 D-32; docs/content/01_world.md §§3.3, 3.6; docs/README.md §§2.2, 4",
+      "then": "Content assigns specialties across the complete relevant city catalog specified by D-32; every historical city attribution is fact-checked or remains `[待确认]`, never promoted to verified fact.",
+      "dependsOn": [
+        "C-11"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-15",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-20, §6, §9 AC-22, §10 D-33; docs/rules/08_character.md §6",
+      "then": "The authoritative loyalty rule specifies warning-before-departure ordering, D-33 target/relation eligibility, and the no-target unaffiliated outcome.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-16",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-20, §6, §9 AC-22, §10 D-33; docs/rules/05_diplomacy.md §5",
+      "then": "The authoritative defection rule prohibits city/troop transfer, preserves alliance/truce restrictions, and defines battle-driven loyalty changes.",
+      "dependsOn": [
+        "C-15"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-17",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-29–D-33; docs/README.md §§1.1–1.2, 2, 4, 6",
+      "then": "Every D-29–D-33 numeric value remains `[状态: 推断]` with provenance and reason; historical assignments without evidence remain `[待确认]`; all affected §6-linked rule/content/design/action/flow/rule-map/architecture/data-contract references are synchronized.",
+      "dependsOn": [
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-07",
+        "C-08",
+        "C-09",
+        "C-10",
+        "C-12",
+        "C-13",
+        "C-14",
+        "C-16"
+      ],
+      "status": "todo"
+    }
+  ]
+}

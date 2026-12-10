@@ -1,0 +1,350 @@
+{
+  "task": "Autonomous product development workflow",
+  "request": "Upgrade the existing four-role workflow to approved-mission-driven Plan→Design→Develop→Test→Verify→Improve→Repeat with durable progress, bounded budgets, independent product verification, truthful outcomes, Discovery and direct-task compatibility, and no new agents or game changes; apply the approved corrections in spec/autonomous-product-development.md.",
+  "spec": "spec/autonomous-product-development.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": ".github/copilot-instructions.md §多 Agent 工作流; .github/agents/orchestrator.agent.md §Steps; docs/tasks/22_orchestrator_framework_simplification.md §§2–4; spec/autonomous-product-development.md §Request and §Key decisions",
+      "then": "Current root and role guidance uses only the Orchestrator → Designer → Developer → Verifier → Orchestrator core, preserves Discovery and the existing direct-task route, assigns work to the stated roles, and preserves Orchestrator's no-repository-write boundary.",
+      "dependsOn": [],
+      "implementedIn": [".github/copilot-instructions.md", ".github/agents/orchestrator.agent.md", ".github/agents/designer.agent.md", ".github/agents/developer.agent.md", ".github/agents/verifier.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/copilot-instructions.md and all four role files; root/Orchestrator guidance preserves the direct-task route and Discovery, current four-role chain, and Orchestrator no-write boundary."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "spec/README.md §Optional product discovery; spec/autonomous-product-development.md §Request and §Key decisions",
+      "then": "Product work can proceed only when it is explicitly bound to the current Approved product revision; Draft, stale, changed, or unapproved revisions cannot be treated as approved work. Legacy direct-task/Discovery processing remains available, but a legacy approval without content binding cannot enter the machine-approved product route until an explicit migration content hash or user-confirmed revision is supplied; no historical hash is invented automatically.",
+      "dependsOn": ["C-01"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "spec/README.md", "tests/product-workflow.test.ts"],
+      "test": "C-02 product binding rejects Draft, stale content, and legacy approval without explicit migration hash",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-02; same-revision edits produce PRODUCT_APPROVAL_STALE, Draft is rejected, and legacy approval without a hash requires migration without inventing one."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Request and §Key decisions",
+      "then": "Before development, the recorded plan contains mission-aligned milestones, actionable work, dependencies, and concrete architecture, interface, integration, and test-design decisions.",
+      "dependsOn": ["C-02"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", ".github/agents/designer.agent.md"],
+      "test": "C-03 approved plan requires mission alignment and concrete design and test decisions",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-03 approved plan requires mission alignment and concrete design and test decisions (also asserts a dependent milestone cannot complete early)."
+    },
+    {
+      "id": "C-04",
+      "layer": "save",
+      "source": "spec/autonomous-product-development.md §Scope and §Key decisions",
+      "then": "The operational product state validates and round-trips the approved mission/revision binding, plan and progress, decisions, test outcomes, defects, and next step across separate Node-compatible invocations.",
+      "dependsOn": ["C-02", "C-03"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "tests/product-workflow.test.ts"],
+      "test": "C-04 checkpoint state validates and round-trips across independent Node processes",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-04 checkpoint state validates and round-trips across independent Node processes."
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": ".github/authorization-scope.md §§1–3; spec/autonomous-product-development.md §Scope",
+      "then": "Authorization text semantically permits Designer alone to persist the operational product-state file while retaining the Orchestrator's no-write boundary and existing role boundaries.",
+      "dependsOn": ["C-01", "C-04"],
+      "implementedIn": [".github/authorization-scope.md"],
+      "status": "verified",
+      "evidence": "Read .github/authorization-scope.md §§1–3; Designer is named as sole operational-state persister and Orchestrator remains no-write."
+    },
+    {
+      "id": "C-06",
+      "layer": "save",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "Workflow-boundary checkpoints preserve the current outcome and next step for a later invocation, while documentation and state handling do not promise a final checkpoint after host timeout or crash.",
+      "dependsOn": ["C-04"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "spec/README.md", "docs/implementation/01_architecture.md"],
+      "test": "C-06 workflow-boundary checkpoint preserves outcome and next step for resume",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-06 workflow-boundary checkpoint preserves outcome and next step for resume."
+    },
+    {
+      "id": "C-07",
+      "layer": "save",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "The durable invocation resource budget is stored distinctly from lifetime history and its consumed amount survives a separate invocation.",
+      "dependsOn": ["C-04"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts"],
+      "test": "C-07 invocation budget and lifetime counters persist as distinct records",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-07 invocation budget and lifetime counters persist as distinct records."
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": ".github/copilot-instructions.md §多 Agent 工作流, item 5; spec/autonomous-product-development.md §Key decisions",
+      "then": "A checklist item stops after the existing maximum of two unsuccessful corrections, and the product workflow does not increase that per-item correction allowance.",
+      "dependsOn": ["C-01"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", ".github/copilot-instructions.md", ".github/agents/designer.agent.md"],
+      "test": "C-08 per-checklist-item corrections stop at two unsuccessful cycles",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-08 per-checklist-item corrections stop at two unsuccessful cycles."
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "A failed attempt whose implementation and evidence-relevant inputs are unchanged is rejected as a retry.",
+      "dependsOn": ["C-07"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "docs/implementation/01_architecture.md", "tests/product-workflow.test.ts"],
+      "test": "C-09 unchanged failed approaches are rejected until evidence-relevant inputs change",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-09 unchanged failed approaches are rejected until evidence-relevant inputs change; test also permits retry after implementation changes."
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "Reaching the invocation resource-budget limit records PAUSED rather than BLOCKED.",
+      "dependsOn": ["C-06", "C-07"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", ".github/copilot-instructions.md"],
+      "test": "C-10 exhausted invocation budget pauses and requires explicit budget rollover",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-10 exhausted invocation budget pauses and requires explicit budget rollover."
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "BLOCKED is used only for a fundamental blocker that cannot be resolved without design reassessment.",
+      "dependsOn": ["C-06"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "spec/README.md", "docs/implementation/01_architecture.md", "tests/product-workflow.test.ts"],
+      "test": "C-11 BLOCKED requires a fundamental blocker for design reassessment",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-11 BLOCKED requires a fundamental blocker for design reassessment."
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "When a recorded blocker is explicitly resolved, the active invocation may continue without requiring a new invocation.",
+      "dependsOn": ["C-11"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts"],
+      "test": "C-12 explicit blocker resolution can continue in the same active invocation",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-12 explicit blocker resolution can continue in the same active invocation."
+    },
+    {
+      "id": "C-13",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "Product state records whether each evidence category applies, and gives a reason for every excluded category; persistence evidence is not required when persistence is inapplicable.",
+      "dependsOn": ["C-04"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts"],
+      "test": "C-13 excluded evidence categories require a reason and do not demand fabricated checks",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-13 excluded evidence categories require a reason and do not demand fabricated checks."
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "A previously successful result is rejected as stale when actual implementation, substantive checklist content, or the approved product revision changes; progress/status and evidence-bookkeeping changes do not invalidate the stable fingerprint.",
+      "dependsOn": ["C-02", "C-04"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts"],
+      "test": "C-14 freshness fingerprint ignores operational bookkeeping but invalidates implementation and substantive checklist changes",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-14 freshness fingerprint ignores operational bookkeeping but invalidates implementation and substantive checklist changes; verifies stale acceptance/workflow evidence and revision rejection."
+    },
+    {
+      "id": "C-15",
+      "layer": "logic",
+      "source": "spec/README.md §Optional product discovery; spec/autonomous-product-development.md §Key decisions",
+      "then": "The product gate derives required acceptance IDs from the actual current Approved product specification and does not accept state-file claims as their source.",
+      "dependsOn": ["C-02", "C-04"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts"],
+      "test": "C-15 required acceptance IDs come from the approved product, not state claims",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-15 required acceptance IDs come from the approved product, not state claims."
+    },
+    {
+      "id": "C-16",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Key decisions",
+      "then": "SUCCESS requires fresh evidence for every applicable required acceptance and workflow/integration/persistence/edge-case check, no blocking defects, and an independent Verifier attestation; a complete task checklist or passing tests alone cannot produce SUCCESS.",
+      "dependsOn": ["C-13", "C-14", "C-15"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", ".github/agents/verifier.agent.md"],
+      "test": "C-16 complete task checklist and claimed evidence cannot bypass the strict product gate",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-16 complete task checklist and claimed evidence cannot bypass the strict product gate; unresolved blocking defects also prevent success."
+    },
+    {
+      "id": "C-17",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Key decisions and §Implementation explainer",
+      "then": "The technical helper validates state and workflow evidence but neither claims semantic correctness nor invokes or runs agents.",
+      "dependsOn": ["C-04", "C-16"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "docs/implementation/01_architecture.md"],
+      "test": "C-17 helper records technical evidence without dispatching agent roles",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-17 helper records technical evidence without dispatching agent roles; assertion checks captured output/exit from an actual child process."
+    },
+    {
+      "id": "C-18",
+      "layer": "doc",
+      "source": "spec/README.md §Checklist format; spec/autonomous-product-development.md §Key decisions",
+      "then": "spec/README.md documents concrete CLI usage for checkpointing and resuming an operational product state.",
+      "dependsOn": ["C-04", "C-06"],
+      "implementedIn": ["spec/README.md"],
+      "status": "verified",
+      "evidence": "Read spec/README.md §Product mission checkpoint and resume; it documents init, workflow-boundary mutations, run-check, applicability, acceptance, attest, gate, and explicit resume usage."
+    },
+    {
+      "id": "C-19",
+      "layer": "doc",
+      "source": "docs/README.md §§2.4, 3, 6–7; spec/autonomous-product-development.md §Key decisions",
+      "then": "Existing implementation documentation describes the operational product-state schema and its ownership, validation, and checkpoint semantics without creating an unnecessary new document.",
+      "dependsOn": ["C-04", "C-05", "C-06", "C-07", "C-13"],
+      "implementedIn": ["docs/implementation/01_architecture.md"],
+      "status": "verified",
+      "evidence": "Read docs/implementation/01_architecture.md §1.4; operational fields, ownership, approval/freshness, atomic checkpoints, process evidence, gate requirements, and budget semantics are documented."
+    },
+    {
+      "id": "C-20",
+      "layer": "doc",
+      "source": ".github/copilot-instructions.md §多 Agent 工作流; .github/agents/orchestrator.agent.md §Steps; .github/agents/designer.agent.md (role instructions); .github/agents/developer.agent.md (role instructions); .github/agents/verifier.agent.md (role instructions); .github/authorization-scope.md §§1–3; tests/agent-contract.ts §ROLE_RULES/ROOT_FIELDS and §isChecklistComplete; tests/agent-contract.test.ts §workflow contract tests; docs/README.md §6; spec/autonomous-product-development.md §Scope and §Key decisions",
+      "then": "Current root/role guidance, authorization, and executable workflow-contract tests consistently encode the four-role workflow, Designer-only state persistence, Verifier checklist verification writes under the documented role policy, unchanged task-level checklist completion, and no added agent or game scope.",
+      "dependsOn": ["C-01", "C-05"],
+      "implementedIn": [".github/copilot-instructions.md", ".github/agents/orchestrator.agent.md", ".github/agents/designer.agent.md", ".github/agents/developer.agent.md", ".github/agents/verifier.agent.md", ".github/authorization-scope.md", "docs/tasks/00_task_template.md", "tests/agent-contract.ts", "tests/agent-contract.test.ts", "tests/model-tool-mapping.test.ts", "tests/run-tests.ts"],
+      "test": "four-role guidance preserves direct tasks and Discovery while separating mission product completion",
+      "status": "verified",
+      "evidence": "TEST_FILTER='four-role guidance' npx tsx tests/run-tests.ts → exit 0; ✓ four-role guidance; four roles/Discovery/direct route, Orchestrator no-write, Verifier edit, and Designer execution guidance are present."
+    },
+    {
+      "id": "C-21",
+      "layer": "logic",
+      "source": "spec/autonomous-product-development.md §Scope",
+      "then": "Focused executable checks cover valid checkpoint/resume, false-success rejection, approval/revision and freshness invalidation, resource-budget exhaustion, unchanged retry rejection, and persistence/conflict errors; rejected operations leave the last valid state unchanged.",
+      "dependsOn": ["C-04", "C-06", "C-09", "C-10", "C-14", "C-16"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "tests/product-workflow.test.ts"],
+      "test": "C-21 CLI executes actual checks and checkpoints success only after fresh evidence and Verifier attestation; C-21 atomic persistence rejects malformed state and concurrent or stale writers without overwriting; C-21 task checklist semantic evidence stays bound while state files remain outside the fingerprint; C-04 checkpoint state validates and round-trips across independent Node processes; C-02 product binding rejects Draft, stale revision, and unbound approval evidence; C-14 freshness fingerprint ignores operational bookkeeping but invalidates implementation and substantive checklist changes; C-16 complete task checklist and claimed evidence cannot bypass the strict product gate; C-10 exhausted invocation budget pauses and requires explicit budget rollover; C-09 unchanged failed approaches are rejected until evidence-relevant inputs change",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-21 CLI executes actual checks and checkpoints success only after fresh evidence and Verifier attestation; ✓ C-21 atomic persistence rejects malformed state and concurrent or stale writers without overwriting; ✓ C-21 task checklist semantic evidence stays bound while state files remain outside the fingerprint. CLI success test runs real child processes and stale implementation invalidation."
+    },
+    {
+      "id": "C-22",
+      "layer": "logic",
+      "source": "tests/agent-contract.ts §isChecklistComplete; spec/autonomous-product-development.md §Scope",
+      "then": "The new product completion gate is separate from task completion and leaves the existing isChecklistComplete contract unchanged.",
+      "dependsOn": ["C-16"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "tests/agent-contract.ts"],
+      "test": "C-22 product gate is separate and does not alter the legacy task checklist completion contract",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/run-tests.ts → exit 0; ✓ C-22 product gate is separate and does not alter the legacy task checklist completion contract."
+    },
+    {
+      "id": "C-23",
+      "layer": "doc",
+      "source": "spec/autonomous-product-development.md §Implementation explainer and §Maintainer self-check",
+      "then": "This task specification contains the short implementation explainer and a maintainer self-check quiz with exactly three answerable items; no separate explainer or quiz document is created.",
+      "dependsOn": [],
+      "implementedIn": ["spec/autonomous-product-development.md"],
+      "status": "verified",
+      "evidence": "Read spec/autonomous-product-development.md §§Implementation explainer and Maintainer self-check; concise explainer present and the quiz contains exactly three answerable items."
+    },
+    {
+      "id": "C-24",
+      "layer": "save",
+      "source": "Original user request (durable state: actions/tasks and completed/pending tests); spec/autonomous-product-development.md §Scope",
+      "then": "A checkpoint preserves actionable work-item progress and planned/pending checks, as well as completed outcomes, so a later invocation can distinguish completed work from remaining work.",
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "tests/product-workflow.test.ts"],
+      "test": "C-24 action and planned-check progress round-trip across CLI checkpoints",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-24 action and planned-check progress round-trip across CLI checkpoints; actionProgress/checkProgress are validated and restored."
+    },
+    {
+      "id": "C-25",
+      "layer": "doc",
+      "source": ".github/authorization-scope.md §2–§3; .github/agents/verifier.agent.md tool declaration; tests/model-tool-mapping.test.ts MTM-04",
+      "then": "Verifier's normalized authorization permits writes to task checklist paths needed for verification fields and appended gaps; role guidance limits those writes to semantic verification fields and denies product-state/unrelated writes, without claiming field-level runtime sandboxing.",
+      "implementedIn": [".github/authorization-scope.md", ".github/agents/verifier.agent.md", ".github/agents/designer.agent.md", "tests/model-tool-mapping.test.ts", "tests/agent-contract.ts", "tests/agent-contract.test.ts", "tests/product-workflow.test.ts"],
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-25; Verifier checklist authorization is allowed, verification-only limits are guidance (not a field sandbox), and Designer remains state owner."
+    },
+    {
+      "id": "C-26",
+      "layer": "save",
+      "source": "spec/README.md §Product mission checkpoint and resume; spec/autonomous-product-development.md §Scope",
+      "then": "Product-state CLI mutations accept only the bound repository-relative `spec/<product>.state.json` destination and reject absolute or outside-repository state paths without writing them.",
+      "implementedIn": ["scripts/product-workflow.ts", "tests/product-workflow.test.ts"],
+      "test": "C-26 CLI rejects absolute, outside, and product-mismatched state destinations without writing",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-26; absolute/outside/backslash/.., non-spec, mismatch, and symlink destinations are rejected before writes."
+    },
+    {
+      "id": "C-27",
+      "layer": "logic",
+      "source": ".github/authorization-scope.md §§1–3; spec/autonomous-product-development.md §Scope and §Key decisions",
+      "then": "Every supported CLI state-mutating entry point requires an explicit normalized role and rejects non-Designer callers; documentation states that the caller identity is self-declared and this is role policy, not an authenticated sandbox or protection against adversarial shell access. Designer remains the sole role authorized by policy to persist operational product state.",
+      "implementedIn": ["scripts/product-workflow.ts", "spec/README.md", "docs/implementation/01_architecture.md", "tests/product-workflow.test.ts"],
+      "test": "C-27 state mutations require an explicit normalized Designer role",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-27; explicit --role is required, non-Designer mutation is denied, and identity remains self-declared rather than authenticated."
+    },
+    {
+      "id": "C-28",
+      "layer": "logic",
+      "source": "Original user request (approved gap 1: every planned required check); spec/README.md §Product mission checkpoint and resume; spec/autonomous-product-development.md §Key decisions",
+      "then": "SUCCESS requires a fresh passing result for every individually planned required check ID; a passing check in a category cannot hide a missing or failed sibling required check.",
+      "dependsOn": ["C-16", "C-24"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "tests/product-workflow.test.ts"],
+      "test": "C-28 gate requires every planned required check to pass fresh",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-28; every planned required check needs fresh passing evidence, so a sibling failure cannot be hidden."
+    },
+    {
+      "id": "C-29",
+      "layer": "logic",
+      "source": "Original user request (approved gap 2: blocked/unapproved preflight and unchanged rejection); spec/README.md §Product mission checkpoint and resume; spec/autonomous-product-development.md §Key decisions",
+      "then": "Before launching a check process, the CLI rejects a BLOCKED state or changed, stale, or unapproved product binding; rejection launches no process and leaves the persisted state unchanged.",
+      "dependsOn": ["C-02", "C-21", "C-26"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "tests/product-workflow.test.ts"],
+      "test": "C-29 check preflight rejects blocked or stale product binding without execution or state mutation",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-29; blocked/stale/unapproved preflight rejects before spawn and preserves state/evidence."
+    },
+    {
+      "id": "C-30",
+      "layer": "logic",
+      "source": "Original user request (approved gap 3: attestation and implementation freshness); spec/autonomous-product-development.md §Key decisions; docs/implementation/01_architecture.md §1.4",
+      "then": "Freshness invalidates prior Verifier attestation when substantive plan, applicability, defect, or acceptance-evidence inputs change, and the implementation fingerprint covers e2e/, package/lock files, and build/test configuration as well as existing implementation paths.",
+      "dependsOn": ["C-14", "C-16"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "docs/implementation/01_architecture.md", "tests/product-workflow.test.ts"],
+      "test": "C-30 attestation and implementation freshness cover every approved semantic input and implementation path",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-30; plan/applicability/defect/acceptance changes invalidate attestation and e2e/package-lock/package/config paths affect freshness."
+    },
+    {
+      "id": "C-31",
+      "layer": "save",
+      "source": "Original user request (approved gap 4: early PAUSED checkpoint and resource limits); .github/copilot-instructions.md §多 Agent 工作流 items 3 and 5; spec/README.md §Product mission checkpoint and resume",
+      "then": "A workflow can persist an explicit PAUSED checkpoint for session, time, or resource limits before process-check budget exhaustion, preserving consumed and lifetime counters; guidance distinguishes the process-only CLI budget from host-wide resources and gives Orchestrator a bounded invocation-cycle budget.",
+      "dependsOn": ["C-07", "C-10"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", ".github/copilot-instructions.md", ".github/agents/orchestrator.agent.md", "spec/README.md", "docs/implementation/01_architecture.md"],
+      "test": "C-31 explicit early pause preserves counters and workflow guidance bounds invocation cycles truthfully",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-31; early session pause preserves counters, resume rolls invocation, and docs distinguish process budget from host limits."
+    },
+    {
+      "id": "C-32",
+      "layer": "logic",
+      "source": "Original user request (approved gap 5: process timeout, failed exit, and immediate last-attempt pause); spec/README.md §Product mission checkpoint and resume; docs/implementation/01_architecture.md §1.4",
+      "then": "Each run-check has a bounded process timeout; a failed check produces a nonzero CLI exit while durably recording its actual result, and consuming the last allowed process attempt durably sets PAUSED in that same operation.",
+      "dependsOn": ["C-07", "C-10", "C-21"],
+      "implementedIn": ["src/agentFramework/productWorkflow.ts", "scripts/product-workflow.ts", "spec/README.md", "docs/implementation/01_architecture.md", "tests/product-workflow.test.ts"],
+      "test": "C-32 run-check timeout, failed exit propagation, and final-attempt pause are durable",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C- npx tsx tests/product-workflow.test.ts → exit 0; ✓ C-32; timeout is bounded, failed checks record nonzero exit evidence, and final attempt persists PAUSED immediately."
+    }
+  ]
+}

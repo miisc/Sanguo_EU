@@ -1,0 +1,105 @@
+{
+  "task": "write capability fallback policy",
+  "request": "User approved Option 2: check actual edit capability before substantive work; on missing capability, allow one fresh same-role retry using the specified role model; never retry denials or use shell workarounds.",
+  "spec": "spec/write-capability-fallback.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "User request (2026-12-10, Option 2); .github/agents/designer.agent.md, .github/agents/developer.agent.md, and .github/agents/verifier.agent.md (role instructions)",
+      "then": "Before substantive work, each of Designer, Developer, and Verifier checks the actual exposed tool inventory without invalid trial calls and proceeds only if an editor is available for the intended paths; create-only capability is insufficient when an existing file must be edited. If none is available, the role reports TOOL_CAPABILITY_MISSING with its role, intended paths, actual tool inventory, and requested and actual models when observable, not a permission denial.",
+      "dependsOn": [],
+      "implementedIn": [
+        ".github/copilot-instructions.md",
+        ".github/agents/designer.agent.md",
+        ".github/agents/developer.agent.md",
+        ".github/agents/verifier.agent.md"
+      ],
+      "status": "verified",
+      "evidence": "Directly read root Permissions and Designer/Developer/Verifier preflight bullets and writeCapabilityCheck contracts: actual inventory, existing-file editing, create-only rejection, report fields, invalid-call prohibition and denial stop are explicit. $env:TEST_FILTER='agent write-'; npx tsx tests/run-tests.ts -> exit 0; key output: ✓ agent write-capability fallback contract rejects weakened preflight, retry, model, and evidence policy. This is repository-policy evidence, not host execution proof."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "User request (2026-12-10, explicit same-role retry and model evidence); .github/agents/orchestrator.agent.md (Write capability); tests/agent-contract.ts and tests/agent-contract.test.ts (workflow contract validation)",
+      "then": "Orchestrator policy permits exactly one fresh same-role retry only after TOOL_CAPABILITY_MISSING, using gpt-6-luna for Designer/Developer or gpt-6.1-sol for Verifier; a still-missing editor or explicitly unsupported model stops the workflow. Normal runs inherit host selection. Mutation tests fail if the declared early-check/retry policy is removed or weakened, and are explicitly limited to repository policy (not proof of host behavior). Any explicit-model probe claim is supported by parent-session requested-versus-firstDispatched evidence, not a model guess.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        ".github/copilot-instructions.md",
+        ".github/agents/orchestrator.agent.md",
+        "tests/agent-contract.ts",
+        "tests/agent-contract.test.ts"
+      ],
+      "test": "agent write-capability fallback contract rejects weakened preflight, retry, model, and evidence policy",
+      "status": "verified",
+      "evidence": "Correction2, 2026-12-10: $env:TEST_FILTER='agent write-'; npx tsx tests/run-tests.ts -> exit 0; ✓ agent write-capability fallback contract rejects weakened preflight, retry, model, and evidence policy; ✓ agent write-denial policy forbids retries and workarounds while Discovery stays user-invoked (two selected tests). npx tsx tests/agent-contract.test.ts -> exit 0, ten tests printed ✓, including agent workflow files agree on roles, tools, and edit scopes and every repository completion checklist is structurally valid. Independent npx tsx -e in-memory probe importing loadRepositoryContract, validateWorkflowContract and ROLE_PATHS, replacing only the prior exact retry-trigger phrase -> exit 0; retry-trigger-any-write-failure: [\"ORCHESTRATOR_RETRY_POLICY_MISSING\"]; baseline unchanged: true; baseline diagnostics: []. Read current validator, mutation assertions, Orchestrator Write capability, approved spec and root contract; the previously accepted metadata-preserving mutation is now rejected.",
+      "note": "Correction2 closes the concrete trigger hole: the exact required declaration in the Write capability section binds only TOOL_CAPABILITY_MISSING, exactly one fresh same-role retry, the permitted role models, and normal host-selected unpinned runs; the new prose mutation asserts ORCHESTRATOR_RETRY_POLICY_MISSING independently of unchanged metadata. Separate missing-editor and unsupported-model mutations assert stop-policy missing/contradicted diagnostics; denial mutations reject retry/workaround. No residual actual scope gap or omitted requirement found within this C-02 recheck; arbitrary adversarial prose is not claimed covered. These are repository-policy checks, not host enforcement/dispatch proof. Parent events.jsonl in session 55cb51fc-4cb6-4beb-84fc-5153fa5086fa records task call_0dc41b32b0914edab1ab9d822b32b12a requesting gpt-6.1-sol and subagent.started at 2026-12-10T04:54:01.164Z with taskModelSource=task_argument and modelSelectionSource=explicit_override. This live call has no completed firstDispatchedModel record yet; parent must compare it after return. Actual model is not inferred from environment or self-report. No full suite, typecheck, MTM-10, implementation edits, or product-state writes."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "User request (2026-12-10, denial handling and Discovery limitation); .github/authorization-scope.md §1; .github/agents/orchestrator.agent.md (Write capability)",
+      "then": "Permission, content, or approval denials cause no model retry or shell workaround; mutation tests reject removal or weakening of this denial policy and do not claim to exercise host permission enforcement.",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": [
+        ".github/copilot-instructions.md",
+        ".github/agents/orchestrator.agent.md",
+        "tests/agent-contract.ts",
+        "tests/agent-contract.test.ts"
+      ],
+      "test": "agent write-denial policy forbids retries and workarounds while Discovery stays user-invoked",
+      "status": "verified",
+      "evidence": "Cycle1: read .github/authorization-scope.md §1, root fallback contract, Orchestrator Write capability, tests/agent-contract.ts exact denial invariant and contradiction checks, and tests/agent-contract.test.ts denial model-retry, shell-workaround and omitted-class assertions. $env:TEST_FILTER='agent write-'; npx tsx tests/run-tests.ts -> exit 0; ✓ agent write-denial policy forbids retries and workarounds while Discovery stays user-invoked (two selected tests total). Independent in-memory probe: npx tsx -e $probe -> exit 0; prior-denial-shell: [\"ORCHESTRATOR_DENIAL_POLICY_MISSING\",\"ORCHESTRATOR_DENIAL_POLICY_CONTRADICTED\"]; retained-denial-contradiction: [\"ORCHESTRATOR_DENIAL_POLICY_CONTRADICTED\"]; baseline unchanged: true. The prior exact shell-workaround mutation now fails validation with metadata unchanged.",
+      "note": "Original C-03 defect closed: the exact declaration requires all three denial classes and forbids retry, path/tool switching and shell workaround; weakening/removing that instruction is rejected independently of JSON flags. Tests assert both missing-policy and contradiction diagnostics for model retry and shell workaround, plus missing-policy diagnostics for each omitted denial class. This verifies repository policy only, not host permission enforcement; no denied operation or bypass was attempted. Discovery remains user-invoked. No implementation files changed."
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "User request (2026-12-10, Discovery limitation); .github/agents/discovery.agent.md (user-invoked role and sole output)",
+      "then": "Discovery remains user-invoked: a missing edit capability does not automatically reroute or invoke it, and its authorization scope is not expanded.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        ".github/copilot-instructions.md",
+        ".github/agents/orchestrator.agent.md",
+        ".github/agents/discovery.agent.md (reviewed unchanged; remains user-invocable and scope unchanged)",
+        "tests/agent-contract.test.ts"
+      ],
+      "status": "verified",
+      "evidence": "Read Discovery frontmatter (user-invocable: true), sole-output and authorization boundaries, root workflow and Orchestrator Write capability: missing edit capability MUST NOT auto-invoke Discovery. Read authorization-scope.md §§1–3: product-only guidance with explicitly coarse spec/ prefix, no new fallback permission. $env:TEST_FILTER='agent write-'; npx tsx tests/run-tests.ts -> exit 0; key output: ✓ agent write-denial policy forbids retries and workarounds while Discovery stays user-invoked. Host routing is not proved."
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "docs/README.md §6 row “验证流程/agent 门禁策略”; spec/README.md §Checklist format; docs/tasks/00_task_template.md §5",
+      "then": "Required root/role contracts and tests are synchronized; authorization-scope.md, spec/README.md, and docs/tasks/00_task_template.md are changed only if their current text contradicts this policy. No runtime wrapper, new agent, model pin, or unrelated authorization change is introduced; the task spec contains brief explainer/implementation notes and a three-question self-check, which are not repeated in agent role instructions.",
+      "dependsOn": [
+        "C-02",
+        "C-03",
+        "C-04"
+      ],
+      "implementedIn": [
+        ".github/copilot-instructions.md",
+        ".github/agents/designer.agent.md",
+        ".github/agents/developer.agent.md",
+        ".github/agents/verifier.agent.md",
+        ".github/agents/orchestrator.agent.md",
+        "tests/agent-contract.ts",
+        "tests/agent-contract.test.ts",
+        ".github/authorization-scope.md (reviewed unchanged; no contradiction)",
+        "spec/README.md (reviewed unchanged; no contradiction)",
+        "docs/tasks/00_task_template.md (reviewed unchanged; no contradiction)",
+        "spec/write-capability-fallback.md (already contains explainer and three-question self-check)"
+      ],
+      "status": "verified",
+      "evidence": "Read docs/README.md §6, authorization-scope.md, spec/README.md, task template §5, root and four affected roles, Discovery, task spec, prior model-agnostic-agent-writes.md and model-tool-mapping.md, and architecture capability boundary. No contradictory sync requirement found: model mapping governs the separate repository request helper, not actual host model dispatch; prior model-agnostic spec is explicitly superseded only for fallback detail. No role model frontmatter or runtime scheduler added in the task implementation. Spec alone contains explainer and three-question self-check. $env:TEST_FILTER='agent write-'; npx tsx tests/run-tests.ts -> exit 0, both selected tests printed ✓ (mutation completeness defects recorded separately in C-02/C-03).",
+      "note": "Separate failure retained, not passed or fixed: $env:TEST_FILTER='MTM-10'; npx tsx tests/run-tests.ts -> exit 1, ✗ MTM-10 successful capability handshake, tests/model-tool-mapping.test.ts:203 expected 3 operations but received 6. Isolation command: $env:TEST_FILTER='MTM-10'; npx tsx -e \"import('./tests/model-tool-mapping.test.ts').then(() => import('./tests/test-harness.ts')).then(m => m.runRegisteredTests())\" -> exit 1, same assertion. Thus not shared registration/global-state coupling to new contract tests. performCapabilityHandshake derives writes from the current Verifier spec/ write=true row, whereas MTM-10 still expects read-only for Verifier/Reviewer. This existing authorization/test mismatch is outside this fallback task. Full suite and typecheck were not rerun. This is a direct task, not a referenced product mission; no product acceptance IDs, state persistence or product SUCCESS attestation applies."
+    }
+  ]
+}

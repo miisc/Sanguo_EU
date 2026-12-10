@@ -1,4 +1,4 @@
-import { CANONICAL_ROLES, authorizePath, normalizeRepositoryPath, normalizeRole, type AccessMode, type CanonicalRole } from './authorization';
+import { CANONICAL_ROLES, authorizeOperation, normalizeRepositoryPath, normalizeRole, type CanonicalRole } from './authorization';
 import { loadModelToolMappings, type MappingFailure, type RegisteredTools } from './modelToolMapping';
 
 const READY_CONTEXT_TOKEN = Symbol('capability-ready-context');
@@ -48,10 +48,7 @@ export function performCapabilityHandshake(
   }
   const operations = rows
     .filter(row => row.alias === model)
-    .filter(row => {
-      const mode: AccessMode = row.operation === 'read_file' || row.operation === 'search_text' || row.operation === 'list_files' ? 'read' : 'write';
-      return authorizePath(roleInput, targetPath, mode, row.operation, authorizationMarkdown).ok;
-    })
+    .filter(row => authorizeOperation(roleInput, targetPath, row.operation, undefined, authorizationMarkdown).ok)
     .map(row => row.operation)
     .filter((operation, index, all) => all.indexOf(operation) === index);
   const mappings = operations.map(operation => rows.find(row => row.alias === model && row.operation === operation && row.tool !== 'unavailable'));

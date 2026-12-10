@@ -1,0 +1,117 @@
+{
+  "task": "Gameplay Rebaseline — battle foundations implementation",
+  "request": "Implement approved R5 CAP-11–CAP-13 only after rule/content approval.",
+  "spec": "spec/gameplay-rebaseline-battle-implementation.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-13–FR-15, §9 AC-15–AC-17; docs/rules/02_map.md §4; docs/rules/04_military.md; approved battle-rules checklist",
+      "then": "A qualifying opposing route encounter resolves once on the meeting day, applying the approved winner/tie/casualty/retreat/continuation outcomes; friendly or same-direction armies do not create an encounter.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §9 AC-15, §10 D-22; docs/rules/01_time.md §4; approved battle-rules checklist",
+      "then": "Enemy-city arrival creates a persistent daily siege that resolves each required settlement and terminates with the correct state for breach, withdrawal, relief, or limit.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §6, §9 AC-15; docs/rules/04_military.md; approved battle-rules checklist",
+      "then": "Relief arrival resolves an encounter before any siege result; relief victory removes the siege and relief defeat preserves it.",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-14, §9 AC-16, §10 D-04, D-23–D-27; docs/rules/04_military.md §§1, 2–5",
+      "then": "Troop counters, terrain, morale, tactics, and duel calculations use approved rule/content inputs in the specified order; repeated identical state and action produce the same result and no battle RNG use.",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-15, §9 AC-17, §10 D-28; docs/rules/03_economy.md §6; approved battle-rules checklist",
+      "then": "Marching and besieging forces consume or draw supply by the authoritative route/stock rule; an intercepted or exhausted supply line applies starvation effects and restored supply stops them.",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-06",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-13–FR-15, §9 AC-15–AC-17; docs/design/02_ui.md §§5.3–5.7",
+      "then": "A complete-application UI test starting from the player-visible battle/movement entry verifies that the battle preview exposes applicable approved factors and the surface displays siege state and daily changes.",
+      "dependsOn": [
+        "C-04",
+        "C-05"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-07",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-13–FR-14, §9 AC-15–AC-16; docs/design/02_ui.md §5.7",
+      "then": "A complete-application UI test starting from the player-visible battle-report/world-event entry verifies that encounter and siege reports list applied factors and outcomes, while NPC-only results use the existing non-pausing event surface.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-08",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §9 AC-15, §10 D-04, D-22; docs/design/02_ui.md §5.4; docs/rules/04_military.md §1.2",
+      "then": "A complete-application UI test starting from the player-visible battle/movement entry verifies active-siege withdrawal and, when unavailable, disabled/rejected feedback with unchanged state; it also verifies no manual battle-control entry is exposed.",
+      "dependsOn": [
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-09",
+      "layer": "save",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-22, §5, §9 AC-24; docs/rules/01_time.md §8; docs/implementation/01_architecture.md §§3.1–3.2; docs/implementation/03_data_contract.md §§2, 4–6",
+      "then": "All new army, encounter, siege, morale, and supply state round-trips deterministically; every changed persisted shape has an explicit versioned migration and invalid legacy state is rejected or explicitly migrated, never silently defaulted.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-05"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "docs/README.md §§2, 6, 8–9; spec/gameplay-rebaseline.product.md §9 AC-09, AC-24",
+      "then": "The battle implementation's changed rule links, command/action/flow mapping, state fields, migration, and named tests are synchronized in the required design and implementation documents.",
+      "dependsOn": [
+        "C-06",
+        "C-07",
+        "C-08",
+        "C-09"
+      ],
+      "status": "todo"
+    }
+  ]
+}

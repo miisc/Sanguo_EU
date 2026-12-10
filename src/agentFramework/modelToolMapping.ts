@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { authorizePath, type AccessMode, type AuthorizationDenied, type CanonicalRole } from './authorization';
+import { authorizeOperation, type AccessMode, type AuthorizationDenied, type CanonicalRole } from './authorization';
 import { isCapabilityReadyContext, type CapabilityReadyContext } from './capabilityHandshake';
 
 export const MAPPING_FAILURE_MESSAGE = 'model tool mapping failed';
@@ -94,11 +94,9 @@ export function resolveMapping(model: string, operation: string, markdown?: stri
 
 export function executeAgentRequest(request: AgentRequest, tools: RegisteredTools, readyContext?: CapabilityReadyContext):
   { ok: true; tool: string; result: unknown; role: CanonicalRole; path: string } | { ok: false; error: AuthorizationDenied | MappingFailure } {
-  const authorized = authorizePath(request.role, request.path, request.mode, request.operation);
+  const authorized = authorizeOperation(request.role, request.path, request.operation, request.mode);
   if (!authorized.ok) {
-    let mappings: readonly MappingRow[] = [];
-    try { mappings = configuredMappings(); } catch { /* authorization remains fail-closed */ }
-    return { ok: false, error: { ...authorized.error, model: request.model, availableMappings: mappings.map(row => `${row.alias}:${row.operation}->${row.tool}`) } };
+    return { ok: false, error: { ...authorized.error, model: request.model } };
   }
   let mappings: readonly MappingRow[];
   try { mappings = configuredMappings(); } catch { return { ok: false, error: failure(request, authorized.path, []) }; }

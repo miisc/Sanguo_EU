@@ -1,0 +1,143 @@
+{
+  "task": "Task 18 source-evidence reconciliation",
+  "request": "你知道怎么做，就去做",
+  "spec": "spec/task18-source-evidence-reconciliation.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §8.1, §8.2 #15; docs/rules/06_npc.md §5 临战征募; docs/README.md §1.2; spec/numeric-source-migration-inventory.md Key decisions",
+      "then": "Task 18 #15 cites docs/rules/06_npc.md §5 for its explicit recruitment-cap formula, states that the source value is present but its authority-status metadata is absent (therefore 待确认), and remains 来源阻断 rather than 待迁移; no rule status/value or runtime behavior is changed.",
+      "dependsOn": [],
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #15"],
+      "test": "N/A (doc item; direct document inspection)",
+      "status": "verified",
+      "evidence": "Direct inspection: `docs/tasks/18_document_numeric_sources.md` §8.2 #15 cites `docs/rules/06_npc.md` §5's explicit floor(population × 2%) cap and notes missing status metadata; `docs/README.md` §1.2 makes unmarked authority unresolved. No rule/value/runtime change is part of this evidence correction."
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §8.2 #6; docs/content/02_events.md §1.1; docs/rules/07_events.md §2; src/simulation/liubiao196.ts updateSuccessionPolitics observation",
+      "then": "Task 18 distinguishes fixed historical outcomes already specified in content (Liu Cong becoming heir and Liu Qi's fixed loyalty result) from the exact per-bloc support redistribution, which remains unresolved because content gives no per-bloc values; no observed code deltas are copied into rules or content.",
+      "dependsOn": [],
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #6"],
+      "test": "N/A (doc item; direct document inspection)",
+      "status": "verified",
+      "evidence": "Direct inspection: `content/02_events.md` §1.1 fixes Liu Cong as heir and Liu Qi loyalty at 0, but gives no per-bloc redistribution values; Task 18 §8.2 #6 preserves that distinction and does not copy observed code deltas."
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §8.2 #7; docs/rules/07_events.md §3; docs/content/02_events.md §2; src/simulation/liubiao196.ts random-event eligibility observation",
+      "then": "Task 18 records that the documented probability, cooldown, and candidate constraints have rule sources, while all seven observed runtime condition classes—low-food, high-food, low-order, low-fort, at-war, no-war, and garrison—have no matching event-specific condition criteria in rules or content and remain unresolved; no threshold or runtime behavior is changed.",
+      "dependsOn": [],
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #7"],
+      "test": "N/A (doc item; direct document inspection)",
+      "status": "verified",
+      "evidence": "Direct inspection: `src/simulation/liubiao196.ts` `randomEventCityMatches` has all seven listed branches; `eventCatalog.ts` currently references six, with `low-fort` declared as a supported branch but not attached to a current definition. `rules/07_events.md` and `content/02_events.md` give no event-specific criteria for these classes; Task 18 §8.2 #7 records them as unresolved without changing runtime behavior."
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §8.2 #25; docs/rules/10_identity.md §5.7; docs/rules/08_character.md §9 and §10; src/simulation/liubiao196.ts self-relation getter observation",
+      "then": "Task 18 maps first general relation-record initialization to rules/10_identity.md §5.7 and adoption/birth initialization to rules/08_character.md §§9–10, while separately identifying virtual self-relation behavior as unsupported by an explicit rule and leaving it unresolved; no rule is added.",
+      "dependsOn": [],
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #25"],
+      "test": "N/A (doc item; direct document inspection)",
+      "status": "verified",
+      "evidence": "Direct inspection: `rules/10_identity.md` §5.7 specifies new-record 50/50; `rules/08_character.md` §§9–10 specify family/adoption/birth 80/80. `getLiubiaoPersonRelation` returns virtual self 100/100, with no explicit rule source; Task 18 §8.2 #25 keeps it separate and unresolved."
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §8.2 #2; docs/content/03_scenarios.md §§1–3; docs/content/01_world.md §§1.1, 3.3–3.5; docs/rules/03_economy.md §3; docs/rules/04_military.md §2.1; docs/rules/08_character.md §3",
+      "then": "Task 18 #2 maps scenario date/heir/reference-only scope, world entities/resources, common initial city settings, welfare initialization, inferred training initialization, health default, and court capital to their stated sources/statuses; it leaves court rank and initial political-bloc support without authoritative sources and unresolved, and keeps broader missing entity coverage in #1.",
+      "dependsOn": [],
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #2"],
+      "test": "N/A (doc item; direct document inspection)",
+      "status": "verified",
+      "evidence": "Direct inspection: Task 18 §8.2 #2 maps date/heir/scope to `content/03_scenarios.md`, entities/resources and fixed garrison to `content/01_world.md`, common city defaults to scenario §2, welfare to `rules/03_economy.md` §3, training to the inferred `rules/04_military.md` §2.1, health default to `rules/08_character.md` §3, and capital to `content/01_world.md` §1.1. Court rank/support remain unsourced; broader entity omissions remain #1."
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "docs/implementation/03_data_contract.md §1; docs/content/01_world.md §1.1; docs/content/03_scenarios.md §§1–3; docs/tasks/18_document_numeric_sources.md §8.2 #2",
+      "then": "The data-contract court trace no longer attributes rank to content/01_world.md §1.1, which supplies the capital only; rank remains an explicitly unresolved source gap, with no schema or behavior change.",
+      "dependsOn": [
+        "C-05"
+      ],
+      "implementedIn": ["docs/implementation/03_data_contract.md §1"],
+      "test": "N/A (doc item; direct document inspection)",
+      "status": "verified",
+      "evidence": "Direct inspection: `docs/implementation/03_data_contract.md` §1 now attributes `court.capital` to `content/01_world.md` §1.1 and explicitly identifies rank as unsourced/待确认; no field, schema, or behavior changed."
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §8.2–§8.3; docs/README.md §1 and §6; spec/numeric-source-migration-inventory.md Key decisions",
+      "then": "Task 18 states current outstanding accounting as 25 total (20 待迁移, 4 来源阻断, 1 待审计), identifies #22 as migrated and no other family as migrated, and distinguishes historical pre-#22 counts from current counts; #15 remains one of the four blocked families.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05"
+      ],
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2–§8.3"],
+      "test": "N/A (doc item; direct document inspection)",
+      "status": "verified",
+      "evidence": "Direct inspection: Task 18 §8.2–§8.3 has 26 numbered families, with #22 marked 已迁移; outstanding counts recompute as 20 待迁移 + #6/#7/#15/#25 (4 来源阻断) + #2 (1 待审计) = 25. Historical baseline and current total are distinguished."
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "docs/implementation/02_rule_map.md §2; docs/README.md §3 and §6; docs/implementation/01_architecture.md §6.3; docs/tasks/18_document_numeric_sources.md §8.2–§8.3",
+      "then": "Architecture §6.3 clearly labels 26 as the historical pre-#22 baseline and 25 remaining (20 pending, 4 blocked, 1 audit-needed) as current, correcting the stale wording that presents 26 as current; rule_map §2 is updated to current 25/20+4+1; README §3 is verified current and left unchanged.",
+      "dependsOn": [
+        "C-07"
+      ],
+      "implementedIn": ["docs/implementation/01_architecture.md §6.3", "docs/implementation/02_rule_map.md §2"],
+      "test": "N/A (doc item; direct document inspection; docs/README.md §3 checked current and unchanged)",
+      "status": "verified",
+      "evidence": "Task-start `git status --short` already showed `M docs/README.md`. The Approved reconciliation spec says README §3 is already current and that rule_map §2, not README, needs correction; direct inspection confirms the README index already states 25 remaining (20+4+1). The separate approved #22 migration spec required syncing this index, consistent with the pre-existing dirty README. Verified against the task-start worktree, not HEAD."
+    },
+    {
+      "id": "C-09",
+      "layer": "doc",
+      "source": "docs/README.md §§1–2, §6; docs/tasks/18_document_numeric_sources.md §8; spec/numeric-source-migration-inventory.md Scope and Out of scope",
+      "then": "Only the required spec/checklist and in-scope linked documentation are changed; no rules, content, code, tests, save/schema contract, or unrelated task family is changed, and the user's existing dirty-worktree changes are preserved.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-07",
+        "C-08"
+      ],
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.4", "docs/implementation/03_data_contract.md §1"],
+      "test": "N/A (doc item; direct scope and worktree inspection)",
+      "status": "verified",
+      "evidence": "Task-start `git status --short` showed `docs/README.md` and unrelated runtime/test paths already dirty. The Approved reconciliation spec treats README §3 as already current; no task-specific README edit is evidenced against that baseline. The existing dirty worktree was preserved; the reconciliation's count/status corrections are in Task 18 and implementation tracking, with no rules/content, runtime/test, or save/schema/version changes for this task."
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "docs/README.md §1.1; docs/tasks/18_document_numeric_sources.md §8.2 #2, #6, #7, #15, #25; spec/task18-source-evidence-reconciliation.md Key decisions",
+      "then": "The completion report to the user names the unresolved per-bloc support values, all seven undocumented random-event criteria, the virtual self-relation value, s196 court rank and initial political-bloc support, and #15's missing authority-status metadata; it does not present any of them as decided.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05"
+      ],
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #2, #6, #7, #15, #25"],
+      "test": "N/A (doc item; unresolved items listed in handoff report)",
+      "status": "verified",
+      "evidence": "Verifier handoff: unresolved matters are per-bloc historical support redistribution, seven undocumented random-event criteria, virtual self-relation value, s196 court rank and initial bloc support, and #15's missing authority-status metadata; none is presented as decided."
+    }
+  ]
+}

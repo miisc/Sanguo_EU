@@ -2,9 +2,10 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
+import { worldNoticeDurationMs } from '../src/simulation/generated/worldNoticeDuration';
 import { createPlayerCampaignSelectionState } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, getLiubiao196AdviserRecommendations, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196FortifyParams, liubiao196CivicParams, liubiao196MaxMobilizedPopulationPercent, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, serializeLiubiao196State, type Liubiao196Notification, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, getLiubiao196AdviserRecommendations, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196CivicParams, liubiao196MaxMobilizedPopulationPercent, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, serializeLiubiao196State, type Liubiao196Notification, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -2323,7 +2324,7 @@ test('修筑城防 UI：常驻内政栏/城市详情快捷入口/右键菜单三
   const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, base);
   try {
     render(<Liubiao196 />);
-    const params = liubiao196FortifyParams;
+    const params = domesticDevelopmentParams.fortification;
     const fort = base.cities.find((city) => city.id === 'xiangyang')!.fort;
     const form = openFortifyFromSlotOne();
     assert.match(form.textContent ?? '', new RegExp(`当前城防 ${fort} → 目标城防 ${fort + params.increment}`));
@@ -2546,7 +2547,7 @@ test('C-06 full application entry shows no executable advice when every governan
       ? { ...faction, resources: { gold: 0, food: 0 } } : faction),
     cities: withAdviser.cities.map((city) => city.ownerFactionId === 'liu-biao'
       ? { ...city, mobilizedPopulationPercent: liubiao196MaxMobilizedPopulationPercent, land: domesticDevelopmentParams.commerce.maxLevel,
-        fort: liubiao196FortifyParams.maxFort, welfare: liubiao196CivicParams.minWelfare,
+        fort: domesticDevelopmentParams.fortification.maxFort, welfare: liubiao196CivicParams.minWelfare,
         fixedGarrison: 0, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } }
       : city),
     persons: withAdviser.persons.map((person) => person.factionId === 'liu-biao'
@@ -3189,14 +3190,14 @@ function rtime005SaveSlots(slots: Record<number, Liubiao196State>) {
   };
 }
 
-// 捕获 12 秒天下动态计时，避免真实等待；其它定时器保持真实实现。
+// 捕获权威规则生成的天下动态计时，避免真实等待；其它定时器保持真实实现。
 function rtime005CaptureWorldTimers() {
   const win = window as any;
   const original = win.setTimeout;
   const pending: Array<() => void> = [];
   let captured = 0;
   win.setTimeout = (handler: any, timeout?: number, ...args: any[]) => {
-    if (timeout === 12000) {
+    if (timeout === worldNoticeDurationMs) {
       captured += 1;
       pending.push(() => handler(...args));
       return pending.length;
@@ -3204,11 +3205,144 @@ function rtime005CaptureWorldTimers() {
     return original(handler, timeout, ...args);
   };
   return {
-    count: () => captured, // 12000ms 计时器创建次数：重置会额外创建，读档会先清后建。
+    count: () => captured, // 生成时长计时器创建次数：重置会额外创建，读档会先清后建。
     flush: () => { while (pending.length) { const run = pending.shift()!; act(() => { run(); }); } },
     restore: () => { win.setTimeout = original; }
   };
 }
+
+test('R-TIME-005 C-22 world notice expires by real time while the game is paused', () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notice: Liubiao196Notification = {
+    id: 'rtime005-paused-expiry', kind: 'diplomacy', title: '暂停期间到期动态', pause: false
+  };
+  const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
+  const timers = rtime005CaptureWorldTimers();
+  try {
+    render(<Liubiao196 />);
+    rtime005LoadSlot(1);
+    const world = screen.getByText('天下动态', { selector: 'summary' }).closest('.outliner-group')!;
+    assert.match(world.textContent ?? '', /暂停期间到期动态/);
+    assert.equal(timers.count(), 1);
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    timers.flush();
+    assert.doesNotMatch(world.textContent ?? '', /暂停期间到期动态/);
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+  } finally { timers.restore(); slots.restore(); }
+});
+
+test('R-TIME-005 C-23 every newly visible world notice appears in the feed and gets its own timer', () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notices: Liubiao196Notification[] = [
+    { id: 'rtime005-feed-a', kind: 'diplomacy', title: '世界动态 A', pause: false },
+    { id: 'rtime005-feed-b', kind: 'diplomacy', title: '世界动态 B', pause: false }
+  ];
+  const slots = rtime005SaveSlots({ 1: { ...base, notifications: notices } });
+  const timers = rtime005CaptureWorldTimers();
+  try {
+    render(<Liubiao196 />);
+    rtime005LoadSlot(1);
+    const world = screen.getByText('天下动态', { selector: 'summary' }).closest('.outliner-group')!;
+    assert.match(world.textContent ?? '', /世界动态 A/);
+    assert.match(world.textContent ?? '', /世界动态 B/);
+    assert.equal(timers.count(), notices.length);
+  } finally { timers.restore(); slots.restore(); }
+});
+
+test('R-TIME-005 C-24 test timer capture matches the generated world-notice duration', () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notice: Liubiao196Notification = {
+    id: 'rtime005-generated-duration', kind: 'diplomacy', title: '生成时长动态', pause: false
+  };
+  const slots = rtime005SaveSlots({ 1: { ...base, notifications: [notice] } });
+  const timers = rtime005CaptureWorldTimers();
+  try {
+    render(<Liubiao196 />);
+    rtime005LoadSlot(1);
+    assert.ok(worldNoticeDurationMs > 0);
+    assert.equal(timers.count(), 1);
+  } finally { timers.restore(); slots.restore(); }
+});
+
+test('R-TIME-005 C-12 a newly arriving world notice does not restart an active notice timer', async () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const oldNotice: Liubiao196Notification = {
+    id: 'rtime005-no-reset-old', kind: 'diplomacy', title: '旧计时动态', pause: false
+  };
+  const state: Liubiao196State = {
+    ...base,
+    date: { year: 198, month: 12, day: 31 },
+    notifications: [oldNotice]
+  };
+  const slots = rtime005SaveSlots({ 1: state });
+  const timers = rtime005CaptureWorldTimers();
+  try {
+    render(<Liubiao196 />);
+    fireEvent.click(screen.getByRole('button', { name: '1×' }));
+    rtime005LoadSlot(1);
+    assert.equal(timers.count(), 1);
+    await rtime005Wait(800);
+    const dialog = screen.queryByRole('dialog', { name: '事件通知' });
+    if (dialog) fireEvent.click(within(dialog).getByRole('button', { name: '确认' }));
+    const world = screen.getByText('天下动态', { selector: 'summary' }).closest('.outliner-group')!;
+    assert.match(world.textContent ?? '', /旧计时动态/);
+    assert.match(world.textContent ?? '', /张绣率部归附曹操/);
+    assert.equal(timers.count(), 2); // 旧通知保留原 timer，新通知仅新增一个 timer
+  } finally { timers.restore(); slots.restore(); }
+});
+
+test('R-TIME-005 C-13 world-notice expiry preserves the battle log and pending player notification', () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const worldNotice: Liubiao196Notification = {
+    id: 'rtime005-preserve-world', kind: 'diplomacy', title: '到期的天下动态', pause: false
+  };
+  const blockingNotice: Liubiao196Notification = {
+    id: 'rtime005-preserve-pending', kind: 'diplomacy', title: '待处理玩家通知', pause: true
+  };
+  const probeLog = '需保留的战报日志探针。';
+  const slots = rtime005SaveSlots({
+    1: { ...base, notifications: [worldNotice, blockingNotice], log: [...base.log, probeLog] }
+  });
+  const timers = rtime005CaptureWorldTimers();
+  try {
+    render(<Liubiao196 />);
+    rtime005LoadSlot(1);
+    assert.equal(timers.count(), 1);
+    timers.flush();
+    assert.equal(screen.queryByText('到期的天下动态'), null);
+    assert.ok(within(screen.getByRole('dialog', { name: '事件通知' })).getByText('待处理玩家通知'));
+    assert.match(screen.getByLabelText('战报栏').textContent ?? '', /需保留的战报日志探针/);
+  } finally { timers.restore(); slots.restore(); }
+});
+
+test('R-TIME-005 C-14 loaded world notices are re-timed without persisting timer state', () => {
+  cleanup();
+  const base = createLiubiao196State(196);
+  const notice: Liubiao196Notification = {
+    id: 'rtime005-re-time', kind: 'diplomacy', title: '读档重计动态', pause: false
+  };
+  const state = { ...base, notifications: [notice] };
+  const slots = rtime005SaveSlots({ 1: state });
+  const timers = rtime005CaptureWorldTimers();
+  try {
+    const saved = JSON.parse(serializeLiubiao196State(state)) as Record<string, unknown>;
+    assert.equal(Object.keys(saved).some((key) => /timer/i.test(key)), false);
+    render(<Liubiao196 />);
+    rtime005LoadSlot(1);
+    assert.equal(timers.count(), 1);
+    timers.flush();
+    assert.equal(screen.queryByText('读档重计动态'), null);
+    rtime005LoadSlot(1);
+    assert.equal(timers.count(), 2);
+    assert.ok(screen.getByText('读档重计动态'));
+  } finally { timers.restore(); slots.restore(); }
+});
 
 test('R-TIME-005 C-05 speed buttons keep manual pause and record the chosen gear', async () => {
   cleanup();

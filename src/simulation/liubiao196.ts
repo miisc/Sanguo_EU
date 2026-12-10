@@ -220,14 +220,6 @@ const maxLogEntries = 500;
 // [状态: 推断] 该值在本代码库以手写常量提供，属 docs/tasks/18_document_numeric_sources.md 已登记的
 // 「手写玩法数值副本 / 无文档读取生成入口」差异的延续；MUST NOT 宣称完成文档读取或生成。
 const liubiao196RecallLossPercent = 10;
-// 修筑城防参数：权威出处为 docs/rules/03_economy.md §8:92/:116 明文（150 金 / 100 粮 / +5 / 30 日），
-// 但不在 domestic-development-parameters 生成表内；属 docs/tasks/18_document_numeric_sources.md
-// [状态: 推断] 知悉项登记的「代码手写常量 / 无文档读取生成入口」落地差异，模拟与 UI 共用此单一常量。
-// MUST NOT 宣称已完成文档读取/生成或差异已消除。
-export const liubiao196FortifyParams: Readonly<{
-  costGold: number; costFood: number; increment: number; maxFort: number; cooldownDays: number;
-}> = { costGold: 150, costFood: 100, increment: 5, maxFort: 100, cooldownDays: 30 };
-
 // 民生参数唯一手写来源；数值依据 docs/rules/03_economy.md §3、§9 明文，
 // 模拟与 UI 共用。数值读取/生成入口仍由 tasks/18 后续切片承接。
 // 民生参数唯一手写来源；数值依据 docs/rules/03_economy.md §3、§9 明文，
@@ -609,7 +601,7 @@ export function getLiubiao196DevelopmentCooldownRemaining(state: Liubiao196State
 export function getLiubiao196FortifyCooldownRemaining(state: Liubiao196State, city: Liubiao196City) {
   const last = city.cityWorks.lastFortifyDate;
   if (!last) return 0;
-  return Math.max(0, liubiao196FortifyParams.cooldownDays - (dateOrdinal(state.date) - dateOrdinal(last)));
+  return Math.max(0, domesticDevelopmentParams.fortification.cooldownDays - (dateOrdinal(state.date) - dateOrdinal(last)));
 }
 export function getLiubiao196CivicActionOfficers(state: Liubiao196State, factionId: string, cityId: string) {
   return getLiubiao196DevelopmentOfficers(state, factionId, cityId).filter((person) => person.captive === null);
@@ -2275,9 +2267,9 @@ export function getLiubiao196AdviserRecommendations(state: Liubiao196State, fact
             rationale: `${target.name}商业未达上限、冷却已结束且库存足以支付发展费用。`
           });
         }
-        if (developmentOfficer && target.fort < liubiao196FortifyParams.maxFort
+        if (developmentOfficer && target.fort < domesticDevelopmentParams.fortification.maxFort
           && getLiubiao196FortifyCooldownRemaining(state, target) === 0
-          && owner.resources.gold >= liubiao196FortifyParams.costGold && owner.resources.food >= liubiao196FortifyParams.costFood) {
+          && owner.resources.gold >= domesticDevelopmentParams.fortification.costGold && owner.resources.food >= domesticDevelopmentParams.fortification.costFood) {
           candidates.push({
             actionId: 'A-ECO-004', targetId: target.id,
             command: { type: 'fortify-city', factionId, cityId: target.id, officerId: developmentOfficer.id },
@@ -4007,10 +3999,10 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     if (target.ownerFactionId !== owner.id) fail('fortification requires the player faction\'s friendly city');
     // §1.1 资格口径与发展/训练共用同一 helper：太守或君主、驻城、存活、成年、非重病、非在途。
     if (!getLiubiao196DevelopmentOfficers(state, owner.id, target.id).some((item) => item.id === officer.id)) fail('fortification requires an eligible resident city governor or faction ruler as executor');
-    if (target.fort >= liubiao196FortifyParams.maxFort) fail('fortification has reached the cap');
+    if (target.fort >= domesticDevelopmentParams.fortification.maxFort) fail('fortification has reached the cap');
     if (getLiubiao196FortifyCooldownRemaining(state, target) > 0) fail('fortification cooldown has not elapsed');
-    if (owner.resources.gold < liubiao196FortifyParams.costGold || owner.resources.food < liubiao196FortifyParams.costFood) fail('insufficient gold or food for fortification');
-    const nextFort = Math.min(liubiao196FortifyParams.maxFort, target.fort + liubiao196FortifyParams.increment);
+    if (owner.resources.gold < domesticDevelopmentParams.fortification.costGold || owner.resources.food < domesticDevelopmentParams.fortification.costFood) fail('insufficient gold or food for fortification');
+    const nextFort = Math.min(domesticDevelopmentParams.fortification.maxFort, target.fort + domesticDevelopmentParams.fortification.increment);
     // 成功只写城防、冷却与资源并追加一条 log：不耗天/RNG、不改通知/战报/暂停或其它城市工程。
     return {
       ...state,
@@ -4018,10 +4010,10 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
         : { ...item, fort: nextFort, cityWorks: { ...item.cityWorks, lastFortifyDate: { ...state.date } } }),
       factions: state.factions.map((item) => item.id === owner.id
         ? { ...item, resources: {
-          gold: item.resources.gold - liubiao196FortifyParams.costGold,
-          food: item.resources.food - liubiao196FortifyParams.costFood
+          gold: item.resources.gold - domesticDevelopmentParams.fortification.costGold,
+          food: item.resources.food - domesticDevelopmentParams.fortification.costFood
         } } : item),
-      log: [...state.log, `${target.name}修筑城防，城防由${target.fort}提升至${nextFort}，耗费${liubiao196FortifyParams.costGold}金与${liubiao196FortifyParams.costFood}粮。`]
+      log: [...state.log, `${target.name}修筑城防，城防由${target.fort}提升至${nextFort}，耗费${domesticDevelopmentParams.fortification.costGold}金与${domesticDevelopmentParams.fortification.costFood}粮。`]
     };
   }
   if (command.type === 'pacify-city' || command.type === 'levy-tax') {

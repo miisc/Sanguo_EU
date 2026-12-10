@@ -5,6 +5,7 @@ export const ROOT_CONTRACT_PATH = '.github/copilot-instructions.md';
 
 export const ROLE_PATHS = {
   Orchestrator: '.github/agents/orchestrator.agent.md',
+  Discovery: '.github/agents/discovery.agent.md',
   Designer: '.github/agents/designer.agent.md',
   Developer: '.github/agents/developer.agent.md',
   Verifier: '.github/agents/verifier.agent.md'
@@ -12,14 +13,20 @@ export const ROLE_PATHS = {
 
 export type WorkflowFilePath = typeof ROOT_CONTRACT_PATH | (typeof ROLE_PATHS)[keyof typeof ROLE_PATHS];
 export type ContractFiles = Readonly<Partial<Record<WorkflowFilePath, string>>>;
+export interface ProductWorkflowDocs {
+  authorization: string;
+  specReadme: string;
+  implementation: string;
+}
 
 const ROLE_NAMES = Object.keys(ROLE_PATHS);
 
-const ROLE_RULES: Readonly<Record<string, { canEdit: unknown; required: readonly string[]; forbidden: readonly string[] }>> = {
+const ROLE_RULES: Readonly<Record<string, { canEdit: unknown; required: readonly string[]; forbidden: readonly string[]; exact?: readonly string[] }>> = {
   Orchestrator: { canEdit: false, required: ['agent'], forbidden: ['edit'] },
-  Designer: { canEdit: 'spec-only', required: ['edit'], forbidden: ['execute', 'agent'] },
+  Discovery: { canEdit: 'product-spec-only', required: ['edit', 'read', 'search'], forbidden: ['execute', 'agent'], exact: ['edit', 'read', 'search'] },
+  Designer: { canEdit: 'spec-and-product-state', required: ['edit', 'execute'], forbidden: ['agent'] },
   Developer: { canEdit: 'checklist-scope', required: ['edit', 'execute'], forbidden: ['agent'] },
-  Verifier: { canEdit: 'checklist-verification-only', required: ['execute'], forbidden: ['agent'] }
+  Verifier: { canEdit: 'checklist-verification-only', required: ['edit', 'execute'], forbidden: ['agent'] }
 };
 
 const ROOT_FIELDS: Readonly<Record<string, unknown>> = {
@@ -27,7 +34,77 @@ const ROOT_FIELDS: Readonly<Record<string, unknown>> = {
   roles: ROLE_NAMES,
   coreChain: ['Orchestrator', 'Designer', 'Developer', 'Verifier', 'Orchestrator'],
   rulesAuthority: 'docs/rules/',
-  completion: 'all-checklist-items-verified'
+  completion: 'all-checklist-items-verified',
+  productGate: 'fresh-approved-product-evidence-and-verifier-attestation',
+  productStateOwner: 'Designer',
+  writeCapabilityFallback: {
+    preflight: 'actual-host-editor-before-substantive-work',
+    requiredCapability: 'edit-existing-intended-files',
+    missingCode: 'TOOL_CAPABILITY_MISSING',
+    report: ['role', 'intendedPaths', 'actualToolInventory', 'requestedModelWhenObservable', 'actualModelWhenObservable'],
+    retry: {
+      trigger: 'TOOL_CAPABILITY_MISSING',
+      count: 1,
+      freshInstance: true,
+      sameRole: true,
+      models: { Designer: 'gpt-6-luna', Developer: 'gpt-6-luna', Verifier: 'gpt-6.1-sol' },
+      stopIf: ['retry-editor-still-missing', 'model-explicitly-unsupported']
+    },
+    normalModelSelection: 'host-selected',
+    denialsRetry: false,
+    shellWorkaround: false,
+    discoveryAutoReroute: false,
+    overrideEvidence: 'parent-session-requested-versus-firstDispatched',
+    repositoryTestsProveHostDispatch: false
+  }
+};
+
+const ROLE_WRITE_CAPABILITY_CHECK = {
+  beforeSubstantiveWork: true,
+  inventory: 'actual-host-tools',
+  required: 'editor-for-intended-paths',
+  missingCode: 'TOOL_CAPABILITY_MISSING',
+  report: ['role', 'intendedPaths', 'actualToolInventory', 'requestedModelWhenObservable', 'actualModelWhenObservable'],
+  invalidTrialCalls: false
+};
+
+const ORCHESTRATOR_RETRY_POLICY =
+  'Only for `TOOL_CAPABILITY_MISSING`, re-dispatch exactly once to a fresh instance of the same role, explicitly requesting `gpt-6-luna` for Designer/Developer or `gpt-6.1-sol` for Verifier. Normal runs use host model selection without a model pin.';
+const ORCHESTRATOR_RETRY_STOP_POLICY =
+  'If the retry still lacks an editor or the explicit model is unsupported, stop and report; do not loop.';
+const ORCHESTRATOR_DENIAL_POLICY =
+  'Permission, content, and approval denials are not capability failures: do not retry, switch paths/tools, or use a shell workaround.';
+
+function sectionAfterHeading(text: string, heading: string): string {
+  const headingIndex = text.indexOf(heading);
+  if (headingIndex < 0) return '';
+  return text.slice(headingIndex + heading.length).split(/^## /m, 1)[0];
+}
+
+const GUIDANCE_RULES: Readonly<Record<string, readonly RegExp[]>> = {
+  Orchestrator: [
+    /four-role|four role/i, /never edit repository files/i, /PAUSED/, /BLOCKED/, /product gate/i, /Discovery/i, /direct-task|direct task/i,
+    /Before substantive work, Designer, Developer, and Verifier inspect their actual exposed tool inventory/i,
+    /re-dispatch exactly once to a fresh instance of the same role/i, /gpt-6-luna/, /gpt-6\.1-sol/,
+    /Permission, content, and approval denials are not capability failures/i,
+    /requested.*firstDispatched/i, /Missing edit capability MUST NOT auto-invoke Discovery/i
+  ],
+  Discovery: [/only deliverable is one product specification/i, /explicitly confirms/i, /not authorization to edit game rules/i],
+  Designer: [
+    /(?:sole|only).*operational product-state file/i, /approved revision/i, /architecture/i, /test-design/i, /PAUSED/,
+    /two(?:-correction| unsuccessful corrections)/i, /scripts\/product-workflow\.ts/i,
+    /Before substantive work, inspect the actual exposed tool inventory/, /create-only is insufficient/,
+    /TOOL_CAPABILITY_MISSING/, /without retry or shell workaround/
+  ],
+  Developer: [
+    /only Designer persists/i, /two unsuccessful corrections/i, /Before substantive work, inspect the actual exposed tool inventory/,
+    /create-only is insufficient/, /TOOL_CAPABILITY_MISSING/, /without retry or shell workaround/
+  ],
+  Verifier: [
+    /independent semantic product verifier/i, /do not write product state/i, /acceptance/i, /verification fields only/i, /not a runtime sandbox/i,
+    /Before substantive work, inspect the actual exposed tool inventory/, /create-only is insufficient/,
+    /TOOL_CAPABILITY_MISSING/, /without retry or shell workaround/
+  ]
 };
 
 export function loadRepositoryContract(cwd = process.cwd()): ContractFiles {
@@ -53,13 +130,14 @@ function contractOf(text: string): Record<string, unknown> | undefined {
   }
 }
 
-function frontmatterOf(text: string): { name?: string; tools: string[] } | undefined {
+function frontmatterOf(text: string): { name?: string; tools: string[]; model?: string } | undefined {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match) return undefined;
   const name = match[1].match(/^name:\s*(.*?)\s*$/m)?.[1];
+  const model = match[1].match(/^model:\s*(.*?)\s*$/m)?.[1];
   const tools = (match[1].match(/^tools:\s*\[([^\]]*)\]/m)?.[1] ?? '')
     .split(',').map(tool => tool.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
-  return { name, tools };
+  return { name, tools, model };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -68,6 +146,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function validateWorkflowContract(files: ContractFiles): string[] {
   const problems: string[] = [];
   const rootText = files[ROOT_CONTRACT_PATH];
+  const rootGuidanceText = rootText?.replace(/<!-- workflow-contract:v1[\s\S]*?-->/, '');
   const root = rootText === undefined ? undefined : contractOf(rootText);
   if (!root) problems.push(`ROOT_CONTRACT_MISSING:${ROOT_CONTRACT_PATH}`);
   for (const [key, expected] of Object.entries(ROOT_FIELDS)) {
@@ -83,16 +162,75 @@ export function validateWorkflowContract(files: ContractFiles): string[] {
     const rules = ROLE_RULES[role];
     const frontmatter = frontmatterOf(text);
     if (frontmatter?.name !== role) problems.push(`ROLE_NAME_MISMATCH:${role}`);
+    if (frontmatter?.model !== undefined) problems.push(`MODEL_PIN_FORBIDDEN:${role}`);
     for (const tool of rules.required) {
       if (!frontmatter?.tools.includes(tool)) problems.push(`TOOL_REQUIRED:${role}:${tool}`);
     }
     for (const tool of rules.forbidden) {
       if (frontmatter?.tools.includes(tool)) problems.push(`TOOL_FORBIDDEN:${role}:${tool}`);
     }
+    if (rules.exact && !same([...new Set(frontmatter?.tools ?? [])].sort(), [...rules.exact].sort())) {
+      problems.push(`TOOL_SET_MISMATCH:${role}`);
+    }
     const contract = contractOf(text);
     if (contract?.role !== role) problems.push(`ROLE_CONTRACT_MISMATCH:${role}`);
     if (!same(contract?.canEdit, rules.canEdit)) problems.push(`CAN_EDIT_MISMATCH:${role}`);
+    if (['Designer', 'Developer', 'Verifier'].includes(role)
+      && !same(contract?.writeCapabilityCheck, ROLE_WRITE_CAPABILITY_CHECK)) {
+      problems.push(`WRITE_CAPABILITY_CHECK_MISMATCH:${role}`);
+    }
+    for (const [index, condition] of GUIDANCE_RULES[role].entries()) {
+      if (!condition.test(text)) problems.push(`ROLE_GUIDANCE_MISSING:${role}:${index + 1}`);
+    }
+    if (role === 'Orchestrator') {
+      const writeCapability = sectionAfterHeading(text, '## Write capability');
+      if (!writeCapability.includes(ORCHESTRATOR_RETRY_POLICY)) {
+        problems.push('ORCHESTRATOR_RETRY_POLICY_MISSING');
+      }
+      if (!writeCapability.includes(ORCHESTRATOR_RETRY_STOP_POLICY)) {
+        problems.push('ORCHESTRATOR_RETRY_STOP_POLICY_MISSING');
+      }
+      if (!writeCapability.includes(ORCHESTRATOR_DENIAL_POLICY)) {
+        problems.push('ORCHESTRATOR_DENIAL_POLICY_MISSING');
+      }
+      if (/\b(?:still lacks an editor|explicit model is unsupported)\b[^.!?\r\n]*(?:retry again|keep retrying|continue retrying|retry indefinitely)\b/i.test(writeCapability)) {
+        problems.push('ORCHESTRATOR_RETRY_STOP_POLICY_CONTRADICTED');
+      }
+      if (/\b(?:permission|content|approval) denials?\b[^.!?\r\n]*(?:retry again|retry with|re-dispatch|fallback model)\b/i.test(writeCapability)
+        || /\b(?:instead|otherwise|but|however)\b[^.!?\r\n]*\bshell workaround\b|\bshell workaround\b[^.!?\r\n]*\binstead\b|\b(?:allow|permit)\s+(?:a\s+)?shell workaround\b/i.test(writeCapability)) {
+        problems.push('ORCHESTRATOR_DENIAL_POLICY_CONTRADICTED');
+      }
+    }
   }
+  if (rootText && (!/Discovery/i.test(rootText) || !/direct[- ]task/i.test(rootText)
+    || !/Orchestrator does not write|Orchestrator.*不写仓库/i.test(rootText)
+    || !/PAUSED/.test(rootText) || !/BLOCKED/.test(rootText) || !/product gate|产品门禁/i.test(rootText))) {
+    problems.push('ROOT_PRODUCT_WORKFLOW_GUIDANCE_INCOMPLETE');
+  }
+  if (rootGuidanceText && (!/在实质工作前 MUST 检查实际暴露的工具清单/.test(rootGuidanceText)
+    || !/TOOL_CAPABILITY_MISSING/.test(rootGuidanceText)
+    || !/权限、内容或审批拒绝不是能力缺失/.test(rootGuidanceText)
+    || !/正常调用沿用宿主模型选择/.test(rootGuidanceText))) {
+    problems.push('ROOT_WRITE_CAPABILITY_GUIDANCE_INCOMPLETE');
+  }
+  return problems;
+}
+
+export function validateProductWorkflowDocs(docs: ProductWorkflowDocs): string[] {
+  const problems: string[] = [];
+  if (!/Designer (?:alone|is the sole role permitted) to persist|Designer.*唯一.*持久化/i.test(docs.authorization)
+    || !/spec\/<product>\.state\.json/.test(docs.authorization)
+    || !/Orchestrator.*不写仓库|Orchestrator.*does not write repository files/i.test(docs.authorization)) {
+    problems.push('AUTHORIZATION_PRODUCT_STATE_OWNER_MISMATCH');
+  }
+  for (const [field, text] of [['spec README', docs.specReadme], ['implementation doc', docs.implementation]] as const) {
+    if (!/spec\/<product>\.state\.json/.test(text) || !/PAUSED/.test(text) || !/BLOCKED/.test(text)
+      || !/Verifier/i.test(text) || !/checkpoint|checkpointing/i.test(text)) {
+      problems.push(`PRODUCT_WORKFLOW_DOC_INCOMPLETE:${field}`);
+    }
+  }
+  if (!/acceptance IDs/i.test(docs.specReadme) || !/actual local process|real local process/i.test(docs.specReadme)
+    || !/does not/i.test(docs.specReadme)) problems.push('SPEC_PRODUCT_MANIFEST_OR_EVIDENCE_GUIDANCE_MISSING');
   return problems;
 }
 

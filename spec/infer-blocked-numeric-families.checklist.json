@@ -1,0 +1,288 @@
+{
+  "task": "Infer and migrate Task 18 numeric families #15 and #25",
+  "request": "根据常识和参照游戏推断，不要问我。",
+  "spec": "spec/infer-blocked-numeric-families.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/rules/06_npc.md §§2, 5; docs/README.md §§1–1.2; spec/infer-blocked-numeric-families.md §Key decisions",
+      "then": "The existing emergency-recruitment cap clause in rules/06_npc.md §5 is marked [状态: 推断], with grounds citing that rule's monthly recruitment rates in §2, the project authority/inference hierarchy, and the user's request; its formula is unchanged.",
+      "dependsOn": []
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/rules/10_identity.md §5.7; docs/README.md §1.1",
+      "then": "The general new-relation default in §5.7 is marked [状态: 推断], with its rationale deriving the neutral midpoint from that rule's bounded scale and identity semantics, not an exact reference-game value.",
+      "dependsOn": []
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/rules/08_character.md §9; docs/design/01_vision.md §§3.2–3.3; docs/README.md §1.1",
+      "then": "The existing adoption/family relation initialization in rules/08_character.md §9 is explicitly marked [状态: 推断], grounded in family-bond semantics and the qualitative project reference, without attributing its exact value to a reference game.",
+      "dependsOn": []
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/rules/08_character.md §10; docs/design/01_vision.md §§3.2–3.3; docs/README.md §1.1",
+      "then": "The existing birth/family relation initialization in rules/08_character.md §10 is explicitly marked [状态: 推断], grounded in family-bond semantics and the qualitative project reference, without attributing its exact value to a reference game.",
+      "dependsOn": []
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/rules/10_identity.md §5.7; docs/README.md §§1.1, 4",
+      "then": "The virtual self-relation is defined as the maximum of the existing relation scale, marked [状态: 推断] with an independent identity/common-sense rationale, and expressly remains virtual and non-persisted.",
+      "dependsOn": [
+        "C-02"
+      ]
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/README.md §6; docs/design/02_ui.md §§5.6, 9.3; docs/design/04_actions.md §§42–43, 45; docs/design/05_flows.md §22",
+      "then": "Direct action/flow references to the changed rules remain accurate and contain no copied relation defaults; no UI entry, validation feedback, or relation/family flow is added or changed.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05"
+      ]
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/06_npc.md §5; docs/README.md §4",
+      "then": "Typed generated data for #15 is derived from §5; a focused generator test proves generation rejects [状态: 待确认], missing, duplicate, ambiguous, or conflicting source clauses, and malformed or non-integer source values, with no fallback.",
+      "dependsOn": [
+        "C-01"
+      ]
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/08_character.md §§9–10; docs/rules/10_identity.md §5.7; docs/README.md §4",
+      "then": "Typed generated data for #25 comes from a relationship-only generator/module; a focused generator test proves generation rejects [状态: 待确认], missing, duplicate, ambiguous, or conflicting source clauses, and malformed or non-integer source values, with no fallback or hand-edited generated output.",
+      "dependsOn": [
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05"
+      ]
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/06_npc.md §5; docs/README.md §4",
+      "then": "Runtime emergency recruitment consumes the generated #15 value rather than a duplicated numeric literal.",
+      "dependsOn": [
+        "C-07"
+      ]
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/10_identity.md §5.7; docs/README.md §4",
+      "then": "Runtime general relation-record creation consumes the generated #25 default rather than a separate hard-coded default.",
+      "dependsOn": [
+        "C-08"
+      ]
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/08_character.md §§9–10; docs/README.md §4",
+      "then": "Runtime adoption and birth/family relation initialization consume the generated #25 family default.",
+      "dependsOn": [
+        "C-08"
+      ]
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/10_identity.md §5.7; docs/README.md §4",
+      "then": "Runtime self-relation lookup consumes the generated scale maximum and does not create or persist a self-relation record.",
+      "dependsOn": [
+        "C-08"
+      ]
+    },
+    {
+      "id": "C-13",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/06_npc.md §5; docs/README.md §2 (verification policy)",
+      "then": "One focused emergency-recruitment regression test checks the generated cap at a flooring boundary and confirms the outcome remains the minimum of required recruits, cap, capacity, and available resources.",
+      "dependsOn": [
+        "C-09"
+      ]
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/10_identity.md §5.7; tests/liubiao196.test.ts (`登用 TC-8 好感 clamp 与 trust 不变、缺省关系从 50 起`)",
+      "then": "The existing `登用 TC-8` test remains the focused coverage for the general missing-relation default; no duplicate test is added.",
+      "dependsOn": [
+        "C-10"
+      ]
+    },
+    {
+      "id": "C-15",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/08_character.md §9; tests/liubiao196.test.ts (`adoption updates lineage metadata, initializes both relationships, and records memory`)",
+      "then": "The existing adoption test remains the focused coverage for the initialized family relations; no duplicate test is added.",
+      "dependsOn": [
+        "C-11"
+      ]
+    },
+    {
+      "id": "C-16",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/08_character.md §10; tests/liubiao196.test.ts (`monthly births draw eligible mothers in ID order and create deterministic children and relationships`)",
+      "then": "The existing monthly-birth test remains the focused coverage for birth-created family relations; no duplicate test is added.",
+      "dependsOn": [
+        "C-11"
+      ]
+    },
+    {
+      "id": "C-17",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/rules/10_identity.md §5.7; tests/liubiao196.test.ts (`处斩 TC-7 好感对象边界与 clamp：含君主与其他仍被俘存活者、排除已故者（AC-5、B7/U5）`)",
+      "then": "The existing TC-7 test, strengthened if needed, asserts the complete virtual self-relation result { favor: 100, trust: 100 } and confirms no self-relation record is persisted.",
+      "dependsOn": [
+        "C-12"
+      ]
+    },
+    {
+      "id": "C-18",
+      "layer": "logic",
+      "status": "todo",
+      "source": "docs/README.md §4; .github/copilot-instructions.md §验证",
+      "then": "Both source generators have distinct package scripts and are invoked by the configured generation hooks; no identity-action generator script or package hook is added.",
+      "dependsOn": [
+        "C-07",
+        "C-08"
+      ]
+    },
+    {
+      "id": "C-19",
+      "layer": "logic",
+      "status": "todo",
+      "source": "tests/player-faction-only.test.ts C-78",
+      "then": "C-78 remains unmodified and passes, continuing to assert that the identity-action generator, generated module, and package hook are absent.",
+      "dependsOn": []
+    },
+    {
+      "id": "C-20",
+      "layer": "save",
+      "status": "todo",
+      "source": "docs/implementation/03_data_contract.md §§1, 6; docs/tasks/18_document_numeric_sources.md §8.2 #15, #25",
+      "then": "The migration changes no persisted field, schema/save version, validation contract, or old-save migration; virtual self-relation remains non-persisted.",
+      "dependsOn": [
+        "C-09",
+        "C-10",
+        "C-11",
+        "C-12",
+        "C-17"
+      ]
+    },
+    {
+      "id": "C-21",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/tasks/18_document_numeric_sources.md §§8.2–8.4; spec/infer-blocked-numeric-families.md §Key decisions",
+      "then": "Task 18 marks only #15 and #25 as 已迁移 with rule-backed inferred authority and updated generated-data/runtime/save facts; #6 and #7 remain 来源阻断, #2 remains 待审计, #22 remains 已迁移, and unrelated family statuses are unchanged.",
+      "dependsOn": [
+        "C-01",
+        "C-05",
+        "C-07",
+        "C-08",
+        "C-13",
+        "C-14",
+        "C-15",
+        "C-16",
+        "C-17",
+        "C-09",
+        "C-10",
+        "C-11",
+        "C-12",
+        "C-18",
+        "C-20"
+      ]
+    },
+    {
+      "id": "C-22",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/tasks/18_document_numeric_sources.md §8.3; docs/README.md §§3, 6",
+      "then": "Task 18 and README §3 agree on 23 outstanding families: 20 待迁移, 2 来源阻断 (#6 and #7), and 1 待审计 (#2); Task 18 remains open.",
+      "dependsOn": [
+        "C-21"
+      ]
+    },
+    {
+      "id": "C-23",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/README.md §6; docs/implementation/01_architecture.md §6.3",
+      "then": "Architecture §6.3 records the #15/#25 generated-data paths, consumers, and updated remaining inventory without claiming whole-Task-18 completion or changing save/version facts.",
+      "dependsOn": [
+        "C-21",
+        "C-22"
+      ]
+    },
+    {
+      "id": "C-24",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/README.md §6; docs/implementation/02_rule_map.md §§1–2",
+      "then": "The exact existing IDs R-NPC-002, R-CHA-004, and R-IDN-002 are synchronized to the new generator/runtime/test mapping; R-IDN-002 no longer claims the identity-action generator/module or its test, and gameplay-coverage statuses are unchanged.",
+      "dependsOn": [
+        "C-07",
+        "C-08",
+        "C-09",
+        "C-10",
+        "C-11",
+        "C-12",
+        "C-19"
+      ]
+    },
+    {
+      "id": "C-25",
+      "layer": "doc",
+      "status": "todo",
+      "source": "docs/README.md §§3, 6; docs/tasks/18_document_numeric_sources.md §8; spec/infer-blocked-numeric-families.md §Out of scope",
+      "then": "Only the #15/#25 inference and migration slice and required linked-document synchronization are included; unrelated families and rules/content clauses remain unchanged, and UI flows, save/schema/version, and pre-existing dirty-worktree changes are preserved.",
+      "dependsOn": [
+        "C-06",
+        "C-18",
+        "C-19",
+        "C-20",
+        "C-21",
+        "C-22",
+        "C-23",
+        "C-24"
+      ]
+    }
+  ]
+}

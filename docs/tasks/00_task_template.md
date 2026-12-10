@@ -74,6 +74,16 @@ ID 的权威定义位置分别为：规则 ID 在 `docs/implementation/02_rule_m
 
 角色、可写范围与验证原则见 `.github/copilot-instructions.md` 与 `.github/authorization-scope.md`：测试少而准，每个清单项一般一个具名测试；开发中用 `TEST_FILTER` 跑定向测试，收尾各门禁最多运行一次；Verifier 用无 lifecycle 的直接入口，证据写在清单 `evidence` 字段。
 
+当前 agent-framework adapter 在 handshake 与 dispatch 共用 Verifier/Reviewer operation gate：可读路径开放 `read_file`、`search_text`、`list_files`、`run_command`；仅已存在的普通 `spec/<task>.checklist.json` 文件允许 `patch_file`，拒绝 `create_file`。`run_command` 不依赖文件写权限。mode/path/目标类型校验先于映射解析与工具调用；不透明 patch 字段和命令参数仍是角色指引，不构成运行时 sandbox、字段级限制或只读命令保证，也不代表 adapter 绑定其他 host SDK 工具。
+
+### 5.1 已批准产品使命（仅显式引用时适用）
+
+仅当原始请求明确引用某个当前 `Approved` 产品修订版时，任务另绑定该使命；普通直接任务与 Discovery 的产品批准流程保持独立。Orchestrator 决定使命、范围和优先级，Designer 在开发前记录使命一致的计划（依赖排序的里程碑、可执行工作、架构/接口/集成/测试设计），并独自持久化 `spec/<product>.state.json`。Orchestrator 不写仓库；Developer 和 Verifier 向 Designer 交还实际进展、命令结果及独立核查。
+
+产品门禁需同时具备完整的已批准任务清单、所有产品规格明示的 acceptance ID 证据、新鲜的适用 workflow/integration/persistence/edge-case 实际进程证据、无未解决阻断缺陷及 Verifier 独立产品证明。接受 ID 只从规格中的机器可读 ID 清单或兼容的具名验收表提取，不声称从所有正文自动抽取。完成清单或测试通过本身不构成 `SUCCESS`。
+
+持久调用预算耗尽记录为 `PAUSED`，并仅在后续调用明确重置新预算；`BLOCKED` 只用于需设计重审的根本阻断。明确解决的阻断可在同一调用继续；同一清单项最多两次未成功修正，且失败实现/证据输入不变时禁止原样重试。每个证据类别必须记录是否适用及排除原因。状态在工作边界保存，不能承诺主机在下一边界前崩溃仍有最终 checkpoint。操作、错误和具体 CLI 见 `spec/README.md` 的产品 checkpoint/resume 小节；实现 schema 见 `docs/implementation/01_architecture.md` §1.4。
+
 执行时 MUST 先读取 `docs/README.md` §1–§2、§6 和本任务引用的规则、内容、设计及实现文档；可按 `docs/README.md` §1.1 推断的内容 MUST 直接按该流程落文档并标为 `推断`，不得回抛确认，也不得冒充用户已确认。任一 `docs/README.md` §1.2 所列阻断条件成立时，MUST 标为待确认并说明阻断点。
 
 实现前 MUST 确认相关代码/检查基线；若已选门禁有与本任务无关的基线失败，MUST 记录并保持改动范围，不得借机修复无关问题。报告 MUST 区分既有基线失败、本次观察到的失败、环境/工具限制。适用时，Developer MUST 先完成获批且已授权的列明权威规则条款更新及必要同步，再复核原始请求、完整 Approved 规格和当前规则；存在未列明差异、歧义或未解决冲突时 MUST 停止并报告，不得继续实现。实现后 MUST 按 §6 联动要求更新文档与适用追踪状态，并运行本节选定且适用的门禁；完整且新鲜、依赖未变的结果可复用，不为交接重复运行冗余全套。

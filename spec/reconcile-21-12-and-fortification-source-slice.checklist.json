@@ -1,0 +1,207 @@
+{
+  "task": "Reconcile 21.12 backlog and migrate fortification numeric sources",
+  "request": "先处理的文档冲突，再推进 P1 数值来源迁移。",
+  "spec": "spec/reconcile-21-12-and-fortification-source-slice.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md §3 (21.12); docs/content/03_scenarios.md §1; docs/design/01_vision.md §1–§2, §3.4; docs/rules/10_identity.md §1–§2",
+      "then": "The active 21.12 entry is marked deferred/out of current scope and no longer defines scenario selection or multi-scenario loading as required work; it does not claim s200 or s208 is playable.",
+      "dependsOn": [],
+      "implementedIn": [
+        "docs/tasks/21_remaining_gaps.md §3 (21.12)"
+      ],
+      "status": "verified",
+      "evidence": "Read docs/tasks/21_remaining_gaps.md §3 (21.12) and cross-checked docs/design/01_vision.md §1–§2, docs/content/03_scenarios.md §1, docs/rules/10_identity.md §1–§2: 21.12 is deferred beyond fixed s196; scenario selection/multi-scenario loading are not current requirements; s200/s208 are reference-only, not claimed playable."
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md §3 (21.16, 21.18); docs/implementation/02_rule_map.md §1–§2; docs/README.md §6",
+      "then": "Only explicit active prerequisite references to 21.12 are removed or reclassified; any adjacent gap wording is changed only where it directly depends on 21.12, and all unrelated identity, event, ambition, and rule-coverage gaps remain unchanged.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "docs/tasks/21_remaining_gaps.md §3 (21.16, 21.18)",
+        "docs/implementation/02_rule_map.md §1–§2",
+        "docs/README.md §6 (synchronization contract followed)"
+      ],
+      "status": "verified",
+      "evidence": "Read docs/tasks/21_remaining_gaps.md §3 (21.16/21.18) and docs/implementation/02_rule_map.md §1–§2: 21.12/multi-scenario references are explicitly reclassified as deferred/historical and not active prerequisites; unrelated O-2/O-3, identity, event, ambition, and rule-coverage gaps remain recorded."
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "docs/tasks/21_remaining_gaps.md §21.23 historical audit; docs/implementation/02_rule_map.md §1–§2 historical milestone notes; docs/README.md §6",
+      "then": "Existing historical audit text is retained and annotated as historical/superseded for current scope; it is not rewritten to imply that s200 or s208 is playable.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "docs/tasks/21_remaining_gaps.md §21.23 historical audit",
+        "docs/implementation/02_rule_map.md §1–§2 historical milestone notes",
+        "docs/README.md §6 (synchronization contract followed)"
+      ],
+      "status": "verified",
+      "evidence": "Read docs/tasks/21_remaining_gaps.md §21.23 historical audit: its original findings remain intact and the 2026-12-09 note supersedes only the opening-selection/21.12 claim; unrelated 21.20/action-entry findings are retained. docs/implementation/02_rule_map.md fixed-s196 note likewise marks old references historical and does not claim s200/s208 playable."
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "docs/tasks/22_orchestrator_framework_simplification.md §3–§4; .github/authorization-scope.md §2–§3; tests/model-tool-mapping.test.ts; user's explicit authorization in this follow-up",
+      "then": "Authorization rules accept exact-file matching without changing '*' or trailing-slash directory-prefix behavior; tests/model-tool-mapping.test.ts allows Developer write to root package.json and scripts/ files, denies package.json.lock, nested/package.json, and scripts-lookalike paths, and .github/authorization-scope.md grants only scripts/ plus exact root package.json with no broader access.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "tests/model-tool-mapping.test.ts",
+        ".github/authorization-scope.md"
+      ],
+      "test": "TEST_FILTER=\"MTM-19 exact-file authorization\" npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "Inspected src/agentFramework/authorization.ts: exact-file rules use path === rule.pathPrefix; '*' and trailing-slash prefixes retain their original branches. TEST_FILTER=MTM-19 exact-file authorization npx tsx tests/run-tests.ts → exit 0, ✓ MTM-19 exact-file authorization does not widen directory or file lookalikes. TEST_FILTER=MTM-04 role path permission matrix npx tsx tests/run-tests.ts → exit 0, ✓ MTM-04 role path permission matrix. MTM-19 asserts package.json/scripts allowed and package.json.lock, nested/package.json, scripts-lookalike denied; authorization-scope adds only the specified scripts/ and exact package.json rows."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "docs/rules/03_economy.md §8 (fortification cap/increment/cost clause and fortification cooldown clause); docs/tasks/18_document_numeric_sources.md §2, §2.4.10; docs/README.md §4",
+      "then": "A bounded reader matches only the exact fortification clauses in rules/03_economy.md §8 and emits their integer parameters as typed generated data; each required clause must occur exactly once, repeated values within a clause must agree, and no rules edit, generic expression evaluator, or handwritten fallback value is used.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-09"
+      ],
+      "implementedIn": [
+        "scripts/generate-domestic-development-params.ts",
+        "src/simulation/generated/domesticDevelopmentParams.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "TEST_FILTER=\"fortification source clauses generate typed\" npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "Inspected parser boundaries in scripts/generate-domestic-development-params.ts and generated module; simulation and UI both read domesticDevelopmentParams.fortification, and rg found no handwritten liubiao196FortifyParams. TEST_FILTER=fortification source clauses generate typed npx tsx tests/run-tests.ts → exit 0, ✓ fortification source clauses generate typed domestic development parameters. TEST_FILTER=修筑城防 npx tsx tests/run-tests.ts → exit 0; existing TC-1–TC-6, TC-8–TC-10 and two fortification UI regressions passed."
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §2 (source validation and generated data requirements); docs/README.md §4; docs/rules/03_economy.md §8",
+      "then": "Focused source-reader tests show missing, duplicate, malformed, ambiguous, or internally inconsistent clause values fail explicitly, and repeated generation from unchanged rules produces identical output.",
+      "dependsOn": [
+        "C-04",
+        "C-09"
+      ],
+      "implementedIn": [
+        "scripts/generate-domestic-development-params.ts",
+        "src/simulation/generated/domesticDevelopmentParams.ts",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "TEST_FILTER=\"fortification source reader rejects missing ambiguous\" npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "Read parser and test assertions: missing cooldown, duplicate parameter clause, malformed parameter, conflicting cap/cooldown values all throw; rendered output is stable and equals the checked-in generated module. TEST_FILTER=fortification source reader rejects missing ambiguous npx tsx tests/run-tests.ts → exit 0, ✓ fortification source reader rejects missing ambiguous malformed and inconsistent clauses deterministically."
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §2, §2.4.10; docs/implementation/01_architecture.md §3.1; docs/design/02_ui.md §5.5; docs/rules/03_economy.md §8",
+      "then": "Both the fortification simulation and UI preview/eligibility consumers read the same generated typed parameter object, and the handwritten fortification parameter object is removed; no UI behavior is changed.",
+      "dependsOn": [
+        "C-04",
+        "C-05",
+        "C-09"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "src/Liubiao196.tsx",
+        "src/simulation/generated/domesticDevelopmentParams.ts",
+        "tests/liubiao196.test.ts",
+        "tests/liubiao196-ui.test.tsx"
+      ],
+      "test": "TEST_FILTER=\"修筑城防\" npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "Read src/simulation/liubiao196.ts and src/Liubiao196.tsx: simulation and UI preview/eligibility consumers both access domesticDevelopmentParams.fortification; rg found no liubiao196FortifyParams handwritten object. TEST_FILTER=修筑城防 npx tsx tests/run-tests.ts → exit 0; existing TC-1–TC-6, TC-8–TC-10 and two fortification UI assertions passed."
+    },
+    {
+      "id": "C-07",
+      "layer": "ui",
+      "source": "docs/rules/03_economy.md §8 and §10 item 13; spec/fortify-city-21-01.md §9; tests/liubiao196.test.ts (existing fortification TC-1–TC-10); tests/liubiao196-ui.test.tsx (existing three-entry fortification UI assertions)",
+      "then": "One focused existing regression run, `TEST_FILTER=修筑城防 npx tsx tests/run-tests.ts`, exits successfully and passes the existing TC-1–TC-10 simulation assertions and existing fortification UI assertions; no new gameplay cases or behavior changes are required.",
+      "dependsOn": [
+        "C-06",
+        "C-09"
+      ],
+      "implementedIn": [
+        "tests/liubiao196.test.ts (existing fortification TC-1–TC-10)",
+        "tests/liubiao196-ui.test.tsx (existing fortification UI assertions)"
+      ],
+      "test": "TEST_FILTER=\"修筑城防\" npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "Compared `git --no-pager diff -- tests/liubiao196.test.ts tests/liubiao196-ui.test.tsx`: TC-7's only change is the test title (`C-89 ...` → `修筑城防 TC-7 / C-89 ...`); the existing assertion body remains, including lawful faction-authority success and `assertFortifyRejected` checks for unqualified executor, enemy/missing city, missing/non-player faction, and missing officer (the helper deep-compares unchanged state). Ran `TEST_FILTER=修筑城防 npx tsx tests/run-tests.ts` via PowerShell `$env:TEST_FILTER='修筑城防'; npx tsx tests/run-tests.ts` → exit 0. Exact output included ✓ 修筑城防 TC-1 ... through TC-10, ✓ 修筑城防 TC-7 / C-89 fortification uses faction authority and preserves executor and ownership eligibility boundaries, ✓ 修筑城防 UI：常驻内政栏/城市详情快捷入口/右键菜单三入口，预览与常量一致，提交后写日志, and ✓ 修筑城防 UI 禁用原因基于城市与执行者资格，固定玩家势力权限不依旧人物锚点禁用. Inspected the UI assertion: it renders `<Liubiao196 />`, enters from the player-visible persistent Internal command, checks generated-parameter preview and submission success log/cooldown, and also exercises city-details/context-menu entry plus enemy-city omission."
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §2.4.10; docs/implementation/01_architecture.md §3.1, §6.3; docs/implementation/02_rule_map.md §1–§2; docs/README.md §6",
+      "then": "Task 18 and implementation tracking record only this fortification source-migration slice, its exact-clause generated source and consumers, retain all other numeric-source gaps, and do not claim task 18 is complete; rules, design, and content documents remain unchanged.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-09",
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-07"
+      ],
+      "implementedIn": [
+        "docs/tasks/18_document_numeric_sources.md §2.4.10",
+        "docs/implementation/01_architecture.md §3 / §6.3",
+        "docs/implementation/02_rule_map.md §1–§2",
+        "docs/README.md §3 / §6"
+      ],
+      "status": "verified",
+      "evidence": "Read docs/tasks/18_document_numeric_sources.md §2.4.10, docs/implementation/01_architecture.md §3.1/§6.3, docs/implementation/02_rule_map.md §1–§2 and docs/README.md §3/§6: only the fortification family is recorded as migrated, Task 18 remains open, other source gaps remain, and the rule-map retains outstanding differences. `git diff --quiet -- docs/rules docs/design docs/content` exited 0 (unchanged)."
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "spec/reconcile-21-12-and-fortification-source-slice.md Scope and Key decisions and conflicts",
+      "then": "The migration extends the existing domestic-development generator and adds neither a fortification-specific generator script nor a new npm script.",
+      "dependsOn": [
+        "C-04"
+      ],
+      "implementedIn": [
+        "scripts/generate-domestic-development-params.ts",
+        "package.json",
+        "tests/liubiao196.test.ts"
+      ],
+      "test": "TEST_FILTER=\"fortification migration reuses existing generator\" npx tsx tests/run-tests.ts",
+      "status": "verified",
+      "evidence": "Inspected the diff: fortification parsing was added to the existing scripts/generate-domestic-development-params.ts and its existing generated module; package.json has no diff. The new named test asserts the existing generate:domestic-development-params entry points to that generator, no npm script name contains “fortif”, and scripts/ contains no fortification-specific generator. `$env:TEST_FILTER='fortification migration reuses existing generator'; npx tsx tests/run-tests.ts` → exit 0, ✓ fortification migration reuses existing generator without a dedicated script or npm entry."
+    },
+    {
+      "id": "C-11",
+      "layer": "save",
+      "source": "spec/reconcile-21-12-and-fortification-source-slice.md Scope",
+      "then": "The source-only fortification migration does not change save format, save migrations, or persisted state.",
+      "dependsOn": [
+        "C-06"
+      ],
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "src/Liubiao196.tsx",
+        "src/simulation/generated/domesticDevelopmentParams.ts",
+        "tests/liubiao196.test.ts",
+        "docs/implementation/03_data_contract.md (unchanged; no save contract or migration edits)"
+      ],
+      "test": "TEST_FILTER=\"修筑城防\" npx tsx tests/run-tests.ts; inspect source diff for absence of save schema/version/migration/persisted-state changes",
+      "status": "verified",
+      "evidence": "Inspected `git diff --unified=0 -- src/simulation/liubiao196.ts`: hunks are limited to removing the handwritten fortification constants and using domesticDevelopmentParams.fortification in cooldown/adviser/command calculations; there are no hunks at the Liubiao196State version: 30 declaration (line 188), JSON.stringify serializer (line 4196), or deserializer/version migration (line 4494 onward). The fortification command still writes the same city fort/cityWorks, faction resources, and log fields. `git diff --exit-code -- package.json docs/implementation/03_data_contract.md` → exit 0 (unchanged); generator/generated-parameter diff adds only source parameters, not persisted state. `$env:TEST_FILTER='修筑城防'; npx tsx tests/run-tests.ts` → exit 0; TC-1–TC-10 and existing fortification UI assertions passed."
+    }
+  ]
+}

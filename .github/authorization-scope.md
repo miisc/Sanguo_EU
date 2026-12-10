@@ -8,13 +8,17 @@
 - 路径范围靠本表文字约束，并在核查时对照 `git status` 检查；本框架不采用 hooks 或路径沙箱。
 - 越界写入是缺陷：发现后由 Developer 撤回或交 Orchestrator 处理，不使整个任务停止。
 - 宿主拒绝某个操作时，报告原操作和错误；不换工具、路径或提权重试。
+- Discovery 仅可写 `spec/<product>.product.md`。现有规范化权限表只能表达目录前缀，不支持文件名后缀沙箱；因此 Discovery 的 `spec/` 写权限是粗粒度授权，产品文件限制由角色指令和评审文本约束，MUST NOT 声称为运行时强制隔离。Discovery MUST NOT 修改任务规格、清单或其他角色文件。
+- Verifier 的规范化 `spec/` 写权限允许其更新任务清单核查字段并追加范围内缺口；仅修改核查字段、不得修改产品状态或无关内容的限制由角色指引与评审落实，不是运行时字段沙箱。
+- Designer is the sole role permitted to persist `spec/<product>.state.json` for an explicitly referenced Approved product mission. This state stores operational progress only; it does not grant product-approval authority, change checklist ownership, or attest semantic correctness. The Orchestrator does not write repository files. This role/path rule is guidance, not a runtime sandbox.
 
 ## 2. 可写范围
 
 | 角色 | 可写 |
 |---|---|
 | Orchestrator | 不写仓库 |
-| Designer | `spec/<task>.md` 与 `spec/<task>.checklist.json` |
+| Discovery | 仅 `spec/<product>.product.md` |
+| Designer | `spec/<task>.md`、`spec/<task>.checklist.json` 与产品任务的 `spec/<product>.state.json` |
 | Developer | 清单涉及的实现与测试文件、`docs/README.md` §6 要求联动的文档；清单项的 `implementedIn`、`test`、`status`（`todo` → `done`） |
 | Verifier | 清单项的 `status`（`verified` / `gap`）、`evidence`、`note`，以及追加 `gap` 状态的漏项；临时脚本只写在仓库外的临时目录 |
 
@@ -27,6 +31,8 @@
 | role | pathPrefix | read | write |
 |---|---|---:|---:|
 | Orchestrator | * | true | false |
+| Discovery | * | true | false |
+| Discovery | spec/ | true | true |
 | Designer | * | true | false |
 | Designer | spec/ | true | true |
 | Developer | * | true | false |
@@ -35,8 +41,12 @@
 | Developer | tests/ | true | true |
 | Developer | docs/ | true | true |
 | Developer | e2e/ | true | true |
+| Developer | scripts/ | true | true |
+| Developer | package.json | true | true |
 | Verifier | * | true | false |
-| Verifier | spec/ | true | false |
+| Verifier | spec/ | true | true |
+
+The normalized role/path table remains a coarse authorization layer. The existing agent-framework adapter applies a shared operation gate during both handshake and execution: Verifier/Reviewer can read/search/list and run commands on readable repository paths; `patch_file` is narrowed to an existing regular, non-symlink `spec/<task>.checklist.json` file; `create_file` is denied. `run_command` uses readable-path permission independently of file-write permission. Normalization, operation/mode checks, and patch-target validation occur before mapping resolution/tool invocation. These adapter checks apply only to its registered tool map; they do not bind other host SDK tools or create a general path sandbox. Opaque patch fields and command arguments remain role guidance, not runtime field restrictions, read-only guarantees, or command sandboxing.
 
 ## 3. 须用户明确提出的操作
 

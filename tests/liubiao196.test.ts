@@ -46,7 +46,6 @@ import {
   getLiubiao196DevelopmentOfficers,
   getLiubiao196DevelopmentCooldownRemaining,
   getLiubiao196FortifyCooldownRemaining,
-  liubiao196FortifyParams,
   getLiubiao196CivicActionOfficers,
   getLiubiao196CivicActionPreview,
   getLiubiao196PacifyCooldownRemaining,
@@ -66,7 +65,7 @@ import { randomEventCatalog, type RandomEventDefinition } from '../src/simulatio
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { diplomacyParams } from '../src/simulation/generated/diplomacyParams';
 import { parseDomesticDevelopmentParameters, renderDomesticDevelopmentModule } from '../scripts/generate-domestic-development-params';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { nextRandom, randomInt } from '../src/simulation/rng';
 import { createPlayerOccupiedWanchengState, createPlayerCampaignSelectionState } from './jiangling-fixture';
 
@@ -3603,8 +3602,8 @@ test('训练度切片 TC-6 发起快照 vs 守方结算时值：攻方用 traini
   assert.equal(report.defensePower, 450);   // 守方用结算时 xinye.training=0（固定守军部分不变）
 });
 
-test('训练度切片 TC-7/TC-8 回归确认（只读核对）：天下动态12秒与健康数值代码未改，既有行为一致', () => {
-  // 本切片不改 src/Liubiao196.tsx:212-216 的 12000ms 计时，也不改健康数值函数；仅回归确认既有行为。
+test('训练度切片 TC-7/TC-8 回归确认（只读核对）：健康数值代码未改，既有行为一致', () => {
+  // 本切片不改健康数值函数；仅回归确认既有行为。
   const initial = createLiubiao196State(196);
   const person = initial.persons.find((p) => p.id === 'liu-biao')!;
   const middleAged = { birthYear: 151, deathYear: null, health: 'healthy' as const };  // 196 年时 45 岁
@@ -4472,6 +4471,42 @@ test('development generator consumes confirmed and inferred values and rejects i
   assert.throws(() => parseDomesticDevelopmentParameters(source.replace(tableRow, tableRow.replace('| 1 |', '| nope |'))), /invalid integer/);
   const agricultureCooldownRow = '| agriculture | cooldownDays | [状态: 推断][来源: 本节 §8 的同类城市工程结构及本切片批准规格][依据: 采用商业发展冷却模板且独立计时] | 30 |';
   assert.throws(() => parseDomesticDevelopmentParameters(source.replace(agricultureCooldownRow, agricultureCooldownRow.replace('| 30 |', '| 31 |'))), /conflicting shared parameter/);
+});
+
+test('fortification source clauses generate typed domestic development parameters', () => {
+  const source = readFileSync(new URL('../docs/rules/03_economy.md', import.meta.url), 'utf8');
+  const parsed = parseDomesticDevelopmentParameters(source);
+  assert.deepEqual(parsed.fortification, {
+    maxFort: 100,
+    increment: 5,
+    costGold: 150,
+    costFood: 100,
+    cooldownDays: 30
+  });
+  assert.match(renderDomesticDevelopmentModule(parsed), /fortification: Readonly<\{ maxFort: number; increment: number; costGold: number; costFood: number; cooldownDays: number \}>/);
+});
+
+test('fortification migration reuses existing generator without a dedicated script or npm entry', () => {
+  const packageConfig = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(packageConfig.scripts['generate:domestic-development-params'], 'tsx scripts/generate-domestic-development-params.ts');
+  assert.equal(Object.keys(packageConfig.scripts).some((name) => /fortif/i.test(name)), false);
+  assert.deepEqual(readdirSync(new URL('../scripts', import.meta.url)).filter((name) => /fortif/i.test(name)), []);
+});
+
+test('fortification source reader rejects missing ambiguous malformed and inconsistent clauses deterministically', () => {
+  const source = readFileSync(new URL('../docs/rules/03_economy.md', import.meta.url), 'utf8');
+  const cooldownClause = '- 每座城市修筑城防 MUST 独立受 30 日冷却限制：同一城市两次修筑城防的执行日期之差 MUST 大于或等于 30 日，且 MUST NOT 占用商业或农业冷却。';
+  const parameterClause = '- 修筑城防：城防 MUST 变为 `min(100, 城防 + 5)`，上限 100；成本 MUST 为 150 金钱与 100 粮草。';
+  assert.throws(() => parseDomesticDevelopmentParameters(source.replace(cooldownClause, '')), /cooldown clause must occur exactly once/);
+  assert.throws(() => parseDomesticDevelopmentParameters(source.replace(parameterClause, `${parameterClause}\n${parameterClause}`)), /parameter clause must occur exactly once/);
+  assert.throws(() => parseDomesticDevelopmentParameters(source.replace(parameterClause, parameterClause.replace('城防 + 5', '城防 + unknown'))), /malformed fortification parameter clause/);
+  assert.throws(() => parseDomesticDevelopmentParameters(source.replace(parameterClause, parameterClause.replace('上限 100', '上限 99'))), /conflicting repeated fortification cap values/);
+  assert.throws(() => parseDomesticDevelopmentParameters(source.replace(cooldownClause, cooldownClause.replace('大于或等于 30 日', '大于或等于 29 日'))), /conflicting repeated fortification cooldown values/);
+  const parsed = parseDomesticDevelopmentParameters(source);
+  const generated = readFileSync(new URL('../src/simulation/generated/domesticDevelopmentParams.ts', import.meta.url), 'utf8');
+  const renderedOnce = renderDomesticDevelopmentModule(parsed);
+  assert.equal(renderedOnce, renderDomesticDevelopmentModule(parseDomesticDevelopmentParameters(source)));
+  assert.equal(generated, renderedOnce);
 });
 
 test('R-SCALE-001 §5.1-§5.2 uses thousand-person floors and the approved agricultural monthly food addition', () => {
@@ -6094,14 +6129,14 @@ test('修筑城防 TC-1 成功链路：+5/150金100粮/写当日冷却/仅追加
   const next = applyLiubiao196Command(initial, fortifyCommand);
   assert.deepEqual(fortifyCityOf(next), {
     ...fortifyCityOf(before),
-    fort: fortBefore + liubiao196FortifyParams.increment,
+    fort: fortBefore + domesticDevelopmentParams.fortification.increment,
     cityWorks: { ...fortifyCityOf(before).cityWorks, lastFortifyDate: before.date }
   });
-  assert.equal(fortifyResourcesOf(next).gold, goldBefore - liubiao196FortifyParams.costGold);
-  assert.equal(fortifyResourcesOf(next).food, foodBefore - liubiao196FortifyParams.costFood);
+  assert.equal(fortifyResourcesOf(next).gold, goldBefore - domesticDevelopmentParams.fortification.costGold);
+  assert.equal(fortifyResourcesOf(next).food, foodBefore - domesticDevelopmentParams.fortification.costFood);
   assert.equal(next.log.length, before.log.length + 1);
   assert.match(next.log.at(-1)!, new RegExp(`襄阳修筑城防，城防由${fortBefore}提升至${fortBefore + 5}`));
-  assert.match(next.log.at(-1)!, new RegExp(`${liubiao196FortifyParams.costGold}金与${liubiao196FortifyParams.costFood}粮`));
+  assert.match(next.log.at(-1)!, new RegExp(`${domesticDevelopmentParams.fortification.costGold}金与${domesticDevelopmentParams.fortification.costFood}粮`));
   assert.deepEqual(next.notifications, before.notifications);
   assert.equal(next.notifications.filter((notice) => notice.pause).length, before.notifications.filter((notice) => notice.pause).length);
   assert.equal(next.notifications.filter((notice) => notice.battleReport).length, before.notifications.filter((notice) => notice.battleReport).length);
@@ -6241,7 +6276,7 @@ test('修筑城防 TC-6 执行者资格各过滤项均原子拒绝，合法驻�
   assert.deepEqual(fortifyCityOf(success).cityWorks.lastFortifyDate, base.date);
 });
 
-test('C-89 fortification uses faction authority and preserves executor and ownership eligibility boundaries', () => {
+test('修筑城防 TC-7 / C-89 fortification uses faction authority and preserves executor and ownership eligibility boundaries', () => {
   const base = createLiubiao196State(8107);
   const nonRulerPointer: Liubiao196State = { ...base, playerPersonId: 'cao-cao',
     persons: base.persons.map((person) => person.id === 'cai-mao' ? { ...person, office: 'none' as const } : person) };
@@ -6426,7 +6461,7 @@ test('C-03 governance advisers choose the smallest legal economic or office acti
   assertAction(noRecruitment({
     ...base,
     cities: base.cities.map((city) => city.ownerFactionId === 'liu-biao'
-      ? { ...city, land: domesticDevelopmentParams.commerce.maxLevel, fort: liubiao196FortifyParams.maxFort, welfare: liubiao196CivicParams.minWelfare } : city)
+      ? { ...city, land: domesticDevelopmentParams.commerce.maxLevel, fort: domesticDevelopmentParams.fortification.maxFort, welfare: liubiao196CivicParams.minWelfare } : city)
   }), 'A-ECO-005', 'pacify-city');
   const noEconomicActions = (state: Liubiao196State, welfare: number) => ({
     ...state,
@@ -6434,7 +6469,7 @@ test('C-03 governance advisers choose the smallest legal economic or office acti
       ? { ...item, resources: { ...item.resources, gold: 0, food: 0 } } : item),
     cities: state.cities.map((city) => city.ownerFactionId === 'liu-biao'
       ? { ...city, mobilizedPopulationPercent: liubiao196MaxMobilizedPopulationPercent,
-        land: domesticDevelopmentParams.commerce.maxLevel, fort: liubiao196FortifyParams.maxFort, welfare } : city)
+        land: domesticDevelopmentParams.commerce.maxLevel, fort: domesticDevelopmentParams.fortification.maxFort, welfare } : city)
   });
   assertAction(noEconomicActions(base, liubiao196CivicParams.maxWelfare), 'A-ECO-007', 'levy-tax');
 

@@ -1,0 +1,322 @@
+{
+  "task": "Product Discovery custom agent",
+  "request": "Create a Product Discovery custom agent integrated into the existing GitHub Copilot framework; infer complete WHAT/WHY requirements, challenge them, obtain explicit revision-bound user approval, and hand approved output to Orchestrator with minimal convention and dependency changes. Full current user request is summarized in spec/discovery-agent.md §Request and §Key decisions.",
+  "spec": "spec/discovery-agent.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D1; tests/agent-contract.ts §ROLE_PATHS/ROLE_RULES",
+      "then": ".github/agents/discovery.agent.md declares name Discovery, target github-copilot, user-invocable true, exactly edit/read/search tool sets, no model pin and the Discovery/product-spec-only workflow contract.",
+      "dependsOn": [],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md frontmatter and workflow contract: Discovery, github-copilot, user-invocable, exactly edit/read/search, no model pin; product-spec-only contract."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "spec/discovery-agent.md §D1/§D5; tests/agent-contract.ts §validateWorkflowContract",
+      "then": "Focused mutation tests reject missing or renamed Discovery, an incorrect Discovery edit contract, absent required Discovery tools, and Discovery execute or agent tools.",
+      "dependsOn": ["C-01"],
+      "implementedIn": ["tests/agent-contract.test.ts", "tests/agent-contract.ts"],
+      "test": "Discovery workflow contract rejects missing or altered identity, edit scope, and tools",
+      "status": "verified",
+      "evidence": "npx tsx tests/agent-contract.test.ts → exit 0; ✓ Discovery workflow contract rejects missing or altered identity, edit scope, and tools. Assertions mutate missing/renamed identity, edit scope, required and forbidden tools."
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D1; .github/agents/designer.agent.md opening instructions; docs/README.md §1–§2/§6",
+      "then": "Discovery's instructions require request and applicable authority-document reads before writing.",
+      "dependsOn": ["C-01"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Before writing: request/context and existing agent instructions/skills/workflows precede required root/spec/docs authority and relevant evidence reads."
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D1; .github/authorization-scope.md §1",
+      "then": "Discovery's write instructions use host editing capability by function and report unavailable or denied writes with path and exact error without shell or permission-bypass workarounds.",
+      "dependsOn": ["C-01"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Before writing item 4 and .github/authorization-scope.md §1: host edit capability by function; stop/report exact path/error; no shell or bypass."
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D1",
+      "then": "Discovery's output contract specifies exactly one initially Draft spec/<product>.product.md with revision/approval metadata and every required product section, without auxiliary output files.",
+      "dependsOn": ["C-01"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Sole output: one spec/<name>.product.md, Draft, revision/approval record, all 11 sections, compact review metadata in-file, no auxiliary deliverables."
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D1; docs/README.md §2.3/§2.5",
+      "then": "Discovery's content boundary requires product WHAT/WHY and observable outcomes while excluding technical plans and implementation, and prevents optional suggestions becoming committed feature scope.",
+      "dependsOn": ["C-05"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Understand and challenge / §Sole output: WHAT/WHY, observable testable criteria, no technical implementation prescription; optional ideas are uncommitted."
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D2",
+      "then": "Discovery's completeness review explicitly covers function completeness, lifecycle, workflows, dependencies, cross-system effects, persistence/resumption, boundaries, failures, UX and domain constraints, permitting justified N/A instead of invented requirements.",
+      "dependsOn": ["C-05"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Understand and challenge: completeness dimensions explicitly listed, with justified N/A and no invented features."
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D2",
+      "then": "Discovery requires representative end-to-end scenarios that challenge requirements through alternate, error and recovery paths.",
+      "dependsOn": ["C-07"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Understand and challenge: representative E2E normal, alternate, error, interruption and recovery paths required."
+    },
+    {
+      "id": "C-09",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D2; docs/design/01_vision.md §1–§6",
+      "then": "Discovery's game-specific review explicitly considers mechanics, player agency, NPC autonomy, world simulation, balance, historical consistency, emergence and system interactions without treating those lenses as authorization for new mechanics.",
+      "dependsOn": ["C-07"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Understand and challenge: game review lenses include mechanics, agency, NPC/world simulation, balance, history, emergence and interactions; not authorization to add rules."
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D2",
+      "then": "Discovery requires pre-presentation self-review for contradictions, omissions, unnecessary complexity, alternate interpretations and essential versus optional scope, exposing unresolved material blockers.",
+      "dependsOn": ["C-08", "C-09"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Understand and challenge: required pre-presentation review of contradictions, omissions, complexity, alternate interpretations and essential/optional scope; expose blockers."
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D2; docs/README.md §1.1–§1.2",
+      "then": "Discovery's questioning policy limits questions to material product choices or applicable authority-document blockers, groups them with supported recommended defaults/rationale, and resolves evidence-backed secondary decisions autonomously.",
+      "dependsOn": ["C-03"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Understand and challenge and docs/README.md §1.1–§1.2: grouped material questions, supported default/rationale, autonomous evidence-backed secondary decisions."
+    },
+    {
+      "id": "C-12",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D2/§D3; docs/README.md §1.1/§4; .github/copilot-instructions.md §项目指引",
+      "then": "Discovery requires source/status provenance distinguishing requested, inferred and unresolved requirements, retaining original inferred provenance separately from later user confirmation.",
+      "dependsOn": ["C-05"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Evidence and provenance and docs/README.md §1.1/§4: request, inference and unknowns stay distinct; later confirmation does not rewrite inference provenance."
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D2; docs/README.md §1.1–§1.2/§4",
+      "then": "Discovery prohibits invented or copied gameplay numeric rules, references authoritative sources and identifies unresolved parameters and their blocked slices without blocking unrelated supported slices.",
+      "dependsOn": ["C-03", "C-12"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Evidence and provenance and docs/README.md §1.1–§1.2: no invented/copied gameplay values; authoritative sourcing, pending parameters and blocked slices specified."
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D3",
+      "then": "The product lifecycle permits Approved only after explicit user confirmation of the identifiable current revision with confirmation evidence bound to that revision, never through silence or agent/technical approval.",
+      "dependsOn": ["C-05"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Revision-bound user approval: only explicit confirmation of identifiable current revision with bound evidence permits Approved."
+    },
+    {
+      "id": "C-15",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D3",
+      "then": "The product lifecycle requires any correction to approved content to create a new Draft revision whose previous approval is invalid, retaining historical approval only as evidence for its old revision.",
+      "dependsOn": ["C-14"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Revision-bound user approval: approved-content correction creates Draft revision and invalidates prior approval for new revision; history remains revision-bound."
+    },
+    {
+      "id": "C-16",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D3; docs/README.md §1.2",
+      "then": "The product lifecycle keeps materially blocked output Draft despite an approval expression and reports blockers, while allowing explicitly deferred nonblocking unknowns outside committed scope.",
+      "dependsOn": ["C-11", "C-14"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Revision-bound user approval: material blockers retain Draft status and are reported; nonblocking unknowns may be deferred/excluded."
+    },
+    {
+      "id": "C-17",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D3; docs/README.md §1; .github/authorization-scope.md §须用户明确提出的操作",
+      "then": "The documented product authority is WHAT/WHY subordinate to existing document authority and rule-edit permissions, not technical task approval or implicit gameplay-rule authorization.",
+      "dependsOn": ["C-14"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Evidence and provenance / §Revision-bound user approval and docs/README.md §1: product approval is WHAT/WHY, subordinate to authority, and not rule-edit authorization."
+    },
+    {
+      "id": "C-18",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D4; .github/agents/orchestrator.agent.md §Steps",
+      "then": "Orchestrator retains its existing direct workflow when no Discovery output is explicitly referenced or established as pending for the request.",
+      "dependsOn": ["C-17"],
+      "implementedIn": [".github/agents/orchestrator.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/orchestrator.agent.md opening and Step 1: direct workflow retained absent explicit product reference or pending Discovery output; unrelated product files are not scanned."
+    },
+    {
+      "id": "C-19",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D4",
+      "then": "For referenced or pending Discovery output, Orchestrator blocks technical decomposition/implementation on missing, Draft, stale, unsupported approval or materially blocked output, explains the specific deficiency and forbids direct-route bypass.",
+      "dependsOn": ["C-14", "C-15", "C-16", "C-18"],
+      "implementedIn": [".github/agents/orchestrator.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/orchestrator.agent.md Step 1: referenced/pending product with missing, Draft, stale, unsupported approval or material blocker stops with feedback and cannot bypass via direct route."
+    },
+    {
+      "id": "C-20",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D4; .github/agents/orchestrator.agent.md §Steps; spec/README.md §Task specifications",
+      "then": "A valid Discovery handoff supplies Designer the original request and approved product path/revision as scope inputs while retaining Orchestrator's separate task/checklist approval and verification loop; later product corrections re-enter the product approval gate.",
+      "dependsOn": ["C-19"],
+      "implementedIn": [".github/agents/orchestrator.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/orchestrator.agent.md Steps 1–3 and spec/README.md §Optional product discovery: original request plus approved path/revision go to Designer; separate task approval and renewed product gate are explicit."
+    },
+    {
+      "id": "C-21",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D4; docs/README.md §6",
+      "then": "Root workflow instructions and spec/README.md consistently document the optional Discovery entry, product format/lifecycle, separate approval gates and concrete Discovery-to-user-confirmation-to-Orchestrator invocation examples.",
+      "dependsOn": ["C-05", "C-14", "C-15", "C-16", "C-17", "C-20"],
+      "implementedIn": [".github/copilot-instructions.md", "spec/README.md"],
+      "status": "verified",
+      "evidence": "Read .github/copilot-instructions.md §多 Agent 工作流 and spec/README.md §Optional product discovery: optional entry, sections/lifecycle, separate gates and three-step invocation example align."
+    },
+    {
+      "id": "C-22",
+      "layer": "logic",
+      "source": "spec/discovery-agent.md §D4/§D5; .github/copilot-instructions.md §workflow-contract:v1; tests/agent-contract.ts §ROOT_FIELDS",
+      "then": "Contract validation accepts root roles including Discovery while preserving the original coreChain and all-checklist-items-verified completion criterion.",
+      "dependsOn": ["C-01", "C-21"],
+      "implementedIn": ["tests/agent-contract.ts", "tests/agent-contract.test.ts", ".github/copilot-instructions.md"],
+      "test": "workflow root advertises Discovery while preserving the original core chain and completion gate",
+      "status": "verified",
+      "evidence": "npx tsx tests/agent-contract.test.ts → exit 0; ✓ workflow root advertises Discovery while preserving the original core chain and completion gate. Assertions check roles, unchanged coreChain and completion."
+    },
+    {
+      "id": "C-23",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D5; .github/authorization-scope.md §1–§3",
+      "then": "Authorization prose restricts Discovery to product Markdown writes and explicitly identifies spec/ prefix authorization as coarse, reviewed permission rather than suffix enforcement, without permitting task spec/checklist edits.",
+      "dependsOn": ["C-05"],
+      "implementedIn": [".github/authorization-scope.md"],
+      "status": "verified",
+      "evidence": "Read .github/authorization-scope.md §§1–3: product-only restriction is textual/reviewed over coarse spec/ prefix; task specs/checklists forbidden; no runtime suffix sandbox claimed."
+    },
+    {
+      "id": "C-24",
+      "layer": "logic",
+      "source": "spec/discovery-agent.md §D5; src/agentFramework/authorization.ts §CanonicalRole/CANONICAL_ROLES; tests/model-tool-mapping.test.ts §MTM-03/MTM-04",
+      "then": "Discovery is a canonical role accepted by the authorization loader and existing matrix test enumeration, with read access across repository paths and write access at the documented spec/ prefix.",
+      "dependsOn": ["C-23"],
+      "implementedIn": ["src/agentFramework/authorization.ts", "tests/model-tool-mapping.test.ts", ".github/authorization-scope.md"],
+      "test": "Discovery authorization permits repository reads and only its documented spec prefix writes",
+      "status": "verified",
+      "evidence": "TEST_FILTER=Discovery npx tsx tests/run-tests.ts → exit 0; ✓ Discovery authorization permits repository reads and only its documented spec prefix writes. Assertions cover canonical role, repository reads, spec/ write, and denied outside paths."
+    },
+    {
+      "id": "C-25",
+      "layer": "logic",
+      "source": "spec/discovery-agent.md §D5; src/agentFramework/authorization.ts §normalizeRepositoryPath/authorizePath; tests/model-tool-mapping.test.ts §MTM-05",
+      "then": "Focused Discovery denial tests reject out-of-prefix, lookalike-prefix, traversal and absolute-path writes before any tool call, leaving the test target state unchanged.",
+      "dependsOn": ["C-24"],
+      "implementedIn": ["tests/model-tool-mapping.test.ts", "src/agentFramework/authorization.ts"],
+      "test": "Discovery denied writes make no tool calls or state changes for invalid and out-of-scope paths",
+      "status": "verified",
+      "evidence": "TEST_FILTER=Discovery npx tsx tests/run-tests.ts → exit 0; ✓ Discovery denied writes make no tool calls or state changes for invalid and out-of-scope paths. Assertions cover denied result/code, zero calls, unchanged target, and zero mapping resolution."
+    },
+    {
+      "id": "C-26",
+      "layer": "logic",
+      "source": "spec/discovery-agent.md §D5; tests/model-tool-mapping.test.ts §MTM-03/MTM-04/MTM-19",
+      "then": "Focused existing authorization regressions preserve Reviewer-to-Verifier normalization, original roles' access results, exact-file boundaries and fail-closed invalid authorization handling after Discovery is added.",
+      "dependsOn": ["C-24"],
+      "implementedIn": ["tests/model-tool-mapping.test.ts", "src/agentFramework/authorization.ts"],
+      "test": "Discovery addition preserves prior role permissions, Reviewer normalization, and fail-closed boundaries",
+      "status": "verified",
+      "evidence": "TEST_FILTER='Discovery addition preserves prior role permissions' npx tsx tests/run-tests.ts → exit 0; ✓ named regression. Assertions cover representative original-role permissions, Reviewer normalization, invalid/duplicate authorization fail-closed."
+    },
+    {
+      "id": "C-27",
+      "layer": "logic",
+      "source": "spec/discovery-agent.md §D5; src/agentFramework/capabilityHandshake.ts §performCapabilityHandshake",
+      "then": "A focused existing-test extension proves the handshake advertises Discovery through canonical-role propagation without a duplicated role list or model-mapping redesign.",
+      "dependsOn": ["C-24"],
+      "implementedIn": ["tests/model-tool-mapping.test.ts", "src/agentFramework/capabilityHandshake.ts"],
+      "test": "capability handshake advertises Discovery from canonical roles without a duplicate role list",
+      "status": "verified",
+      "evidence": "TEST_FILTER=Discovery npx tsx tests/run-tests.ts → exit 0; ✓ capability handshake advertises Discovery from canonical roles without a duplicate role list. Asserts handshake.roles equals CANONICAL_ROLES and includes Discovery."
+    },
+    {
+      "id": "C-28",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §D6; docs/README.md §2/§6; docs/tasks/00_task_template.md §1/§5",
+      "then": "Document-read evidence records that the task template's N/A gameplay tracking and selected-gate policy remain compatible with Discovery, leaving it unchanged unless a concrete contradiction is identified.",
+      "dependsOn": ["C-21", "C-23"],
+      "implementedIn": ["docs/tasks/00_task_template.md"],
+      "status": "verified",
+      "evidence": "Read docs/tasks/00_task_template.md §§1, 3, 5–7: N/A tracking for pure documentation/process work and selected gates/omission reasons are supported; no contradiction requiring template edit."
+    },
+    {
+      "id": "C-29",
+      "layer": "doc",
+      "source": "spec/discovery-agent.md §Scope/§Out of scope/§D6; .github/copilot-instructions.md §验证：少而准; docs/tasks/00_task_template.md §5/§7",
+      "then": "Final evidence reports changed files, required focused/closing gate commands and actual results or blockers, invocation/workflow guidance and comparison against the incoming dirty baseline, preserving unrelated changes and documenting omissions without claiming unrun checks passed.",
+      "dependsOn": ["C-02", "C-03", "C-04", "C-06", "C-10", "C-11", "C-12", "C-13", "C-22", "C-25", "C-26", "C-27", "C-28"],
+      "implementedIn": ["spec/discovery-agent.checklist.json"],
+      "status": "verified",
+      "evidence": "Final verifier report lists task files/workflow and invocation, test results and N/A gates; git status --short → exit 0 shows task additions alongside the supplied incoming dirty baseline, with those baseline paths still present."
+    },
+    {
+      "id": "C-30",
+      "layer": "doc",
+      "source": "Original user request: present the consolidated spec for approval and allow correction; spec/discovery-agent.md §D8",
+      "then": "Before seeking approval, Discovery presents the consolidated current product revision and explicitly invites corrections; it revises misunderstandings and corrections, presents the updated consolidated revision, requests explicit revision-bound approval only then, and records approval only after the user confirms that reviewed revision.",
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Revision-bound user approval: presents the complete current revision and invites corrections before requesting approval; incorporates corrections into a new Draft revision and presents it again; approval requires explicit confirmation of that reviewed revision. Cross-check with C-14–C-16: revision-bound explicit confirmation, material blockers retain Draft, and correction invalidates approval for the new revision."
+    },
+    {
+      "id": "C-31",
+      "layer": "doc",
+      "source": "Original user request: inspect repository structure, agent definitions/instructions/skills/workflows FIRST; spec/discovery-agent.md §D7",
+      "then": "Before drafting product content, Discovery's instructions require read-only inspection of repository structure, existing agent definitions and instructions, and any present skills/workflows for relevant product/framework constraints; this context gathering does not select architecture or integration points or prescribe implementation HOW.",
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery.agent.md §Before writing item 1: read-only reconnaissance precedes drafting and covers repository structure, existing custom-agent definitions/instructions, and present skills/workflows; its use is limited to product/framework constraints and forbids choosing architecture/integration points or prescribing HOW."
+    }
+  ]
+}

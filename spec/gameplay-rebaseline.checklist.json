@@ -1,0 +1,332 @@
+{
+  "task": "Gameplay Rebaseline mission index — approved product R5",
+  "request": "Implement CAP-01–CAP-19 (FR-01–FR-22, AC-01–AC-24, D-01–D-36) from the approved R5 product mission. This index maps each product acceptance ID to separate capability-slice checklists and contains no implementation checklist items.",
+  "spec": "spec/gameplay-rebaseline.product.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-01",
+      "then": "AC-01 is covered by `spec/gameplay-rebaseline-baseline.checklist.json` C-01; no implementation item is duplicated in this index.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-02",
+      "then": "AC-02 is covered only by `spec/gameplay-rebaseline-world-implementation.checklist.json` C-01; its player-visible behavior is not a rules/content-phase check.",
+      "dependsOn": [
+        "C-01",
+        "C-17"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-03",
+      "then": "AC-03 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-02–C-05 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-02–C-03; no implementation item is duplicated here.",
+      "dependsOn": ["C-02", "C-17"],
+      "status": "todo"
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-04",
+      "then": "AC-04 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-06–C-09 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-04–C-05; no implementation item is duplicated here.",
+      "dependsOn": ["C-03", "C-17"],
+      "status": "todo"
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-05",
+      "then": "AC-05 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-10 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-06; no implementation item is duplicated here.",
+      "dependsOn": ["C-04", "C-17"],
+      "status": "todo"
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-06, §10 D-10–D-11",
+      "then": "AC-06 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-11–C-13 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-07–C-10; D-10's military activation maps to D-13/D-14, and D-11 retains fog-limited visibility.",
+      "dependsOn": ["C-05", "C-17"],
+      "status": "todo"
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-07",
+      "then": "AC-07 is covered by `spec/gameplay-rebaseline-baseline.checklist.json` C-02; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-08",
+      "then": "AC-08 is covered by `spec/gameplay-rebaseline-baseline.checklist.json` C-03; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-09",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-08, §9 AC-09, §10 D-15",
+      "then": "FR-08 and D-15 are covered by world rules C-29–C-30; AC-09's numeric/provenance coverage is in battle-rules C-17, world-rules C-29–C-30, and growth-rules C-17. All new or changed gameplay numbers require rule/content authority before implementation.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-10",
+      "then": "AC-10 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-02–C-03, C-27 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-02, C-16; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-02",
+        "C-17"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-11",
+      "then": "AC-11 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-14–C-15 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-11–C-12; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-02",
+        "C-17"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-12",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-12",
+      "then": "AC-12 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-16–C-18 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-13–C-15; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-02",
+        "C-17"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-13",
+      "then": "AC-13 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-19–C-21 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-18–C-19; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-02",
+        "C-17"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-14",
+      "then": "AC-14 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-22–C-23 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-09; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-02",
+        "C-17"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-15",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-15, §10 D-04",
+      "then": "AC-15 is covered by `spec/gameplay-rebaseline-battle-rules.checklist.json` C-01–C-07 and `spec/gameplay-rebaseline-battle-implementation.checklist.json` C-01–C-03, C-06–C-08; D-04's deterministic/no-manual-battle-control contract is explicit in battle-rules C-03 and battle-implementation C-04/C-08.",
+      "dependsOn": ["C-29"],
+      "status": "todo"
+    },
+    {
+      "id": "C-16",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-16",
+      "then": "AC-16 is covered by `spec/gameplay-rebaseline-battle-rules.checklist.json` C-08–C-12 and `spec/gameplay-rebaseline-battle-implementation.checklist.json` C-04, C-06–C-07; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-15"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-17",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-17",
+      "then": "AC-17 is covered by `spec/gameplay-rebaseline-battle-rules.checklist.json` C-13–C-15 and `spec/gameplay-rebaseline-battle-implementation.checklist.json` C-05; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-15"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-18",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-18",
+      "then": "AC-18 is covered by `spec/gameplay-rebaseline-growth-rules.checklist.json` C-01–C-05 and `spec/gameplay-rebaseline-growth-implementation.checklist.json` C-01–C-03; growth is sequenced after all world acceptance mappings and battle implementation.",
+      "dependsOn": [
+        "C-02",
+        "C-03",
+        "C-04",
+        "C-05",
+        "C-06",
+        "C-10",
+        "C-11",
+        "C-12",
+        "C-13",
+        "C-14",
+        "C-17",
+        "C-23"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-19",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-19",
+      "then": "AC-19 is covered by `spec/gameplay-rebaseline-growth-rules.checklist.json` C-06–C-08 and `spec/gameplay-rebaseline-growth-implementation.checklist.json` C-04–C-06, C-14; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-20",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-20",
+      "then": "AC-20 is covered by `spec/gameplay-rebaseline-growth-rules.checklist.json` C-09–C-10 and `spec/gameplay-rebaseline-growth-implementation.checklist.json` C-06–C-07; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-21",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-21",
+      "then": "AC-21 is covered by `spec/gameplay-rebaseline-growth-rules.checklist.json` C-11–C-14 and `spec/gameplay-rebaseline-growth-implementation.checklist.json` C-08–C-10; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-22",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-22",
+      "then": "AC-22 is covered by `spec/gameplay-rebaseline-growth-rules.checklist.json` C-15–C-16 and `spec/gameplay-rebaseline-growth-implementation.checklist.json` C-11–C-12; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-23",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §9 AC-23",
+      "then": "AC-23 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-24–C-27 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-16–C-17; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-12",
+        "C-17"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-24",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-22, §9 AC-24",
+      "then": "AC-24 is covered by `spec/gameplay-rebaseline-battle-implementation.checklist.json` C-09, `spec/gameplay-rebaseline-world-implementation.checklist.json` C-03, C-20, and `spec/gameplay-rebaseline-growth-implementation.checklist.json` C-02, C-13; no implementation item is duplicated here.",
+      "dependsOn": [
+        "C-03",
+        "C-17",
+        "C-22",
+        "C-23"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-25",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §11 Explicit exclusions, §10 D-30; original user request",
+      "then": "No capability task adds a new-player tutorial, annual situation summary, map-theme view, tribute, or siege engines; CAP-15 remains exactly two lines × three levels under D-30, with no branching/prerequisite tech tree as the original user request specifies.",
+      "dependsOn": [
+        "C-15",
+        "C-17",
+        "C-18",
+        "C-19",
+        "C-20",
+        "C-21",
+        "C-22",
+        "C-23",
+        "C-24",
+        "C-29",
+        "C-30"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-26",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline-baseline.md §Key decisions; spec/gameplay-rebaseline-baseline.checklist.json; spec/README.md §Checklist format",
+      "then": "Baseline is eligible to exit the first phase only when its task spec and checklist are explicitly Approved by Orchestrator and every baseline checklist item is verified.",
+      "dependsOn": [
+        "C-01",
+        "C-07",
+        "C-08"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-27",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline-battle-rules.md §Dependencies; spec/gameplay-rebaseline-battle-rules.checklist.json; spec/README.md §Checklist format",
+      "then": "Battle rules/content is eligible to exit only after baseline gate C-26 and when its own spec/checklist are explicitly Approved and every battle-rules checklist item is verified.",
+      "dependsOn": [
+        "C-26"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-28",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline-world-rules.md §Dependencies; spec/gameplay-rebaseline-world-rules.checklist.json; spec/README.md §Checklist format",
+      "then": "World rules/content is eligible to exit only after battle-rules gate C-27 and when its own spec/checklist are explicitly Approved and every world-rules checklist item is verified.",
+      "dependsOn": [
+        "C-27"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-29",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline-growth-rules.md §Dependencies; spec/gameplay-rebaseline-growth-rules.checklist.json; spec/README.md §Checklist format",
+      "then": "Growth rules/content is eligible to exit only after world-rules gate C-28 and when its own spec/checklist are explicitly Approved and every growth-rules checklist item is verified; only then may battle implementation begin.",
+      "dependsOn": [
+        "C-28"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-30",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-08, §10 D-04, D-10, D-11, D-15; spec/gameplay-rebaseline-battle-rules.checklist.json C-03; spec/gameplay-rebaseline-battle-implementation.checklist.json C-04, C-08; spec/gameplay-rebaseline-world-rules.checklist.json C-11–C-13, C-23, C-29–C-30; spec/gameplay-rebaseline-world-implementation.checklist.json C-07–C-09",
+      "then": "Coverage audit resolves D-04 to deterministic/no-manual-battle-control rules and implementation; D-10 to NPC military estimates D-13 and staging D-14; D-11 to fog-limited world rules/UI; D-15 to the pre-authority code gate; and FR-08 to rule/content authority for all new or changed numeric values.",
+      "dependsOn": [
+        "C-06",
+        "C-09",
+        "C-15",
+        "C-29"
+      ],
+      "status": "todo"
+    }
+  ]
+}

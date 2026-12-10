@@ -1,0 +1,227 @@
+{
+  "task": "Gameplay Rebaseline — objectives, NPC/world diplomacy, and revolt implementation",
+  "request": "Implement approved R5 CAP-02–CAP-10 and CAP-19 only after their rule/content approval and battle foundations.",
+  "spec": "spec/gameplay-rebaseline-world-implementation.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-03, §9 AC-02; docs/design/02_ui.md §§5.1, 5.4, 5.7",
+      "then": "A complete-application UI test starting from the player-visible victory/progress entry verifies both victory conditions, current progress, and defeat condition are visible without opening the log.",
+      "dependsOn": [
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-03, §6, §9 AC-03, AC-10; docs/rules/01_time.md §§4, 8; approved world-rules checklist",
+      "then": "Each satisfied victory condition sets the matching terminal result at the authoritative check point; withdrawn treaties and eliminated factions are evaluated from current state.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-03",
+      "layer": "save",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-03, FR-22, §9 AC-03, AC-24; docs/rules/01_time.md §8; docs/implementation/03_data_contract.md §§1, 4–6",
+      "then": "Victory state saves and reloads as terminal; subsequent date advancement and state-changing commands are rejected with unchanged canonical state.",
+      "dependsOn": [
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-04, §6, §9 AC-04–AC-05, §10 D-12; docs/rules/05_diplomacy.md §§1–7; approved world-rules checklist",
+      "then": "NPC proposal scheduling, permitted types, eligibility, response/expiry, de-duplication, cooldown, and deterministic ordering follow the approved rules and use no additional proposal slot.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-05",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-04, §5, §9 AC-04; docs/rules/01_time.md §7.1; docs/design/02_ui.md §§5.4, 5.7",
+      "then": "A complete-application UI test starting from the player-visible pausing notice verifies accept/reject controls and visibly rejects a stale response while leaving the proposal and game state unchanged.",
+      "dependsOn": [
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-04, §6, §9 AC-05; docs/rules/05_diplomacy.md §§5–7",
+      "then": "NPC-to-NPC results are added to world history and affect later target eligibility according to the resulting treaty/truce.",
+      "dependsOn": [
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-05, §6, §9 AC-06, §10 D-10, D-13; docs/rules/02_map.md §7; docs/rules/06_npc.md §§4, 6",
+      "then": "D-10's NPC military activation uses only the approved D-13 intelligence-based estimate for attack selection, excludes candidates without usable reports, and resolves combat against actual defense.",
+      "dependsOn": [
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-05, §9 AC-06, §10 D-10, D-11, D-14; docs/rules/02_map.md §§4, 7; docs/rules/06_npc.md §§1, 4, 6",
+      "then": "D-10's staging activation follows D-14 route, movement-cost, reserve, and fixed-garrison constraints; any visibility remains limited by D-11's existing fog-of-war intelligence and reveals no hidden information.",
+      "dependsOn": [
+        "C-07"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-09",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-05, FR-12, §9 AC-06, AC-14, §10 D-11; docs/design/02_ui.md §§5.3–5.4",
+      "then": "A complete-application UI test starting from the player-visible map/battle-movement entry verifies eligible border concentration, incoming attacks, and ally participation only within D-11's existing fog-limited visibility, with no added full-map vision.",
+      "dependsOn": [
+        "C-08"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-05, §9 AC-06; docs/rules/06_npc.md §6; docs/rules/01_time.md §8",
+      "then": "NPC decisions use no additional resources, hidden information, or actions and reproduce under identical saved state and RNG state.",
+      "dependsOn": [
+        "C-07",
+        "C-08"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-09, §6, §9 AC-11, §10 D-16; docs/content/01_world.md §2.2",
+      "then": "Faction stage objectives are derived from authoritative city/state grouping, and ownership changes update progress and completion/invalidity.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-12",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-09, §9 AC-11; docs/design/02_ui.md §§5.1, 5.4",
+      "then": "A complete-application UI test starting from the player-visible stage-goal entry verifies the goal condition and progress without log navigation; completion feedback appears without reward, pause, or victory-state change.",
+      "dependsOn": [
+        "C-11"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-13",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-10, §6, §9 AC-12, §10 D-17; docs/rules/04_military.md §1; docs/rules/05_diplomacy.md §§1–4, 7, 10",
+      "then": "Launch records the state-derived war reason and date; an eligible victor's accepted peace term settles exactly once and establishes the existing truce effect.",
+      "dependsOn": [
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-10, §6, §9 AC-12, §10 D-17; docs/rules/05_diplomacy.md §§2–4",
+      "then": "Rejecting or expiring peace creates no transfer or truce and leaves the affected proposal outcome consistent with the authoritative rule; invalid submissions leave state unchanged.",
+      "dependsOn": [
+        "C-13"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-15",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-10, §9 AC-12; docs/design/02_ui.md §§5.4, 5.7",
+      "then": "A complete-application UI test starting from the player-visible battle/diplomacy entry verifies the war reason/start date and available peace response, with accept/reject controls and feedback for player-facing peace proposals.",
+      "dependsOn": [
+        "C-13"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-16",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-21, §6, §9 AC-10, AC-23, §10 D-34; docs/rules/05_diplomacy.md §§1, 4–7",
+      "then": "Accepted vassalage creates a separate subordinate relation without city transfer; vassal restrictions, release, independence, and victory accounting follow the approved rule, with no tribute transfer.",
+      "dependsOn": [
+        "C-13"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-17",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §8 SC-33, §4 FR-21, §9 AC-23, §10 D-34; docs/design/02_ui.md §§5.4, 5.7",
+      "then": "A complete-application UI test starting from the player-visible independence notice verifies pause and accept/reject actions; rejection displays the resulting war, and invalid responses leave state unchanged.",
+      "dependsOn": [
+        "C-16"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-18",
+      "layer": "logic",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-11, §6, §9 AC-13, §10 D-18; docs/rules/07_events.md §§3–4; approved world-rules checklist",
+      "then": "A qualifying city can generate only the approved revolt event through the existing random-event selection; resolution uses its selected option, records the result, and never changes ownership or triggers defeat.",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-19",
+      "layer": "ui",
+      "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-11, §9 AC-13, §10 D-18; docs/design/02_ui.md §5.7",
+      "then": "A complete-application UI test starting from the player-visible random-event entry verifies the pausing two-option revolt event and selected result, including the existing confirmation and load behavior.",
+      "dependsOn": [
+        "C-18"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-20",
+      "layer": "save",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-22, §5, §9 AC-24; docs/rules/01_time.md §§4, 8; docs/implementation/01_architecture.md §§3.1–3.2; docs/implementation/03_data_contract.md §§1–6",
+      "then": "Victory, proposals, diplomacy cooldowns, war records, stage progress, revolt history, and vassal relations round-trip deterministically; all changed persisted fields have explicit migrations and invalid data is rejected or explicitly migrated.",
+      "dependsOn": [
+        "C-02",
+        "C-04",
+        "C-11",
+        "C-13",
+        "C-16",
+        "C-18",
+        "C-19"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-21",
+      "layer": "doc",
+      "source": "docs/README.md §§2, 6, 8–9; spec/gameplay-rebaseline.product.md §9 AC-09, AC-24",
+      "then": "The world slice synchronizes each changed rule/content source with its design/action/flow, rule-map, architecture, data-contract, and named-test references required by §6.",
+      "dependsOn": [
+        "C-05",
+        "C-06",
+        "C-09",
+        "C-10",
+        "C-12",
+        "C-14",
+        "C-15",
+        "C-17",
+        "C-20"
+      ],
+      "status": "todo"
+    }
+  ]
+}

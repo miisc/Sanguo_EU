@@ -1,0 +1,328 @@
+{
+  "task": "Task 18 family #22 world notice duration source migration",
+  "request": "开始迁移",
+  "spec": "spec/migrate-world-notice-duration-source.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #22 and §8.3"],
+      "test": "N/A (doc item; direct document inspection)",
+      "layer": "doc",
+      "source": "docs/tasks/18_document_numeric_sources.md §8.2 family #22; §8.3",
+      "then": "The migration is limited to family #22; family #21 remains blocked as pending confirmation, and no other inventory family is changed.",
+      "dependsOn": [],
+      "status": "verified",
+      "evidence": "Direct inspection: docs/tasks/18_document_numeric_sources.md §8.2 keeps #21 pending and marks only #22 migrated; §8.3 retains the remaining-family accounting and open Task 18 status."
+    },
+    {
+      "id": "C-02",
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #22 and §8.3"],
+      "test": "N/A (doc item; direct document inspection)",
+      "layer": "doc",
+      "source": "docs/rules/01_time.md §7.1 inference metadata; §9 item 11; docs/tasks/18_document_numeric_sources.md §2.4.1 (world notice duration)",
+      "then": "The migrated duration remains explicitly inferred on the basis of user authorization, and no synced record describes it as confirmed or source-verified.",
+      "dependsOn": [],
+      "status": "verified",
+      "evidence": "Direct inspection: docs/rules/01_time.md §7.1 and §9.11 label 12 seconds inferred; docs/tasks/18_document_numeric_sources.md §8.2 #22 and docs/implementation/01_architecture.md §6.3 preserve inferred (not confirmed/source-verified) status."
+    },
+    {
+      "id": "C-03",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-1 parses only the inferred rule clause and provenance, not observed code",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §3–§4; docs/rules/01_time.md §7.1 and §9 item 11",
+      "then": "The source reader extracts the duration only from the authoritative rule clause and validates its associated inference/source metadata; it never uses the observed implementation value as authority.",
+      "dependsOn": [
+        "C-02"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-1. Implementation scripts/generate-world-notice-duration.ts:25-93 reads §§7.1/9 rule anchors and validates metadata/values; GEN-TC-1 proves code-observation mutation leaves parsed authority unchanged."
+    },
+    {
+      "id": "C-04",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-2 missing authority anchor or source metadata fails explicitly",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §3–§5",
+      "then": "A focused generator test shows that a missing required rule anchor or source field causes an explicit error rather than a default value.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-2. tests/world-notice-duration.test.ts asserts throws for a missing §9 anchor and missing inference source; parser throws before returning parameters (generator writes only after parsing)."
+    },
+    {
+      "id": "C-05",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-3 duplicated authority anchor or source metadata fails explicitly",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §3–§5",
+      "then": "A focused generator test shows that a duplicated required rule anchor or source field causes an explicit error.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-3. Assertions reject duplicate §9 anchor and duplicate inference source metadata; parser's single-anchor and duplicate-field checks throw before returning parameters."
+    },
+    {
+      "id": "C-06",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-4 malformed, non-inferred, or code-sourced metadata fails explicitly",
+      "layer": "logic",
+      "source": "docs/README.md §1–§1.2; docs/rules/01_time.md §7.1 inference metadata and §9 item 11",
+      "then": "Focused generator tests reject missing or malformed inference metadata, a non-inferred status, or metadata that treats code observation as the source.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-4. Assertions reject non-inferred status, code-sourced basis, and malformed inference metadata; each asserts throw, so no successful parsed parameters are returned."
+    },
+    {
+      "id": "C-20",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-5 malformed authority clause or source field fails explicitly",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §3–§5",
+      "then": "A focused generator test shows that a malformed authority clause or metadata field causes an explicit error.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-5. Malformed authority clause and malformed source/basis metadata each assert throw before the parser returns a duration."
+    },
+    {
+      "id": "C-21",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-6 ambiguous duration clauses fail instead of selecting one",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §3–§5",
+      "then": "A focused generator test shows that ambiguous authority text causes an explicit error instead of selecting one interpretation.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-6. The ambiguous second duration clause is asserted to throw rather than yield parsed parameters."
+    },
+    {
+      "id": "C-22",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-7 conflicting values across the required rule clauses fail",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §3–§5",
+      "then": "A focused generator test shows that conflicting values or metadata across the required source clauses cause an explicit error.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-7. Assertions reject both a conflicting §9 value and conflicting §7.1 metadata; no successful parse value is returned."
+    },
+    {
+      "id": "C-07",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "src/simulation/generated/worldNoticeDuration.ts", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-8 generated typed duration equals the inferred authority and retains status",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §3–§6",
+      "then": "The generated module exports a typed duration whose value equals the parsed authoritative rule value, with no handwritten fallback literal or formula evaluator.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-8. Assertions compare generated milliseconds with parsed authority and retain 'inferred'; generated module exports typed milliseconds/status with no fallback or evaluator (src/simulation/generated/worldNoticeDuration.ts:1-4; generator render at scripts/generate-world-notice-duration.ts:97-107)."
+    },
+    {
+      "id": "C-08",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "src/simulation/generated/worldNoticeDuration.ts", "src/simulation/generated/.gitattributes", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-9 unchanged input is byte-stable and authoritative changes regenerate duration",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §3–§5; docs/implementation/01_architecture.md §6.3",
+      "then": "Repeated generation from unchanged rule text produces byte-identical output, while changing the authoritative rule value changes the generated value without editing a runtime literal.",
+      "dependsOn": [
+        "C-07"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-9. Test compares repeated rendered bytes and checked-in output, then changes all authority references and asserts regenerated 14000 ms."
+    },
+    {
+      "id": "C-09",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "package.json", "tests/world-notice-duration.test.ts"],
+      "test": "Task 18 #22 GEN-TC-10 direct generator command is registered in every generation hook",
+      "layer": "logic",
+      "source": "docs/tasks/18_document_numeric_sources.md §4–§5; docs/implementation/01_architecture.md §6.3",
+      "then": "The dedicated generator has a direct command and is included in the repository's existing generation hooks so generated data is refreshed by the established test/typecheck/build workflows.",
+      "dependsOn": [
+        "C-07"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=Task 18 #22 GEN-TC- npx tsx tests/run-tests.ts → exit 0; ✓ GEN-TC-10. Assertions verify direct generator script and inclusion in pretypecheck, pretest, prebuild, and pretest:e2e."
+    },
+    {
+      "id": "C-10",
+      "implementedIn": ["src/Liubiao196.tsx", "src/simulation/generated/worldNoticeDuration.ts", "tests/liubiao196-ui.test.tsx"],
+      "test": "R-TIME-005 C-24 test timer capture matches the generated world-notice duration",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.1; docs/design/02_ui.md §5.4 and §5.7; docs/tasks/18_document_numeric_sources.md §8.2 family #22",
+      "then": "The existing world-notice timer uses the generated duration as its sole duration source, and the UI no longer contains a hard-coded duplicate.",
+      "dependsOn": [
+        "C-07"
+      ],
+      "status": "verified",
+      "evidence": "Implementation: src/Liubiao196.tsx imports and passes generated worldNoticeDurationMs to the per-notice setTimeout; no timeout literal duplicate. Full-app UI test renders Liubiao196 and uses visible 存档/读取槽位 controls. Command: $env:TEST_FILTER='R-TIME-005 C-'; npx tsx tests/run-tests.ts → exit 0; ✓ R-TIME-005 C-24 test timer capture matches the generated world-notice duration."
+    },
+    {
+      "id": "C-11",
+      "implementedIn": ["tests/liubiao196-ui.test.tsx"],
+      "test": "R-TIME-005 C-22 world notice expires by real time while the game is paused",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.1 and §9 item 11",
+      "then": "The existing timer regression test proves world notices still expire by real time while the game is paused, without requiring player dismissal.",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "verified",
+      "evidence": "Full-app test renders Liubiao196, loads through the visible 存档/读取槽位 entry, pauses via the visible 暂停 button, then fires the captured generated-duration timer and asserts notice removal while paused. Command: $env:TEST_FILTER='R-TIME-005 C-'; npx tsx tests/run-tests.ts → exit 0; ✓ R-TIME-005 C-22 world notice expires by real time while the game is paused."
+    },
+    {
+      "id": "C-23",
+      "implementedIn": ["tests/liubiao196-ui.test.tsx"],
+      "test": "R-TIME-005 C-23 every newly visible world notice appears in the feed and gets its own timer",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.1; docs/design/02_ui.md §5.4 and §5.7",
+      "then": "The existing timer regression test proves that each newly visible world notice appears in the world feed and gets its own timer.",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "verified",
+      "evidence": "Full-app test renders Liubiao196, loads two notices through the visible 存档/读取槽位 entry, asserts both in 天下动态 and timer capture count equals 2. Command: $env:TEST_FILTER='R-TIME-005 C-'; npx tsx tests/run-tests.ts → exit 0; ✓ R-TIME-005 C-23 every newly visible world notice appears in the feed and gets its own timer."
+    },
+    {
+      "id": "C-24",
+      "implementedIn": ["tests/liubiao196-ui.test.tsx"],
+      "test": "R-TIME-005 C-24 test timer capture matches the generated world-notice duration",
+      "layer": "ui",
+      "source": "docs/tasks/18_document_numeric_sources.md §3 and §6; docs/implementation/02_rule_map.md §1 R-TIME-005",
+      "then": "The timer test helper captures timers using the generated duration rather than embedding a duplicate timeout value.",
+      "dependsOn": [
+        "C-07",
+        "C-10"
+      ],
+      "status": "verified",
+      "evidence": "The full-app UI timer helper captures setTimeout only when timeout === imported generated worldNoticeDurationMs; C-24 asserts exactly one timer after loading via the visible entry. Implementation consumer is src/Liubiao196.tsx:3,244. Command: $env:TEST_FILTER='R-TIME-005 C-'; npx tsx tests/run-tests.ts → exit 0; ✓ R-TIME-005 C-24 test timer capture matches the generated world-notice duration."
+    },
+    {
+      "id": "C-12",
+      "implementedIn": ["tests/liubiao196-ui.test.tsx"],
+      "test": "R-TIME-005 C-12 a newly arriving world notice does not restart an active notice timer",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.1; docs/implementation/02_rule_map.md §1 R-TIME-005",
+      "then": "The existing timer regression test proves that adding a new world notice does not restart an already active notice's timer.",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "verified",
+      "evidence": "Full-app test renders Liubiao196; after a visible slot load, waits for a new world notice and asserts the old notice remains and total generated-duration timer creations are exactly two (no replacement for the old timer). Command: $env:TEST_FILTER='R-TIME-005 C-'; npx tsx tests/run-tests.ts → exit 0; ✓ R-TIME-005 C-12 a newly arriving world notice does not restart an active notice timer."
+    },
+    {
+      "id": "C-13",
+      "implementedIn": ["tests/liubiao196-ui.test.tsx"],
+      "test": "R-TIME-005 C-13 world-notice expiry preserves the battle log and pending player notification",
+      "layer": "ui",
+      "source": "docs/rules/01_time.md §7.1 and §9 item 11; docs/implementation/02_rule_map.md §1 R-TIME-005",
+      "then": "The existing timer regression test proves that expiry removes only the expired world notice and leaves the battle log and pending player notification intact.",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "verified",
+      "evidence": "Full-app test renders Liubiao196, loads world and blocking notices through visible save UI, expires the world notice and asserts the pending player notification and battle-log entry remain. Command: $env:TEST_FILTER='R-TIME-005 C-'; npx tsx tests/run-tests.ts → exit 0; ✓ R-TIME-005 C-13 world-notice expiry preserves the battle log and pending player notification."
+    },
+    {
+      "id": "C-14",
+      "implementedIn": ["tests/liubiao196-ui.test.tsx"],
+      "test": "R-TIME-005 C-14 loaded world notices are re-timed without persisting timer state",
+      "layer": "save",
+      "source": "docs/rules/01_time.md §7.1 and §8; docs/tasks/18_document_numeric_sources.md §8.2 family #22",
+      "then": "The existing timer regression test proves that loaded world notices are re-timed, while the timer remains absent from persisted state and no save schema or migration changes.",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "verified",
+      "evidence": "TEST_FILTER=R-TIME-005 C-14 npx tsx tests/run-tests.ts → exit 0; ✓ C-14. Full Liubiao196 test serializes state and asserts no timer key, loads a notice and verifies re-timing; UI timer is React-local (src/Liubiao196.tsx) and generated duration is not added to state/save. Direct inspection: docs/implementation/01_architecture.md §6.3 records no schema/version/migration change."
+    },
+    {
+      "id": "C-15",
+      "implementedIn": ["docs/tasks/18_document_numeric_sources.md §8.2 #22 and §8.3"],
+      "test": "N/A (doc item; direct document inspection)",
+      "layer": "doc",
+      "source": "docs/README.md §6 (Task 18 single-slice migration); docs/tasks/18_document_numeric_sources.md §8.2–§8.4",
+      "then": "The Task 18 record marks only family #22 migrated with its inferred authority status and unchanged save impact; Task 18 remains open and every other inventory family's record is unchanged.",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "status": "verified",
+      "evidence": "Direct inspection: docs/tasks/18_document_numeric_sources.md §8.2 marks only #22 migrated, #21 remains pending, §8.3 keeps Task 18 open; #22 row states inferred status and no save/schema impact."
+    },
+    {
+      "id": "C-16",
+      "implementedIn": ["docs/implementation/01_architecture.md §6.3"],
+      "test": "N/A (doc item; direct document inspection)",
+      "layer": "doc",
+      "source": "docs/README.md §6 (Task 18 single-slice migration); docs/implementation/01_architecture.md §6.3",
+      "then": "The architecture tracking records the generator, generated consumer, and removal of this specific remaining difference, without claiming that other handwritten numeric families are migrated.",
+      "dependsOn": [
+        "C-07",
+        "C-10"
+      ],
+      "status": "verified",
+      "evidence": "Direct inspection: docs/implementation/01_architecture.md §6.3 has a #22-specific generator/consumer row and appended slice record, identifies inferred status and 25 remaining families; it does not claim other numeric families migrated."
+    },
+    {
+      "id": "C-17",
+      "implementedIn": ["docs/implementation/02_rule_map.md §1 R-TIME-005 and Task 18 #22 mapping update"],
+      "test": "N/A (doc item; direct document inspection)",
+      "layer": "doc",
+      "source": "docs/README.md §6 (Task 18 single-slice migration); docs/implementation/02_rule_map.md §1 and §2 (R-TIME-005)",
+      "then": "The R-TIME-005 mapping identifies the generated duration consumer and focused timer test while retaining the rule's existing implementation-coverage status and remaining gaps.",
+      "dependsOn": [
+        "C-11",
+        "C-12",
+        "C-13",
+        "C-14",
+        "C-24"
+      ],
+      "status": "verified",
+      "evidence": "Direct inspection: docs/implementation/02_rule_map.md:26 now identifies the generated duration as migrated, still inferred, and removes the stale awaiting-verification wording; the row retains R-TIME-005 '待实现' and other uncovered boundaries. Lines 110–111 identify the generated module, UI consumer, source/UI tests, inferred status and remaining gaps. `git diff --check -- docs/implementation/02_rule_map.md` → exit 0."
+    },
+    {
+      "id": "C-18",
+      "implementedIn": ["docs/README.md §3"],
+      "test": "N/A (doc item; direct document inspection)",
+      "layer": "doc",
+      "source": "docs/README.md §6 (Task 18 single-slice migration); docs/README.md §3 task index",
+      "then": "The Task 18 index entry records this single slice as landed while clearly keeping the overall task open.",
+      "dependsOn": [
+        "C-15"
+      ],
+      "status": "verified",
+      "evidence": "Direct inspection: docs/README.md §3 Task 18 index says the #22 slice landed while Task 18 remains open."
+    },
+    {
+      "id": "C-19",
+      "implementedIn": ["scripts/generate-world-notice-duration.ts", "src/simulation/generated/worldNoticeDuration.ts", "src/simulation/generated/.gitattributes", "src/Liubiao196.tsx", "tests/world-notice-duration.test.ts", "tests/liubiao196-ui.test.tsx", "tests/liubiao196.test.ts", "docs/tasks/18_document_numeric_sources.md", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md", "docs/README.md"],
+      "test": "N/A (doc item; scope checked by direct document and diff inspection)",
+      "layer": "doc",
+      "source": "docs/README.md §1–§2 and §6; docs/tasks/18_document_numeric_sources.md §8.2 family #22",
+      "then": "The migration changes only the dedicated source/generation path, its existing UI timer consumer, focused tests, and directly required tracking documents; it changes no gameplay rule/value, content, design, user-visible flow, or unrelated runtime parameter family.",
+      "dependsOn": [
+        "C-01",
+        "C-10",
+        "C-15",
+        "C-16",
+        "C-17",
+        "C-18"
+      ],
+      "status": "verified",
+      "evidence": "Direct inspection: approved spec confines work to #22; docs/tasks/18_document_numeric_sources.md §8.2–§8.3 marks only #22 migrated, retains #21/other families and open Task 18 status, and C-31 separately identifies unrelated prior worktree changes. The #22 implementation is limited to its rule reader/generator, generated value, existing timer consumer, focused tests/hooks and required tracking docs; no rule, content, design, save-schema or visible-flow change."
+    }
+  ]
+}

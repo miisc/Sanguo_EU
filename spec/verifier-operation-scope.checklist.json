@@ -1,0 +1,124 @@
+{
+  "task": "Verifier logical-operation scope",
+  "request": "Use one operation-level policy for Verifier/Reviewer in handshake and execution: repository read operations, patch_file only for an existing regular spec/<task>.checklist.json target, run_command independent of file-write permission, and no create_file. Reject disallowed or invalid requests before mapping resolution/tool invocation without changing request inputs or target state; add focused tests and synchronize applicable workflow documents. Do not implement SDK binding, runtime sandboxing, or opaque payload parsing.",
+  "spec": "spec/verifier-operation-scope.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "spec/verifier-operation-scope.md §Request / §Scope; .github/model-tool-mapping.md (operation table); .github/authorization-scope.md §3",
+      "given": "A capability handshake is requested as Verifier or Reviewer for an eligible existing checklist target",
+      "when": "Capabilities are enumerated",
+      "then": "The advertised operations are exactly read_file, search_text, list_files, patch_file, and run_command; Reviewer yields the same set as Verifier, and create_file is excluded",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "src/agentFramework/capabilityHandshake.ts"
+      ],
+      "test": "MTM-10 successful capability handshake",
+      "status": "verified",
+      "evidence": "TEST_FILTER=MTM-10 npx tsx tests/run-tests.ts → exit 0, ✓ MTM-10 successful capability handshake. The assertions confirm Verifier and Reviewer each advertise the exact five operations for the existing checklist and exactly four on another readable path; create_file is absent. capabilityHandshake.ts filters rows through authorizeOperation."
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "spec/verifier-operation-scope.md §Scope / §Key decisions; .github/authorization-scope.md §1, §3; .github/model-tool-mapping.md (operation table)",
+      "given": "Verifier/Reviewer submits an unsafe or unauthorized path, a disallowed operation, a mismatched operation/mode pair, or create_file (including mode='read')",
+      "when": "The request is executed",
+      "then": "The shared operation policy rejects the request before mapping resolution or tool invocation, and the request input and observed target state remain unchanged",
+      "dependsOn": [
+        "C-01"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "test": "MTM-20 Verifier operation gate rejects spoofed and unsafe requests before resolution",
+      "status": "verified",
+      "evidence": "TEST_FILTER=MTM-20 npx tsx tests/run-tests.ts → exit 0, ✓ MTM-20 Verifier operation gate rejects spoofed and unsafe requests before resolution. Asserts AUTHORIZATION_DENIED, unchanged requests/observed target, zero tool calls, and zero mapping resolver calls. executeAgentRequest calls authorizeOperation before configuredMappings; mismatched modes and create_file are denied."
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "spec/verifier-operation-scope.md §Scope / §Key decisions; .github/authorization-scope.md §1, §3",
+      "given": "Verifier/Reviewer submits patch_file for an existing checklist fixture, a missing path, a directory named *.checklist.json, or a symlink target",
+      "when": "The execution operation gate checks the patch target",
+      "then": "Only an existing regular file at spec/<task>.checklist.json is eligible for the registered patch tool; missing paths and directories with that suffix are rejected before resolver/tool invocation, and a symlink is either safely resolved to an eligible regular file contained in the repository or rejected before resolution; rejected targets remain unchanged",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "src/agentFramework/modelToolMapping.ts",
+        "tests/model-tool-mapping.test.ts"
+      ],
+      "test": "MTM-21 Verifier patch gate accepts only existing regular checklist files; execution rejects directory/non-checklist targets and exact-target simulated symlink metadata before resolver/tool calls with unchanged requests/files; node:test mocks and builtin ESM exports restored in finally; no OS symlink traversal evidence",
+      "status": "verified",
+      "evidence": "TEST_FILTER=MTM-21 npx tsx tests/run-tests.ts → exit 0, ✓ MTM-21 Verifier patch gate accepts only existing regular checklist files. The missing-path case asserts AUTHORIZATION_DENIED before tool invocation (observed.calls remains 1 from the preceding allowed probe), unchanged resolver count, and unchanged observed.target; directory, non-checklist, and simulated symlink cases additionally assert request equality, target snapshots, and zero resolver/tool calls. Code review: authorizeOperation's existing-regular-file check uses lstat/realpath and returns false for a missing path; executeAgentRequest returns AUTHORIZATION_DENIED before configuredMappings/resolution/tool invocation, so this adapter route has no mutation path for a rejected missing target. MTM-21 does not explicitly assert missing-case request equality or re-stat the absent path afterward; those guarantees are code-reviewed, not claimed as test assertions. The shared rejection and non-mutation route are proven without requiring redundant per-input assertions."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "spec/verifier-operation-scope.md §Request / §Scope / §Key decisions; .github/authorization-scope.md §1, §3",
+      "given": "Verifier/Reviewer handshakes or submits run_command at a normalized, readable repository path that is not writable by that role",
+      "when": "The shared operation policy evaluates capabilities and dispatch",
+      "then": "The handshake includes exactly read_file, search_text, list_files, and run_command, excludes patch_file and create_file, and the registered run_command is dispatchable independently of file-write permission; opaque command arguments are not thereby guaranteed read-only or sandboxed",
+      "dependsOn": [
+        "C-01",
+        "C-02"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "src/agentFramework/capabilityHandshake.ts",
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "test": "MTM-22 Verifier run_command uses readable path without write grant",
+      "status": "verified",
+      "evidence": "TEST_FILTER=MTM-22 npx tsx tests/run-tests.ts → exit 0, ✓ MTM-22 Verifier run_command uses readable path without write grant. Asserts handshake includes run_command, read access is allowed while write access is denied, and execution dispatches execute successfully. authorization.ts assigns Verifier run_command read mode."
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "docs/README.md §6; .github/copilot-instructions.md §多 Agent 工作流 / 权限; .github/agents/verifier.agent.md §1–§3; .github/authorization-scope.md §1–§3; .github/model-tool-mapping.md (operation table); spec/README.md §Checklist format; docs/tasks/00_task_template.md §1–§6; docs/implementation/01_architecture.md §1 / §1.3",
+      "given": "The operation-scope implementation and focused tests are complete",
+      "when": "Affected documentation is reviewed",
+      "then": ".github/copilot-instructions.md, .github/agents/verifier.agent.md, .github/authorization-scope.md, .github/model-tool-mapping.md, spec/README.md, and docs/tasks/00_task_template.md agree on the shared operation policy, existing regular checklist-file patch target, run_command independence from write permission, and guidance-only payload limits without claiming SDK binding or a runtime sandbox; update only the existing agent-framework subsection of docs/implementation/01_architecture.md (§1 and the relevant §1.3 acceptance matrix) because it describes these helpers; do not change docs/implementation/03_data_contract.md, game-rule mappings, or unrelated gameplay documents",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03",
+        "C-04"
+      ],
+      "implementedIn": [
+        ".github/copilot-instructions.md",
+        ".github/agents/verifier.agent.md",
+        ".github/authorization-scope.md",
+        ".github/model-tool-mapping.md",
+        "spec/README.md",
+        "docs/tasks/00_task_template.md",
+        "docs/implementation/01_architecture.md"
+      ],
+      "status": "verified",
+      "evidence": "Read and compared docs/README.md §6; .github/copilot-instructions.md; .github/agents/verifier.agent.md; .github/authorization-scope.md §§1–3; .github/model-tool-mapping.md; spec/README.md; docs/tasks/00_task_template.md; docs/implementation/01_architecture.md §§1, 1.3. They consistently describe the shared gate, alias normalization, existing regular checklist-only patch target, run_command independence, guidance-only payload limits, and no SDK binding/general sandbox."
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "spec/verifier-operation-scope.md §Key decisions; .github/copilot-instructions.md §多 Agent 工作流 / 权限",
+      "given": "A non-Verifier submits an unknown logical operation on an otherwise authorized repository path with a valid mode",
+      "when": "The operation reaches mapping resolution",
+      "then": "Existing non-Verifier behavior remains compatible: the request fails through the mapping-failure path rather than being rejected by the Verifier-specific operation gate",
+      "dependsOn": [
+        "C-02"
+      ],
+      "implementedIn": [
+        "src/agentFramework/authorization.ts",
+        "src/agentFramework/modelToolMapping.ts"
+      ],
+      "test": "MTM-08 missing and unavailable mapping rejection; MTM-09 mapping error schema",
+      "status": "verified",
+      "evidence": "TEST_FILTER=MTM- npx tsx tests/run-tests.ts → exit 0; ✓ MTM-08 missing and unavailable mapping rejection; ✓ MTM-09 mapping error schema. MTM-08 submits Developer operation `not-declared` on readable `src/a.ts` and asserts `MODEL_TOOL_MAPPING_FAILED` with unchanged observed state and zero tool calls; MTM-09 confirms the mapping-failure schema for an unknown operation. The Verifier-specific gate does not reject unknown operations."
+    }
+  ]
+}

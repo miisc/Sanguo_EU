@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "productPath": "spec/gameplay-rebaseline.product.md",
+  "checklistPath": "spec/gameplay-rebaseline.checklist.json",
+  "revision": "R5",
+  "approvedProductHash": "1b1c7f87775d1542c398622a2a91c6f21c814f145103829b69dfbe13f1e97e03",
+  "mission": "重新确立《三国志：EU》在“固定玩家势力”定位下的核心体验：让玩家有清晰的长期目标、来自活跃世界的持续压力，以及前后一致的策划文档。R1–R4 先修正方向与目标形态；R5 按用户 2026-12-10 的决定，把与同类游戏相比缺失的玩法内容（战斗深度、遭遇战与围城、补给、将领成长、科技、声望与稳定度、城市设施与特产、忠诚与叛变、附庸）全部写入本规格。本规格只定义产品形态，不实现，也不分期；实施顺序由 Designer 在任务规格中决定。",
+  "plan": {
+    "mission": "重新确立《三国志：EU》在“固定玩家势力”定位下的核心体验：让玩家有清晰的长期目标、来自活跃世界的持续压力，以及前后一致的策划文档。R1–R4 先修正方向与目标形态；R5 按用户 2026-12-10 的决定，把与同类游戏相比缺失的玩法内容（战斗深度、遭遇战与围城、补给、将领成长、科技、声望与稳定度、城市设施与特产、忠诚与叛变、附庸）全部写入本规格。本规格只定义产品形态，不实现，也不分期；实施顺序由 Designer 在任务规格中决定。",
+    "milestones": [
+      {
+        "id": "M-01",
+        "outcome": "Baseline and all approved rule/content authority plus linked document synchronization are ready before dependent implementation begins.",
+        "work": [
+          "Align docs/design/01_vision.md §§3.1, 3.2, 4, 6 with fixed-faction play and the approved victory/defeat terminal product shape; retire only player-person-only backlog items while preserving NPC simulation; align README product and world facts.",
+          "Revise only the exact user-authorized rule/design clauses recorded in gameplay-rebaseline-world-rules checklist C-28; preserve the approved R5 product text and do not broaden clause scope.",
+          "Complete baseline, then battle, world, and growth rules/content in the approved checklist order; source terrain, revolt, person/specialty, specialty-city, and facility catalogs; fact-check historical claims or keep them [待确认].",
+          "Keep every numeric D-12–D-35 item [状态: 推断] with provenance/reason, give every new/changed gameplay number authoritative rules/content source under FR-08, and keep D-12–D-14 out of code until approved rule clauses exist.",
+          "Synchronize rules, content, design, actions/flows, rule map, architecture, data contract, task tracking, and README according to docs/README.md §6."
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "M-02",
+        "outcome": "Deterministic battle foundations and persisted battle/supply state work end to end.",
+        "work": [
+          "Implement encounter, siege, relief, combat modifiers, morale, tactics, duel, and supply in pure simulation modules using only approved rule/content inputs.",
+          "Integrate battle reports, forecasts, siege withdrawal, and player feedback through the complete application and player-visible entries.",
+          "Add explicit save schema migration and round-trip coverage for all new battle state.",
+          "Verify normal results, boundaries, rejected commands with unchanged state, deterministic replay, and siege/relief cases."
+        ],
+        "dependsOn": [
+          "M-01"
+        ]
+      },
+      {
+        "id": "M-03",
+        "outcome": "Victory/objectives, NPC/world diplomacy and military pressure, peace, revolt, ally participation, and vassalage work end to end.",
+        "work": [
+          "Implement terminal victory checks, progress, save/load, and non-advancing terminal behavior.",
+          "Implement approved NPC proposals, D-13 intelligence-limited strategy, D-14 border staging, and ally target priority without changing existing fairness constraints.",
+          "Implement war records, peace responses/terms, stage-goal history, revolt events, and vassal relations with rejection/cooldown behavior.",
+          "Integrate player-visible progress, notices, choices, and world/battle-history feedback through complete-application entries.",
+          "Add explicit migrations and deterministic save/load coverage for all new world state."
+        ],
+        "dependsOn": [
+          "M-02"
+        ]
+      },
+      {
+        "id": "M-04",
+        "outcome": "Leader growth, bounded research, reputation/stability, facilities/specialties, and loyalty/defection work end to end.",
+        "work": [
+          "Implement approved personality/specialty/growth and the fixed two-line × three-level research catalog, with no branching or prerequisite tech tree.",
+          "Implement faction reputation/stability, city facilities/specialties, and loyalty/defection through existing simulation contracts.",
+          "Integrate person, force, research, and city-facility feedback through current complete-application UI entries.",
+          "Add explicit migrations and deterministic save/load coverage for new growth and faction/city state."
+        ],
+        "dependsOn": [
+          "M-03"
+        ]
+      }
+    ],
+    "decisions": {
+      "architecture": "Keep Vite/React 18/TypeScript. Pure deterministic simulation, state transitions, and rule-derived previews remain in src/simulation/; React presentation remains in src/. Extend the existing reducer/state model rather than introducing a new simulation framework.",
+      "interfaces": "Use existing typed command/result, notification/world-event, battle-report, save/load, and derived-preview boundaries. Rejections preserve canonical state; UI consumes authoritative previews and does not duplicate game values or formulas.",
+      "integration": "Integrate settlement in docs/rules/01_time.md order; use current map/intelligence, diplomacy/treaty, pause/notice, event, and save contracts. Update architecture, rule map, and data contract with every field/command/migration. Respect docs/README.md §§2, 6 layer boundaries and synchronization.",
+      "testDesign": "Use deterministic state fixtures and named tests for normal outcomes, boundaries, rejected commands with unchanged state, cooldowns/limits, interactions, and save/migration round trips. Test player-visible behavior only from the complete application through the player-visible entry. Add replay checks proving no unintended RNG consumption."
+    },
+    "requiredChecks": [
+      {
+        "id": "workflow-spec-and-contract",
+        "category": "workflow"
+      },
+      {
+        "id": "gameplay-slice-integration",
+        "category": "integration"
+      },
+      {
+        "id": "save-migration-roundtrip",
+        "category": "persistence"
+      },
+      {
+        "id": "atomic-rejection-and-boundaries",
+        "category": "edge-case"
+      }
+    ],
+    "implementationPaths": [
+      "src/simulation/liubiao196.ts",
+      "src/simulation/core.ts",
+      "src/simulation/eventCatalog.ts",
+      "src/Liubiao196.tsx",
+      "src/styles.css",
+      "tests/liubiao196.test.ts",
+      "tests/liubiao196-ui.test.tsx",
+      "tests/player-faction-only.test.ts",
+      "tests/player-faction-only-ui.test.tsx"
+    ]
+  },
+  "progress": [
+    {
+      "milestoneId": "M-01",
+      "status": "in-progress",
+      "note": "Approved plan and workflow state are checkpointed; M-01 is active. No product documentation, rules, content, code, tests, or milestone work items have been completed. Next: baseline documents, then battle, world, and growth rules/content in checklist order."
+    },
+    {
+      "milestoneId": "M-02",
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-04",
+      "status": "pending",
+      "note": "Not started"
+    }
+  ],
+  "actionProgress": [
+    {
+      "milestoneId": "M-01",
+      "workIndex": 0,
+      "status": "in-progress",
+      "note": "Baseline document implementation is done for the verified portions (checklist C-01, C-02, C-03, C-05, C-06, C-07); this action remains in-progress because C-04 and C-08 are gaps pending docs/design/02_ui.md updates. Do not mark the action or M-01 complete."
+    },
+    {
+      "milestoneId": "M-01",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-01",
+      "workIndex": 2,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-01",
+      "workIndex": 3,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-01",
+      "workIndex": 4,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 0,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 2,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 3,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 0,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 2,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 3,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 4,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-04",
+      "workIndex": 0,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-04",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-04",
+      "workIndex": 2,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-04",
+      "workIndex": 3,
+      "status": "pending",
+      "note": "Not started"
+    }
+  ],
+  "checkProgress": [
+    {
+      "checkId": "workflow-spec-and-contract",
+      "category": "workflow",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "gameplay-slice-integration",
+      "category": "integration",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "save-migration-roundtrip",
+      "category": "persistence",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "atomic-rejection-and-boundaries",
+      "category": "edge-case",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    }
+  ],
+  "designDecisions": {
+    "architecture": "Keep Vite/React 18/TypeScript. Pure deterministic simulation, state transitions, and rule-derived previews remain in src/simulation/; React presentation remains in src/. Extend the existing reducer/state model rather than introducing a new simulation framework.",
+    "interfaces": "Use existing typed command/result, notification/world-event, battle-report, save/load, and derived-preview boundaries. Rejections preserve canonical state; UI consumes authoritative previews and does not duplicate game values or formulas.",
+    "integration": "Integrate settlement in docs/rules/01_time.md order; use current map/intelligence, diplomacy/treaty, pause/notice, event, and save contracts. Update architecture, rule map, and data contract with every field/command/migration. Respect docs/README.md §§2, 6 layer boundaries and synchronization.",
+    "testDesign": "Use deterministic state fixtures and named tests for normal outcomes, boundaries, rejected commands with unchanged state, cooldowns/limits, interactions, and save/migration round trips. Test player-visible behavior only from the complete application through the player-visible entry. Add replay checks proving no unintended RNG consumption."
+  },
+  "testOutcomes": [],
+  "applicability": {
+    "workflow": {
+      "applies": true,
+      "reason": "Applicable: workflow-spec-and-contract checks the approved mission index, task contracts, sources, acceptance mapping, and dependency order."
+    },
+    "integration": {
+      "applies": true,
+      "reason": "Applicable: gameplay-slice-integration is required because battle, world, and growth systems interact and require full-application integration."
+    },
+    "persistence": {
+      "applies": true,
+      "reason": "Applicable: save-migration-roundtrip is required because FR-22 adds persisted simulation state and requires deterministic migration and reload coverage."
+    },
+    "edge-case": {
+      "applies": true,
+      "reason": "Applicable: atomic-rejection-and-boundaries is required for limits, cooldowns, invalid commands, unchanged-state rejection, and rule boundaries."
+    }
+  },
+  "acceptanceEvidence": {
+    "AC-01": {
+      "evidence": "Verifier direct-read evidence (baseline checklist C-01): Direct read: docs/design/01_vision.md §§1–3.2, 6 — fixed player-faction control; NPC person, family, succession, and internal ambition remain world simulation, not player identity or goals.",
+      "fingerprint": "44bd55e680ad284c2bca340c6ba74f0bbd41859280c5883887d087f8993fbe9d"
+    },
+    "AC-07": {
+      "evidence": "Verifier direct-read evidence (baseline checklist C-02): Direct read: docs/tasks/21_remaining_gaps.md §5 — rows 21.13–21.18 retire player-person-only work with reasons while explicitly preserving NPC mechanisms and mixed-scope work.",
+      "fingerprint": "44bd55e680ad284c2bca340c6ba74f0bbd41859280c5883887d087f8993fbe9d"
+    },
+    "AC-08": {
+      "evidence": "Verifier direct-read evidence (baseline checklist C-03): Direct read: README.md §§1 and 当前功能 against docs/content/01_world.md §§1, 3.1, 3.3–3.6 and docs/design/01_vision.md §§1, 3–4 — product name, s196 opening, 13-state/43-city map, player-faction scope, and stated current features agree.",
+      "fingerprint": "44bd55e680ad284c2bca340c6ba74f0bbd41859280c5883887d087f8993fbe9d"
+    }
+  },
+  "defects": [],
+  "failedApproaches": [],
+  "nextStep": "Designer/Orchestrator must reassess the blocking design decision",
+  "outcome": "BLOCKED",
+  "invocation": {
+    "number": 1,
+    "budget": 4,
+    "consumed": 0
+  },
+  "lifetime": {
+    "invocations": 1,
+    "attempts": 0,
+    "failedAttempts": 0,
+    "correctionsByChecklistItem": {}
+  },
+  "blocker": {
+    "description": "Authorization blocker requiring user decision: docs/rules/04_military.md §§2–3 contain governing equations/compared values that prohibit D-23–D-27 counter, terrain, morale, tactic, and duel factors from affecting battle results unless those clauses are changed or clarified; those clauses are not user-authorized. Separately, docs/rules/05_diplomacy.md §9 has a final MUST restricting diplomacy proposal initiation to the player faction, blocking FR-04 NPC-to-player and NPC-to-NPC proposals even if §1 is revised; §9 is not user-authorized. Do not assume additive clauses override either explicit MUST. Stop affected work pending user decision to authorize the exact additional rule clauses or redesign product scope.",
+    "requiresDesignReassessment": true,
+    "resolved": false
+  }
+}

@@ -148,7 +148,7 @@
 | tasks | `15_city_intelligence_fog.md` | 城市情报记录、视野与过期报告实现任务 |
 | tasks | `16_campaign_composition_snapshot.md` | 待执行（部分切片落地）：分兵种切片、训练度快照切片已落地并通过验收（训练数值 `推断`）；整条 `R-MIL-001` / `R-MAP-002` 仍待 `21.21` 核验 |
 | tasks | `17_designated_heir_candidates.md` | 待执行：立嗣候选与资格校验完整覆盖 |
-| tasks | `18_document_numeric_sources.md` | 待执行（训练参数已按用户 2026-11-15 授权标 `推断` 落地；全量数值迁移、文档读取 / 生成入口与依赖切片仍待执行）：核验数值来源并按系统迁移权威文档数据 |
+| tasks | `18_document_numeric_sources.md` | 待执行（Task 18 整体仍开放；训练参数已按用户 2026-11-15 授权标 `推断`，城防族与天下动态时长族 #22 已作为单一切片落地；当前剩余 25 族：待迁移 20、来源阻断 4、待审计 1）：核验数值来源并按系统迁移权威文档数据 |
 | tasks | `19_automatic_spec_checks.md` | 待执行：动作规格结构、引用、覆盖与验收追踪自动自检 |
 | tasks | `20_player_action_coverage.md` | 待执行：玩家入口与动作规格双向覆盖核对 |
 | tasks | `21_remaining_gaps.md` | 剩余已知缺口子任务、未核验覆盖与历史门禁清单 |
@@ -200,6 +200,7 @@
 | 规则与实现分叉 | 记录到实现层的差异记录；MUST NOT 靠修改规则来"对齐"实现 |
 | 规则条目新增编号或确认状态变更（推断 / 待确认 / 已确认） | 该条规则本身；引用该条的 `design/04_actions.md` 与 `design/05_flows.md`；`implementation/02_rule_map.md` 的对应映射行；确认状态 MUST NOT 冒充实现完成状态 |
 | 新增或修改任务工单 | `tasks/00_task_template.md` 的 ID 字段（R/UI/A/F）与自动门禁字段；`implementation/02_rule_map.md` 的状态与测试入口 |
+| Task 18 数值来源迁移的单一切片（不改权威规则） | `tasks/18_document_numeric_sources.md` 对应切片、`implementation/01_architecture.md` 的当前生成链/消费者与剩余差异、`implementation/02_rule_map.md` 对应规则与测试映射；`README.md` §3 的任务索引须标明单一切片已落地但任务整体仍开放 |
 | 验证流程/agent 门禁策略 | `.github/copilot-instructions.md`（规范策略）；受影响的 `.github/agents/*.agent.md`、`.github/authorization-scope.md`、`tasks/00_task_template.md` 与 `spec/README.md`（按适用范围同步）；本任务的批准规格。纯流程任务 MUST NOT 因此更新游戏规则映射或其他玩法文档 |
 
 ## 7. 新增文档的准入

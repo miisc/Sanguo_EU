@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 
-export type CanonicalRole = 'Orchestrator' | 'Designer' | 'Developer' | 'Verifier';
+export type CanonicalRole = 'Orchestrator' | 'Discovery' | 'Designer' | 'Developer' | 'Verifier';
 export type InputRole = CanonicalRole | 'Reviewer';
 export type AccessMode = 'read' | 'write';
 export type AuthorizationRule = Readonly<{ role: CanonicalRole; pathPrefix: string; read: boolean; write: boolean }>;
-export const CANONICAL_ROLES: readonly CanonicalRole[] = ['Orchestrator', 'Designer', 'Developer', 'Verifier'];
+export const CANONICAL_ROLES: readonly CanonicalRole[] = ['Orchestrator', 'Discovery', 'Designer', 'Developer', 'Verifier'];
 
 const AUTHORIZATION_FILE = '.github/authorization-scope.md';
 
@@ -21,7 +21,11 @@ export function loadAuthorizationRules(markdown = readAuthorizationMarkdown()): 
     const cells = line.split('|').slice(1, -1).map(cell => cell.trim());
     if (cells.length !== 4) throw new Error('invalid authorization scope row');
     const [role, pathPrefix, read, write] = cells;
-    if (!CANONICAL_ROLES.includes(role as CanonicalRole) || (!pathPrefix.endsWith('/') && pathPrefix !== '*')
+    const scopedPath = pathPrefix === '*' ? undefined : pathPrefix.endsWith('/') ? pathPrefix.slice(0, -1) : pathPrefix;
+    const validScopedPath = scopedPath !== undefined && scopedPath.length > 0
+      && !scopedPath.includes('\\')
+      && scopedPath.split('/').every(part => part.length > 0 && part !== '.' && part !== '..');
+    if (!CANONICAL_ROLES.includes(role as CanonicalRole) || (pathPrefix !== '*' && !validScopedPath)
       || !['true', 'false'].includes(read) || !['true', 'false'].includes(write)) {
       throw new Error('invalid authorization scope value');
     }
@@ -61,11 +65,64 @@ export function authorizePath(roleInput: string, pathInput: string, mode: Access
     return { ok: false, error: { code: 'AUTHORIZATION_DENIED', message: 'authorization denied', role: roleInput, operation, path } };
   }
   const permitted = rules.some(rule => rule.role === role
-    && (rule.pathPrefix === '*' || path.startsWith(rule.pathPrefix))
+    && (rule.pathPrefix === '*' || (rule.pathPrefix.endsWith('/') ? path.startsWith(rule.pathPrefix) : path === rule.pathPrefix))
     && rule[mode]);
   return permitted
     ? { ok: true, role, path }
     : { ok: false, error: { code: 'AUTHORIZATION_DENIED', message: 'authorization denied', role: roleInput, operation, path } };
+}
+
+function operationMode(role: CanonicalRole | undefined, operation: string): AccessMode | undefined {
+  if (operation === 'read_file' || operation === 'search_text' || operation === 'list_files') return 'read';
+  if (operation === 'patch_file' || operation === 'create_file') return 'write';
+  if (operation === 'run_command') return role === 'Verifier' ? 'read' : 'write';
+  return undefined;
+}
+
+function isExistingRegularChecklistFile(path: string, repositoryRoot: string): boolean {
+  if (!/^spec\/[^/]+\.checklist\.json$/.test(path)) return false;
+  try {
+    const root = realpathSync(repositoryRoot);
+    let target = root;
+    const parts = path.split('/');
+    for (const [index, part] of parts.entries()) {
+      target = resolve(target, part);
+      const info = lstatSync(target);
+      if (info.isSymbolicLink()) return false;
+      if (index < parts.length - 1 && !info.isDirectory()) return false;
+      if (index === parts.length - 1 && !info.isFile()) return false;
+    }
+    const actual = realpathSync(target);
+    const fromRoot = relative(root, actual);
+    return fromRoot !== '' && fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot);
+  } catch {
+    return false;
+  }
+}
+
+export function authorizeOperation(
+  roleInput: string,
+  pathInput: string,
+  operation: string,
+  requestedMode?: AccessMode,
+  markdown?: string,
+  repositoryRoot = process.cwd(),
+): { ok: true; role: CanonicalRole; path: string } | { ok: false; error: AuthorizationDenied } {
+  const role = normalizeRole(roleInput);
+  const requiredMode = operationMode(role, operation);
+  // Unknown operations retain the existing mapping-failure path after ordinary path authorization.
+  if (!requiredMode) return authorizePath(roleInput, pathInput, requestedMode ?? 'read', operation, markdown);
+  const path = normalizeRepositoryPath(pathInput);
+  const deny = (): { ok: false; error: AuthorizationDenied } => ({
+    ok: false,
+    error: { code: 'AUTHORIZATION_DENIED', message: 'authorization denied', role: roleInput, operation, path: path ?? pathInput },
+  });
+  if (!role || !path || (requestedMode !== undefined && requestedMode !== requiredMode)) return deny();
+  if (role === 'Verifier' && operation === 'create_file') return deny();
+  const authorized = authorizePath(roleInput, path, requiredMode, operation, markdown);
+  if (!authorized.ok) return authorized;
+  if (role === 'Verifier' && operation === 'patch_file' && !isExistingRegularChecklistFile(path, repositoryRoot)) return deny();
+  return authorized;
 }
 
 export function roleCanAccessMode(roleInput: string, mode: AccessMode): boolean {

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { worldNoticeDurationMs } from './simulation/generated/worldNoticeDuration';
 import {
   applyLiubiao196Command,
   createLiubiao196State,
@@ -37,7 +38,6 @@ import {
   getLiubiao196IncumbentGovernor,
   getLiubiao196DevelopmentCooldownRemaining,
   getLiubiao196FortifyCooldownRemaining,
-  liubiao196FortifyParams,
   getLiubiao196PacifyCooldownRemaining,
   getLiubiao196LevyCooldownRemaining,
   getLiubiao196CivicActionOfficers,
@@ -241,7 +241,7 @@ export default function Liubiao196() {
       timers.set(id, window.setTimeout(() => {
         timers.delete(id);
         setState((current) => ({ ...current, notifications: current.notifications.filter((notification) => notification.id !== id || isLiubiao196BlockingNotification(current, notification)) }));
-      }, 12000));
+      }, worldNoticeDurationMs));
     }
   }, [state]);
   useEffect(() => () => {
@@ -398,8 +398,8 @@ export default function Liubiao196() {
       land: developmentKind === 'commerce' ? developmentTargetLevel : developmentCity.land,
       agriculture: developmentKind === 'agriculture' ? developmentTargetLevel : developmentCity.agriculture }, frontierTensionActive).yields
     : null;
-  // 修筑城防：预览数值与模拟共用 liubiao196FortifyParams，不在 JSX 写死玩法数值。
-  const fortifyParams = liubiao196FortifyParams;
+  // 修筑城防预览与模拟共用生成参数，不在 JSX 写死玩法数值。
+  const fortifyParams = domesticDevelopmentParams.fortification;
   const fortifyCity = developmentCity;
   const fortifyOfficers = fortifyCity ? getLiubiao196DevelopmentOfficers(state, player.id, fortifyCity.id) : [];
   const fortifyCooldown = fortifyCity ? getLiubiao196FortifyCooldownRemaining(state, fortifyCity) : 0;

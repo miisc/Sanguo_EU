@@ -1,0 +1,115 @@
+{
+  "task": "Gameplay Rebaseline — baseline and document alignment",
+  "request": "Implement approved R5 CAP-01, CAP-05, CAP-06: align the fixed-faction baseline, retire player-person-only backlog items, and synchronize public facts.",
+  "spec": "spec/gameplay-rebaseline-baseline.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-01–FR-02, §9 AC-01, §10 D-01–D-02; docs/design/01_vision.md §§3.1–3.2, 4, 6; spec/player-faction-only.md",
+      "then": "The fixed s196 player-faction vision and reference anchors do not restore player-person identity or personal ambition; NPC person/family/succession simulation remains.",
+      "dependsOn": [],
+      "status": "verified",
+      "evidence": "Direct read: docs/design/01_vision.md §§1–3.2, 6 — fixed player-faction control; NPC person, family, succession, and internal ambition remain world simulation, not player identity or goals.",
+      "implementedIn": [
+        "docs/design/01_vision.md"
+      ]
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-06, §9 AC-07; docs/tasks/21_remaining_gaps.md; docs/rules/10_identity.md §§5–6",
+      "then": "Every backlog subtask serving only removed player-person identity is retired with its reason, and NPC-required mechanisms are kept or separately identified.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "evidence": "Direct read: docs/tasks/21_remaining_gaps.md §5 — rows 21.13–21.18 retire player-person-only work with reasons while explicitly preserving NPC mechanisms and mixed-scope work.",
+      "implementedIn": [
+        "docs/tasks/21_remaining_gaps.md"
+      ]
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-07, §9 AC-08; docs/content/01_world.md §§3.1–3.4; docs/design/01_vision.md §1; README.md",
+      "then": "README product name, map-size statement, and feature facts agree with the authoritative world-content and design documents.",
+      "dependsOn": [],
+      "status": "verified",
+      "evidence": "Direct read: README.md §§1 and 当前功能 against docs/content/01_world.md §§1, 3.1, 3.3–3.6 and docs/design/01_vision.md §§1, 3–4 — product name, s196 opening, 13-state/43-city map, player-faction scope, and stated current features agree.",
+      "implementedIn": [
+        "README.md",
+        "docs/design/01_vision.md"
+      ]
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "docs/README.md §§2, 6; .github/copilot-instructions.md §文档改动流程; spec/gameplay-rebaseline.product.md §9 AC-01, AC-07, AC-08",
+      "then": "All baseline-slice document edits are in their proper layers and every §6-linked document is synchronized or explicitly identified as not applicable with a reason.",
+      "dependsOn": [
+        "C-01",
+        "C-02",
+        "C-03"
+      ],
+      "status": "gap",
+      "note": "The backlog's N/A rationale says no interface structure changed, but docs/design/02_ui.md §§1, 2.2, 9.5 still describe only defeat and omit the R5/vision victory terminal and player-visible victory-goal/progress shape. Cross-document alignment is therefore incomplete; synchronize the UI target or provide a justified N/A before this item can be verified.",
+      "implementedIn": [
+        "docs/design/01_vision.md",
+        "README.md",
+        "docs/tasks/21_remaining_gaps.md"
+      ]
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-06; docs/tasks/18_document_numeric_sources.md",
+      "then": "The general numeric-source migration remains in Task 18 and is not silently absorbed into this gameplay-rebaseline task.",
+      "dependsOn": [],
+      "status": "verified",
+      "evidence": "Direct read: docs/tasks/18_document_numeric_sources.md §§0–2 — Task 18 remains an open, separate full numeric-source migration; this baseline slice is not absorbed into it.",
+      "implementedIn": [
+        "docs/tasks/18_document_numeric_sources.md",
+        "spec/gameplay-rebaseline.product.md"
+      ]
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-07",
+      "then": "The deleted D-07 decision is not revived and its identifier is not reused for new scope.",
+      "dependsOn": [],
+      "status": "verified",
+      "evidence": "Direct read: spec/gameplay-rebaseline.product.md §10 D-07 and adjacent D-08–D-36 — D-07 remains explicitly deleted and the subsequent decision IDs are not reused for new scope.",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ]
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-03, §10 D-03; docs/design/01_vision.md §4; docs/rules/01_time.md §8",
+      "then": "The vision in `docs/design/01_vision.md` §4 matches the approved R5 victory/defeat terminal product shape, including saveable/readable outcomes that cannot continue; no terminal-shape mismatch remains.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "verified",
+      "evidence": "Direct read: docs/design/01_vision.md §4 and docs/rules/01_time.md §8 against product R5 §2 and D-03 — vision says victory and defeat are saveable/loadable terminal outcomes that cannot continue; current §8 defines the matching defeat behavior, while victory mechanics remain for the approved world-rules slice.",
+      "implementedIn": [
+        "docs/design/01_vision.md"
+      ]
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "docs/README.md §§2.3, 4; .github/copilot-instructions.md §规格文档写作规则; spec/gameplay-rebaseline.product.md §2, §4 FR-03; docs/design/01_vision.md §4",
+      "then": "The downstream UI design describes both victory and defeat terminal surfaces and the player-visible victory goals/progress required by R5, consistently with the vision.",
+      "dependsOn": [
+        "C-07"
+      ],
+      "status": "gap",
+      "note": "docs/design/02_ui.md §§1, 2.2, 9.5 specify failure only and contain no victory outcome or visible victory goals/progress. R5 §2/FR-03 and vision §4 require both terminal outcomes and visible goals/progress. Update the UI shape without redefining mechanics, or document a justified N/A."
+    }
+  ]
+}

@@ -1,0 +1,183 @@
+{
+  "task": "Gameplay Rebaseline — battle and supply rules/content",
+  "request": "Implement approved R5 CAP-11–CAP-13; establish rule/content authority for encounters, sieges, deterministic battle factors, and supply before code.",
+  "spec": "spec/gameplay-rebaseline-battle-rules.md",
+  "status": "Approved",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §6, §10 D-21; docs/rules/02_map.md §4; docs/rules/04_military.md §1, §7",
+      "then": "The authoritative rule text defines the same-route meeting/crossing precondition, same-day encounter timing, and exact same-position case as an implementation-testable contract.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-21",
+      "then": "The authoritative rule text explicitly identifies friendly armies and same-direction movement as non-trigger cases for encounters.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-04, D-21; docs/rules/04_military.md §§1, 2–4",
+      "then": "The authoritative rule text preserves D-04's deterministic, no-manual-battle-control contract and defines encounter winner, tie, casualty, retreat, and continuation outcomes without random draws; siege withdrawal remains a separate permitted action.",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §10 D-22; docs/rules/01_time.md §4",
+      "then": "The authoritative rule text distinguishes enemy-city arrival into a daily siege from the previous one-arrival battle resolution and defines the siege-state transition.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §10 D-22, §6",
+      "then": "The authoritative rule text enumerates breach, withdrawal, relief, and siege-limit endings and specifies the troop and ownership consequences for each.",
+      "dependsOn": [
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-22; docs/rules/04_military.md §§2–5",
+      "then": "The authoritative rule text defines the daily attack/defense comparison and its casualty, fort, and occupation consequences while keeping D-22 parameters single-sourced.",
+      "dependsOn": [
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §6, §10 D-21–D-22",
+      "then": "The authoritative rule text specifies relief-before-siege ordering and the siege result for relief victory, defeat, or besieger destruction.",
+      "dependsOn": [
+        "C-01",
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-14, §10 D-23; docs/rules/04_military.md §2",
+      "then": "The authoritative rule text defines the three troop types' cyclic counter relation and the composition-weighted strength calculation.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-09",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-14, §10 D-24; docs/rules/02_map.md §§1–3",
+      "then": "The authoritative rule text distinguishes target-city terrain for sieges from meeting-location terrain for encounters and specifies each modifier input.",
+      "dependsOn": [
+        "C-08"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-14, §10 D-25; docs/rules/04_military.md §2",
+      "then": "The authoritative rule text defines the morale bounds, battle/siege/starvation change sources, and the zero-morale consequence by reference to losing-force rules.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-14, §6, §10 D-26",
+      "then": "The authoritative rule text defines commander qualification, the per-side tactic limit, recorded actor/effect, and deterministic no-RNG resolution.",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-12",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-14, §6, §10 D-27; docs/rules/04_military.md §5.1",
+      "then": "The authoritative rule text specifies deterministic first-day duel qualification, tie handling, morale effects, and the prohibition on direct duel deaths.",
+      "dependsOn": [
+        "C-10"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-15, §10 D-28; docs/rules/03_economy.md §6",
+      "then": "The authoritative rule text specifies carried-food precedence, nearest route-connected friendly stock, and the no-route resupply outcome.",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-15, §6, §10 D-28",
+      "then": "The authoritative rule text defines starvation conditions, daily morale-loss references, and the recovery condition that ends the loss.",
+      "dependsOn": [
+        "C-13",
+        "C-10"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-15",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §4 FR-15, §10 D-28",
+      "then": "The authoritative rule text states that besieged defenders cannot receive outside food and specifies the starvation defense consequence.",
+      "dependsOn": [
+        "C-04",
+        "C-13"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-16",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-24; docs/content/01_world.md §§3.3, 3.6; docs/README.md §§2.2, 4",
+      "then": "The content catalog defines all four approved terrain categories and city/road assignments; every historical attribution has a checkable source or remains `[待确认]` and is never presented as verified.",
+      "dependsOn": [
+        "C-09"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-17",
+      "layer": "doc",
+      "source": "spec/gameplay-rebaseline.product.md §10 D-21–D-28; docs/README.md §§1.1–1.2, 2, 4, 6",
+      "then": "Each D-21–D-28 inferred value remains `[状态: 推断]` with provenance and reason; existing rule numbers are referenced, and all affected §6-linked rule/action/flow/map/data-contract documents are synchronized.",
+      "dependsOn": [
+        "C-03",
+        "C-06",
+        "C-08",
+        "C-09",
+        "C-10",
+        "C-11",
+        "C-12",
+        "C-13",
+        "C-14",
+        "C-15",
+        "C-16"
+      ],
+      "status": "todo"
+    }
+  ]
+}

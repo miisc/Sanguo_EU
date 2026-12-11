@@ -10,108 +10,109 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-13–FR-15, §9 AC-15–AC-17; docs/rules/02_map.md §4; docs/rules/04_military.md; approved battle-rules checklist",
       "then": "A qualifying opposing route encounter resolves once on the meeting day, applying the approved winner/tie/casualty/retreat/continuation outcomes; friendly or same-direction armies do not create an encounter.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — R5-M02 C-01 opposing campaigns meet once on the locked road with a deterministic encounter report",
+      "status": "verified",
+      "evidence": "独立直读 src/simulation/liubiao196.ts：isEnemyForceMeeting() 仅接受敌对、同一锁定路线相向且第 1 步递减后剩余天数之和满足交会条件；resolveEncounters() 同日一次结算、双方均按攻方战力口径、战力高者胜、相等取先出发方，按 §4 分摊伤亡并让败方残部返城、胜方续行。具名用例 R5-M02 C-01 断言交会前无战报、交会恰一条 encounter 战报、胜方续行剩余天数与败方返城兵力，且同前置状态重放深度一致；完整测试套件退出码 0。"
     },
     {
       "id": "C-02",
       "layer": "logic",
       "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §9 AC-15, §10 D-22; docs/rules/01_time.md §4; approved battle-rules checklist",
       "then": "Enemy-city arrival creates a persistent daily siege that resolves each required settlement and terminates with the correct state for breach, withdrawal, relief, or limit.",
-      "dependsOn": [
-        "C-01"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-01"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "src/Liubiao196.tsx"],
+      "test": "tests/liubiao196.test.ts — R5-M02 C-02 enemy arrival creates a persistent daily siege with breach/limit/withdrawal termination；R5-M02 C-03 — relief；tests/liubiao196-ui.test.tsx — M-02 C-08（撤军）",
+      "status": "verified",
+      "evidence": "独立直读 src/simulation/liubiao196.ts：resolveCampaigns() 在敌城到达时建立 day=0 的 sieges 实体并从 campaigns 移除；resolveSieges() 按 startDate 跳过到达日、次日起每日第 3 步推进，分别处理城防归零破城、士气/兵力崩溃、30 日上限撤回与援军解围；withdraw-siege 命令原子移除围城并返兵。具名用例 R5-M02 C-02 验证到达日无战报、次日 day=1 与围城战报、破城易主、非法/合法撤军与 30 日超期；C-03 验证援军终局；完整应用 C-08 验证玩家可见撤军。完整测试套件退出码 0。"
     },
     {
       "id": "C-03",
       "layer": "logic",
       "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §6, §9 AC-15; docs/rules/04_military.md; approved battle-rules checklist",
       "then": "Relief arrival resolves an encounter before any siege result; relief victory removes the siege and relief defeat preserves it.",
-      "dependsOn": [
-        "C-01",
-        "C-02"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-01", "C-02"],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — R5-M02 C-03 relief encounter resolves before the daily siege result in both directions",
+      "status": "verified",
+      "evidence": "独立直读 advanceDay() 顺序为 resolveEncounters → resolveReliefEncounters → resolveCampaigns → resolveSieges；resolveReliefEncounters() 对抵达己方被围城的在途部队以 kind='relief' 生成战报，胜则合流残部并移除 siege，败则残部返城并保留 siege 且士气 +10，全灭时复用死亡收尾。具名用例同时验证援军胜/败两向、战报种类与通知顺序（relief 在 siege 前）；完整测试套件退出码 0。"
     },
     {
       "id": "C-04",
       "layer": "logic",
       "source": "spec/gameplay-rebaseline.product.md §4 FR-14, §9 AC-16, §10 D-04, D-23–D-27; docs/rules/04_military.md §§1, 2–5",
       "then": "Troop counters, terrain, morale, tactics, and duel calculations use approved rule/content inputs in the specified order; repeated identical state and action produce the same result and no battle RNG use.",
-      "dependsOn": [
-        "C-01",
-        "C-02"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-01", "C-02"],
+      "implementedIn": ["src/simulation/battleMechanics.ts", "src/simulation/terrainCatalog.ts", "src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — R5-M02 C-04 battle preview exposes authoritative ordered factors without RNG or duplicated state；tests/liubiao196-ui.test.tsx — M-02 C-06/C-07",
+      "status": "verified",
+      "evidence": "独立直读 src/simulation/battleMechanics.ts：liubiao196ComputeBattleFactors() 按兵种克制 → 地形 → 士气 → 计谋 → 单挑 → 守方粮尽顺序组装 factorDetails，单挑先行改变双方士气，最终战力由 effectivePowers() 向下取整；地形与道路地形只取 terrainCatalog.ts 的已核验目录，resolveEncounters/resolveSieges/getLiubiao196BattlePreview 不读取或推进 RNG。具名用例验证兵种克制早于地形、地形早于士气、士气早于计谋、计谋早于单挑，权威关隘地形、重复 preview 深度一致与 rngState 不变；完整应用 C-06/C-07 验证 UI 只消费导出的 preview/report/factorDetails。完整测试套件退出码 0。守方粮尽修正未接入围城比较的差异已在实现文档登记，不影响本项列出的五类因子顺序与无 RNG 判据。"
     },
     {
       "id": "C-05",
       "layer": "logic",
       "source": "spec/gameplay-rebaseline.product.md §4 FR-15, §9 AC-17, §10 D-28; docs/rules/03_economy.md §6; approved battle-rules checklist",
       "then": "Marching and besieging forces consume or draw supply by the authoritative route/stock rule; an intercepted or exhausted supply line applies starvation effects and restored supply stops them.",
-      "dependsOn": [
-        "C-01",
-        "C-02"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-01", "C-02"],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — R5-M02 C-05 marching supply moves from carried to resupplied to starvation deterministically",
+      "status": "verified",
+      "evidence": "独立直读 dailySupply()：在途/围城部队按 max(1, ceil(总兵力)) 日耗扣携粮，携粮耗尽由己方共同库存补粮并写 resupplied；isSupplyLineIntercepted() 复用 §4.1 锁定路线相向交会判据，命中写 interrupted；无库存或补给被切断时 starving/interrupted 均每日士气 −5，恢复补给后不再扣减且 supplyStatus 更新。具名用例验证 carried→resupplied→starving、敌军交会切断写 interrupted 并扣士气、无敌军后写 resupplied 且士气不再下降；完整测试套件退出码 0。最近连通己方城市与最短路补给源的完整判定仍作为后续实现差异登记。"
     },
     {
       "id": "C-06",
       "layer": "ui",
       "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-13–FR-15, §9 AC-15–AC-17; docs/design/02_ui.md §§5.3–5.7",
       "then": "A complete-application UI test starting from the player-visible battle/movement entry verifies that the battle preview exposes applicable approved factors and the surface displays siege state and daily changes.",
-      "dependsOn": [
-        "C-04",
-        "C-05"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-04", "C-05"],
+      "implementedIn": ["src/Liubiao196.tsx", "src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196-ui.test.tsx — M-02 C-06 完整应用出征入口逐项显示权威战前预判",
+      "status": "verified",
+      "evidence": "独立直读 src/Liubiao196.tsx：地图悬停卡调用 getLiubiao196BattlePreview() 并逐项渲染 factorDetails，不在 UI 内重算战力；战事与行军栏渲染 siege-entry，显示目标城、围城天数、兵力与补给状态。完整应用用例从出征编组/地图目标入口进入，逐项比对权威 preview 的战力与因子标签/明细，并校验预计胜负；完整测试套件退出码 0。"
     },
     {
       "id": "C-07",
       "layer": "ui",
       "source": "spec/gameplay-rebaseline.product.md §2, §4 FR-13–FR-14, §9 AC-15–AC-16; docs/design/02_ui.md §5.7",
       "then": "A complete-application UI test starting from the player-visible battle-report/world-event entry verifies that encounter and siege reports list applied factors and outcomes, while NPC-only results use the existing non-pausing event surface.",
-      "dependsOn": [
-        "C-01",
-        "C-02",
-        "C-04"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-01", "C-02", "C-04"],
+      "implementedIn": ["src/Liubiao196.tsx", "src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196-ui.test.tsx — M-02 C-07 完整应用战报入口呈现遭遇战与逐日围城的权威修正明细；tests/player-faction-only-ui.test.tsx — C-64 full-app unrelated NPC battle and event appear in world dynamics without blocking",
+      "status": "verified",
+      "evidence": "独立直读 src/Liubiao196.tsx 战斗详情区域按 battleReport.kind 显示遭遇/围城/援军标题、siegeDay、攻防结果、伤亡与 factorDetails；isBattleReportRelatedToPlayer() 决定 pause，纯 NPC 战报只进入天下动态。完整应用用例分别从遭遇战与逐日围城战报入口打开事件通知，比对模拟层导出的 factorDetails 标签与围城第 1 日文案；C-64 验证无关 NPC 战斗只出现在天下动态且不弹窗、不阻断时间。完整测试套件退出码 0。"
     },
     {
       "id": "C-08",
       "layer": "ui",
       "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §9 AC-15, §10 D-04, D-22; docs/design/02_ui.md §5.4; docs/rules/04_military.md §1.2",
       "then": "A complete-application UI test starting from the player-visible battle/movement entry verifies active-siege withdrawal and, when unavailable, disabled/rejected feedback with unchanged state; it also verifies no manual battle-control entry is exposed.",
-      "dependsOn": [
-        "C-02"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-02"],
+      "implementedIn": ["src/Liubiao196.tsx", "src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196-ui.test.tsx — M-02 C-08 完整应用围城栏提供撤军且无手动战斗入口，非法撤军原子拒绝",
+      "status": "verified",
+      "evidence": "独立直读 src/Liubiao196.tsx：siege-entry 仅对己方围城显示撤回按钮并 dispatch withdraw-siege，未暴露手动战斗/战斗控制入口；applyLiubiao196Command 的 withdraw-siege 分支校验势力、围城归属与出发城归属，失败 fail() 原子拒绝。完整应用用例通过可见 UI 成功撤军并核对存档槽位中 sieges 清空与日志；将出发城改为敌对势力后，从公开命令入口提交的非法撤军抛出 departure city 错误且完整存档快照不变，同时断言无手动战斗按钮。完整测试套件退出码 0。"
     },
     {
       "id": "C-09",
       "layer": "save",
       "source": "spec/gameplay-rebaseline.product.md §4 FR-22, §5, §9 AC-24; docs/rules/01_time.md §8; docs/implementation/01_architecture.md §§3.1–3.2; docs/implementation/03_data_contract.md §§2, 4–6",
       "then": "All new army, encounter, siege, morale, and supply state round-trips deterministically; every changed persisted shape has an explicit versioned migration and invalid legacy state is rejected or explicitly migrated, never silently defaulted.",
-      "dependsOn": [
-        "C-01",
-        "C-02",
-        "C-05"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-01", "C-02", "C-05"],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "tests/liubiao196.test.ts — R5-M02 C-09 new battle and supply state round-trips at v31 and rejects invalid persistence；C-18 v31 版本常量、序列化与读档范围 4–31",
+      "status": "verified",
+      "evidence": "独立直读 deserializeLiubiao196State()：读档范围 4–31，saveVersion < 31 显式注入 sieges: [] 与在途 morale: 70 / supplyStatus: carried / launchDate=当前日期；v31 原生档缺新字段、非法 supplyStatus/morale/day/日期或悬挂引用整档拒绝，battleReport 新字段对旧报告保持可选。具名用例验证 v31 原生档含 campaign morale=63/supplyStatus=starving/launchDate 与 siege morale=55/supplyStatus=resupplied/day=0 的序列化往返深度一致、非法 day=-1 整档拒绝，另有 C-18 覆盖版本常量与 4–31 接受范围；完整测试套件退出码 0。"
     },
     {
       "id": "C-10",
       "layer": "doc",
       "source": "docs/README.md §§2, 6, 8–9; spec/gameplay-rebaseline.product.md §9 AC-09, AC-24",
       "then": "The battle implementation's changed rule links, command/action/flow mapping, state fields, migration, and named tests are synchronized in the required design and implementation documents.",
-      "dependsOn": [
-        "C-06",
-        "C-07",
-        "C-08",
-        "C-09"
-      ],
-      "status": "todo"
+      "dependsOn": ["C-06", "C-07", "C-08", "C-09"],
+      "implementedIn": ["docs/design/02_ui.md", "docs/design/04_actions.md", "docs/design/05_flows.md", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md", "docs/implementation/03_data_contract.md"],
+      "test": "N/A — 文档同步项，验收以 docs/README.md §6 联动直读、命名测试入口与门禁退出码为准",
+      "status": "verified",
+      "evidence": "独立直读确认：design/02_ui.md §5.3–5.7 描述战前预判、围城栏、遭遇战与战报、补给提示和撤军入口；design/04_actions.md §3/§4 与 design/05_flows.md §1/§8 绑定出征、遭遇、围城、援军、补给与撤军流程；implementation/01_architecture.md §3.1/§6.1 更新 v31 字段与剩余差异，implementation/02_rule_map.md 的 R-MIL-008–R-MIL-010/R-ECO-008、v31 补充段与缺口行填入代码/测试入口，implementation/03_data_contract.md §1/§2.4/§2.12/§5/§6.12 补齐 v31 字段、不变量、30→31 迁移与具名测试。docs/README.md §6 要求的实现层三份文件均已同步；最终 npx tsc --noEmit -p tsconfig.json 退出码 0，npm test 退出码 0（733 项通过、0 失败）。"
     }
   ]
 }

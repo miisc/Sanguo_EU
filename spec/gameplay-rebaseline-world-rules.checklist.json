@@ -10,7 +10,12 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-03, §6, §10 D-03, D-08, D-34; docs/content/01_world.md §3.3",
       "then": "The authoritative victory rule defines unification by reference to the complete city catalog in content and does not duplicate its count.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §13 统一胜利条款与 §12 用例 23 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:163-167（§13 胜利判定以 content/01_world.md §3.3 城市目录为准且本节不复制数量）、:152（§12 用例23）；docs/content/01_world.md:70 城市表存在。"
     },
     {
       "id": "C-02",
@@ -18,7 +23,12 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-03, §6, §10 D-08",
       "then": "The authoritative victory rule defines diplomatic victory using effective alliances with every other surviving faction and the required surviving-faction condition.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §13 外交胜利条款与 §12 用例 24 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:167 已将具体定义从 [已确认] 改为 [状态: 推断][来源][依据]，明确用户仅确认胜利形态存在、具体表述为 Discovery 推断；:171 外交胜利条件未变；docs/implementation/02_rule_map.md:75 同步为“具体条件按 D-08 为 Discovery 推断”。product.md:62/:241 一致，gap 消除。"
     },
     {
       "id": "C-03",
@@ -28,7 +38,12 @@
       "dependsOn": [
         "C-02"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §13 检查点/条约解除/消亡/玩家附庸限制与 §12 用例 24–25 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:168-173（结算时点条约/存续、断交/劝降/割城变化、附庸限制）、:170 终局检查口径；:153-154 §12 用例24–25 可判定。"
     },
     {
       "id": "C-04",
@@ -39,7 +54,13 @@
         "C-01",
         "C-02"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md",
+        "docs/design/02_ui.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §13 输入集引用与 design/02_ui.md §9.5 可见形态直读核对，玩家可见行为留 world-implementation。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:166-167 引用 content/01_world.md §3.3 城市目录，:169 存续势力按结算时点判定，:172 形态指向 design/02_ui.md §9.5；design/02_ui.md:461-466 可见形态成立。"
     },
     {
       "id": "C-05",
@@ -50,7 +71,12 @@
         "C-01",
         "C-02"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §13 终局不可推进/拒绝改状态/存读档三项 MUST 与 §12 用例 23 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:171-172（可存可读、不推进、不执行 NPC/不耗 RNG、拒绝改状态命令、读取与新开局可用），:152 §12 用例23 含存读档终局断言。"
     },
     {
       "id": "C-06",
@@ -58,7 +84,12 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-04, §10 D-09, D-12; docs/rules/05_diplomacy.md §§1–4",
       "then": "The authoritative diplomacy rule lists the permitted and excluded NPC-initiated proposal types and retains their state-derived eligibility clauses.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §1 与 §15 提议类型集合及禁止类型直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:13/:14 明确 §17 独立为附庸专属状态请求、不入七种提议集、不占 §15 额度并带推断标注；:200 月初主动提议仅求和/结盟/停战；:249/:250 §17 同口径并补 SC-33/D-34/FR-04/§6 推断依据。与 product FR-04:63、D-34:267 一致，第八类提议冲突消除。"
     },
     {
       "id": "C-07",
@@ -68,7 +99,13 @@
       "dependsOn": [
         "C-06"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md",
+        "docs/rules/06_npc.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §15 时点/额度/期限/去重/冷却/字典序与 06_npc §1 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:17/:19、:198/:199、:229/:230 一致规定 NPC 和约与战后停战共用 §15 月度额度，求和/结盟/停战/战后停战/和约合计至多一次、不叠加，玩家和约不占 NPC 额度并带推断依据；与 product.md:112 一致。§2/§3 期限与 31/7/30 未变，gap 消除。"
     },
     {
       "id": "C-08",
@@ -78,7 +115,12 @@
       "dependsOn": [
         "C-07"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §15 三类资格与 §4 拒绝合同直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:38-50（在途互攻/同类条约拒绝与各类接受条件）、:197-202（求和相邻+可行目标、结盟霸道/好感50、停战30日，沿用 31/7/30 与接受合同）。"
     },
     {
       "id": "C-09",
@@ -88,7 +130,13 @@
       "dependsOn": [
         "C-06"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md",
+        "docs/design/02_ui.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §15 回应/作废不结算与 design/02_ui.md §9.5 形态直读核对，玩家可见行为留 world-implementation。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:201-202（第7日回应、逾期只记日志、拒绝不结算）、§3:31-34 与 §4:38-50；design/02_ui.md:472 有接受/拒绝来函形态；玩家可见行为按清单留 world-implementation。"
     },
     {
       "id": "C-10",
@@ -98,7 +146,12 @@
       "dependsOn": [
         "C-06"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §15 NPC 间结果记录与后续出征资格条款直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:203（NPC 间结果写入天下动态、不暂停，条约/停战按效力影响后续出征），配合 docs/rules/06_npc.md:59、:62 的条约/停战目标限制。"
     },
     {
       "id": "C-11",
@@ -108,7 +161,12 @@
       "dependsOn": [
         "C-06"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/06_npc.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §4、§4.2 情报时效/最小兵力/无报告排除/真实防御结算与 §7 用例 18–19 直读核对。",
+      "evidence": "直读 docs/rules/06_npc.md:60（按 §4.2 估算可胜）、:83-85（最新情报时效、无报告排除、最小兵力公式、真实防御结算、只用有权获知信息）、:127-128 用例18–19；docs/rules/02_map.md:90 情报时效成立。"
     },
     {
       "id": "C-12",
@@ -118,7 +176,12 @@
       "dependsOn": [
         "C-11"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/06_npc.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §4.1 集结资格与现有调兵约束、§4.2 迷雾可见性直读核对。",
+      "evidence": "直读 docs/rules/06_npc.md:72-75（外交提议后、出征前从无敌对相邻城调兵至最小所需兵力，不改固定守军，沿用调兵/可达/到达时点与公平性），:85 迷雾可见性，:129 用例20。"
     },
     {
       "id": "C-13",
@@ -129,7 +192,12 @@
         "C-11",
         "C-12"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/06_npc.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §4.2 与 §6 公平性/确定性输入条款及 §7 用例 20–22 直读核对。",
+      "evidence": "直读 docs/rules/06_npc.md:85（只用有权获知信息与公平资源）、:97-100（同成本/无隐藏情报或额外行动、行为由状态与 RNG 状态决定）、:200 字典序排除遍历/界面/RNG；:130-131 用例21–22。"
     },
     {
       "id": "C-14",
@@ -137,7 +205,12 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-09, §6, §9 AC-11, §10 D-16; docs/content/01_world.md §2.2; docs/design/01_vision.md §1",
       "then": "The authoritative goal rule defines faction-level generation from the content state-group labels, the ownership condition, and its distinction from person ambitions and victory.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §14 州节点生成/据有条件/与野望和胜利区分及 §12 用例 26 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:180-186（势力级目标、由 content/01_world.md §2.2 州节点机械生成、不复制数量、据有条件、与野望/胜利区分），:155 §12 用例26；docs/content/01_world.md:42 州表存在。"
     },
     {
       "id": "C-15",
@@ -147,7 +220,12 @@
       "dependsOn": [
         "C-14"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §14 进度与世界记录、排除暂停/奖励/胜利改变条款直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:183-185（仅未达成/已达成、进度从内容派生、写入世界记录、不暂停/不奖励/不改变胜利），:155 用例26含相同排除断言。"
     },
     {
       "id": "C-16",
@@ -155,7 +233,12 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-10, §9 AC-12, §10 D-17; docs/rules/04_military.md §1; docs/rules/05_diplomacy.md §§1–4",
       "then": "The authoritative war rule defines the launch trigger, required record fields, state-derived reason categories, and the reason's non-effect on relationships or numeric state.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §16 触发/记录字段/三类理由/不影响数值与 §12 用例 28 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:210-217（出征触发、开始日期/双方/理由记录、三类状态判定理由、:216 叠加优先级带推断来源依据、理由只显示不改数值），:157 用例28。独立理由边界见 §17:244 限定。"
     },
     {
       "id": "C-17",
@@ -165,7 +248,12 @@
       "dependsOn": [
         "C-16"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §16 提出方资格/三选一条款/单次结算/§7 停战效力直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:17 已改为“符合 §16 战胜方资格与 30 日窗口时可提出和约，提出后 MUST 按 §16 结算”，无强制义务；§19 附推断来源依据；:223/:229 保留胜方资格、30 日窗口、三选一与单次结算。与 product D-17:250“由战胜方提出”一致，gap 消除。"
     },
     {
       "id": "C-18",
@@ -175,7 +263,12 @@
       "dependsOn": [
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §16 拒绝/作废/NPC 估算/末城失败联动与 §12 用例 29 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:225-228（NPC 按 06_npc §4 D-13 估算、拒绝或 31 日未回应保持战争状态不改状态、割城末城失败立即触发并引 §13 统一胜利），:157-158 用例28–29。"
     },
     {
       "id": "C-19",
@@ -183,7 +276,12 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-11, §6, §9 AC-13, §10 D-18; docs/rules/06_npc.md §2.1; docs/rules/07_events.md §§3–4",
       "then": "The authoritative revolt rule defines D-18 eligibility and references the existing random-event timing, pause, choice, result-record, and cooldown contracts.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/07_events.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §6 触发条件与 §3–§4 既有事件合同引用、§6.1 用例 14 直读核对。",
+      "evidence": "直读 docs/rules/07_events.md:67-68（每月1日第5步抽取、沿用 §3 候选/权重/冷却与 §4 二选一/暂停/结果持久、治安<70 且民生修正<30 同 06_npc §2.1:35），:77 用例14。"
     },
     {
       "id": "C-20",
@@ -193,7 +291,12 @@
       "dependsOn": [
         "C-19"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/content/02_events.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §2 三条民变条目五字段数值与量级/权重上限、§3 历史归因 [待确认] 直读核对。",
+      "evidence": "直读 docs/content/02_events.md:44-73：新增乡里民变/流民啸聚/土寇作乱仅五字段；金240≤360、粮320≤420、人口220≤360、城防6≤8、守军160≤220，权重5/6/4∈既有4–8；:34-36 与 :75 历史归因 [待确认]；:78 共28条。触发条件在 rules/07_events.md:68 并由 :75、:79 引用。"
     },
     {
       "id": "C-21",
@@ -204,7 +307,12 @@
         "C-19",
         "C-20"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/07_events.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §6 效果字段枚举/禁止易主失败/待确认与冷却持久条款、§6.1 用例 15–16 直读核对。",
+      "evidence": "直读 docs/rules/07_events.md:69-71（仅五效果字段、不得易主/失败/新行动、未列数值不得施加）、:40-42（结果待确认持久、冷却重算）；:78-79 用例15–16 逐条可判定。"
     },
     {
       "id": "C-22",
@@ -212,7 +320,12 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-12, §6, §9 AC-14, §10 D-19; docs/rules/05_diplomacy.md §5; docs/rules/06_npc.md §4",
       "then": "The authoritative NPC rule defines ally-attack target priority and preserves the referenced adjacency, estimate, resource, treaty/truce, and other eligibility clauses.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/06_npc.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §4 盟友优先排序键与资格/条约/估算/资源保留条款、§7 用例 21 直读核对。",
+      "evidence": "直读 docs/rules/06_npc.md:62-63（目标势力是否进攻本方盟友为第一排序键，含宗主/附庸互视盟友；保留相邻/条约/估算/资源条件，原条款标注），:130 用例21。"
     },
     {
       "id": "C-23",
@@ -222,7 +335,13 @@
       "dependsOn": [
         "C-22"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/06_npc.md",
+        "docs/design/02_ui.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §4.1/§4.2 迷雾可见性与 design/02_ui.md §9.5 共同参战可见形态直读核对，UI 反馈留 world-implementation。",
+      "evidence": "直读 docs/rules/06_npc.md:75、:85、:99、:131（集结/估算/公平均受迷雾限制，不新增全图视野），design/02_ui.md:476（共同参战在天下动态或战事栏可见）；UI 完整反馈按清单留 world-implementation。"
     },
     {
       "id": "C-24",
@@ -232,7 +351,12 @@
       "dependsOn": [
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §17 臣服提议资格/接受不转城/拒绝作废不建关系条款直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:236-238（臣服仅由和约建立、2倍资格、接受不转城并保留城市行动），:224-227 沿用 31/7/去重/30日冷却且拒绝或逾期不改状态；:159 用例30。"
     },
     {
       "id": "C-25",
@@ -243,7 +367,13 @@
         "C-24",
         "C-22"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/06_npc.md",
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §17 保留城市行动/禁攻宗主/互视盟友/无朝贡与 06_npc §4 排序引用直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:238-240（保留城市与行动、不得对宗主出征、互视盟友适用 D-19、无朝贡转移），docs/rules/06_npc.md:62 明确含宗主/附庸互视盟友的优先排序。"
     },
     {
       "id": "C-26",
@@ -253,7 +383,12 @@
       "dependsOn": [
         "C-24"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §17 解除/消亡独立/独立额度/玩家回应/拒绝开战理由条款直读核对，玩家可见反馈留 world-implementation。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:241-244（宗主随时解除、消亡自动独立、附庸城数≥宗主时 NPC 每月一次、玩家暂停回应、拒绝开战理由“独立”），:244 口径说明限定该理由不扩展为通用第四类；提议类型冲突记于 C-06。"
     },
     {
       "id": "C-27",
@@ -264,7 +399,12 @@
         "C-02",
         "C-24"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 §13 与 §17 附庸对两类胜利的影响条款及 §12 用例 25 直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:173（玩家附庸不计统一/计外交胜利；玩家为附庸不得胜利）与 :245 同口径，:154 用例25 可判定。"
     },
     {
       "id": "C-28",
@@ -275,7 +415,15 @@
         "C-06",
         "C-11"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md",
+        "docs/rules/06_npc.md",
+        "docs/design/01_vision.md",
+        "docs/implementation/02_rule_map.md"
+      ],
+      "test": "N/A — 纯文档项，验收以被改动条款处的原出处/授权标注与 02_rule_map.md §2 差异登记直读核对。",
+      "evidence": "直读 docs/rules/05_diplomacy.md:9-16、:99-100，docs/rules/06_npc.md:9-12、:60-63，docs/rules/03_economy.md:78，docs/design/01_vision.md:44/50/101/124，均保留原条款出处与授权理由；02_rule_map.md:92 登记世界切片边界与 gate。git diff 中 04_military.md 的改动均为 battle 切片（遭遇/围城/补给/士气），未见 world-rules 越界条款。"
     },
     {
       "id": "C-29",
@@ -295,7 +443,17 @@
         "C-27",
         "C-28"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/rules/05_diplomacy.md",
+        "docs/rules/06_npc.md",
+        "docs/rules/07_events.md",
+        "docs/implementation/02_rule_map.md",
+        "docs/design/02_ui.md",
+        "docs/design/04_actions.md"
+      ],
+      "test": "N/A — 纯文档项，验收以各新条款的 [状态: 推断][来源][依据] 与 D-15/D-35 gate 标注、02_rule_map.md §2 阻断登记直读核对。",
+      "evidence": "直读 docs/design/02_ui.md:233 已改为 NPC 来函仅限求和/结盟/停战、和约按 §16；docs/design/04_actions.md:503 已改为附庸由臣服条款建立、类型集见 §1；docs/rules/06_npc.md:11 新战略步骤补 [状态: 推断][来源][依据]。§15/§16/§17 推断标注与 02_rule_map.md:75/:92 gate 保留，上轮两处旧口径冲突消除。"
     },
     {
       "id": "C-30",
@@ -305,7 +463,14 @@
       "dependsOn": [
         "C-29"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/implementation/01_architecture.md",
+        "docs/implementation/02_rule_map.md",
+        "docs/implementation/03_data_contract.md"
+      ],
+      "test": "N/A — 纯文档项，验收以 02_rule_map.md §2 的 FR-08 来源与 gate 登记、03_data_contract.md §2.8 字段规划登记直读核对。",
+      "evidence": "直读 02_rule_map.md:92（FR-08 数值须先有 rules/content 出处、无出处待确认并阻断；D-15/D-35 gate）、03_data_contract.md:217（仅登记规划、未增字段/version/迁移）、01_architecture.md:355（纯文档、实现切片约束）。核对 31/7/30/50、min(500,25%)/min(1000,25%)、2倍、治安70/民生30 均引自现有规则，无自创数值。"
     }
   ]
 }

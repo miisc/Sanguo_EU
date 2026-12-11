@@ -6,6 +6,7 @@ import {
   createLiubiao196State,
   deserializeLiubiao196State,
   getLiubiao196CampaignFoodRequirement,
+  getLiubiao196BattlePreview,
   getLiubiao196CityActionPersons,
   getLiubiao196AdviserRecommendations,
   getLiubiao196IntelligenceForObserver,
@@ -42,6 +43,9 @@ import {
   getLiubiao196LevyCooldownRemaining,
   getLiubiao196CivicActionOfficers,
   getLiubiao196CivicActionPreview,
+  getLiubiao196FactionMeasure,
+  getLiubiao196ResearchPreview,
+  getLiubiao196FacilityBuildPreviews,
   liubiao196CivicParams,
   getLiubiao196RansomPreview,
   getLiubiao196DraftPreview,
@@ -57,6 +61,11 @@ import {
   type Liubiao196State,
   type Liubiao196DiplomacyAction
 } from './simulation/liubiao196';
+import { liubiao196WorldCityIds } from './simulation/worldCatalog';
+import {
+  liubiao196FacilityCatalog, liubiao196FacilitySlots, liubiao196GrowthParams, liubiao196ResearchCatalog,
+  type Liubiao196FacilityKind
+} from './simulation/growthCatalog';
 import { domesticDevelopmentParams } from './simulation/generated/domesticDevelopmentParams';
 
 const seed = 196;
@@ -116,8 +125,18 @@ const maxMapZoom = 2.5;
 const mapZoomStep = 0.25;
 const provinceNames: Record<Liubiao196Region, string> = {
   Jizhou: '冀州', Qingzhou: '青州', Yanzhou: '兖州', Yuzhou: '豫州', Xuzhou: '徐州',
-  Yangzhou: '扬州', Jingzhou: '荆州', Yizhou: '益州', Liangzhou: '凉州'
+  Yangzhou: '扬州', Jingzhou: '荆州', Yizhou: '益州', Liangzhou: '凉州',
+  Sili: '司隶', Bingzhou: '并州', Youzhou: '幽州', Jiaozhou: '交州'
 };
+const warReasonLabels: Record<'take-city' | 'retaliation' | 'ally-defense' | 'independence', string> = {
+  'take-city': '攻取城池', retaliation: '报复反击', 'ally-defense': '援盟', independence: '独立战争'
+};
+
+function describePeaceTerm(state: Liubiao196State, term: Liubiao196State['peaceProposals'][number]['term']) {
+  if (term.kind === 'cede-city') return `割让${state.cities.find((city) => city.id === term.cityId)?.name ?? term.cityId}`;
+  if (term.kind === 'resources') return `支付黄金 ${term.gold}、粮草 ${term.food}`;
+  return '战败方臣服';
+}
 
 function getMusterResourceCapacity(budget: number, cavalrySharePercent: number) {
   let minimum = 0;
@@ -129,6 +148,18 @@ function getMusterResourceCapacity(budget: number, cavalrySharePercent: number) 
     else maximum = recruits - 1;
   }
   return minimum;
+}
+
+function formatGrowthDate(date: { year: number; month: number; day: number }) {
+  return `${date.year}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`;
+}
+
+function liubiao196FacilityCatalogName(kind: Liubiao196FacilityKind) {
+  return liubiao196FacilityCatalog.find((definition) => definition.kind === kind)?.name ?? kind;
+}
+
+function liubiao196FacilityCatalogEffect(kind: Liubiao196FacilityKind) {
+  return liubiao196FacilityCatalog.find((definition) => definition.kind === kind)?.effect ?? '';
 }
 
 function ActionDialog({ title, onClose, children, docked = false }: { title: string; onClose: () => void; children: ReactNode; docked?: boolean }) {
@@ -309,6 +340,12 @@ export default function Liubiao196() {
     : state.persons.find((person) => person.id === player.rulerPersonId) ?? null;
   const intelligenceObserverFactionId = state.playerFactionId;
   const canIssueCommands = state.gameOutcome === null;
+  const playerMeasure = getLiubiao196FactionMeasure(state, player.id);
+  const researchPreviews = liubiao196ResearchCatalog.map((definition) => getLiubiao196ResearchPreview(state, player.id, definition.line));
+  const lowLoyaltyPersons = state.persons
+    .filter((person) => person.factionId === player.id && person.status === 'alive'
+      && person.loyalty < liubiao196GrowthParams.loyaltyWarning)
+    .sort((first, second) => first.loyalty - second.loyalty || first.id.localeCompare(second.id));
   const cityIntelligence = intelligenceObserverFactionId
     ? getLiubiao196IntelligenceForObserver(state, intelligenceObserverFactionId, null)
     : [];
@@ -342,6 +379,9 @@ export default function Liubiao196() {
   };
   const selectedCityCurrent = selectedCity.intelligence?.status === 'current';
   const selectedCityReport = selectedCity.intelligence?.report ?? null;
+  const selectedCityCanonical = state.cities.find((city) => city.id === selectedCity.id) ?? null;
+  const facilityPreviews = selectedCityCanonical && selectedCityCurrent && selectedCity.ownerFactionId === player.id
+    ? getLiubiao196FacilityBuildPreviews(state, player.id, selectedCity.id) : [];
   const selectedGarrison: Liubiao196Troops = state.cities.find((city) => city.id === selectedCityId)?.movableGarrison ?? { infantry: 0, cavalry: 0, navy: 0 };
   const selectedGarrisonTotal = liubiao196TroopsTotal(selectedGarrison);
   const knownCityIds = new Set(knownCityViews.map((city) => city.id));
@@ -455,6 +495,22 @@ export default function Liubiao196() {
   }, [player.resources.gold, player.resources.food]);
   const selectedFaction = state.factions.find((faction) => faction.id === selectedFactionId) ?? player;
   const playerCities = state.cities.filter((city) => city.ownerFactionId === player.id);
+  const survivingOtherFactions = state.factions.filter((faction) => faction.id !== player.id
+    && state.cities.some((city) => city.ownerFactionId === faction.id));
+  const alliedOtherFactions = survivingOtherFactions.filter((faction) => state.treaties.some((treaty) => treaty.kind === 'alliance'
+    && ((treaty.fromFactionId === player.id && treaty.toFactionId === faction.id)
+      || (treaty.toFactionId === player.id && treaty.fromFactionId === faction.id))));
+  const playerIsVassal = state.vassalRelations.some((relation) => relation.vassalFactionId === player.id);
+  const playerWars = state.wars.filter((war) => war.status === 'active'
+    && (war.attackerFactionId === player.id || war.defenderFactionId === player.id));
+  const incomingDiplomacyProposal = visibleNotification?.proposalId
+    ? state.proposals.find((proposal) => proposal.id === visibleNotification.proposalId) : undefined;
+  const incomingPeaceProposal = visibleNotification?.proposalId
+    ? state.peaceProposals.find((proposal) => proposal.id === visibleNotification.proposalId) : undefined;
+  const playerFacingDiplomacyProposal = incomingDiplomacyProposal?.toFactionId === player.id ? incomingDiplomacyProposal : undefined;
+  const playerFacingPeaceProposal = incomingPeaceProposal?.toFactionId === player.id ? incomingPeaceProposal : undefined;
+  const incomingIndependenceRequest = visibleNotification?.requestId
+    ? state.independenceRequests.find((request) => request.id === visibleNotification.requestId) : undefined;
   const musterOfficers = new Map(playerCities.map((city) => [city.id, getLiubiao196CityActionPersons(state, player.id, city.id)[0]]));
   const musterIncludedCityIds = playerCities.filter((city) => !excludedMusterCityIds.includes(city.id) && musterOfficers.get(city.id)).map((city) => city.id);
   const musterMaxRatio = liubiao196MaxMobilizedPopulationPercent;
@@ -523,6 +579,25 @@ export default function Liubiao196() {
   const battleReport = visibleNotification?.battleReport;
   const battleAttackerLosses = battleReport?.casualties ? battleReport.casualties.attackerInfantry + battleReport.casualties.attackerCavalry + battleReport.casualties.attackerNavy : 0;
   const battleDefenderLosses = battleReport?.casualties ? battleReport.casualties.defenderFixedGarrison + battleReport.casualties.defenderMovableGarrison : 0;
+  const respondVisibleNotice = (response: 'accept' | 'reject') => {
+    if (playerFacingDiplomacyProposal && playerFacingDiplomacyProposal.status === 'pending') {
+      dispatch({ type: 'respond-diplomacy', proposalId: playerFacingDiplomacyProposal.id, response });
+      return;
+    }
+    if (playerFacingPeaceProposal && playerFacingPeaceProposal.status === 'pending') {
+      dispatch({ type: 'respond-peace', proposalId: playerFacingPeaceProposal.id, response });
+      return;
+    }
+    setMessage('该提议已失效，不能回应。');
+  };
+  const respondIndependence = (response: 'accept' | 'reject') => {
+    if (!incomingIndependenceRequest || incomingIndependenceRequest.status !== 'pending'
+      || incomingIndependenceRequest.suzerainFactionId !== player.id) {
+      setMessage('该独立请求已失效，不能回应。');
+      return;
+    }
+    dispatch({ type: 'respond-independence', requestId: incomingIndependenceRequest.id, response });
+  };
   const clampZoom = (zoom: number) => Math.min(maxMapZoom, Math.max(minMapZoom, Math.round(zoom * 100) / 100));
   const changeMapZoom = (delta: number) => { mapWorldRef.current?.classList.remove('is-instant'); setMapZoom((zoom) => clampZoom(zoom + delta)); };
   useEffect(() => {
@@ -661,9 +736,12 @@ export default function Liubiao196() {
     const minimumFood = getLiubiao196CampaignFoodRequirement(state, source.id, target.id, troops);
     if (minimumFood > player.resources.food) return [];
     const commander = state.persons.find((person) => person.id === campaignDraft.commanderId);
-    const attack = commander ? liubiao196AttackPower(troops, commander, source.training) : troops;
-    const defense = liubiao196CityDefense(target);
-    return [{ city: target, days: road[2], troops, minimumFood, attack, defense, expectedWin: attack >= defense }];
+    if (!commander) return [];
+    const preview = getLiubiao196BattlePreview(state, source.id, target.id, commander.id,
+      { infantry: campaignDraft.infantry, cavalry: campaignDraft.cavalry, navy: campaignDraft.navy });
+    return [{ city: target, days: road[2], troops, minimumFood,
+      attack: preview.attack, defense: preview.defense, factors: preview.factors,
+      expectedWin: preview.expectedWin }];
   }) : [];
   const defaultCampaignFood = (sourceCityId: string, troops: number) => {
     const minimumForLongestRoute = state.cities.reduce((maximum, target) => {
@@ -800,7 +878,9 @@ export default function Liubiao196() {
     setMessage(category === 'diplomacy' && city.ownerFactionId === player.id ? '请选择外交对象，当前城市已带入。' : `正在办理${city.name}指令，核对后确认。`);
   };
 
-  const commandLockReason = state.gameOutcome ? '该局已进入失败终局，不能继续模拟。' : null;
+  const commandLockReason = state.gameOutcome
+    ? state.gameOutcome.result === 'victory' ? '该局已进入胜利终局，不能继续模拟。' : '该局已进入失败终局，不能继续模拟。'
+    : null;
   const shortcutRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
   const spaceConsumedRef = useRef(false);
   shortcutRef.current = (event) => {
@@ -881,6 +961,8 @@ export default function Liubiao196() {
             <div className="ledger-resource"><dt>粮草</dt><dd>{player.resources.food.toLocaleString()}</dd>
               {resourceDeltas.food && <span key={resourceDeltas.food.key} className={`resource-delta ${resourceDeltas.food.value > 0 ? 'is-up' : 'is-down'}`} aria-hidden="true">{resourceDeltas.food.value > 0 ? '+' : ''}{resourceDeltas.food.value.toLocaleString()}</span>}</div>
             <div><dt>郡县</dt><dd>{playerCities.length}</dd></div>
+            <div><dt>声望</dt><dd>{playerMeasure.reputation}</dd></div>
+            <div><dt>稳定度</dt><dd>{playerMeasure.stability}</dd></div>
           </dl>
           <div className="topbar-tools">
             <div className="time-controls" role="group" aria-label="时间控制">
@@ -902,9 +984,27 @@ export default function Liubiao196() {
             </details>
           </div>
         </header>
-        {state.gameOutcome && <section className="game-outcome" role="alert" aria-label="游戏失败终局">
-          <h2>游戏失败</h2>
-          <p>玩家势力失去了最后一座城池。该局已结束，不能继续推进。</p>
+        <section className="objective-panel" role="region" aria-label="胜利条件与阶段目标">
+          <h2>胜利条件与阶段目标</h2>
+          <dl className="objective-conditions">
+            <div><dt>统一胜利</dt><dd>据有全部 {liubiao196WorldCityIds.length} 城 · 当前 {playerCities.length}/{liubiao196WorldCityIds.length}</dd></div>
+            <div><dt>外交胜利</dt><dd>其余存续势力全部结盟 · 当前 {alliedOtherFactions.length}/{survivingOtherFactions.length}</dd></div>
+            <div><dt>失败条件</dt><dd>玩家城池归零 · 当前 {playerCities.length} 城</dd></div>
+          </dl>
+          {playerIsVassal && <p className="objective-vassal-note" role="status">玩家为附庸，胜利判定暂不生效。</p>}
+          <div className="stage-goal-list" aria-label="阶段目标">
+            {state.stageGoals.map((goal) => <p key={goal.region}>
+              {provinceNames[goal.region]}全境：据有 {goal.progress}/{goal.total} · {goal.status === 'achieved' ? '已达成' : '未达成'}
+            </p>)}
+          </div>
+        </section>
+        {state.gameOutcome && <section className="game-outcome" role="alert"
+          aria-label={state.gameOutcome.result === 'victory' ? '游戏胜利终局' : '游戏失败终局'}>
+          <h2>{state.gameOutcome.result === 'victory' ? '游戏胜利' : '游戏失败'}</h2>
+          {state.gameOutcome.result === 'victory' ? <>
+            <p>{state.gameOutcome.reason === 'unification' ? '统一胜利：玩家据有全部权威城市目录中的城池。' : '外交胜利：其余存续势力均与玩家结盟。'}</p>
+            <p>达成日期：{state.gameOutcome.date.year}年{state.gameOutcome.date.month}月{state.gameOutcome.date.day}日。该局已结束，不能继续推进。</p>
+          </> : <p>玩家势力失去了最后一座城池。该局已结束，不能继续推进。</p>}
         </section>}
 
         <nav className="commandbar" aria-label="常驻指令栏">
@@ -1299,6 +1399,7 @@ export default function Liubiao196() {
                   {campaignPreview ? <>
                     <span>行军 {campaignPreview.days} 日 · 粮草至少 {campaignPreview.minimumFood.toLocaleString()}</span>
                     <span className={campaignPreview.expectedWin ? 'is-good' : 'is-bad'}>我方战力 {campaignPreview.attack.toLocaleString()} / 敌方守军 {campaignPreview.defense.toLocaleString()} · {campaignPreview.expectedWin ? '预计胜利' : '预计失败'}</span>
+                    {campaignPreview.factors.map((factor, factorIndex) => <span key={`${factor.label}-${factorIndex}`}>{factor.label}：{factor.detail}</span>)}
                   </> : transferPreview ? <>
                     <span>{transferPreview.route.map((routeCityId) => state.cities.find((item) => item.id === routeCityId)?.name).join(' → ')}</span>
                     <span>{transferPreview.days} 日 · 粮草 {transferPreview.minimumFood.toLocaleString()}</span>
@@ -1408,6 +1509,32 @@ export default function Liubiao196() {
                   <button type="button" disabled={!canIssueCommands} onClick={() => { setInternalAction('pacify-city'); setCommandMode('internal'); setActionModal('internal'); }}>安民</button>
                   <button type="button" disabled={!canIssueCommands} onClick={() => { setInternalAction('levy-tax'); setCommandMode('internal'); setActionModal('internal'); }}>临时征税</button>
                 </div>
+                <details className="panel-group growth-facilities" data-testid="facility-panel" open>
+                  <summary>设施与特产 <span>{selectedCityCanonical?.facilities.length ?? 0}/{liubiao196FacilitySlots}</span></summary>
+                  <p className="city-province-note" role="status">设施槽：{selectedCityCanonical?.facilities.length ?? 0}/{liubiao196FacilitySlots}（施工中另计 {selectedCityCanonical?.facilityProjects.length ?? 0}）· 城市特产：归属待确认，不参与结算。</p>
+                  {selectedCityCanonical && selectedCityCanonical.facilities.length > 0 && <ul className="facility-list">{selectedCityCanonical.facilities.map((facility) => <li key={facility.id}>
+                    <strong>{liubiao196FacilityCatalogName(facility.kind)}</strong><span>完工 {formatGrowthDate(facility.completedDate)} · {liubiao196FacilityCatalogEffect(facility.kind)}</span>
+                  </li>)}</ul>}
+                  {selectedCityCanonical && selectedCityCanonical.facilityProjects.length > 0 && <ul className="facility-list">{selectedCityCanonical.facilityProjects.map((project) => <li key={project.id}>
+                    <strong>{liubiao196FacilityCatalogName(project.kind)}</strong><span>施工中 · 预计 {formatGrowthDate(project.completionDate)} 完工</span>
+                  </li>)}</ul>}
+                  <ul className="facility-build-list">{facilityPreviews.map((preview) => <li key={preview.kind}>
+                    <form className="panel-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      const officerId = String(new FormData(event.currentTarget).get('officer'));
+                      if (dispatch({ type: 'build-facility', factionId: player.id, cityId: selectedCity.id, officerId, kind: preview.kind },
+                        { text: `${selectedCity.name}开始建造${preview.name}，预计${preview.days}日后完成。`, cityId: selectedCity.id, floater: `${preview.name} 开工` })) setMessage(`${selectedCity.name}开始建造${preview.name}，预计${preview.days}日后完成。`);
+                    }}>
+                      <strong>{preview.name}</strong>
+                      <span>{preview.effect} · 耗金 {preview.gold} · 耗粮 {preview.food} · 工期 {preview.days} 日</span>
+                      <label>执行人物 <select name="officer" disabled={preview.officers.length === 0}>{preview.officers.length === 0 && <option value="">无合格执行者</option>}{preview.officers.map((officer) => <option key={officer.id} value={officer.id}>{officer.name}</option>)}</select></label>
+                      {!preview.available && <p className="disabled-reason" role="status" id={`facility-${preview.kind}-reason`}>{preview.disabledReason}</p>}
+                      <button className="province-action" type="submit" disabled={!canIssueCommands || !preview.available || preview.officers.length === 0}
+                        aria-label={`在${selectedCity.name}建造${preview.name}`} aria-description={preview.disabledReason ?? undefined}
+                        aria-describedby={preview.available ? undefined : `facility-${preview.kind}-reason`}>建造{preview.name}</button>
+                    </form>
+                  </li>)}</ul>
+                </details>
               </>}
               <details className="panel-group" open><summary>驻守人物 <span>{selectedCityOfficers.length}</span></summary>
                 {selectedCityOfficers.length ? <ul className="city-officer-list">{selectedCityOfficers.map((person) => <li key={person.id}>
@@ -1465,6 +1592,7 @@ export default function Liubiao196() {
               {playerCharacter && selectedCity.id === playerCharacter.cityId && <details className="panel-group" open>
                 <summary>现任君主人物资料与家庭</summary>
                 <p className="city-province-note">{playerCharacter.name} · {getLiubiao196PersonAge(playerCharacter, state.date)}岁 · {playerCharacter.health === 'healthy' ? '健康' : playerCharacter.health === 'ill' ? '患病' : '重病'}{playerCharacter.spouseId ? ` · 配偶 ${state.persons.find((person) => person.id === playerCharacter.spouseId)?.name ?? playerCharacter.spouseId}` : ' · 未婚'}</p>
+                <p className="city-province-note" role="status">忠诚 {playerCharacter.loyalty}{playerCharacter.loyalty < liubiao196GrowthParams.loyaltyWarning ? ' · 忠诚预警' : ''} · 经验 {playerCharacter.experience}/{liubiao196GrowthParams.experienceThreshold} · 个性 {playerCharacter.traitSource === 'verified' && playerCharacter.personality ? playerCharacter.personality : '未核验（不参与结算）'} · 特技 {playerCharacter.traitSource === 'verified' && playerCharacter.specialty ? playerCharacter.specialty : '未核验（不参与结算）'}</p>
                 <p className="city-province-note">子女：{familyChildren.length}</p>
                 {familyChildren.length > 0 && <ul className="faction-person-list">{familyChildren.map((child) => <li key={child.id}>
                   <strong>{child.name}</strong>
@@ -1579,8 +1707,30 @@ export default function Liubiao196() {
                 颁布全境征兵令 <span>按城分配 · 动员上限 {liubiao196MaxMobilizedPopulationPercent}%</span>
               </button>}
               {selectedFaction.id === player.id
-                ? <details className="panel-group" open><summary>势力概览</summary><dl className="province-ledger"><div><dt>黄金</dt><dd>{selectedFaction.resources.gold.toLocaleString()}</dd></div><div><dt>粮草</dt><dd>{selectedFaction.resources.food.toLocaleString()}</dd></div><div><dt>官制品级</dt><dd>{state.court.rank}</dd></div></dl></details>
+                ? <details className="panel-group" open><summary>势力概览</summary><dl className="province-ledger"><div><dt>黄金</dt><dd>{selectedFaction.resources.gold.toLocaleString()}</dd></div><div><dt>粮草</dt><dd>{selectedFaction.resources.food.toLocaleString()}</dd></div><div><dt>官制品级</dt><dd>{state.court.rank}</dd></div><div><dt>声望</dt><dd>{playerMeasure.reputation}</dd></div><div><dt>稳定度</dt><dd>{playerMeasure.stability}</dd></div><div><dt>军事研发</dt><dd>{playerMeasure.completedResearch.military} 级</dd></div><div><dt>内政研发</dt><dd>{playerMeasure.completedResearch.domestic} 级</dd></div></dl></details>
                 : <p className="city-province-note">该势力的资源与人物详情尚无情报。</p>}
+              {selectedFaction.id === player.id && <details className="panel-group growth-research" data-testid="research-panel" open>
+                <summary>科技研发 <span>2 条 · 3 级</span></summary>
+                <p className="city-province-note" role="status">固定目录：军事、内政两条线，各三级；无分支或前置科技树。只能研发当前线下一级。</p>
+                <ul className="research-catalog">{liubiao196ResearchCatalog.map((definition) => <li key={definition.line}>
+                  <strong>{definition.name}</strong>
+                  <span>{definition.levels.map((spec) => `${spec.level}级：${spec.cost} 金 / ${spec.days} 日 / ${spec.effect}`).join('；')}</span>
+                </li>)}</ul>
+                {playerMeasure.research && <p className="city-province-note" role="status">
+                  研发中：{liubiao196ResearchCatalog.find((definition) => definition.line === playerMeasure.research!.line)?.name ?? playerMeasure.research.line}{playerMeasure.research.level}级 · 预计 {formatGrowthDate(playerMeasure.research.completionDate)} 完成。
+                </p>}
+                <ul className="research-actions">{researchPreviews.map((preview) => <li key={preview.line}>
+                  <span>{preview.name}当前 {preview.currentLevel} 级{preview.nextLevel === null ? '（已满级）' : ` · 下一级 ${preview.nextLevel} 级：${preview.spec!.cost} 金 / ${preview.spec!.days} 日 / ${preview.spec!.effect}`}</span>
+                  {preview.nextLevel !== null && <>
+                    {!preview.available && <p className="disabled-reason" role="status" id={`research-${preview.line}-reason`}>{preview.disabledReason}</p>}
+                    <button className="province-action" type="button" disabled={!canIssueCommands || !preview.available}
+                      aria-label={`研发${preview.name}${preview.nextLevel}级`} aria-description={preview.disabledReason ?? undefined}
+                      aria-describedby={preview.available ? undefined : `research-${preview.line}-reason`}
+                      onClick={() => dispatch({ type: 'start-research', factionId: player.id, line: preview.line },
+                        { text: `开始研发${preview.name}${preview.nextLevel}级，预计${preview.spec!.days}日后完成。` })}>研发{preview.name}{preview.nextLevel}级</button>
+                  </>}
+                </li>)}</ul>
+              </details>}
               {selectedFaction.id === player.id && <details className="panel-group" open>
                 <summary>立嗣与继承管理</summary>
                 <p className="city-province-note">当前指定继承人：{state.designatedHeirPersonId
@@ -1605,6 +1755,8 @@ export default function Liubiao196() {
                   || relative.fatherId === person.id || relative.motherId === person.id || relative.adoptiveParentId === person.id
                   || person.fatherId === relative.id || person.motherId === relative.id || person.adoptiveParentId === relative.id);
                 return <li key={person.id}><strong>{person.name}</strong><span>{state.cities.find((city) => city.id === person.cityId)?.name ?? '在野'} · {person.id === selectedFaction.rulerPersonId ? '君主' : officeLabels[person.office]} · {getLiubiao196PersonAge(person, state.date)}岁 · {person.health === 'healthy' ? '健康' : person.health === 'ill' ? '患病' : '重病'}{person.spouseId ? ` · 配偶 ${state.persons.find((relative) => relative.id === person.spouseId)?.name ?? person.spouseId}` : ''}</span>
+                  <span role="status">忠诚 {person.loyalty}{person.loyalty < liubiao196GrowthParams.loyaltyWarning ? ' · 忠诚预警' : ''} · 经验 {person.experience}/{liubiao196GrowthParams.experienceThreshold}</span>
+                  <span>个性 {person.traitSource === 'verified' && person.personality ? person.personality : '未核验（不参与结算）'} · 特技 {person.traitSource === 'verified' && person.specialty ? person.specialty : '未核验（不参与结算）'}</span>
                   <details className="panel-group"><summary>家庭 <span>{family.length}</span></summary>{family.length > 0
                     ? <ul className="faction-person-list">{family.map((relative) =>
                       <li key={relative.id}><strong>{relative.name}</strong><span>{relative.factionId === selectedFaction.id ? '本势力人物' : '势力外人物'} · {relative.status === 'alive' ? '在世' : '已故'} · {relative.lineage === 'legitimate' ? '嫡出' : relative.lineage === 'concubine' ? '庶出' : '亲属'}</span></li>
@@ -1653,7 +1805,7 @@ export default function Liubiao196() {
           <aside className="outliner-panel" aria-label="局势概览">
             <h2>局势概览</h2>
             <details className="outliner-group" open>
-              <summary>战事与行军 <span>{state.campaigns.length + state.transfers.length + state.personTransfers.length}</span></summary>
+              <summary>战事与行军 <span>{state.campaigns.length + state.sieges.length + state.transfers.length + state.personTransfers.length}</span></summary>
               {state.campaigns.map((campaign) => {
                 const availability = recallAvailability(campaign);
                 const commanderName = state.persons.find((person) => person.id === campaign.commanderId)?.name ?? '';
@@ -1673,9 +1825,19 @@ export default function Liubiao196() {
                   {!availability.enabled && <small className="is-muted">{availability.reason}</small>}
                 </div>;
               })}
+              {state.sieges.map((siege) => {
+                const isPlayer = siege.factionId === player.id;
+                const commanderName = state.persons.find((person) => person.id === siege.commanderId)?.name ?? '';
+                return <div className="outliner-entry" key={siege.id} data-testid="siege-entry">
+                  <span>围城 {state.cities.find((city) => city.id === siege.targetCityId)?.name ?? siege.targetCityId} · 第{siege.day}日 · {siege.infantry + siege.cavalry + siege.navy}人 · 士气 {siege.morale} · {siege.supplyStatus === 'starving' ? '断粮' : siege.supplyStatus === 'resupplied' ? '补给中' : '携粮'}</span>
+                  {isPlayer && <button type="button" data-testid="siege-withdraw-button" aria-label={`撤回围城${siege.id}`}
+                    onClick={() => dispatch({ type: 'withdraw-siege', factionId: siege.factionId, siegeId: siege.id },
+                      { text: `${commanderName}部已撤围返回出发城。`, cityId: siege.fromCityId, floater: '撤围' })}>撤军</button>}
+                </div>;
+              })}
               {state.transfers.map((transfer) => <p className="outliner-entry" key={transfer.id}>{transfer.route.map((cityId) => state.cities.find((city) => city.id === cityId)?.name ?? cityId).join(' → ')} · 调动 · {transfer.remainingDays}日</p>)}
               {state.personTransfers.map((transfer) => <p className="outliner-entry" key={transfer.id}>{state.persons.find((person) => person.id === transfer.personId)?.name} · {transfer.route.map((cityId) => state.cities.find((city) => city.id === cityId)?.name ?? cityId).join(' → ')} · {transfer.remainingDays}日</p>)}
-              {state.campaigns.length + state.transfers.length + state.personTransfers.length === 0 && <p className="outliner-empty">暂无进行中的战事</p>}
+              {state.campaigns.length + state.sieges.length + state.transfers.length + state.personTransfers.length === 0 && <p className="outliner-empty">暂无进行中的战事</p>}
             </details>
             <details className="outliner-group">
               <summary>外交文书 <span>{state.proposals.filter((proposal) => proposal.status === 'pending').length}</span></summary>
@@ -1718,6 +1880,57 @@ export default function Liubiao196() {
                   <span>{liubiao196DiplomacyActionLabel(cooldown.action as Liubiao196DiplomacyAction)}冷却 · {first}与{second} · 剩余 {remaining}日</span>
                 </div>;
               })}
+            </details>
+            <details className="outliner-group" open>
+              <summary>战事、和约与附庸 <span>{playerWars.length + state.peaceProposals.filter((proposal) => proposal.status === 'pending').length}</span></summary>
+              {state.wars.map((war) => {
+                const attacker = state.factions.find((faction) => faction.id === war.attackerFactionId)?.name ?? war.attackerFactionId;
+                const defender = state.factions.find((faction) => faction.id === war.defenderFactionId)?.name ?? war.defenderFactionId;
+                return <div className="outliner-entry" key={war.id}>
+                  <span>战事记录 · {attacker} → {defender} · 理由 {warReasonLabels[war.reason]} · 开战 {war.startDate.year}-{war.startDate.month}-{war.startDate.day} · {war.status === 'active' ? '进行中' : '已结束'}</span>
+                </div>;
+              })}
+              {state.peaceProposals.map((proposal) => {
+                const from = state.factions.find((faction) => faction.id === proposal.fromFactionId)?.name ?? proposal.fromFactionId;
+                const to = state.factions.find((faction) => faction.id === proposal.toFactionId)?.name ?? proposal.toFactionId;
+                const status = proposal.status === 'pending' ? '待回应' : proposal.status === 'accepted' ? '已接受'
+                  : proposal.status === 'rejected' ? '已拒绝' : '已过期';
+                return <div className="outliner-entry" key={proposal.id}>
+                  <span>和约 · {from} → {to} · {describePeaceTerm(state, proposal.term)} · {status}</span>
+                  {proposal.status === 'pending' && proposal.toFactionId === player.id && <>
+                    <button type="button" aria-label={`接受来自${from}的和约`} onClick={() => dispatch({ type: 'respond-peace', proposalId: proposal.id, response: 'accept' })}>接受</button>
+                    <button type="button" aria-label={`拒绝来自${from}的和约`} onClick={() => dispatch({ type: 'respond-peace', proposalId: proposal.id, response: 'reject' })}>拒绝</button>
+                  </>}
+                </div>;
+              })}
+              {state.vassalRelations.map((relation) => {
+                const suzerain = state.factions.find((faction) => faction.id === relation.suzerainFactionId)?.name ?? relation.suzerainFactionId;
+                const vassal = state.factions.find((faction) => faction.id === relation.vassalFactionId)?.name ?? relation.vassalFactionId;
+                return <div className="outliner-entry" key={`${relation.suzerainFactionId}-${relation.vassalFactionId}`}>
+                  <span>附庸 · {vassal} 臣属于 {suzerain} · 无朝贡</span>
+                  {relation.suzerainFactionId === player.id && <button type="button" aria-label={`解除${vassal}的附庸关系`}
+                    onClick={() => dispatch({ type: 'release-vassal', suzerainFactionId: player.id, vassalFactionId: relation.vassalFactionId })}>解除附庸</button>}
+                </div>;
+              })}
+              {state.independenceRequests.map((request) => {
+                const vassal = state.factions.find((faction) => faction.id === request.vassalFactionId)?.name ?? request.vassalFactionId;
+                const suzerain = state.factions.find((faction) => faction.id === request.suzerainFactionId)?.name ?? request.suzerainFactionId;
+                return <div className="outliner-entry" key={request.id}>
+                  <span>独立请求 · {vassal} → {suzerain} · {request.status === 'pending' ? `待回应 ${request.daysRemaining}日` : request.status === 'accepted' ? '已接受' : request.status === 'rejected' ? '已拒绝' : '已过期'}</span>
+                  {request.status === 'pending' && request.suzerainFactionId === player.id && <>
+                    <button type="button" aria-label={`接受${vassal}独立`} onClick={() => dispatch({ type: 'respond-independence', requestId: request.id, response: 'accept' })}>接受独立</button>
+                    <button type="button" aria-label={`拒绝${vassal}独立`} onClick={() => dispatch({ type: 'respond-independence', requestId: request.id, response: 'reject' })}>拒绝独立</button>
+                  </>}
+                </div>;
+              })}
+              {state.wars.length + state.peaceProposals.length + state.vassalRelations.length + state.independenceRequests.length === 0
+                && <p className="outliner-empty">暂无战事、和约或附庸关系</p>}
+            </details>
+            <details className="outliner-group" data-testid="loyalty-warning-panel" open>
+              <summary>忠诚预警 <span>{lowLoyaltyPersons.length}</span></summary>
+              {lowLoyaltyPersons.length ? lowLoyaltyPersons.map((person) => <div className="outliner-entry" key={person.id}>
+                <span role="status">{person.name} · 忠诚 {person.loyalty}（低于 {liubiao196GrowthParams.loyaltyWarning}）· 月初低于 {liubiao196GrowthParams.defectionThreshold} 将按目标规则离开或在野</span>
+              </div>) : <p className="outliner-empty">暂无忠诚预警</p>}
             </details>
             <details className="outliner-group" open>
               <summary>天下动态 <span>{worldNotifications.length}</span></summary>
@@ -1882,7 +2095,11 @@ export default function Liubiao196() {
         </div>}
         {visibleNotification && <div className="command-modal-backdrop"><section className={`command-modal${battleReport ? ' battle-result-modal' : ''}`} role="dialog" aria-modal="true" aria-label="事件通知"><div className="command-modal-body"><h2>{visibleNotification.title}</h2>
           {battleReport && <section className="battle-report" aria-label="战斗结果详情">
-            <p className="battle-report-date">{battleReport.date.year}年{battleReport.date.month}月{battleReport.date.day}日 · {state.cities.find((city) => city.id === battleReport.targetCityId)?.name}之战</p>
+            <p className="battle-report-date">{battleReport.date.year}年{battleReport.date.month}月{battleReport.date.day}日 · {state.cities.find((city) => city.id === battleReport.targetCityId)?.name}之战
+              {battleReport.kind === 'siege' ? ` · 围城第${battleReport.siegeDay}日` : battleReport.kind === 'encounter' ? ' · 遭遇战' : ''}</p>
+            {battleReport.factorDetails && battleReport.factorDetails.length > 0 && <div className="battle-report-factors" aria-label="战斗修正明细">
+              {battleReport.factorDetails.map((factor, factorIndex) => <span key={`${factor.label}-${factorIndex}`}>{factor.label}：{factor.detail}</span>)}
+            </div>}
             <div className="battle-report-sides">
               <section>
                 <h3>进攻方 · {state.factions.find((faction) => faction.id === battleReport.attackerFactionId)?.name}</h3>
@@ -1924,7 +2141,34 @@ export default function Liubiao196() {
           </section>}
           {visibleNotification.kind === 'diplomacy' && (visibleNotification.id.startsWith('diplomacy-response-')
             ? <p className="notification-note">外交提议已处理，结果已记录在外交文书中。</p>
-            : <p className="notification-note">提议已发出，等待对方回应；31 日后仍未回应将过期。</p>)}
+            : incomingIndependenceRequest
+              ? <div className="diplomacy-response" aria-label="独立请求回应">
+                <p className="notification-note">{state.factions.find((faction) => faction.id === incomingIndependenceRequest.vassalFactionId)?.name}
+                  {' '}请求脱离{state.factions.find((faction) => faction.id === incomingIndependenceRequest.suzerainFactionId)?.name}独立。</p>
+                <div className="event-choice-list">
+                  <button className="event-choice-button" type="button" aria-label="接受独立请求" onClick={() => respondIndependence('accept')}><strong>接受独立</strong><span>解除附庸关系，不转移城市。</span></button>
+                  <button className="event-choice-button" type="button" aria-label="拒绝独立请求" onClick={() => respondIndependence('reject')}><strong>拒绝独立</strong><span>拒绝后以独立为战争理由开战。</span></button>
+                </div>
+                {incomingIndependenceRequest.status !== 'pending' && <p role="status" className="notification-note">该独立请求已失效，不能回应。</p>}
+              </div>
+              : playerFacingDiplomacyProposal || playerFacingPeaceProposal
+                ? <div className="diplomacy-response" aria-label="外交提议回应">
+                  <p className="notification-note">{playerFacingPeaceProposal
+                    ? `和约条款：${describePeaceTerm(state, playerFacingPeaceProposal.term)}。`
+                    : `${state.factions.find((faction) => faction.id === playerFacingDiplomacyProposal!.fromFactionId)?.name}提出${liubiao196DiplomacyActionLabel(playerFacingDiplomacyProposal!.action)}。`}</p>
+                  {playerFacingPeaceProposal && (() => {
+                    const war = state.wars.find((item) => item.id === playerFacingPeaceProposal.warId);
+                    return war ? <p className="notification-note">战争理由：{warReasonLabels[war.reason]} · 开战日期：{war.startDate.year}-{war.startDate.month}-{war.startDate.day}</p> : null;
+                  })()}
+                  <div className="event-choice-list">
+                    <button className="event-choice-button" type="button" aria-label="接受外交提议" onClick={() => respondVisibleNotice('accept')}><strong>接受</strong><span>回应当前外交提议。</span></button>
+                    <button className="event-choice-button" type="button" aria-label="拒绝外交提议" onClick={() => respondVisibleNotice('reject')}><strong>拒绝</strong><span>保留当前外交与战争状态。</span></button>
+                  </div>
+                  {(playerFacingDiplomacyProposal && playerFacingDiplomacyProposal.status !== 'pending'
+                    || playerFacingPeaceProposal && playerFacingPeaceProposal.status !== 'pending')
+                    && <p role="status" className="notification-note">该提议已失效，不能回应。</p>}
+                </div>
+                : <p className="notification-note">提议已发出，等待对方回应；31 日后仍未回应将过期。</p>)}
           {visibleNotification.eventDescription && <p className="notification-note">{visibleNotification.eventDescription}</p>}
           {visibleNotification.eventChoices
             ? <div className="event-choice-list">{visibleNotification.eventChoices.map((choice) =>
@@ -1947,6 +2191,7 @@ export default function Liubiao196() {
             : <button type="button" onClick={() => {
               dispatch({ type: 'acknowledge-notification', notificationId: visibleNotification.id });
             }}>确认</button>}
+          <p className="command-modal-status" role="status">{message}</p>
         </div></section></div>}
       </div>
     </main>

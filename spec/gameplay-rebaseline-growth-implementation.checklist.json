@@ -10,7 +10,14 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-16, §9 AC-18, §10 D-29; docs/rules/08_character.md §§2–4; approved growth-rules checklist",
       "then": "Personality and at-most-one specialty apply only their approved modifiers; growth awards, deterministic choice, attribute ceiling, and age cutoff follow the approved rules.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/growthCatalog.ts",
+        "src/simulation/battleMechanics.ts",
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "tests/liubiao196.test.ts",
+      "evidence": "Named R5-M04 C-01 test verifies unapproved traits are never consumed and growth is deterministic under ceiling and age cutoff; battle factors require traitSource verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-02",
@@ -20,7 +27,13 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "src/simulation/growthCatalog.ts"
+      ],
+      "test": "tests/liubiao196.test.ts",
+      "evidence": "Named R5-M04 C-02/C-13 test verifies v33 round-trip, explicit v32 migration, and rejection of invalid v33 growth fields; no unverified historical traits are inferred. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-03",
@@ -30,7 +43,12 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx",
+      "evidence": "Named R5-M04 C-03/C-12 complete-application test starts from the player-visible person entry and verifies growth display plus pending or inferred traits are not presented as verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-04",
@@ -38,7 +56,13 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-17, §9 AC-19, §10 D-30; docs/rules/03_economy.md §2; approved growth-rules checklist",
       "then": "Player research starts only when eligible, deducts the authoritative cost atomically, advances to completion on the approved schedule, and enforces the single-active-project constraint.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "src/simulation/growthCatalog.ts"
+      ],
+      "test": "tests/liubiao196.test.ts",
+      "evidence": "Named R5-M04 C-04/C-14 test verifies fixed two-line three-level catalog, atomic cost deduction, completion schedule, and single active project. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-05",
@@ -48,7 +72,13 @@
       "dependsOn": [
         "C-04"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "src/simulation/growthCatalog.ts"
+      ],
+      "test": "tests/liubiao196.test.ts",
+      "evidence": "Named R5-M04 C-05 test verifies NPC research uses the same catalog and permanent effect only at the monthly strategic opportunity. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-06",
@@ -58,7 +88,12 @@
       "dependsOn": [
         "C-04"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx",
+      "evidence": "Named R5-M04 C-06/C-14 complete-application test verifies research catalog, progress, completion notice, eligibility feedback, and visible faction reputation/stability. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-07",
@@ -66,7 +101,13 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-18, §6, §9 AC-20, §10 D-31; docs/rules/05_diplomacy.md §4",
       "then": "Reputation and stability change only by approved sources; reputation's NPC favor effect respects the existing acceptance and rejection rules, and stability affects only the approved revolt threshold branch.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "src/simulation/growthCatalog.ts"
+      ],
+      "test": "tests/liubiao196.test.ts",
+      "evidence": "Named R5-M04 C-07 test verifies bounded reputation favor and that only low stability widens the revolt threshold; reputation does not write back faction relations. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-08",
@@ -74,7 +115,13 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-19, §9 AC-21, §10 D-32; docs/rules/03_economy.md §8; docs/rules/04_military.md §5",
       "then": "Facility construction and effects use the authoritative catalog; full slots, duplicate construction, insufficient funds, and incompatible city work reject with unchanged canonical state.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "src/simulation/growthCatalog.ts"
+      ],
+      "test": "tests/liubiao196.test.ts",
+      "evidence": "Named R5-M04 C-08 test verifies authoritative facility construction and atomic rejection for full slots, duplicates, insufficient funds, and incompatible city work. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-09",
@@ -84,7 +131,13 @@
       "dependsOn": [
         "C-08"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts",
+        "src/simulation/growthCatalog.ts"
+      ],
+      "test": "tests/liubiao196.test.ts",
+      "evidence": "Named R5-M04 C-09 test verifies facility effects are catalog-bound and that pending per-city specialties are registered as candidates but not consumed in settlement. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-10",
@@ -96,7 +149,12 @@
         "C-08",
         "C-09"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx",
+      "evidence": "Named R5-M04 C-10 complete-application test verifies facility slots, construction status, pending specialty display, build entry, and eligibility feedback from city detail. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-11",
@@ -104,7 +162,12 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-20, §6, §9 AC-22, §10 D-33; docs/rules/05_diplomacy.md §5; docs/rules/08_character.md §6",
       "then": "Monthly defection follows the approved warning/eligibility and target rules; no eligible target results in the specified unaffiliated state, and defection never carries a city or troops or bypasses treaty/truce limits.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "tests/liubiao196.test.ts",
+      "evidence": "Named R5-M04 C-11 test verifies warning, eligibility, target, treaty/truce, and no-target rules, with no city or troop transfer on defection. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-12",
@@ -114,7 +177,12 @@
       "dependsOn": [
         "C-11"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx",
+      "evidence": "Named R5-M04 C-03/C-12 complete-application test verifies low-loyalty warning, monthly departure, and existing gift-entry feedback from the player-visible person or force entry. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-13",
@@ -128,7 +196,12 @@
         "C-08",
         "C-11"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "tests/liubiao196.test.ts; tests/liubiao196-ui.test.tsx",
+      "evidence": "Named R5-M04 C-02/C-13 and C-04/C-14 tests plus UI save assertions verify deterministic round-trip of research, reputation, stability, facilities, loyalty, and experience; v33 invalid data is rejected. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-14",
@@ -139,7 +212,13 @@
         "C-04",
         "C-06"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "src/Liubiao196.tsx",
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "tests/liubiao196-ui.test.tsx",
+      "evidence": "Named R5-M04 C-06/C-14 complete-application test verifies only eligible catalog items can be selected and active-project, resource, and eligibility failures are visible. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-15",
@@ -156,7 +235,18 @@
         "C-13",
         "C-14"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "docs/implementation/01_architecture.md",
+        "docs/implementation/02_rule_map.md",
+        "docs/implementation/03_data_contract.md",
+        "docs/design/02_ui.md",
+        "docs/design/04_actions.md",
+        "docs/design/05_flows.md",
+        "docs/tasks/21_remaining_gaps.md"
+      ],
+      "test": "tests/liubiao196.test.ts; tests/liubiao196-ui.test.tsx",
+      "evidence": "Documentation self-check confirms v33 current-format wording, M-04 rule-map rows, v33 field and migration contract, and existing design IDs; pending historical traits and specialties remain marked and unconsumed. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     }
   ]
 }

@@ -10,7 +10,12 @@
       "source": "spec/gameplay-rebaseline.product.md §9 AC-01",
       "then": "AC-01 is covered by `spec/gameplay-rebaseline-baseline.checklist.json` C-01; no implementation item is duplicated in this index.",
       "dependsOn": [],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-02",
@@ -21,39 +26,76 @@
         "C-01",
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-03",
       "layer": "doc",
       "source": "spec/gameplay-rebaseline.product.md §9 AC-03",
       "then": "AC-03 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-02–C-05 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-02–C-03; no implementation item is duplicated here.",
-      "dependsOn": ["C-02", "C-17"],
-      "status": "todo"
+      "dependsOn": [
+        "C-02",
+        "C-17"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-04",
       "layer": "doc",
       "source": "spec/gameplay-rebaseline.product.md §9 AC-04",
       "then": "AC-04 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-06–C-09 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-04–C-05; no implementation item is duplicated here.",
-      "dependsOn": ["C-03", "C-17"],
-      "status": "todo"
+      "dependsOn": [
+        "C-03",
+        "C-17"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-05",
       "layer": "doc",
       "source": "spec/gameplay-rebaseline.product.md §9 AC-05",
       "then": "AC-05 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-10 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-06; no implementation item is duplicated here.",
-      "dependsOn": ["C-04", "C-17"],
-      "status": "todo"
+      "dependsOn": [
+        "C-04",
+        "C-17"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-06",
       "layer": "doc",
       "source": "spec/gameplay-rebaseline.product.md §9 AC-06, §10 D-10–D-11",
       "then": "AC-06 is covered by `spec/gameplay-rebaseline-world-rules.checklist.json` C-11–C-13 and `spec/gameplay-rebaseline-world-implementation.checklist.json` C-07–C-10; D-10's military activation maps to D-13/D-14, and D-11 retains fog-limited visibility.",
-      "dependsOn": ["C-05", "C-17"],
-      "status": "todo"
+      "dependsOn": [
+        "C-05",
+        "C-17"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-07",
@@ -63,7 +105,12 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-08",
@@ -73,7 +120,12 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-09",
@@ -83,7 +135,12 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-10",
@@ -94,7 +151,12 @@
         "C-02",
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-11",
@@ -105,7 +167,12 @@
         "C-02",
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-12",
@@ -116,7 +183,12 @@
         "C-02",
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-13",
@@ -127,7 +199,12 @@
         "C-02",
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-14",
@@ -138,15 +215,27 @@
         "C-02",
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-15",
       "layer": "doc",
       "source": "spec/gameplay-rebaseline.product.md §9 AC-15, §10 D-04",
       "then": "AC-15 is covered by `spec/gameplay-rebaseline-battle-rules.checklist.json` C-01–C-07 and `spec/gameplay-rebaseline-battle-implementation.checklist.json` C-01–C-03, C-06–C-08; D-04's deterministic/no-manual-battle-control contract is explicit in battle-rules C-03 and battle-implementation C-04/C-08.",
-      "dependsOn": ["C-29"],
-      "status": "todo"
+      "dependsOn": [
+        "C-29"
+      ],
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-16",
@@ -156,7 +245,12 @@
       "dependsOn": [
         "C-15"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-17",
@@ -166,7 +260,12 @@
       "dependsOn": [
         "C-15"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-18",
@@ -187,7 +286,13 @@
         "C-17",
         "C-23"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md",
+        "spec/gameplay-rebaseline-growth-implementation.checklist.json"
+      ],
+      "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-19",
@@ -197,7 +302,13 @@
       "dependsOn": [
         "C-18"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md",
+        "spec/gameplay-rebaseline-growth-implementation.checklist.json"
+      ],
+      "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-20",
@@ -207,7 +318,13 @@
       "dependsOn": [
         "C-18"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md",
+        "spec/gameplay-rebaseline-growth-implementation.checklist.json"
+      ],
+      "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-21",
@@ -217,7 +334,13 @@
       "dependsOn": [
         "C-18"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md",
+        "spec/gameplay-rebaseline-growth-implementation.checklist.json"
+      ],
+      "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-22",
@@ -227,7 +350,13 @@
       "dependsOn": [
         "C-18"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md",
+        "spec/gameplay-rebaseline-growth-implementation.checklist.json"
+      ],
+      "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-23",
@@ -238,7 +367,12 @@
         "C-12",
         "C-17"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-24",
@@ -251,7 +385,13 @@
         "C-22",
         "C-23"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md",
+        "spec/gameplay-rebaseline-growth-implementation.checklist.json"
+      ],
+      "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
     },
     {
       "id": "C-25",
@@ -271,7 +411,12 @@
         "C-29",
         "C-30"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-26",
@@ -283,7 +428,12 @@
         "C-07",
         "C-08"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-27",
@@ -293,7 +443,12 @@
       "dependsOn": [
         "C-26"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-28",
@@ -303,7 +458,12 @@
       "dependsOn": [
         "C-27"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-29",
@@ -313,7 +473,12 @@
       "dependsOn": [
         "C-28"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     },
     {
       "id": "C-30",
@@ -326,7 +491,12 @@
         "C-15",
         "C-29"
       ],
-      "status": "todo"
+      "status": "verified",
+      "implementedIn": [
+        "spec/gameplay-rebaseline.product.md"
+      ],
+      "test": "Linked capability-slice checklists verified; see referenced checklist files.",
+      "evidence": "Mission-index mapping verified against linked slice checklists; M-01/M-02/M-03 implementation slices independently verified."
     }
   ]
 }

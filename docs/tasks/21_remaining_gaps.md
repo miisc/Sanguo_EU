@@ -7,7 +7,7 @@
 - 负责人：待分配；目标分支：执行时确定；状态：待执行。
 - 本清单只登记当前已发现的缺口，不代表已经审计全部代码。已确认缺口记为待执行；仅有追踪状态或历史失败记录的项记为待核验；用户暂缓的项保留暂缓。
 - `docs/tasks/01_autumn_harvest.md` 至 `docs/tasks/15_city_intelligence_fog.md` 保留各自已完成切片和历史门禁记录，不把剩余差异反向算作这些切片尚未实现。
-- 版本口径：当前存档版本为 29（读档 4–29）；各切片记录中的较早版本号是实施时点口径，历史核验记录按记录时点保留，不覆盖当前版本。
+- 版本口径：当前存档版本为 33（读档 4–33）；各切片记录中的较早版本号是实施时点口径，历史核验记录按记录时点保留，不覆盖当前版本。
 
 ## 1. 追踪 ID
 
@@ -513,4 +513,4 @@ TC-1–TC-9 均有本轮运行的真实测试结果：最终重跑中，既有 T
 | `21.17` | 若有仅供玩家人物接替/选择身份的专属分支，该分支不再作为玩家功能待办 | NPC 家庭、被俘资格、死亡、继承与接替规则继续保留并按各自缺口核验 |
 | `21.18` | 玩家个人野望或以玩家人物身份转型为目标的分支 | NPC 武将/浪人野望、被俘暂停及相关世界模拟继续保留；多剧本范围仍按 `21.12` 暂缓 |
 
-上表退役的是待办的玩家人物专属部分，不表示对应行内其余工作已完成；混合范围仍按原子任务状态保留。`docs/rules/10_identity.md` §5–§6 对旧玩家人物命令的拒绝规则、NPC 的人物/家庭/继承/野望规则及 `docs/content/` 中 NPC 数据均不因本次计划校正而删除。修订此登记未改变规则实现覆盖状态，因此 `implementation/02_rule_map.md` 的 rule-map 状态无需调整。按 `docs/README.md` §6，本次 baseline 变更不新增或修改游戏规则、内容实体、命令、状态字段或界面结构；故规则验收用例、`content/`、`design/04_actions.md`、`design/05_flows.md`、`implementation/01_architecture.md`、`implementation/02_rule_map.md` 和 `implementation/03_data_contract.md` 无需同步，理由均为本切片未改变其所承载的行为或实现追踪。
+上表退役的是待办的玩家人物专属部分，不表示对应行内其余工作已完成；混合范围仍按原子任务状态保留。`docs/rules/10_identity.md` §5–§6 对旧玩家人物命令的拒绝规则、NPC 的人物/家庭/继承/野望规则及 `docs/content/` 中 NPC 数据均不因本次计划校正而删除。修订此登记未改变规则实现覆盖状态，因此 `implementation/02_rule_map.md` 的 rule-map 状态无需调整。按 `docs/README.md` §6，本次 baseline 变更不新增或修改游戏规则、内容实体、命令或状态字段；但已同步 `docs/design/02_ui.md` 的终局目标/进度界面目标形态（胜利与失败两类终局、常驻可见的胜利目标与进度），属于对外说明/界面目标层同步，原“没有界面结构变化”的 N/A 理由据此修正。规则验收用例、`content/`、`design/04_actions.md`、`design/05_flows.md`、`implementation/01_architecture.md`、`implementation/02_rule_map.md` 和 `implementation/03_data_contract.md` 无需同步，理由均为本切片未改变其所承载的行为或实现追踪。

@@ -10,7 +10,10 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §6, §10 D-21; docs/rules/02_map.md §4; docs/rules/04_military.md §1, §7",
       "then": "The authoritative rule text defines the same-route meeting/crossing precondition, same-day encounter timing, and exact same-position case as an implementation-testable contract.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md", "docs/rules/02_map.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 docs/rules/04_military.md:53-65、§7:280-281 与 docs/rules/02_map.md:46-57、§6:76-77：§1.3 明确同锁定路线相向、同日同位置/交叉、第3步触发一次；§4.1 用每日第1步剩余天数定义同节点/同道路段与交叉，且:56 排除随机数/界面/遍历顺序。可判定。"
     },
     {
       "id": "C-02",
@@ -20,7 +23,10 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md", "docs/rules/02_map.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:59、02_map.md:54、04_military.md §7:280、02_map.md §6:76：同向、友军或同一势力部队 MUST NOT 触发交会/遭遇战。"
     },
     {
       "id": "C-03",
@@ -30,7 +36,10 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:12-16、38-51、53-65、71-79、164-169、248-290：D-04确定性与玩家不手动操作保留且明引D-04；遭遇胜负/平局先出发/伤亡/撤回/续行与围城撤军分别成条，§3及§7用例37排除RNG。"
     },
     {
       "id": "C-04",
@@ -38,7 +47,10 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-13, §10 D-22; docs/rules/01_time.md §4",
       "then": "The authoritative rule text distinguishes enemy-city arrival into a daily siege from the previous one-arrival battle resolution and defines the siege-state transition.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md", "docs/rules/01_time.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:12-15、71-72 与 01_time.md:21-22、48：到达敌城进入围城、次日起每日第3步推进；原到达日一次结算条款以原出处保留，时间第3步同步。"
     },
     {
       "id": "C-05",
@@ -48,7 +60,10 @@
       "dependsOn": [
         "C-04"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:71-79：破城按§5占领、撤军城归属不变、援军胜解围且攻方按§1.3撤回、30日上限自动解围撤回；围城期间归属不变覆盖四种结局。"
     },
     {
       "id": "C-06",
@@ -58,7 +73,10 @@
       "dependsOn": [
         "C-04"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:69-74、108-113、283 与产品 spec/gameplay-rebaseline.product.md:255：每日攻防比较、守/攻方按§4值10%损失、城防−2、防御0破城，10%/2/30 单一来源且标推断。"
     },
     {
       "id": "C-07",
@@ -69,7 +87,10 @@
         "C-01",
         "C-04"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md", "docs/design/05_flows.md"],
+      "test": "N/A — 纯规则与流程文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:65、77 与 design/05_flows.md:28、31-34：援军先与围城部队遭遇，胜解围、败继续、攻方全灭解围；流程阶段3先于围城推进与战后分支。"
     },
     {
       "id": "C-08",
@@ -77,7 +98,10 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-14, §10 D-23; docs/rules/04_military.md §2",
       "then": "The authoritative rule text defines the three troop types' cyclic counter relation and the composition-weighted strength calculation.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:117-123、285：三兵种循环克制与按对方占比加权的克制/被克制部分×1.2/×0.8，其余×1.0。"
     },
     {
       "id": "C-09",
@@ -87,7 +111,10 @@
       "dependsOn": [
         "C-08"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md", "docs/rules/02_map.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:125-133、58、73 与 02_map.md:50-57：围城取目标城地形、遭遇取交会位置地形，四类修正输入与未标注平原兜底齐备；归属均待确认且实现阻断见 05_terrain.md §4。"
     },
     {
       "id": "C-10",
@@ -97,7 +124,10 @@
       "dependsOn": [
         "C-03"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:135-143、287：士气0–100/初始70、胜+10败−10、围城−1、断粮−5、单挑另计，乘数1+(士气−50)/200，0溃败按§1.3/围城败方结算。"
     },
     {
       "id": "C-11",
@@ -107,7 +137,10 @@
       "dependsOn": [
         "C-03"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md", "docs/design/02_ui.md"],
+      "test": "N/A — 纯规则与设计文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:145-152、288 与 design/02_ui.md:215-216：主将智力≥80且高≥15、每方每场至多一次、对方无主将不触发、×0.9、战报记触发方与效果、无RNG；战前预判逐项可见。"
     },
     {
       "id": "C-12",
@@ -117,7 +150,10 @@
       "dependsOn": [
         "C-10"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 04_military.md:154-162、196-200、289：首日双方武力≥85自动单挑，相等不单挑，败−20胜+10，明确不直接战死且战死只由§5.1全军覆没，无RNG。"
     },
     {
       "id": "C-13",
@@ -125,7 +161,10 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-15, §10 D-28; docs/rules/03_economy.md §6",
       "then": "The authoritative rule text specifies carried-food precedence, nearest route-connected friendly stock, and the no-route resupply outcome.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": ["docs/rules/03_economy.md", "docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 03_economy.md:83-94、181 与 04_military.md:243：携粮覆盖行军天数+10并优先消耗，耗尽后取最近路线连通己方城市按兵力扣粮，无连通/被切断判无法补给或断粮。"
     },
     {
       "id": "C-14",
@@ -136,7 +175,10 @@
         "C-13",
         "C-10"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/03_economy.md", "docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 03_economy.md:89-92、181 与 04_military.md:140：粮尽或补给线被敌军交会切断每日−5，恢复补给或不再切断即停止；引用§2.5而非另立数值。"
     },
     {
       "id": "C-15",
@@ -147,7 +189,10 @@
         "C-04",
         "C-13"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/rules/03_economy.md", "docs/rules/04_military.md"],
+      "test": "N/A — 纯规则文档，验收以规则验收用例与直读核对为准",
+      "status": "verified",
+      "evidence": "直读 03_economy.md:92、182 与 04_military.md:78：围城守方不得接收外来粮运，粮尽防御×0.5并在地形之后应用，用例31覆盖。"
     },
     {
       "id": "C-16",
@@ -157,7 +202,10 @@
       "dependsOn": [
         "C-09"
       ],
-      "status": "todo"
+      "implementedIn": ["docs/content/05_terrain.md", "docs/README.md"],
+      "test": "N/A — 纯内容目录文档，验收以逐行直读核对与来源标注为准",
+      "status": "verified",
+      "evidence": "只读命令 python 逐行比对 docs/content/01_world.md:76-118/203-256 与 05_terrain.md:34-76/86-139：43城ID、54道路端点逐行一致；05_terrain.md:15-30、80-82、141-154 四类齐备且全部[待确认]，§4阻断登记明确。"
     },
     {
       "id": "C-17",
@@ -177,7 +225,22 @@
         "C-15",
         "C-16"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/04_military.md",
+        "docs/rules/02_map.md",
+        "docs/rules/03_economy.md",
+        "docs/rules/01_time.md",
+        "docs/content/05_terrain.md",
+        "docs/design/02_ui.md",
+        "docs/design/04_actions.md",
+        "docs/design/05_flows.md",
+        "docs/implementation/01_architecture.md",
+        "docs/implementation/02_rule_map.md",
+        "docs/implementation/03_data_contract.md"
+      ],
+      "test": "N/A — 纯文档联动，验收以跨文档直读核对与推断标注核对为准",
+      "status": "verified",
+      "evidence": "复核实读 04_military.md:166-170：§3 新增条款前补 [状态: 推断][来源: 用户 R5 回复 + spec/gameplay-rebaseline.product.md §10 D-21 + rules/02_map.md §4 既有字典序口径][依据: ...]，格式符合 docs/README.md:178；MUST 条款原文未改，仍按出发日期/出发城ID字典序确定，:170 无随机数。02_map.md:75-78：用例9与10之间补成组同类标注，覆盖10–11；口径与 D-21(:254)『先出发方胜』、D-24(:257)地形未标注视平原、§4.1:50-57 交会/地形一致（日期系 D-21 先出发语义展开，ID字典序与禁遍历/RNG源自§4），无新数值或矛盾。C-01–C-16 状态/evidence 与上轮一致，无 note 增删；git diff --stat 仅 04_military+1、02_map+1、checklist 核查字段变化，未扩大范围。"
     }
   ]
 }

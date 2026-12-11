@@ -10,7 +10,15 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-16, §10 D-29; docs/rules/08_character.md §§2–4",
       "then": "The authoritative character rule defines the finite D-29 personality set and each permitted battle/domestic modifier.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/08_character.md §13.1、§15",
+        "docs/rules/04_military.md §2.5–§2.7",
+        "docs/content/01_world.md §3.11",
+        "docs/implementation/02_rule_map.md（R-CHA-006）"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 08_character.md §13.1(:188–193)：恰四类个性有限集（勇猛/多谋/谨慎/仁厚），修正为单挑武力+5、计谋智力+5、士气损失×0.8向下取整、出发士气+5，逐人归属指向 content §3.11；04_military.md §2.5/2.6/2.7 联动说明就位且基础公式未改。成立。"
     },
     {
       "id": "C-02",
@@ -20,7 +28,15 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/08_character.md §13.2、§13.4、§15",
+        "docs/rules/04_military.md §2.2、§1.4",
+        "docs/rules/03_economy.md §8.1",
+        "docs/content/01_world.md §3.11–§3.12"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 08_character.md §13.2(:197–202)：至多一项、值域恰为骑将/水将/枪将/守将/无；骑将/枪将/守将分别限定骑兵/步兵战力×1.1、守城防御×1.1；水将效果[待确认]且 MUST NOT 实现为乘数。裁定：产品 D-29 未给水将修正，'each specialty to its specified modifier' 对水将无指定修正可执行，Developer 以留白+阻断取代自创数值合规，不构成 gap；逐人零或一项见 content §3.11。"
     },
     {
       "id": "C-03",
@@ -30,7 +46,14 @@
       "dependsOn": [
         "C-01"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/08_character.md §13.3、§15",
+        "docs/rules/01_time.md §5",
+        "docs/implementation/03_data_contract.md §2.13"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "复核轮：上轮 gap（G-05『经验19』）已真正消除，非措辞掩盖。直读 08_character.md §13.3(:207–211)：新不变量『经验在任意稳定时点为0–9整数；+1达10立即结算一次成长、扣10归0；一次事件至多触发一次成长』与(:210)『三项均100时经验达10仍扣除该10点归0』（已删『整数倍』措辞）使经验19不可达上轮矛盾被根除。逐条核对 §15：G-05(:243) 经验9→归0统率81、再9事件经验回9统率81、第10次成长统率82，按 +1/满10归0/至多一次成长可无歧义判定；G-06(:244) 统率100/武力99 经验9→武力100归0、三项100经验9→不增属性但归0，与(:210)顺位及封顶一致；G-07(:245) 拒绝/未结算不加经验、同种子一致。确定性(:219无RNG)、上限100、年龄50截止(:211)、并列顺序统率→武力→智力(:209)均保留。与产品 D-29『每满10经验最高项+1、上限100、50岁停止』逐字一致，未引入新机制（『一次事件至多一次成长』只是+1与满10归0的直接推论）。"
     },
     {
       "id": "C-04",
@@ -42,7 +65,14 @@
         "C-02",
         "C-03"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/08_character.md §13.4、§15",
+        "docs/rules/04_military.md §2.2–§2.7",
+        "docs/rules/03_economy.md §2、§8.1"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 08_character.md §13.4(:216–219)：个性/特技修正作为额外项接入，MUST NOT 改写 04_military.md §2 攻防公式与 03_economy.md §2 月收入基础公式；单挑/计谋在比较输入处、战力防御按既有顺序最后乘特技并按 00_scale 取整；04_military.md §2.2(:118) 与 economy §2(:24–34) 原文确认基础结构未变、无 RNG。修正叠加与既有公式保留成立。"
     },
     {
       "id": "C-05",
@@ -53,7 +83,13 @@
         "C-01",
         "C-02"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/content/01_world.md §3.11",
+        "docs/rules/08_character.md §13"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 content §3.11(:389–433)：覆盖 §3.5 的32名开局人物+§3.8 的7名补充人物共39名，每人恰一项个性与零或一项特技；只读命令比对 §3.11 与 §3.5+§3.8 的 ID 集合完全相等、无重复无遗漏。整表带 [待确认] 来源缺口说明，MUST NOT 标为已核验，合规（docs/README.md §1.1/§4）。§13.1/§13.2 禁止规则层指定历史归属。"
     },
     {
       "id": "C-06",
@@ -61,7 +97,14 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-17, §9 AC-19, §10 D-30",
       "then": "The authoritative research rule specifies exactly the two lines and three levels per D-30 and explicitly excludes branching, prerequisites, and technology-tree structure, as required by the original user request.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/11_technology.md §1–§2、§5",
+        "docs/README.md §3",
+        "docs/implementation/02_rule_map.md（R-TEC-001）"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 11_technology.md §1–§2(:9–23)：恰军事、内政两线，每线恰三级；MUST NOT 分支/前置/跳跃/树状解锁；§2 明示累计只取当前级别单一乘数、MUST NOT 相加为+30%，T-04 验证 ×1.05/×1.10/×1.15。用例 T-01 对齐；README §3(:121) 已登记该文件；rule_map R-TEC-001 映射存在。"
     },
     {
       "id": "C-07",
@@ -71,7 +114,17 @@
       "dependsOn": [
         "C-06"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/11_technology.md §3、§5",
+        "docs/rules/03_economy.md §7",
+        "docs/design/02_ui.md §5.6、§6、§9.6",
+        "docs/design/04_actions.md §49.1",
+        "docs/design/05_flows.md §25",
+        "docs/implementation/02_rule_map.md（R-TEC-002）"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "复核轮：上轮死引用已真正消除。直读 11_technology.md R-TEC-002(:27)：来源已由『rules/03_economy.md §2、§3.4』改为『rules/03_economy.md §2、content/01_world.md §3.4』，依据行本就用 content §3.4（开局金钱）+ economy §2（月收入）。只读命令精确正则核对：全文『03_economy.md 紧接 §3.4』命中 0；content/01_world.md §3.4 命中 2。锚点真实存在且可核对：content/01_world.md:121 §3.4 势力表含『初始金钱』列(:123，刘表1200等)；economy §2(:24)城市月度收入存在。§3 规则本体条款(:29–37)未改动。"
     },
     {
       "id": "C-08",
@@ -81,7 +134,16 @@
       "dependsOn": [
         "C-07"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/11_technology.md §4–§5",
+        "docs/rules/06_npc.md §1、§6",
+        "docs/rules/01_time.md §5",
+        "docs/design/05_flows.md §25",
+        "docs/implementation/02_rule_map.md（R-TEC-003）"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 11_technology.md §4(:43–47)：NPC 与玩家共享成本/耗时/效果，NPC 仅在月初既有更高优先级行动后、无在研、且有可研发级别、金库存≥成本2倍时发起，按势力 ID 字典序判定，无折扣/并行；T-06/T-07 覆盖。06_npc.md §1(:19)、§6(:103) 与 01_time.md §5 均有联动说明且原语义未改，05_diplomacy 未涉本项。确定性由字典序保证、无 RNG。"
     },
     {
       "id": "C-09",
@@ -89,7 +151,15 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-18, §6, §9 AC-20, §10 D-31; docs/rules/05_diplomacy.md §4",
       "then": "The authoritative faction rule enumerates reputation change sources and defines the bounded NPC-favor mapping without bypassing existing rejection clauses.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/12_faction.md §2、§4",
+        "docs/rules/05_diplomacy.md §4、§11",
+        "docs/design/02_ui.md §5.1、§5.6、§9.6",
+        "docs/implementation/02_rule_map.md（R-FAC-001）"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 12_faction.md §2(:18–25)：声望开局0、钳制0..100；来源恰四类（占领+10/战胜+5/失城−10/玩家主动断交−20）；有界映射 min(5,⌊声望/20⌋) 范围0..5，FAC-05 验收 39/59/79/99/100→1/2/3/4/5 与 19→0 与产品 D-31 逐字一致；临时加入不写回好感原值。05_diplomacy.md §4(:54) 仅加联动说明、保留既有拒绝条款与好感门槛，未绕过 §4；§11 断交仅联动声望−20、原好感/名望后果不变。"
     },
     {
       "id": "C-10",
@@ -99,7 +169,16 @@
       "dependsOn": [
         "C-09"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/12_faction.md §3–§4",
+        "docs/rules/07_events.md §6",
+        "docs/rules/01_time.md §5",
+        "docs/design/05_flows.md §25",
+        "docs/implementation/02_rule_map.md（R-FAC-002）"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 12_faction.md §3(:31–37)：稳定度开局60、钳制0..100，每月向平均治安靠拢5（FAC-07 50→55/45），失城−5、战胜+2；低于30时把 07_events.md §6 民变治安阈值70→80、民生修正阈值仍<30（FAC-09 验 29 满足/30 不满足）；唯一后果为阈值放宽，不改抽取概率/权重/冷却/城市归属。07_events.md §6(:66) 与 01_time.md §5 均仅联动说明、原编号顺序与 70/30 口径未改。"
     },
     {
       "id": "C-11",
@@ -107,7 +186,15 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-19, §9 AC-21, §10 D-32; docs/rules/03_economy.md §8; docs/rules/04_military.md §5",
       "then": "The authoritative facility rule defines slots, uniqueness, construction, effects, ownership transfer, and siege destruction, and references content for specialty bonuses.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/03_economy.md §8.1、§10",
+        "docs/rules/04_military.md §1.4",
+        "docs/content/01_world.md §3.12",
+        "docs/implementation/02_rule_map.md（R-ECO-009）"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 03_economy.md §8.1(:144–158)：恰3槽、四类（市集月金×1.10/农庄月粮×1.10/兵营训练冷却30→20/城墙围城城防每轮降2→1）、每城每类至多一座、成本金800粮400工期60、易主保留、破城毁最近一座（并列按设施ID字典序最大）、特产仅来自 content §3.13 且[待确认]不消费；与 04_military.md §1.4(:80) 联动说明对齐。新增乘数只在 §8.1 施加于 §2 基础值之后，未写入已确认的 §2（grep +10%/1.10 仅命中 §8.1/§10），无越界改既有数值。"
     },
     {
       "id": "C-12",
@@ -117,7 +204,15 @@
       "dependsOn": [
         "C-11"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/03_economy.md §8.1、§10",
+        "docs/design/02_ui.md §5.5、§6、§9.6",
+        "docs/design/04_actions.md §49.2",
+        "docs/design/05_flows.md §25"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 03_economy.md §8.1(:151–153)：设施与城市工程互斥（在建设施时发展商业/农业/修筑城防被拒，工程冷却未届满时建造被拒，已有冷却保持原值）；拒绝条件分列槽满/同类重复/在建/工程冷却/资源不足/执行者无资格六项，且拒绝不改变扣费/槽位/日期/RNG/通知；04_actions.md §49.2(:683–695) 与 05_flows.md §25(:459) 同步引用，02_ui §5.5 入口存在。"
     },
     {
       "id": "C-13",
@@ -127,7 +222,13 @@
       "dependsOn": [
         "C-11"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/content/01_world.md §3.12",
+        "docs/rules/03_economy.md §8.1"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 content §3.12(:435–446)：四类设施（市集/农庄/兵营/城墙）齐全，均含 ID、效果字段、效果数值、建造金800/粮400、工期60及逐行 [状态: 推断][来源: 产品 D-32][依据]，并交叉指向 rules §8.1；开局设施槽一律为空。产品 D-32 四效果逐字对齐，无自创数值。"
     },
     {
       "id": "C-14",
@@ -137,7 +238,13 @@
       "dependsOn": [
         "C-11"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/content/01_world.md §3.13",
+        "docs/rules/03_economy.md §8.1"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 content §3.13(:448–498)：本表覆盖 §3.3 全部43城；只读命令比对 §3.13 与 §3.3 的 ID 集合完全相等、无重复无遗漏（21城 '+5%'：月金8/月粮13，25城'无'，合计43）。逐城归属全部 [待确认] 并声明阻断消费，未升为已核验；+5% 加成值标 [状态: 推断]。逐城历史归因合规。"
     },
     {
       "id": "C-15",
@@ -145,7 +252,16 @@
       "source": "spec/gameplay-rebaseline.product.md §4 FR-20, §6, §9 AC-22, §10 D-33; docs/rules/08_character.md §6",
       "then": "The authoritative loyalty rule specifies warning-before-departure ordering, D-33 target/relation eligibility, and the no-target unaffiliated outcome.",
       "dependsOn": [],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/08_character.md §14–§15",
+        "docs/rules/01_time.md §5",
+        "docs/design/02_ui.md §5.6、§9.6",
+        "docs/design/05_flows.md §25",
+        "docs/implementation/02_rule_map.md（R-CHA-007）"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 08_character.md §14(:225–233)：忠诚<40 预警且预警不改状态（02_ui §5.6 联动）；每月1日 <30 官员按人物ID字典序判定离开、无RNG；目标需道路相邻(02_map §3)+君主好感≥50(沿用借兵)+无结盟/停战(05_diplomacy §5/§7)；多目标取势力ID字典序最小，无合格目标转在野（驻地原城、官职位空、不为君主/继承人）。D-33 阈值40/30与在野结果逐字对齐，G-08–G-11 覆盖。"
     },
     {
       "id": "C-16",
@@ -155,7 +271,15 @@
       "dependsOn": [
         "C-15"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/rules/08_character.md §14–§15",
+        "docs/rules/05_diplomacy.md §5、§7–§8",
+        "docs/design/05_flows.md §25",
+        "docs/implementation/03_data_contract.md §2.13"
+      ],
+      "test": "N/A（纯文档切片：该项由 Verifier 直接阅读规则/内容与验收用例判定，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "直读 08_character.md §14(:229–233)：叛变/离开不带走城市、固定/可调守军、金钱粮草，太守空缺按 06_npc §3 处理；目标受结盟/停战限制(05_diplomacy §5/§7)、不生成外交提议、不违反 §4 拒绝条款；战斗败−5/胜+2 同一步钳制0..100。裁定赠礼疑点：D-33『可用现有赠礼等手段提升忠诚』只授权手段，未给精确数值；Developer 把精确规则标 [状态: 待确认]、保留 §8 赠礼仅改好感(+10)的既有确认数值、阻断专属实现切片，符合 docs/README.md §1.1『机制可推断而阈值待确认则阻断』，非曲解非越界，不构成 C-15/C-16 gap；G-12/G-13 覆盖。"
     },
     {
       "id": "C-17",
@@ -175,7 +299,29 @@
         "C-14",
         "C-16"
       ],
-      "status": "todo"
+      "implementedIn": [
+        "docs/README.md",
+        "docs/content/01_world.md",
+        "docs/rules/01_time.md",
+        "docs/rules/03_economy.md",
+        "docs/rules/04_military.md",
+        "docs/rules/05_diplomacy.md",
+        "docs/rules/06_npc.md",
+        "docs/rules/07_events.md",
+        "docs/rules/08_character.md",
+        "docs/rules/11_technology.md",
+        "docs/rules/12_faction.md",
+        "docs/design/02_ui.md",
+        "docs/design/04_actions.md",
+        "docs/design/05_flows.md",
+        "docs/implementation/01_architecture.md",
+        "docs/implementation/02_rule_map.md",
+        "docs/implementation/03_data_contract.md",
+        "spec/gameplay-rebaseline-growth-rules.checklist.json"
+      ],
+      "test": "N/A（纯文档切片：推断标注、清单字段与 §6 联动由 Verifier 逐文件阅读核对，本轮不运行自动化测试。）",
+      "status": "verified",
+      "evidence": "复核轮：两处上游 gap（C-03 经验模型、C-07 死引用）均已闭合，本项可判 verified。只读核对：其余14项仍全为 verified+evidence 未被本轮改动；README §3 对 11_technology/12_faction 登记仍存在（命中2），rule_map 的 R-CHA/TEC/FAC/ECO-009 映射仍在（命中18），data_contract §2.13 成长规则状态维度仍在（命中1），§6 联动与 D-29–D-33 推断/[待确认]标注未被修复破坏。本轮 Developer 仅在约定范围改动：08_character.md §13.3/§15、11_technology.md R-TEC-002 来源行及本清单三项字段；未改产品/state/其它已 verified 项，未提交。"
     }
   ]
 }

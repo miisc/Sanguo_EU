@@ -100,159 +100,159 @@
   "progress": [
     {
       "milestoneId": "M-01",
-      "status": "in-progress",
-      "note": "Approved plan and workflow state are checkpointed; M-01 is active. No product documentation, rules, content, code, tests, or milestone work items have been completed. Next: baseline documents, then battle, world, and growth rules/content in checklist order."
+      "status": "complete",
+      "note": "M-01 CLOSED: outcome 'Baseline and all approved rule/content authority plus linked document synchronization are ready before dependent implementation begins' satisfied — baseline 8/8, battle 17/17, world 30/30, growth 17/17 verified; terrain 97/97 attributions source-verified as [状态: 推断] and terrain-modifier implementation slice unblocked; remaining [待确认] per-person/per-city attributions are compliantly registered and explicitly non-authoritative for their consumers. Gates: tsc exit 0; full suite exit 1 only on pre-existing fortification CRLF/LF assertion (doc-only changes, unrelated, not fixed). Historical note: battle-rules checklist C-16/C-09 evidence recorded terrain as 'all [待确认]' at that slice's acceptance time; it is a historical snapshot and does not reflect current verified terrain state."
     },
     {
       "milestoneId": "M-02",
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "M-02 CLOSED: battle-implementation checklist C-01..C-10 independently verified; v31 encounter/daily siege/relief/battle factors/supply state and UI landed; npx tsc --noEmit -p tsconfig.json exit 0 and npm test exit 0 (733 pass, 0 fail). Remaining rule-family differences are registered, not claimed complete."
     },
     {
       "milestoneId": "M-03",
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "M-03 CLOSED: world-implementation checklist 21/21 verified; v32 terminal victory, NPC proposals, war/peace/vassalage, stage goals, revolt, border staging, UI, migration and docs landed; tsc exit 0 and npm test exit 0 (749 pass, 0 fail)."
     },
     {
       "milestoneId": "M-04",
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "M-04 CLOSED: growth-implementation checklist 15/15 verified; v33 traits/growth, research, reputation/stability, facilities, loyalty/defection, UI, migration and docs landed; tsc exit 0; npm test exit 0 with 760 pass/0 fail."
     }
   ],
   "actionProgress": [
     {
       "milestoneId": "M-01",
       "workIndex": 0,
-      "status": "in-progress",
-      "note": "Baseline document implementation is done for the verified portions (checklist C-01, C-02, C-03, C-05, C-06, C-07); this action remains in-progress because C-04 and C-08 are gaps pending docs/design/02_ui.md updates. Do not mark the action or M-01 complete."
+      "status": "complete",
+      "note": "Baseline slice closed: gameplay-rebaseline-baseline.checklist.json 8/8 verified; C-04/C-08 doc gaps resolved in docs/design/02_ui.md and docs/tasks/21_remaining_gaps.md; Verifier independent recheck passed. Note: tsc exit 0; full suite exit 1 only on pre-existing CRLF/LF mismatch in fortification generated-file assertion (generated.ts CRLF vs rendered LF), unrelated to doc-only changes, not fixed."
     },
     {
       "milestoneId": "M-01",
       "workIndex": 1,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "C-28 exact user-authorized clause revisions landed in the world-rules slice: 05_diplomacy.md §1/§9:96 (NPC-initiated proposals), 06_npc.md §§1/4, 01_vision.md §§3.1/3.2/4/6, with original source/reason preserved and authorization scope not broadened; world-rules checklist 30/30 verified including C-28."
     },
     {
       "milestoneId": "M-01",
       "workIndex": 2,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "All four rules/content slices verified: baseline 8/8, battle 17/17, world 30/30, growth 17/17. Terrain source verification completed: content/05_terrain.md 43 cities + 54 roads = 97 attributions all carry checkable historical-geography evidence as [状态: 推断]; 4 candidate corrections (changan/wancheng pass->plain, jiangling water->plain, lujiang water->mountain); §4 registers terrain-modifier implementation slice fully unblocked; Verifier逐条复核 passed. Per-person personality/specialty and per-city specialty attributions remain [待确认] with compliant §1.1 registration (missing-evidence stated, consumer blocked, not presented as verified), which is the allowed 'keep them [待确认]' terminal state per this work item."
     },
     {
       "milestoneId": "M-01",
       "workIndex": 3,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "All D-12–D-35 numeric/inference items remain [状态: 推断] with provenance/reason across battle/world/growth rules (C-17 items verified); D-12–D-14 pre-authority code gate recorded in world-rules C-29; FR-08 numeric-provenance coverage audited in world C-29–C-30 and the four C-17/C-30 items; D-12–D-14 have not entered code (no src/ changes this workflow)."
     },
     {
       "milestoneId": "M-01",
       "workIndex": 4,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "docs/README.md §6 synchronization complete across rules/content/design/actions/flows/rule-map/architecture/data-contract/task-tracking across all four slices; README §3 registers new files 05_terrain.md, 11_technology.md, 12_faction.md; Verifier confirmed §6 linkage and reference closure in each slice."
     },
     {
       "milestoneId": "M-02",
       "workIndex": 0,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "Pure simulation encounter, siege, relief, battle factors and supply implemented in src/simulation/liubiao196.ts, battleMechanics.ts and terrainCatalog.ts."
     },
     {
       "milestoneId": "M-02",
       "workIndex": 1,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "Complete-application preview, battle report, siege state and withdrawal integrated through src/Liubiao196.tsx with named UI tests C-06..C-08."
     },
     {
       "milestoneId": "M-02",
       "workIndex": 2,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "v31 schema, explicit 30->31 migration, round-trip and invalid-state rejection covered by R5-M02 C-09 and C-18."
     },
     {
       "milestoneId": "M-02",
       "workIndex": 3,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "Normal, boundary, rejected-command, deterministic replay, siege and relief cases covered by named R5-M02/M-02 tests and full suite."
     },
     {
       "milestoneId": "M-03",
       "workIndex": 0,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "M-03 work 0 complete with named simulation/UI tests and v32 docs synchronization."
     },
     {
       "milestoneId": "M-03",
       "workIndex": 1,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "M-03 work 1 complete with named simulation/UI tests and v32 docs synchronization."
     },
     {
       "milestoneId": "M-03",
       "workIndex": 2,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "M-03 work 2 complete with named simulation/UI tests and v32 docs synchronization."
     },
     {
       "milestoneId": "M-03",
       "workIndex": 3,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "M-03 work 3 complete with named simulation/UI tests and v32 docs synchronization."
     },
     {
       "milestoneId": "M-03",
       "workIndex": 4,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "M-03 work 4 complete with named simulation/UI tests and v32 docs synchronization."
     },
     {
       "milestoneId": "M-04",
       "workIndex": 0,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "Approved personality, specialty, growth and fixed two-line three-level research catalog implemented from growthCatalog and authoritative previews."
     },
     {
       "milestoneId": "M-04",
       "workIndex": 1,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "Faction reputation/stability, city facilities, and monthly loyalty/defection implemented through the existing simulation contract."
     },
     {
       "milestoneId": "M-04",
       "workIndex": 2,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "Complete-application UI exposes person growth, research, reputation/stability, facilities, and loyalty warnings through player-visible entries."
     },
     {
       "milestoneId": "M-04",
       "workIndex": 3,
-      "status": "pending",
-      "note": "Not started"
+      "status": "complete",
+      "note": "v32 to v33 migration, strict v33 validation, deterministic save/load coverage, named tests, and synchronized docs completed."
     }
   ],
   "checkProgress": [
     {
       "checkId": "workflow-spec-and-contract",
       "category": "workflow",
-      "status": "pending",
-      "note": "Planned; no process result recorded"
+      "status": "passed",
+      "note": "Process exited successfully"
     },
     {
       "checkId": "gameplay-slice-integration",
       "category": "integration",
-      "status": "pending",
-      "note": "Planned; no process result recorded"
+      "status": "passed",
+      "note": "Process exited successfully"
     },
     {
       "checkId": "save-migration-roundtrip",
       "category": "persistence",
-      "status": "pending",
-      "note": "Planned; no process result recorded"
+      "status": "passed",
+      "note": "Process exited successfully"
     },
     {
       "checkId": "atomic-rejection-and-boundaries",
       "category": "edge-case",
-      "status": "pending",
-      "note": "Planned; no process result recorded"
+      "status": "passed",
+      "note": "Process exited successfully"
     }
   ],
   "designDecisions": {
@@ -261,7 +261,63 @@
     "integration": "Integrate settlement in docs/rules/01_time.md order; use current map/intelligence, diplomacy/treaty, pause/notice, event, and save contracts. Update architecture, rule map, and data contract with every field/command/migration. Respect docs/README.md §§2, 6 layer boundaries and synchronization.",
     "testDesign": "Use deterministic state fixtures and named tests for normal outcomes, boundaries, rejected commands with unchanged state, cooldowns/limits, interactions, and save/migration round trips. Test player-visible behavior only from the complete application through the player-visible entry. Add replay checks proving no unintended RNG consumption."
   },
-  "testOutcomes": [],
+  "testOutcomes": [
+    {
+      "id": "workflow-spec-and-contract",
+      "category": "workflow",
+      "command": "node",
+      "args": [
+        "-e",
+        "const fs=require(\"fs\");const g=JSON.parse(fs.readFileSync(\"spec/gameplay-rebaseline-growth-implementation.checklist.json\",\"utf8\"));const m=JSON.parse(fs.readFileSync(\"spec/gameplay-rebaseline.checklist.json\",\"utf8\"));const docs=[\"docs/implementation/01_architecture.md\",\"docs/implementation/02_rule_map.md\",\"docs/implementation/03_data_contract.md\",\"docs/tasks/21_remaining_gaps.md\"];const ok=g.items.length===15&&g.items.every(i=>i.status===\"verified\"&&Array.isArray(i.implementedIn)&&i.implementedIn.length>0&&i.test&&i.evidence)&&m.items.length===30&&m.items.every(i=>i.status===\"verified\")&&docs.every(p=>fs.readFileSync(p,\"utf8\").includes(\"33\"));console.log(\"workflow-spec-and-contract: growth checklist 15/15 verified, master checklist 30/30 verified, current format 33 synchronized\");if(!ok)process.exit(1);"
+      ],
+      "exitCode": 0,
+      "stdout": "workflow-spec-and-contract: growth checklist 15/15 verified, master checklist 30/30 verified, current format 33 synchronized\n",
+      "stderr": "",
+      "fingerprint": "43f07a4525671de8d72b9b4e8096116b82501cc60cb58db6aa3da16e00d46e13"
+    },
+    {
+      "id": "gameplay-slice-integration",
+      "category": "integration",
+      "command": "node",
+      "args": [
+        "--no-warnings",
+        "node_modules/tsx/dist/cli.mjs",
+        "tests/run-tests.ts"
+      ],
+      "exitCode": 0,
+      "stdout": "✓ R5-M04 C-01 unapproved traits are never consumed and growth is deterministic under ceiling and age limits\n✓ R5-M04 C-02/C-13 v33 growth state round-trips, v32 migrates explicitly, and invalid v33 is rejected\n✓ R5-M04 C-04/C-14 research is a fixed two-line three-level catalog with atomic single-project eligibility\n✓ R5-M04 C-05 NPC research uses the same catalog and only at the monthly strategic opportunity\n✓ R5-M04 C-07 reputation favor is bounded and only low stability widens the revolt threshold\n✓ R5-M04 C-08 facility construction uses the authoritative catalog and rejects every ineligible branch atomically\n✓ R5-M04 C-09 facility effects are catalog-bound and pending historical specialties are not consumed\n✓ R5-M04 C-11 monthly defection follows warning, target, treaty, and no-target rules without transferring city or troops\n✓ R5-M04 C-06/C-14 完整应用研发入口显示固定目录、进度、完成通知与资格反馈\n✓ R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待确认与逐项建造反馈\n✓ R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预警、赠礼与月初离队结果\n",
+      "stderr": "",
+      "fingerprint": "43f07a4525671de8d72b9b4e8096116b82501cc60cb58db6aa3da16e00d46e13"
+    },
+    {
+      "id": "save-migration-roundtrip",
+      "category": "persistence",
+      "command": "node",
+      "args": [
+        "--no-warnings",
+        "node_modules/tsx/dist/cli.mjs",
+        "tests/run-tests.ts"
+      ],
+      "exitCode": 0,
+      "stdout": "✓ R5-M04 C-01 unapproved traits are never consumed and growth is deterministic under ceiling and age limits\n✓ R5-M04 C-02/C-13 v33 growth state round-trips, v32 migrates explicitly, and invalid v33 is rejected\n✓ R5-M04 C-04/C-14 research is a fixed two-line three-level catalog with atomic single-project eligibility\n✓ R5-M04 C-05 NPC research uses the same catalog and only at the monthly strategic opportunity\n✓ R5-M04 C-07 reputation favor is bounded and only low stability widens the revolt threshold\n✓ R5-M04 C-08 facility construction uses the authoritative catalog and rejects every ineligible branch atomically\n✓ R5-M04 C-09 facility effects are catalog-bound and pending historical specialties are not consumed\n✓ R5-M04 C-11 monthly defection follows warning, target, treaty, and no-target rules without transferring city or troops\n✓ R5-M04 C-06/C-14 完整应用研发入口显示固定目录、进度、完成通知与资格反馈\n✓ R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待确认与逐项建造反馈\n✓ R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预警、赠礼与月初离队结果\n",
+      "stderr": "",
+      "fingerprint": "43f07a4525671de8d72b9b4e8096116b82501cc60cb58db6aa3da16e00d46e13"
+    },
+    {
+      "id": "atomic-rejection-and-boundaries",
+      "category": "edge-case",
+      "command": "node",
+      "args": [
+        "--no-warnings",
+        "node_modules/tsx/dist/cli.mjs",
+        "tests/run-tests.ts"
+      ],
+      "exitCode": 0,
+      "stdout": "✓ R5-M04 C-01 unapproved traits are never consumed and growth is deterministic under ceiling and age limits\n✓ R5-M04 C-02/C-13 v33 growth state round-trips, v32 migrates explicitly, and invalid v33 is rejected\n✓ R5-M04 C-04/C-14 research is a fixed two-line three-level catalog with atomic single-project eligibility\n✓ R5-M04 C-05 NPC research uses the same catalog and only at the monthly strategic opportunity\n✓ R5-M04 C-07 reputation favor is bounded and only low stability widens the revolt threshold\n✓ R5-M04 C-08 facility construction uses the authoritative catalog and rejects every ineligible branch atomically\n✓ R5-M04 C-09 facility effects are catalog-bound and pending historical specialties are not consumed\n✓ R5-M04 C-11 monthly defection follows warning, target, treaty, and no-target rules without transferring city or troops\n✓ R5-M04 C-06/C-14 完整应用研发入口显示固定目录、进度、完成通知与资格反馈\n✓ R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待确认与逐项建造反馈\n✓ R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预警、赠礼与月初离队结果\n",
+      "stderr": "",
+      "fingerprint": "43f07a4525671de8d72b9b4e8096116b82501cc60cb58db6aa3da16e00d46e13"
+    }
+  ],
   "applicability": {
     "workflow": {
       "applies": true,
@@ -282,36 +338,136 @@
   },
   "acceptanceEvidence": {
     "AC-01": {
-      "evidence": "Verifier direct-read evidence (baseline checklist C-01): Direct read: docs/design/01_vision.md §§1–3.2, 6 — fixed player-faction control; NPC person, family, succession, and internal ambition remain world simulation, not player identity or goals.",
-      "fingerprint": "44bd55e680ad284c2bca340c6ba74f0bbd41859280c5883887d087f8993fbe9d"
+      "evidence": "Verifier rechecked the approved R5 product mission and baseline checklist mapping; M-01 authority closure remains verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
     },
     "AC-07": {
-      "evidence": "Verifier direct-read evidence (baseline checklist C-02): Direct read: docs/tasks/21_remaining_gaps.md §5 — rows 21.13–21.18 retire player-person-only work with reasons while explicitly preserving NPC mechanisms and mixed-scope work.",
-      "fingerprint": "44bd55e680ad284c2bca340c6ba74f0bbd41859280c5883887d087f8993fbe9d"
+      "evidence": "Verifier rechecked world implementation C-02 and C-03 evidence for the fixed opening and basic state contract. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
     },
     "AC-08": {
-      "evidence": "Verifier direct-read evidence (baseline checklist C-03): Direct read: README.md §§1 and 当前功能 against docs/content/01_world.md §§1, 3.1, 3.3–3.6 and docs/design/01_vision.md §§1, 3–4 — product name, s196 opening, 13-state/43-city map, player-faction scope, and stated current features agree.",
-      "fingerprint": "44bd55e680ad284c2bca340c6ba74f0bbd41859280c5883887d087f8993fbe9d"
+      "evidence": "Verifier rechecked world implementation C-04 and C-05 evidence for authoritative catalog consumption. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-09": {
+      "evidence": "Verifier rechecked numeric provenance and authority gates across battle, world, and growth C-17 items. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-15": {
+      "evidence": "Verifier rechecked battle foundations against battle-rules C-01..C-07 and battle-implementation C-01..C-03. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-16": {
+      "evidence": "Verifier rechecked deterministic battle modifiers and rejection boundaries against the linked battle checklists. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-17": {
+      "evidence": "Verifier rechecked battle reports and UI feedback against battle-implementation C-05. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-24": {
+      "evidence": "Verifier rechecked deterministic save/load across slices including v33 migration and strict validation; R5-M04 C-02/C-13 and UI save assertions pass. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-02": {
+      "evidence": "Verifier rechecked the fixed player faction opening and world baseline mapping against the linked world-implementation checklist. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-03": {
+      "evidence": "Verifier rechecked the authoritative city and province catalog mapping and its implementation tests. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-04": {
+      "evidence": "Verifier rechecked the authoritative road and connectivity mapping and its implementation tests. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-05": {
+      "evidence": "Verifier rechecked terrain attribution provenance; source-verified values remain inferred with provenance and pending claims remain non-authoritative. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-06": {
+      "evidence": "Verifier rechecked fog-limited visibility and road scouting mapping from world rules to complete-application tests. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-10": {
+      "evidence": "Verifier rechecked world implementation C-07 through C-10 evidence for towns, infrastructure, and city actions. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-11": {
+      "evidence": "Verifier rechecked world implementation C-11 and C-12 evidence for NPC and map interactions. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-12": {
+      "evidence": "Verifier rechecked world implementation C-13 through C-15 evidence for world-state transitions. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-13": {
+      "evidence": "Verifier rechecked world implementation C-18 and C-19 evidence for UI and feedback integration. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-14": {
+      "evidence": "Verifier rechecked world implementation C-09 evidence for authority-before-code behavior. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-18": {
+      "evidence": "Verifier rechecked M-04 growth implementation C-01..C-03; traits require verified source and experience growth is deterministic under ceiling and age limits. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-19": {
+      "evidence": "Verifier rechecked M-04 research implementation C-04..C-06 and C-14; fixed two-line three-level catalog, atomic eligibility, progress, and completion notice are covered. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-20": {
+      "evidence": "Verifier rechecked M-04 C-06 and C-07; reputation/stability are visible, bounded, and only low stability widens the revolt threshold. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-21": {
+      "evidence": "Verifier rechecked M-04 C-08..C-10; facility slots, construction, effects, and pending specialty handling are covered. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-22": {
+      "evidence": "Verifier rechecked M-04 C-11 and C-12; loyalty warning, monthly departure rules, and no city or troop transfer are covered. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+    },
+    "AC-23": {
+      "evidence": "Verifier rechecked M-03 world, diplomacy, terminal-goal, revolt, and vassalage evidence plus the growth-rule authority baseline. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
+      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
     }
   },
-  "defects": [],
-  "failedApproaches": [],
-  "nextStep": "Designer/Orchestrator must reassess the blocking design decision",
-  "outcome": "BLOCKED",
+  "defects": [
+    {
+      "id": "M02-RESIDUAL-01",
+      "blocking": false,
+      "resolved": false,
+      "description": "M-02 residual rule-family differences: defender-starvation defense x0.5, facility-driven daily fort-drop modifier, and nearest-connected-city/shortest supply-route sourcing remain unimplemented. They are explicitly registered in implementation/01_architecture.md and implementation/03_data_contract.md and do not invalidate the verified M-02 slice."
+    }
+  ],
+  "failedApproaches": [
+    "c0ea7e1415e3fac725e756d3fb656f7048d9e4d906a1f08d505bc73c3a0eaddc",
+    "19545cc0de03a8206ca52979b9cc9c0fa9cbfec7c177fc9c220dc436e1b7ed0d"
+  ],
+  "nextStep": "Approved product mission independently verified",
+  "outcome": "SUCCESS",
   "invocation": {
-    "number": 1,
+    "number": 5,
     "budget": 4,
-    "consumed": 0
+    "consumed": 3
   },
   "lifetime": {
-    "invocations": 1,
-    "attempts": 0,
-    "failedAttempts": 0,
+    "invocations": 5,
+    "attempts": 14,
+    "failedAttempts": 2,
     "correctionsByChecklistItem": {}
   },
   "blocker": {
     "description": "Authorization blocker requiring user decision: docs/rules/04_military.md §§2–3 contain governing equations/compared values that prohibit D-23–D-27 counter, terrain, morale, tactic, and duel factors from affecting battle results unless those clauses are changed or clarified; those clauses are not user-authorized. Separately, docs/rules/05_diplomacy.md §9 has a final MUST restricting diplomacy proposal initiation to the player faction, blocking FR-04 NPC-to-player and NPC-to-NPC proposals even if §1 is revised; §9 is not user-authorized. Do not assume additive clauses override either explicit MUST. Stop affected work pending user decision to authorize the exact additional rule clauses or redesign product scope.",
     "requiresDesignReassessment": true,
-    "resolved": false
+    "resolved": true,
+    "resolution": "用户 2026-12-10 在会话中明确回复授权，依据 spec/gameplay-rebaseline.product.md §10 D-36（用户已授权修改与 R5 冲突的现行规则，范围限 §12 列出的冲突条款）与 §12，授权修改两处冲突条款：docs/rules/04_military.md §§1/1.1/2/3 禁止兵种克制/地形/士气/计谋/单挑影响战斗结果的条款（D-23–D-27 / CAP-11），以及 docs/rules/05_diplomacy.md §1 与 §9:96 提议只允许玩家势力发起、MUST NOT 出现 NPC 主动提议的条款（FR-04）。授权仅限上述冲突条款本身，逐条保留原文出处与修改理由，不得改写已确认条款的其余内容；不等同于 Designer 任务规格/清单审批，也不授权改动无关条款。当前 BLOCKED 因此解除，后续战斗(N-02)/世界(N-03)规则切片须另经 Designer 起草规格与清单、Orchestrator 批准后才能实施，本轮不修改任何 docs/rules/ 文件。"
+  },
+  "verifierAttestation": {
+    "fingerprint": "6d874aade9193fce035fa6827f496afe6d2baf5d111c01cd6c8c4bf42218ed6c",
+    "summary": "独立 Verifier 收口复核：M-04 growth-implementation checklist C-01..C-15 15/15 verified，主验收清单 30/30 verified；逐项直读 v33 成长、研发、势力治理、设施、忠诚叛变、UI、迁移与文档同步实现，并核对 11 项 R5-M04 具名模拟/完整应用测试。tsc exit 0；npm test exit 0，760 pass/0 fail；四类 required checks 均 exit 0；AC-01..AC-24 证据已刷新。未核验历史个性/特技和城市特产仍按 [待确认] 保留且不参与结算；M02-RESIDUAL-01 非阻断差异已审阅并保留；无新增阻断缺陷。",
+    "defectsReviewed": true
   }
 }

@@ -28,14 +28,14 @@ partial mapping set.
 
 | 字段 | 类型 | 必填 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `version` | `30` | 是 | 当前格式版本；读档接受 4–30，按既有链逐级升级；29→30 按 §6.11 映射玩家势力并显式写入 `gameOutcome` | `rules/01_time.md` §8、`rules/10_identity.md` §1、`implementation/01_architecture.md` §3.1 |
+| `version` | `33` | 是 | 当前格式版本；读档接受 4–33，按既有链逐级升级；29→30 按 §6.11 映射玩家势力并写入 `gameOutcome`，30→31 按 §6.12 注入战斗状态缺省值，31→32 按 §6.13 补齐权威世界目录并注入空世界关系状态，32→33 按 §6.14 注入势力成长、设施与人物成长缺省值 | `rules/01_time.md` §8、`rules/10_identity.md` §1、`implementation/01_architecture.md` §3.1 |
 | `seed` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `rngState` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `date` | `{ year, month, day }` | 是 | 公历合法日期 | `rules/01_time.md` §2 |
 | `scenarioId` | `'s196' \| 's200' \| 's208'` | 是 | 当前新局固定为 `s196`；加载校验仅接受 `s196` | `content/03_scenarios.md` |
 | `playerFactionId` | `string` | 是 | 唯一玩家控制锚点；必须存在于 `factions`，开局固定且本局不变 | `rules/01_time.md` §8、`rules/10_identity.md` §1 |
 | `playerPersonId` | `string` | 是 | 兼容字段；通常引用玩家势力当前君主 NPC。若迁移映射的势力没有存活君主，则可保留旧人物 ID；仍须引用存档中存在的人物。不得用于玩家权限、个人身份或玩家界面身份判定 | `rules/10_identity.md` §1 |
-| `gameOutcome` | `null \| { result: 'defeat'; reason: 'last-city-lost'; date: 日期 }` | 是 | 新局为 `null`；失败档日期 MUST 等于当前存档日期且合法；失败档玩家势力城市数必须为 0；失败后不得继续模拟；保存/读取/新开局仍可执行 | `rules/01_time.md` §4、§8 |
+| `gameOutcome` | `null \| { result: 'defeat'; reason: 'last-city-lost'; date: 日期 } \| { result: 'victory'; reason: 'unification' \| 'diplomatic'; date: 日期 }` | 是 | 新局为 `null`；失败档日期 MUST 等于当前存档日期且合法；失败档玩家势力城市数必须为 0；胜利档 MUST 在结算时点满足 §13 条件且玩家不得为任何势力附庸；终局后不得继续模拟；保存/读取/新开局仍可执行 | `rules/01_time.md` §4、§8；`rules/05_diplomacy.md` §13 |
 | `rulerPersonId` | `string \| null` | 是 | 非空时必须存在于 `persons` | `content/02_events.md` §1.1 |
 | `designatedHeirPersonId` | `string \| null` | 是 | 非空时必须存在于 `persons` | `content/02_events.md` §1.1 |
 | `ambition` | `Ambition \| LegacyAmbition` | 是 | 兼容字段；不作为玩家个人目标、胜利条件或 UI 目标；新局及 29→30 迁移写入已完成 `earn-merit` legacy placeholder（含合法 `completedDate`）；NPC 君主活动野望见 `rulerAmbitions` | `rules/09_ambition.md` |
@@ -55,7 +55,8 @@ partial mapping set.
 | `personActionCooldowns` | `PersonActionCooldown[]` | 是 | 兼容数组；玩家人物拜访、个人登用、人物赠礼入口已移除，不消费该字段 | `rules/10_identity.md` §3 |
 | `personMemories` | `PersonMemory[]` | 是 | 每名观察者最多 100 条；观察者、可选人物/城市引用、事件类型、日期、来源、重要度和序号均经加载校验 | `rules/06_npc.md` §9 |
 | `armies` | `Army[]` | 是 | 可空 | `rules/04_military.md` |
-| `campaigns` | `Campaign[]` | 是 | 在途出征，可空 | `rules/04_military.md` |
+| `campaigns` | `Campaign[]` | 是 | 在途出征，可空；v31 原生档逐条显式携带 `food`、`morale`、`supplyStatus`、`launchDate`，详细约束见 §2.4 | `rules/04_military.md`、`rules/03_economy.md` §6.1 |
+| `sieges` | `Siege[]` | 是（v31 起） | 持续围城，可空；v31 原生档 MUST 显式存在，每条含攻守双方、目标城、出发城、三兵种、训练快照、士气、补给状态、开始日与 `day`，详细约束见 §2.12 | `rules/04_military.md` §1.4 |
 | `transfers` | `Transfer[]` | 是 | 在途调兵，可空 | `rules/02_map.md` §4 |
 | `personTransfers` | `PersonTransfer[]` | 是 | 在途人物调动，可空 | `rules/02_map.md` §4 |
 | `proposals` | `Proposal[]` | 是 | 外交提议，可空 | `rules/05_diplomacy.md` |
@@ -63,10 +64,16 @@ partial mapping set.
 | `truces` | `Truce[]` | 是（v26 起） | 有期限停战，可空；每条含规范化有序势力对、`effectiveDate`、`expiresDate`、`remainingDays`；同一对至多一条，详细约束见 §2.8 | `rules/05_diplomacy.md` §7 |
 | `intelligenceReports` | `IntelligenceReport[]` | 是 | 每个观察者/城市组合至多一条最新观测；详细结构见 §2.9 | `rules/02_map.md` §7、§9 |
 | `scoutedRoads` | `ScoutedRoad[]` | 是（v24 起） | 每个观察者/道路组合至多一条最新记录；详细结构见 §2.11 | `rules/02_map.md` §9 |
-| `notifications` | `Notification[]` | 是 | 联合类型保留旧通知 kind 以兼容存档；玩家个人野望、赎金、病重、死亡与接替通知不再生成或呈现；通知阻断以 `rules/01_time.md` §7 为准 | `rules/01_time.md` §7 |
+| `notifications` | `Notification[]` | 是 | 联合类型保留旧通知 kind 以兼容存档，并含 v33 新增 `growth-complete` 研发完成通知；玩家个人野望、赎金、病重、死亡与接替通知不再生成或呈现；通知阻断以 `rules/01_time.md` §7 为准 | `rules/01_time.md` §7；`rules/11_technology.md` §4 |
+| `wars`（v32 新增） | `War[]` | 是（v32 起） | 每条含攻守势力、目标城、理由、开始日、最近战斗日/胜方与状态；引用势力/城市必须存在；同一对势力至多一条活动战争，详细约束见 §2.14 | `rules/05_diplomacy.md` §1、§10、§16 |
+| `peaceProposals`（v32 新增） | `PeaceProposal[]` | 是（v32 起） | 每条引用有效战争，条款为割城 / 钱粮 / 臣服三类之一；期限、状态与日期合法；玩家收件可回应，NPC 收件第 7 日回应，详细约束见 §2.14 | `rules/05_diplomacy.md` §1–§4、§16–§17 |
+| `vassalRelations`（v32 新增） | `VassalRelation[]` | 是（v32 起） | 宗主—附庸有序对唯一且双方不同；仅由臣服条款建立；无朝贡字段；宗主消亡时自动解除，详细约束见 §2.14 | `rules/05_diplomacy.md` §17 |
+| `independenceRequests`（v32 新增） | `IndependenceRequest[]` | 是（v32 起） | 附庸独立专属请求，不占 §15 提议额度；玩家宗主可回应，NPC 宗主第 7 日回应，详细约束见 §2.14 | `rules/05_diplomacy.md` §13、§17 |
+| `stageGoals`（v32 新增） | `StageGoal[]` | 是（v32 起） | 由 `content/01_world.md` §2.2 十三州机械生成，每州一条；`progress <= total`，状态仅 `pending` / `achieved`；不写奖励、不暂停、不改胜利，详细约束见 §2.14 | `rules/05_diplomacy.md` §14；`content/01_world.md` §2.2、§3.3 |
+| `factionMeasures`（v33 新增） | `FactionMeasure[]` | 是（v33 起） | 每势力恰一条；`reputation` / `stability` 为 `0..100` 整数；`research` 为 null 或合法单项目；`completedResearch.military` / `domestic` 为 `0..3`，详细约束见 §2.15 | `rules/11_technology.md` §2–§4；`rules/12_faction.md` §2–§3 |
 | `log` | `string[]` | 是 | 最多 500 条，按时间顺序 | `implementation/01_architecture.md` §3.1 |
 
-**21.08/21.10 切片 A 历史记录（不覆盖上表当前口径）：**该切片实施时 `version` 为 `27`，读档接受 `4–27`，v4–v26 经既有链逐级迁移到 27（含 25→26 的 `truces: []`），并对 `saveVersion < 27` 注入顶层 `diplomacyCooldowns: []`；v27 原生存档缺该字段或含非法记录整档拒绝。当前格式为 v30、读档接受 4–30；29→30 迁移见 §6.11。
+**21.08/21.10 切片 A 历史记录（不覆盖上表当前口径）：**该切片实施时 `version` 为 `27`，读档接受 `4–27`，v4–v26 经既有链逐级迁移到 27（含 25→26 的 `truces: []`），并对 `saveVersion < 27` 注入顶层 `diplomacyCooldowns: []`；v27 原生存档缺该字段或含非法记录整档拒绝。当前格式为 v33、读档接受 4–33；29→30 迁移见 §6.11，30→31 战斗状态迁移见 §6.12，31→32 世界状态迁移见 §6.13，32→33 成长状态迁移见 §6.14。
 
 **21.02 民生切片增补（不覆盖上表及 v27 历史口径）：**`version` 当时为 `28`；读档接受 `4–28`，v4–v27 经既有链逐级迁移后，对每座城市注入 `welfare: 0`；v28 原生存档缺少 `welfare` 或含非法值整档拒绝。v27 的 `diplomacyCooldowns` 与全部既有冷却保持原值。本轮安民合并后续升为 v29（读档 4–29），见下文 28→29 记录。
 
@@ -92,6 +99,8 @@ partial mapping set.
 | `mobilizedPopulationPercent` | `number` | `0..20`，允许小数 |
 | `training` | `number` | 训练度，整数 `0..100`，开局 / 旧档注入 `50`；易主随城保留（`rules/04_military.md` §2.1，`[状态: 推断]`） |
 | `civicWorks` | `{ lastTrainDate?: 日期; … }` | 训练冷却记录，`lastTrainDate` 为合法日期或空，易主随城保留；旧档注入 `{}`（冷却视为届满，`[状态: 推断]`） |
+| `facilities`（v33 新增） | `Facility[]` | 每城至多 `liubiao196FacilitySlots = 3` 个；同类唯一，`kind` 限市集/农庄/兵营/城墙，`completedDate` 合法且不晚于当前日；旧档注入 `[]` |
+| `facilityProjects`（v33 新增） | `FacilityProject[]` | 每城至多一条在建设施；与已建设施同类互斥、合计占用槽位；执行者、起始日、完工日引用合法；旧档注入 `[]` |
 
 ### 2.2 Faction
 
@@ -129,6 +138,9 @@ partial mapping set.
 | `lineage` | `'none' \| 'legitimate' \| 'concubine'` | 非子女人物为 `none`；子女按出生时母亲关系设置 |
 | `educationFocus` | `'civil' \| 'martial' \| 'strategy' \| 'administration' \| 'diplomacy' \| null` | 年龄 7–15 岁时必填；其余年龄为空 |
 | `nextMemorySequence` | `number` | 正整数；每人下一个可分配的 NPC 记忆序号，初值为 1，裁剪记忆时不重置 |
+| `personality` / `specialty`（v33 新增） | `Personality \| null` / `Specialty \| null` | 开局与 32→33 旧档一律 `null`；仅 `traitSource === 'verified'` 时允许消费 `[待确认]` 候选表之外已核验值 |
+| `traitSource`（v33 新增） | `'verified' \| null` | 唯一允许运行时消费个性/特技的来源标记；开局与旧档迁移均为 `null` |
+| `experience`（v33 新增） | `number` | 非负整数，`0..liubiao196GrowthParams.experienceThreshold - 1`；达到阈值按固定顺序成长并归零；旧档注入 `0` |
 
 ### 2.4 Campaign
 
@@ -139,9 +151,14 @@ partial mapping set.
 | `fromCityId` / `targetCityId` | `string` | 存在于 `cities` |
 | `commanderId` / `deputyId` | `string` | 存在于 `persons` |
 | `infantry` / `cavalry` / `navy` | `number` | 整数，`>= 0`，总和 `>= 1` |
-| `food` | `number` | 整数，`>= 0` |
+| `food` | `number` | 非负整数，表示携粮余量；发起时按锁定路线行军天数 + 10 日扣除，按 `rules/03_economy.md` §6 的日耗逐日扣减；耗尽后归零并由 `supplyStatus` 表达补给结果；v31 原生档显式必填 |
 | `remainingDays` | `number` | 整数，`>= 0` |
 | `trainingAtLaunch` | `number` | 发起出征时锁定出发城训练度，整数 `0..100`；旧档在途出征注入 `50`；战斗结算按此快照（`rules/04_military.md` §2，`[状态: 推断]`） |
+| `morale` | `number` | v31 原生档显式必填，整数 `0..100`，发起时 `70`；战斗胜负 ±10、围城每日 −1、断粮每日 −5、单挑 ±20/±10；0 按负方结算；30→31 对旧档注入 `70`，v31 缺字段整档拒绝 |
+| `supplyStatus` | `'carried' \| 'resupplied' \| 'interrupted' \| 'starving'` | v31 原生档显式必填；旧档注入 `'carried'`，缺字段或越界整档拒绝。每日补给结算实际产生四类状态：携粮未耗尽为 `carried`，耗尽后由己方库存补给为 `resupplied`，补给线在锁定路线与敌军交会为 `interrupted`，无连通库存或补给被切断且携粮耗尽为 `starving`；`interrupted` / `starving` 每日士气 −5，恢复补给后停止 |
+| `launchDate` | 日期 | v31 原生档显式必填，发起日快照，用于遭遇战平局的先出发判定；旧档注入当前存档日期，缺字段或非法日期整档拒绝 |
+
+`Liubiao196Campaign` 的 TypeScript 类型仅为直接构造既有测试夹具保留 `morale` / `supplyStatus` / `launchDate` 可选；运行时缺省值统一经 `campaignMoraleOf` / `campaignSupplyOf` / `campaignLaunchDateOf` 取得，规范状态由 `launch-campaign`、战斗结算或 30→31 迁移显式补齐，MUST NOT 把可选类型当作 v31 存档允许缺省。
 
 ### 2.5 Proposal / Treaty
 
@@ -186,7 +203,7 @@ partial mapping set.
 
 ### 2.8 规则要求但尚未完整建模的字段
 
-以下字段由 `rules/` 要求；其中 `training` / `civicWorks` / `trainingAtLaunch` 已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（见下表对应行与 §5–§6.2），民生字段与三项冷却现由 21.02 接入（见 §5、§6.8），`captive` 已按 v23 基础设施落地为显式字段与迁移、加载校验（见 §5、§6.4），21.06 最小切片已消费该字段（判定写入对象、届满一般释放与死亡清 `null`，零 schema/version 变化；NPC 俘虏处置命令已实现）。旧版本曾实现的 NPC 俘玩家专属赎金/届满分叉已不属于当前规则；v30 按普通 NPC 俘虏期限释放处理，全面权限仍待 `21.13`。其余字段当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。本节 `:182` 为上一轮历史结论，保留不改。21.07 发起侧已把六类 `Proposal.action` 建模（仅扩字符串值域，零 schema/version/迁移）；21.09 已把 `truces` 落地为 v26 顶层字段并实现停战发起去重、第 7 日接受生成、每日递减 / 失效、出征限制与只读预览；`diplomacyCooldowns` 及劝降 / 借兵的接受判定、30 日冷却仍待 `21.08` / `21.10`。
+以下字段由 `rules/` 要求；其中 `training` / `civicWorks` / `trainingAtLaunch` 已按用户 2026-11-15 授权标 `[状态: 推断]` 落地（见下表对应行与 §5–§6.2），民生字段与三项冷却现由 21.02 接入（见 §5、§6.8），`captive` 已按 v23 基础设施落地为显式字段与迁移、加载校验（见 §5、§6.4），21.06 最小切片已消费该字段（判定写入对象、届满一般释放与死亡清 `null`，零 schema/version 变化；NPC 俘虏处置命令已实现）。旧版本曾实现的 NPC 俘玩家专属赎金/届满分叉已不属于当前规则；现行 v31 延续普通 NPC 俘虏期限释放处理，全面权限仍待 `21.13`。其余字段当前 `Liubiao196State` 尚未包含或仅有结构占位。落地时如改变持久化结构 MUST 递增 `version` 并提供显式迁移（§5），MUST NOT 以默认值静默补齐。本节 `:182` 为上一轮历史结论，保留不改。21.07 发起侧已把六类 `Proposal.action` 建模（仅扩字符串值域，零 schema/version/迁移）；21.09 已把 `truces` 落地为 v26 顶层字段并实现停战发起去重、第 7 日接受生成、每日递减 / 失效、出征限制与只读预览；`diplomacyCooldowns` 及劝降 / 借兵的接受判定、30 日冷却仍待 `21.08` / `21.10`。
 
 | 字段 | 所属实体 | 类型 | 约束 | 规则来源 |
 |---|---|---|---|---|
@@ -210,6 +227,8 @@ partial mapping set.
 - 本轮 `docs/tasks/18_document_numeric_sources.md` 训练参数来源核验与状态裁定切片结论仍 `待确认`（权威缺口登记，见其 §2 / §7）：训练参数状态与来源核验备注沿用该历史结论；其中民生字段与冷却原有待接入状态已由 21.02 更新，v28 迁移详见 §5 与 §6.8。
 
 **21.08/21.10 切片 A 增补（§2.8 落地状态）：**`diplomacyCooldowns` 由占位升级为 v27 顶层显式必填字段，形状沿用上表：`{ factionAId, factionBId, action, treatyKinds, lastUsedDate }[]`，双方字典序规范化，`action` 值域四类不变但本切片只写 `submission` / `aid`（`gift` / `break-treaty` 保留给切片 B），`treatyKinds` 对这两类恒为 `[]`。唯一键为 `(factionAId, factionBId, action)`，数组按势力对 + 动作排序；每条势力引用必须存在、端点不同且字典序、`lastUsedDate` 合法且不晚于当前日期，重复键/非法形状/非法动作/未来日期均整档拒绝。截止日由 `lastUsedDate + 30` 派生，不另存字段；剩余天数按日期序数差计算，`date >= 截止日` 恢复资格（D1）。数值均来自权威规则并以单一带类型常量承载，属 `docs/tasks/18` 差异延续，MUST NOT 宣称文档读取/生成入口已具备。
+
+**世界规则切片字段规划登记（纯文档，未落地）：**按 `docs/README.md` §6 同步，以下状态字段由 `rules/05_diplomacy.md` §13–§17、`rules/06_npc.md` §4.1–§4.2、`rules/07_events.md` §6 要求，本轮 ONLY 登记规划，未新增字段、未递增 version、未写迁移、未改代码：胜利终局字段 `gameOutcome` 需表达胜利类型（统一/外交）与达成原因（`rules/01_time.md` §8 现仅表达失败）；`Proposal.action` 值域需含和约及臣服/独立相关条款（`rules/05_diplomacy.md` §1、§16、§17）；附庸关系（宗主/附庸映射）、战争记录（开始日期、双方、理由）、阶段目标达成与世界记录、边境集结调兵与情报估算结果均为规划状态。实现切片 MUST 递增 version、提供显式迁移与整档校验，MUST NOT 以默认值静默补齐；全部为 `[状态: 推断]`（D-15/D-35 gate），MUST NOT 冒充已确认。民变事件条目由 `content/02_events.md` §2 提供，代码 MUST 直接消费该表、MUST NOT 自定义额外数值。
 
 ### 2.9 IntelligenceReport
 
@@ -251,6 +270,60 @@ partial mapping set.
 ### 2.11 ScoutedRoad（主动谍报道路记录，v24 新增）
 
 `scoutedRoads` 为顶层必需数组（v24 起，旧档迁移注入 `[]`），元素结构为 `{ observerFactionId: string; scoutedFactionId: string; fromCityId: string; toCityId: string; days: number; observedDate: 日期 }`。`fromCityId` / `toCityId` 必须引用现存城市且 `fromCityId < toCityId`（字典序）；两个势力 ID 必须引用现存势力；`days` 必须为正整数且与 `liubiao196Roads` 对应道路的权威天数一致；`observedDate` 必须合法且不晚于当前日期。键 `(observerFactionId, fromCityId, toCityId)` 至多一条，数组按观察者、`fromCityId`、`toCityId` 字典序排序。时效不新增持久化枚举：`getLiubiao196ScoutedRoadsForObserver` 按观测日期派生 `current`（≤30 日）/`recent`（31–90 日）/`expired`（>90 日，不返回天数）。详见 `rules/02_map.md` §9 与 `spec/active-scouting.md`。
+
+### 2.12 战斗状态维度（M-02 已实现主体）
+
+M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、补给与断粮的规范状态和显式迁移。权威依据为 `rules/04_military.md` §1.3–§1.4、§2.2–§2.7、`rules/03_economy.md` §6.1、`rules/02_map.md` §4.1 与 `content/05_terrain.md`；地形逐条归属已由 M-01 核验为 `[状态: 推断]`。本表只描述当前实现与剩余差异，不重新定义规则。
+
+| 状态维度 | 当前字段/实体 | 当前约束与消费入口 | 持久化与规则落点 |
+|---|---|---|---|
+| `S-MIL-ENCOUNTER` | 在途 `campaigns` 与 `notifications[].battleReport.kind='encounter'` | 同一锁定路线敌对相向、同日同节点或交叉时在第 3 步只结算一次；双方均按攻方战力口径，高者胜、相等时先出发方胜；胜方续行、败方残部返城 | battleReport 为通知内嵌只读报告；入口 `resolveEncounters`；`rules/04_military.md` §1.3、`rules/02_map.md` §4.1 |
+| `S-MIL-SIEGE` | 顶层 `sieges` | 到达敌城只建立围城状态（`day=0`），次日起每日第 3 步推进；同轮战报记录 `siegeDay`、攻防比较与逐项因子；破城、撤军、解围、攻方溃败或 30 日上限结束 | v31 显式必填；`id` 唯一，`campaignId` 指向触发围城的原出征 ID 且可不再存在于 `campaigns`；攻守势力必须存在且不同；城市与人物引用闭包；三兵种为非负整数且合计 `>= 1`；`trainingAtLaunch` 为 `0..100` 整数；`morale` 为 `0..100` 整数；`supplyStatus` 在四类值域内；`startDate` 合法；`day` 为 `0..29` 整数。入口 `resolveCampaigns` / `resolveSieges` / `resolveReliefEncounters` / `withdraw-siege`；`rules/04_military.md` §1.4 |
+| `S-MIL-RELIEF` | 到达被围城的在途 `campaigns` 与 `battleReport.kind='relief'` | 援军抵达己方被围城时，先与围城部队结算遭遇战，再进入当日围城步骤；援军胜则解除围城并合流残部，败则围城继续并恢复士气 +10；一方全灭时同一步写 `deathDate` 并复用死亡收尾 | 入口 `resolveReliefEncounters`；`rules/04_military.md` §1.3–§1.4 |
+| `S-MIL-MORALE` | `campaigns[].morale`、`sieges[].morale` | 整数 `0..100`；出发 `70`，战斗胜 +10、败 −10，围城每日 −1，断粮每日 −5，单挑先行改变当日计算士气；0 按负方结算 | v31 原生档显式必填，30→31 对旧档注入 `70`；`rules/04_military.md` §2.5、§2.7 |
+| `S-ECO-SUPPLY` | `campaigns[].food`、`campaigns[].supplyStatus`、`sieges[].supplyStatus` | `food` 为携粮余量，覆盖行军天数 + 10 日；日耗用 `max(1, ceil(总兵力))`；携粮耗尽后从己方共同库存补给并写 `resupplied`，补给线在锁定路线与敌军交会写 `interrupted`，无法补给写 `starving`；`interrupted` / `starving` 每日士气 −5，恢复补给后停止；围城前 10 轮按携粮口径 | v31 原生档显式必填，30→31 对旧档注入 `'carried'`；`supplyCut` 保持派生判据而非独立持久化字段；`rules/03_economy.md` §6.1 |
+| `S-MIL-BATTLE-FACTORS` | `getLiubiao196BattlePreview`、`battleReport.factorDetails` | 兵种克制 → 地形 → 士气 → 计谋 → 单挑；单挑先行改变士气，守方粮尽修正位于地形之后；最终战力向下取整，不使用战斗 RNG；地形目录与道路地形来自 `src/simulation/terrainCatalog.ts` | preview 与 report 只由模拟层导出，UI 不重复公式；`factorDetails` 只在战斗结算存在时写入；`rules/04_military.md` §2.2–§2.7、`content/05_terrain.md` |
+
+**具名测试入口：**模拟层 `tests/liubiao196.test.ts` 的 `R5-M02 C-01`（遭遇战一次结算与确定性）、`C-02`（到达建围城、次日推进、破城/撤军/30 日超期）、`C-03`（援军先于围城）、`C-04`（preview 因子顺序与无 RNG）、`C-05`（carried / resupplied / interrupted / starving 与恢复）、`C-09`（v31 往返与非法拒绝）；完整应用 `tests/liubiao196-ui.test.tsx` 的 `M-02 C-06`（战前预判）、`C-07`（战报逐项修正）、`C-08`（围城撤军与无手动战斗入口）；终局关联 `tests/player-faction-only.test.ts` 与 `tests/player-faction-only-ui.test.tsx`。文档同步入口为 `implementation/01_architecture.md` §3.1 与 `implementation/02_rule_map.md` 的 v31 补充段。
+
+**M-02 规则-实现差异登记（MUST NOT 据此宣称 CAP-11–CAP-13 全部验收闭合）：**
+
+- 围城守方粮尽 ×0.5 的纯函数与战报因子已具备，但当前每日围城结算显式传 `defenderStarvation=false`，尚无城市存粮来源驱动该修正。
+- 当前补给源以出发城仍属攻方且势力共同库存充足为条件；锁定路线上的敌军相向交会已按 `rules/02_map.md` §4.1 判据写 `interrupted` 并停止当日补给，但 `rules/03_economy.md` §6.1 的“最近连通己方城市 + 最短路”尚未完整消费。
+- 城墙因设施导致的日降量修正尚未接入；攻方占优时城防每日下降 2 与按 §4 计算值 10% 的每日战损已按规则实现。
+- 战斗数值仍由 `battleMechanics.ts` 与 `liubiao196SiegeParams` 的单一带类型常量承载，没有文档读取 / 生成入口，沿用 `docs/tasks/18_document_numeric_sources.md` 的既有差异登记。
+
+### 2.13 成长规则状态维度（规划记录，v33 已按 §2.15 落地）
+
+本表保留规则切片时的规划口径；以下字段与实体由 `rules/08_character.md` §13–§15、`rules/11_technology.md` §2–§5、`rules/12_faction.md` §2–§4、`rules/03_economy.md` §8.1 要求，已在 v33 中按 §2.15 的具体字段与实体落地，并以 §6.14 的显式迁移和加载校验落地。规划表中的 `factions[].reputation` / `stability` 实际规范位置为顶层 `factionMeasures[]`，`cities[].specialtyBonus` 因 `[待确认]` 不进入规范状态。
+
+| 状态维度 | 规划字段/实体 | 规则约束 | 迁移约定与阻断 |
+|---|---|---|---|
+| `S-PER-GROWTH` | `persons[].personality`、`persons[].specialty`、`persons[].experience` | 个性恰取有限集之一；特技至多一项；经验为非负整数，成长按确定性并列顺序与上限结算；水将效果 `[状态: 待确认]` | 旧档 MUST NOT 推断逐人归属，MUST 以显式迁移注入待确认占位或拒绝；逐人归属来源见 `content/01_world.md` §3.11，全部 `[待确认]` 阻断效果消费；水将阻断精确实现 |
+| `S-PER-LOYALTY` | 人物忠诚离开结果与在野归属表达 | 月初按规则判定投奔或在野；不带走城市与兵力；目标受结盟、停战与好感约束 | 旧档不得推断历史离开记录；赠礼提升人物忠诚为 `[状态: 待确认]`，不得借既有势力赠礼实现 |
+| `S-FACTION-TECH` | 顶层或势力级科研项目集合：线别、级别、发起日、完成日、状态 | 同时至多一项；完成日唯一确定；玩家与 NPC 共享效果；无分支/前置/科技树 | 旧档 MUST 注入空在研集合与已完成级别集合，不得推断历史研发；既有资源与完成效果不得被迁移改写 |
+| `S-FACTION-MEASURES` | `factions[].reputation`、`factions[].stability` 或等价势力级字段 | 范围 `0..100`；声望来源四类；稳定度开局、月靠拢与事件变化；低稳定度只放宽既有民变候选条件 | 旧档 MUST 显式迁移并拒绝非法范围；不得把人物名望或治安副本当作势力数值 |
+| `S-CITY-FACILITY` | `cities[].facilities`、在建设施、完成日与 `cities[].specialtyBonus` | 槽位唯一、同类唯一、与城市工程互斥；易主保留、破城毁坏最近建成设施；特产加成只取内容目录 | 旧档 MUST 注入空设施集合，不推断历史设施；特产城市归属见 `content/01_world.md` §3.13，全部 `[待确认]` 阻断消费 |
+
+### 2.14 世界状态实体（v32，M-03 已实现）
+
+| 实体 | 必需字段 | 约束与结算口径 |
+|---|---|---|
+| `Liubiao196War` | `id`、`attackerFactionId`、`defenderFactionId`、`targetCityId`、`reason`、`startDate`、`lastBattleDate`、`lastWinnerFactionId`、`status`、`endDate` | `reason` 仅 `take-city` / `retaliation` / `ally-defense` / `independence`；同一对势力至多一条 `active`；出征记录战争，战斗更新最近战斗日与胜方，和约接受将对应战争置 `ended` |
+| `Liubiao196PeaceProposal` | `id`、`warId`、`fromFactionId`、`toFactionId`、`term`、`daysRemaining`、`createdDate`、`expiresDate`、`status` | `term` 为判别联合：`cede-city` 目标必须为对应战争目标且仍属败方、`resources` 必须为权威 25% 金粮公式结果、`subjection` 要求胜方城市数至少为败方 2 倍；玩家收件由命令回应，NPC 收件于第 7 日回应；失败/过期不改变战争与归属 |
+| `Liubiao196VassalRelation` | `suzerainFactionId`、`vassalFactionId`、`establishedDate` | 有序对唯一；仅臣服条款建立；不含朝贡；附庸不得对宗主出征，双方互视盟友；宗主消亡自动解除；玩家为附庸时禁止胜利 |
+| `Liubiao196IndependenceRequest` | `id`、`vassalFactionId`、`suzerainFactionId`、`daysRemaining`、`createdDate`、`expiresDate`、`status` | 附庸专属状态请求，不占 §15 NPC 月度提议额度；玩家宗主经命令回应，NPC 宗主第 7 日回应；拒绝时以 `independence` 理由开战 |
+| `Liubiao196StageGoal` | `region`、`title`、`progress`、`total`、`status`、`achievedDate` | 每州恰一条，州与城市集合分别来自 `content/01_world.md` §2.2 / §3.3；`progress` 为玩家据有数且不超过 `total`；状态仅 `pending` / `achieved`；达成/失效写 `log`，不发奖励、不暂停、不改 `gameOutcome` |
+
+### 2.15 成长与势力治理实体（v33，M-04 已实现）
+
+| 实体 | 必需字段 | 约束与结算口径 |
+|---|---|---|
+| `Liubiao196FactionMeasure` | `factionId`、`reputation`、`stability`、`research`、`completedResearch` | 每势力恰一条；声望/稳定度 `0..100` 且仅由 §12 批准来源变化；`research` 为 null 或 `{ factionId, line, level, startDate, completionDate }`，单一活动项目；`completedResearch.military` / `domestic` 为 `0..3`，完成只提升对应线等级与永久乘数 |
+| `Liubiao196Facility` | `id`、`cityId`、`kind`、`completedDate` | `kind` 限 `market` / `farm` / `barracks` / `wall`；同类至多一件，ID 唯一，完成日合法且不晚于当前日；设施效果只按 `src/simulation/growthCatalog.ts` 权威目录消费 |
+| `Liubiao196FacilityProject` | `id`、`cityId`、`kind`、`officerId`、`startDate`、`completionDate` | 每城至多一条；与已建设施同类互斥、合计占用槽位；执行者为合法驻城人物；完工按日期派生，不消耗 RNG |
+| 人物成长字段 | `personality`、`specialty`、`traitSource`、`experience` | 开局/旧档均为 null/null/null/0；经验达 `10` 时按统率→武力→智力固定顺序在三项最高且未满 `100` 中取第一项 `+1` 并归零；年龄达到 `50` 不再成长；未核验历史归属不参与战斗因子 |
+| 城市特产 | 不进入规范状态 | `growthCatalog.ts` 的 `liubiao196CitySpecialtyCandidates` 全部 `[待确认]`；运行时不消费、不显示已核验归属；UI 仅显示“归属待确认，不参与结算” |
 
 ## 3. 全局不变量
 
@@ -302,6 +375,7 @@ partial mapping set.
 - `29 -> 30` 迁移（固定玩家势力与终局状态）：`version` 由 29 升 30，读档接受 4–30；每个旧档 MUST 读取 `playerPersonId`，只在其指向存活人物、人物当前 `factionId` 非空且引用现存势力时，将该值映射为 `playerFactionId`。人物缺失、已故、无所属或势力引用非法时 MUST 拒绝整档，报告具体原因，MUST NOT 部分载入、清理数据或猜测其他势力。所有旧版本 MUST 先逐级经过完整既有迁移链到 v29，再执行映射。
 - v29→v30 映射后，MUST 以 `playerFactionId` 的当前城市归属设置 `gameOutcome`：该势力城市数为 0 时为 `{ result: 'defeat', reason: 'last-city-lost', date: 当前存档日期 }`；城市数大于 0 时为 `null`。v30 原生档 MUST 含合法 `playerFactionId` 和 `gameOutcome`；终局日期 MUST 合法且不晚于当前日期；失败档的玩家势力 MUST 无城市。非法字段、悬挂势力引用或终局与城市归属矛盾时 MUST 整档拒绝。
 - 历史迁移方案曾要求删除 `playerPersonId`、玩家个人 `ambition` 与 `personActionCooldowns`；29→30 的实际迁移未删除这三个 schema 字段，而是按 §6.11 保留兼容形状并停止将其用于玩家个人玩法。旧 NPC 君主野望记录 MUST 归入 `rulerAmbitions`，且不得因旧玩家身份重复。玩家人物专属野望、赎金、重病、死亡与接替待处理通知 MUST NOT 继续作为玩家通知呈现；迁移 MUST 保留日期、RNG、城市、势力、人物、资源、在途行动、NPC 俘虏处置状态与现有合法 NPC 野望记录。失败终局档 MUST 保存/载入稳定且 MUST NOT 恢复推进。
+- `30 -> 31` 迁移（M-02 战斗与补给状态）：`version` 由 30 升 31，读档接受 4–31；对 `saveVersion < 31` 显式注入顶层 `sieges: []`，并对每条在途 `campaigns` 注入 `morale: 70`、`supplyStatus: 'carried'`、`launchDate = 当前存档日期`，MUST NOT 从历史存档推断未记录的战斗状态。v4–v29 仍先逐级完成既有链，再执行 29→30 与 30→31；v31 原生档缺 `sieges`，或在途出征缺 `morale` / `supplyStatus` / `launchDate`、围城记录非法或引用悬挂时 MUST 整档拒绝且当前状态不变。迁移与加载 MUST NOT 改 RNG、日期、日志、通知、资源、城市、人物、提议、条约、停战、冷却与情报；结果见 §6.12。
 - 任一迁移失败时当前游戏状态 MUST 保持不变；迁移 MUST NOT 修改源存档字符串。字段校验与迁移成功/失败行为见 `rules/01_time.md` §8 与 `rules/10_identity.md` §5。
 
 **验证型收口增补（21.05/21.06 资格联动）：** 现行版本整档校验与 serialize → deserialize 往返已对被俘拒绝、例外命令与野望跳过/恢复结果逐字段验证；资格联动维度已由新框架验证闭合。零 schema/version/migration/通知 kind/eventType 变化，本轮不新增版本表条目、不写死历史版本号；整条任务仍为部分完成，越界缺口归属 `docs/rules/08_character.md` §5 / `21.17`，仅登记不修。
@@ -417,3 +491,24 @@ partial mapping set.
 - 失败状态：`gameOutcome` 为 null 或 `{ result: 'defeat', reason: 'last-city-lost', date }`；失败档日期与当前日期一致，玩家势力无城市。失败后改变该局的命令与推进不改变规范状态；保存/读取和新开局仍可执行。
 - 原子终局：城市最后归属转移及其必需后果后立即写入失败状态并停止当日剩余结算；终局档序列化/反序列化稳定保留玩家势力 ID、日期和失败状态，不会恢复模拟。
 - 测试覆盖：`tests/player-faction-only.test.ts` 的 C-31–C-35、C-24–C-30、C-47 覆盖命令门禁、往返/迁移/拒绝、转移与终局边界；`tests/player-faction-only-ui.test.tsx` 的 C-44–C-45 覆盖终局与保存/载入可见入口。
+
+### 6.12 变更记录（30→31 战斗与补给状态，M-02）
+
+- 变更字段：新增顶层 `sieges`（`Siege[]`，显式必填，初值 `[]`）；`campaigns` 在 v31 原生档中新增显式 `morale`（整数 `0..100`）、`supplyStatus`（`carried` / `resupplied` / `interrupted` / `starving`）、`launchDate`（合法日期），`food` 明确为携粮余量；`Liubiao196BattleReport` 新增可选 `kind` / `terrain` / `factorDetails` / `siegeDay` / `supplyStatus` / `attackingFactionId` / `defendingFactionId`，旧战报保持缺省。`version` 由 30 升 31，读档接受 4–31。
+- 不变量影响：围城记录 ID 唯一且保留来源 `campaignId`，攻守势力存在且不同，城市与人物引用闭包，三兵种非负且合计 `>= 1`，`trainingAtLaunch` / `morale` 在 `0..100`，`supplyStatus` 在四类值域，`startDate` 合法且 `day` 为 `0..29`；在途出征剩余天数仍受道路天数约束。v31 原生档缺新字段或含非法记录整档拒绝，`launch-campaign` 与 `withdraw-siege` 失败时规范状态深度不变；战斗结算不消耗额外 RNG。
+- 迁移方案：30→31 对旧档注入 `sieges: []`、在途出征 `morale: 70` / `supplyStatus: 'carried'` / `launchDate = 当前日期`，不推断历史围城、士气、补给或先出发日期；v4–v29 经完整既有链升至 30 后再执行本步。迁移后重跑完整加载校验；失败保持当前状态不变，不存在自动回滚写回。`supplyCut` 仍是派生判据，不单独持久化。
+- 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-M02 C-01/C-02/C-03/C-04/C-05/C-09` 与 `C-18 v31 版本常量、序列化与读档范围 4–31` 覆盖遭遇、围城终局、援军、因子、carried/resupplied/starving/interrupted 补给与恢复、v31 原生档往返、旧档迁移、缺字段与非法值拒绝；`tests/liubiao196-ui.test.tsx` 的 `M-02 C-06/C-07/C-08` 覆盖完整应用战前预判、逐项战报与围城撤军。规则-实现差异（守方粮尽、最近补给线与城墙设施日降量）见 §2.12，MUST NOT 据本切片宣称整条规则族完成。
+
+### 6.13 变更记录（31→32 世界与终局状态，M-03）
+
+- 变更字段：`version` 由 31 升 32，读档接受 4–32；顶层新增 `wars`、`peaceProposals`、`vassalRelations`、`independenceRequests`、`stageGoals`（详见 §2.14），`gameOutcome` 由仅失败扩展为失败或统一/外交胜利。初始城市目录从 32 城扩为权威 43 城/13 州，势力 24→30、人物 26→32、道路 37→54，目录转写位于 `src/simulation/worldCatalog.ts`。
+- 不变量影响：战争/和约/附庸/独立请求引用闭包与状态唯一性按 §2.14 校验；阶段目标由权威目录机械生成且不得带奖励字段；终局档其后所有状态改写命令与时间推进均被拒绝且规范状态不变；v32 原生存档缺少新字段、引用非法或条款越界整档拒绝。
+- 迁移方案：31→32 对旧档按 seed 生成权威目录种子并向 `cities` / `factions` / `persons` 补入缺失 ID，不覆盖已有实体字段；注入 `wars: []`、`peaceProposals: []`、`vassalRelations: []`、`independenceRequests: []` 与按权威目录派生的 `stageGoals`，不推断历史战争、和约、附庸或独立过程。v4–v30 经既有链升至 31 后再执行本步，迁移后重跑完整加载校验。
+- 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-M03 C-02/C-03/C-04/C-07/C-08/C-10/C-11/C-13/C-14/C-16/C-18/C-20` 覆盖胜利终局、v32 往返与非法拒绝、NPC 提议/回应、情报限制与边境集结、阶段目标、战争和约、附庸、民变目录与确定性；`tests/liubiao196-ui.test.tsx` 的 `R5-M03 C-01/C-05/C-09/C-12/C-15/C-17/C-19` 覆盖完整应用常驻胜利/阶段目标入口、来函回应、战事与和约、独立请求、边境动态与民变二选一。规则-实现边界仍按 `rules/` 正文追踪，不因本切片宣称整条规则族完成。
+
+### 6.14 变更记录（32→33 成长与势力治理状态，M-04）
+
+- 变更字段：`version` 由 32 升 33，读档接受 4–33；顶层新增 `factionMeasures`（每势力声望、稳定度、在研科技与完成级别），每城新增 `facilities` / `facilityProjects`，每人新增 `personality` / `specialty` / `traitSource` / `experience`；通知 kind 增加 `growth-complete`；目录转写位于 `src/simulation/growthCatalog.ts`。
+- 不变量影响：声望/稳定度、完成级别、经验与槽位均为严格整数/范围校验；同类设施、在建设施与城市工程互斥；研发单活动项目、原子扣费与固定 90 日完工；低稳定度只放宽既有民变阈值分支；v33 原生存档缺字段、非法值、重复势力条目或越界引用整档拒绝。
+- 迁移方案：32→33 对旧档按 seed 生成默认 `factionMeasures`（声望 0、稳定度 60、空研发），对每城注入 `facilities: []` / `facilityProjects: []`，对每人注入 `personality: null` / `specialty: null` / `traitSource: null` / `experience: 0`，不推断历史研发、设施、经验或 `[待确认]` 历史归属。v4–v31 经既有链升至 32 后再执行本步；迁移后重跑完整加载校验，失败保持当前状态不变。
+- 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-M04 C-01/C-02/C-04/C-05/C-07/C-08/C-09/C-11/C-13/C-14` 覆盖成长确定性、v33 往返与 v32 迁移、研发/NPC 同轨与声望稳定、设施边界与效果、忠诚叛变；`tests/liubiao196-ui.test.tsx` 的 `R5-M04 C-03/C-06/C-10/C-12/C-14` 覆盖完整应用研发目录与进度/通知/资源反馈、城市设施与特产待确认、人物成长/忠诚预警/赠礼/月初离队结果。规则-实现差异仍按 `rules/` 正文追踪，不因本切片宣称整条规则族完成。

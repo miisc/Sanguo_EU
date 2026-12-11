@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import Liubiao196 from '../src/Liubiao196';
 import { assert, test } from './test-harness';
 import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196RansomPreview, serializeLiubiao196State } from '../src/simulation/liubiao196';
-import type { Liubiao196State } from '../src/simulation/liubiao196';
+import type { Liubiao196Siege, Liubiao196State } from '../src/simulation/liubiao196';
 import { readFileSync } from 'node:fs';
 
 function renderLoaded(state: Liubiao196State): () => void {
@@ -61,11 +61,13 @@ function terminalState(seed: number): Liubiao196State {
       ...(city.id === 'xiangyang' ? { fort: 0, fixedGarrison: 0, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } } : {})
     })),
     persons: base.persons.map((person) => person.id === 'cao-cao' ? { ...person, cityId: 'wancheng' } : person),
-    campaigns: [{
-      id: 'ui-final-city-campaign', factionId: 'cao-cao', fromCityId: 'wancheng', targetCityId: 'xiangyang',
+    sieges: [{
+      id: 'siege-ui-final-city-campaign', campaignId: 'ui-final-city-campaign', factionId: 'cao-cao',
+      defenderFactionId: base.playerFactionId, fromCityId: 'wancheng', targetCityId: 'xiangyang',
       commanderId: 'cao-cao', deputyId: null, infantry: 100000, cavalry: 0, navy: 0,
-      food: 100000, remainingDays: 1, trainingAtLaunch: 50
-    }]
+      trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+      startDate: { year: 196, month: 1, day: 30 }, day: 0
+    } satisfies Liubiao196Siege]
   };
   return applyLiubiao196Command(setup, { type: 'advance-day' });
 }
@@ -509,11 +511,13 @@ test('C-64 full-app unrelated NPC battle and event appear in world dynamics with
   const base = createLiubiao196State(7164);
   const battle = applyLiubiao196Command({
     ...base,
-    campaigns: [{
-      id: 'npc-world-battle', factionId: 'cao-cao', fromCityId: 'xuchang', targetCityId: 'runan',
-      commanderId: 'cao-cao', deputyId: 'cao-cao', infantry: 1000, cavalry: 0, navy: 0,
-      food: 1000, remainingDays: 1, trainingAtLaunch: 50
-    }]
+    sieges: [{
+      id: 'siege-npc-world-battle', campaignId: 'npc-world-battle', factionId: 'cao-cao',
+      defenderFactionId: base.cities.find((city) => city.id === 'runan')!.ownerFactionId!,
+      fromCityId: 'xuchang', targetCityId: 'runan', commanderId: 'cao-cao', deputyId: 'cao-cao',
+      infantry: 1000, cavalry: 0, navy: 0, trainingAtLaunch: 50, morale: 70,
+      supplyStatus: 'carried', startDate: { year: 195, month: 12, day: 31 }, day: 0
+    } satisfies Liubiao196Siege]
   }, { type: 'advance-day' });
   const state: Liubiao196State = {
     ...battle,

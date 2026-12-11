@@ -18,7 +18,7 @@ export type RandomEventDefinition = Readonly<{
   title: string;
   description: string;
   months?: readonly number[];
-  condition?: 'low-food' | 'high-food' | 'low-order' | 'at-war' | 'no-war' | 'low-fort' | 'garrison';
+  condition?: 'low-food' | 'high-food' | 'low-order' | 'at-war' | 'no-war' | 'low-fort' | 'garrison' | 'revolt';
   weight: number;
   choices: readonly [RandomEventChoice, RandomEventChoice];
 }>;
@@ -218,6 +218,31 @@ export const randomEventCatalog: readonly RandomEventDefinition[] = [
     choices: [
       choice('fight-fire', '全力救火', '投入粮草和人力，减少城防损失。', { food: -20, soldiers: -5, fort: 1 }),
       choice('rebuild-market', '事后修缮', '支付黄金重建受损坊市。', { gold: -45, fort: -1 })
+    ]
+  },
+  // M-03 / docs/content/02_events.md §2 民变三条；数值逐字段按内容表转写，历史归因保持 [待确认]。
+  {
+    id: 'village-uprising', title: '乡里民变', description: '乡里因长期失修而聚众闹事，官府需要决定抚辑或弹压。',
+    condition: 'revolt', weight: 5,
+    choices: [
+      choice('open-relief', '开仓抚辑', '支出钱粮安抚乡里。', { gold: -200, food: -280, population: 120 }),
+      choice('suppress', '发兵弹压', '抽调守军平乱并修补城垣。', { soldiers: -160, fort: 4, population: -80 })
+    ]
+  },
+  {
+    id: 'refugee-bandits', title: '流民啸聚', description: '失去生计的流民在城外聚拢，须决定赈济或闭境。',
+    condition: 'revolt', weight: 6,
+    choices: [
+      choice('register-refugees', '赈济编户', '支出粮食安置流民。', { food: -320, population: 220 }),
+      choice('close-gates', '闭境自守', '收取市税并加固守备。', { gold: 240, population: -140, soldiers: -80 })
+    ]
+  },
+  {
+    id: 'local-bandits', title: '土寇作乱', description: '本地盗匪作乱，官府须决定招安或固守。',
+    condition: 'revolt', weight: 4,
+    choices: [
+      choice('recruit-bandits', '招安收编', '以粮招募流寇为兵。', { food: -180, soldiers: 120, population: 100 }),
+      choice('hold-city', '据城固守', '加强城防但抽调守军。', { fort: 6, soldiers: -120, population: -60 })
     ]
   },
   {

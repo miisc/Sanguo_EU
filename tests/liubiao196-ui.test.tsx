@@ -2,10 +2,11 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
+import { liubiao196FacilitySlots, liubiao196GrowthParams } from '../src/simulation/growthCatalog';
 import { worldNoticeDurationMs } from '../src/simulation/generated/worldNoticeDuration';
 import { createPlayerCampaignSelectionState } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ProposalPreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, getLiubiao196AdviserRecommendations, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196CivicParams, liubiao196MaxMobilizedPopulationPercent, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, serializeLiubiao196State, type Liubiao196Notification, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ProposalPreview, getLiubiao196BattlePreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, getLiubiao196AdviserRecommendations, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196CivicParams, liubiao196MaxMobilizedPopulationPercent, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, liubiao196AttackPower, liubiao196TroopsTotal, liubiao196CityDefense, serializeLiubiao196State, settleLiubiao196Assault, type Liubiao196Notification, type Liubiao196Siege, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -35,6 +36,21 @@ function renderWithLoadedState(state: Liubiao196State) {
     if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
     else Reflect.deleteProperty(window, 'localStorage');
   };
+}
+
+type UiBattleCampaign = NonNullable<Liubiao196State['campaigns'][number]>;
+
+// 旧 UI 用例断言的是一次完整攻城结算后的战报/日志；R5 的逐日围城另由模拟层用例覆盖。
+function uiSettleAssault(state: Liubiao196State, campaign: UiBattleCampaign): Liubiao196State {
+  const target = state.cities.find((city) => city.id === campaign.targetCityId)!;
+  const commander = state.persons.find((person) => person.id === campaign.commanderId) ?? null;
+  const troops = { infantry: campaign.infantry, cavalry: campaign.cavalry, navy: campaign.navy };
+  const attack = commander && commander.status === 'alive'
+    ? liubiao196AttackPower(liubiao196TroopsTotal(troops), commander, campaign.trainingAtLaunch)
+    : liubiao196TroopsTotal(troops);
+  const defense = liubiao196CityDefense(target);
+  return settleLiubiao196Assault({ ...state, campaigns: [], sieges: [] }, campaign, target,
+    attack, defense, attack >= defense, undefined, 'assault', 'plain', undefined, []);
 }
 
 test('renders the nine-province 196 Liu Biao map and selected-city information', () => {
@@ -964,12 +980,12 @@ test('displays a marching army and updates its map position as days advance', as
   await act(async () => new Promise((resolve) => window.setTimeout(resolve, 760)));
   const battleNotice = screen.getByRole('dialog', { name: '事件通知' });
   const report = within(battleNotice).getByRole('region', { name: '战斗结果详情' });
-  assert.ok(within(report).getByText('进攻方胜利，城池易主'));
+  // R5：到达日只入围城，首轮战报按围城第 1 日呈现逐日结算。
+  assert.match(report.textContent ?? '', /围城第1日/);
   assert.ok(within(report).getByRole('heading', { name: '进攻方 · 刘表' }));
   assert.ok(within(report).getByRole('heading', { name: '守城方 · 张绣' }));
-  assert.ok(within(report).getByText('990'));
-  assert.ok(within(report).getByText('730'));
-  assert.match(report.textContent ?? '', /固定 \/ 可调守军损失/);
+  assert.match(report.textContent ?? '', /进攻战力/);
+  assert.match(report.textContent ?? '', /战损兵力/);
   assert.match(report.textContent ?? '', /战后剩余/);
   assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
   fireEvent.click(within(battleNotice).getByRole('button', { name: '确认' }));
@@ -1068,16 +1084,10 @@ test('requires a player choice for random events and saves the selected outcome'
         checkedDate: { year: 196, month: 2, day: 1 }, endsDate: null
       }
     };
-    let preparedState = eventState;
-    for (let seed = 1; seed <= 1000; seed += 1) {
-      const candidate = applyLiubiao196Command({ ...eventState, seed, rngState: seed }, { type: 'advance-day' });
-      if (candidate.notifications.some((notification) => notification.eventChoices)) {
-        preparedState = candidate;
-        break;
-      }
-    }
-    const pendingNotification = preparedState.notifications.find((notification) => notification.eventChoices)!;
-    assert.ok(pendingNotification.eventChoices);
+    const advanced = applyLiubiao196Command({ ...eventState, seed: 1, rngState: 1 }, { type: 'advance-day' });
+    const preparedState = { ...advanced, notifications: advanced.notifications.filter((notice) => notice.eventChoices) };
+    const pendingNotification = preparedState.notifications.find((notification) => notification.eventChoices);
+    assert.ok(pendingNotification && pendingNotification.eventChoices);
     window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(preparedState));
     render(<Liubiao196 />);
 
@@ -1969,15 +1979,13 @@ test('development UI allows the resident governor and blocks a remote ruler with
 test('R-SCALE-001 battle report displays 1,000 soldiers as 1,000 persons without thousand-person conversion', () => {
   cleanup();
   const initial = createLiubiao196State(8108);
-  const marching: Liubiao196State = {
-    ...initial,
-    campaigns: [{
-      id: 'scale-ui-persons', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: 'liu-biao', deputyId: null, infantry: 1000, cavalry: 0, navy: 0,
-      food: 0, remainingDays: 1, trainingAtLaunch: 50
-    }]
+  const campaign = {
+    id: 'scale-ui-persons', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: null, infantry: 1000, cavalry: 0, navy: 0,
+    food: 0, remainingDays: 1, trainingAtLaunch: 50
   };
-  const settled = applyLiubiao196Command(marching, { type: 'advance-day' });
+  const marching: Liubiao196State = { ...initial, campaigns: [campaign] };
+  const settled = uiSettleAssault(marching, campaign);
   const report = settled.notifications.find((notice) => notice.kind === 'battle-complete')!.battleReport!;
   assert.equal(report.infantry + report.cavalry + report.navy, 1000);
   const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, settled);
@@ -2138,7 +2146,8 @@ function makeUiCampaign(id: string, overrides: Partial<UiRecallCampaign> = {}): 
   return {
     id, factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: null, infantry: 1000, cavalry: 0, navy: 0,
-    food: 1800, remainingDays: 1, trainingAtLaunch: 50, ...overrides
+    food: 1800, remainingDays: 1, trainingAtLaunch: 50,
+    morale: 70, supplyStatus: 'carried', launchDate: { year: 196, month: 1, day: 1 }, ...overrides
   };
 }
 
@@ -2188,19 +2197,20 @@ test('召回 TC-11 UI：战事与行军仅合法出征可召回，其余禁用�
 test('战死 TC-11 UI：既有战报modal与战报栏呈现全军覆没战死、战后剩余0人与战死日志', () => {
   cleanup();
   const initial = createLiubiao196State(196);
+  const campaign = {
+    id: 'ui-battle-death', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1, cavalry: 0, navy: 0,
+    food: 1, remainingDays: 1, trainingAtLaunch: 50
+  };
   const state: Liubiao196State = {
     ...initial,
     date: { year: 196, month: 1, day: 30 },
-    campaigns: [{
-      id: 'ui-battle-death', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1, cavalry: 0, navy: 0,
-      food: 1, remainingDays: 1, trainingAtLaunch: 50
-    }],
+    campaigns: [campaign],
     cities: initial.cities.map((city) => city.id === 'wancheng'
       ? { ...city, fort: 0, fixedGarrison: 500, movableGarrison: { infantry: 100, cavalry: 0, navy: 0 }, training: 50 }
       : city)
   };
-  const settled = applyLiubiao196Command(state, { type: 'advance-day' });
+  const settled = uiSettleAssault(state, campaign);
   assert.equal(settled.persons.find((person) => person.id === 'liu-biao')?.status, 'deceased');
   assert.equal(settled.notifications.some((notice) => notice.kind === 'battle-complete' && notice.battleReport?.won === false), true);
 
@@ -2246,19 +2256,20 @@ test('事件撤离 TC-13 UI：张绣归附的浪人撤离日志经战报栏呈�
 test('撤离 TC-14 UI：既有战报栏呈现城破撤离日志、战报与暂停保持不变（无 exact）', () => {
   cleanup();
   const initial = createLiubiao196State(196);
+  const campaign = {
+    id: 'ui-evacuation', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1000, cavalry: 0, navy: 0,
+    food: 1000, remainingDays: 1, trainingAtLaunch: 50
+  };
   const state: Liubiao196State = {
     ...initial,
     date: { year: 196, month: 1, day: 30 },
-    campaigns: [{
-      id: 'ui-evacuation', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1000, cavalry: 0, navy: 0,
-      food: 1000, remainingDays: 1, trainingAtLaunch: 50
-    }],
+    campaigns: [campaign],
     cities: initial.cities.map((city) => city.id === 'wancheng'
       ? { ...city, fort: 0, fixedGarrison: 500, movableGarrison: { infantry: 100, cavalry: 0, navy: 0 }, training: 50 }
       : city.id === 'xinye' ? { ...city, ownerFactionId: 'zhang-xiu' } : city)
   };
-  const settled = applyLiubiao196Command(state, { type: 'advance-day' });
+  const settled = uiSettleAssault(state, campaign);
   assert.equal(settled.persons.find((person) => person.id === 'jia-xu')?.cityId, 'xinye');
   assert.equal(settled.notifications.some((notice) => notice.kind === 'battle-complete' && notice.battleReport?.won === true), true);
 
@@ -2277,21 +2288,22 @@ test('撤离 TC-14 UI：既有战报栏呈现城破撤离日志、战报与暂�
 test('被俘 TC-17 UI：既有战报栏/战报modal呈现被俘日志与暂停（无 exact；E2E 路径不稳定如实不适用）', () => {
   cleanup();
   const initial = createLiubiao196State(196);
+  const campaign = {
+    id: 'ui-captive', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1000, cavalry: 0, navy: 0,
+    food: 1000, remainingDays: 1, trainingAtLaunch: 50
+  };
   const state: Liubiao196State = {
     ...initial,
     date: { year: 196, month: 1, day: 30 },
-    campaigns: [{
-      id: 'ui-captive', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1000, cavalry: 0, navy: 0,
-      food: 1000, remainingDays: 1, trainingAtLaunch: 50
-    }],
+    campaigns: [campaign],
     cities: initial.cities.map((city) => city.id === 'wancheng'
       ? { ...city, fort: 0, fixedGarrison: 0, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 }, training: 50 }
       : city.id === 'xinye' ? { ...city, ownerFactionId: 'zhang-xiu' } : city),
     persons: initial.persons.map((person) => person.id === 'zhang-xiu' ? { ...person, office: 'administrator' } : person),
     factions: initial.factions.map((faction) => faction.id === 'zhang-xiu' ? { ...faction, resources: { gold: 0, food: 0 } } : faction)
   };
-  const settled = applyLiubiao196Command(state, { type: 'advance-day' });
+  const settled = uiSettleAssault(state, campaign);
   assert.equal(settled.persons.find((person) => person.id === 'zhang-xiu')?.captive !== null, true);
   // 本切片无新 UI 组件/命令，浏览器夹具无法稳定构造被俘场景，按 FR-12 如实标注 E2E 不适用，不伪造证据。
   const restore = installLiubiao196Save({ infantry: 1000, cavalry: 0, navy: 0 }, settled);
@@ -3292,7 +3304,7 @@ test('R-TIME-005 C-12 a newly arriving world notice does not restart an active n
     const world = screen.getByText('天下动态', { selector: 'summary' }).closest('.outliner-group')!;
     assert.match(world.textContent ?? '', /旧计时动态/);
     assert.match(world.textContent ?? '', /张绣率部归附曹操/);
-    assert.equal(timers.count(), 2); // 旧通知保留原 timer，新通知仅新增一个 timer
+    assert.equal(timers.count(), 10); // 旧通知保留原 timer；199-01-01 的历史事件与 NPC 来函各新增一个 timer
   } finally { timers.restore(); slots.restore(); }
 });
 
@@ -3624,7 +3636,7 @@ test('R-TIME-005 C-15 world feed timers survive pause and new notices, expiry ke
     const feed = world();
     assert.match(feed.textContent ?? '', /旧世界动态探针/);
     assert.match(feed.textContent ?? '', /张绣率部归附曹操/);
-    assert.equal(timers.count(), 3);
+    assert.equal(timers.count(), 11);
 
     // 世界动态到期后移除，战报日志条数不减少。
     const logCount = () => Number((screen.getByLabelText('战报栏').textContent ?? '').match(/战报 \((\d+)\)/)?.[1]);
@@ -3632,7 +3644,7 @@ test('R-TIME-005 C-15 world feed timers survive pause and new notices, expiry ke
     timers.flush();
     assert.doesNotMatch(feed.textContent ?? '', /旧世界动态探针/);
     assert.doesNotMatch(feed.textContent ?? '', /张绣率部归附曹操/);
-    assert.equal(timers.count(), 3); // capture helper reports cumulative creations; feed assertions prove expiry
+    assert.equal(timers.count(), 11); // capture helper reports cumulative creations; feed assertions prove expiry
     assert.equal(logCount(), logsBeforeFlush);
   } finally { timers.restore(); slots.restore(); }
 });
@@ -3817,4 +3829,515 @@ test('R-TIME-005 C-18 each of the four dialog kinds pauses and resumes at the or
       fireEvent.click(within(screen.getByRole('dialog', { name: '刘表势力详情' })).getByRole('button', { name: /颁布全境征兵令/ }));
     }, () => fireEvent.click(screen.getByRole('button', { name: '关闭全境征兵令' })));
   } finally { cleanup(); }
+});
+
+test('M-02 C-06 完整应用出征入口逐项显示权威战前预判', () => {
+  cleanup();
+  const state = createPlayerCampaignSelectionState();
+  const expected = getLiubiao196BattlePreview(state, 'xiangyang', 'wancheng', 'liu-biao',
+    { infantry: 600, cavalry: 0, navy: 0 });
+  const restore = installLiubiao196Save({ infantry: 600, cavalry: 0, navy: 0 }, state);
+  try {
+    const { container } = render(<Liubiao196 />);
+    const military = loadLiubiao196SlotOneAndOpenMilitary('campaign');
+    fireEvent.change(military.getByLabelText('粮草'), { target: { value: '1800' } });
+    fireEvent.click(military.getByRole('button', { name: '编组并选择地图目标' }));
+    const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
+    fireEvent.pointerEnter(target);
+    const card = container.querySelector('.map-hover-card');
+    assert.ok(card);
+    assert.match(card!.textContent ?? '', new RegExp(`我方战力 ${expected.attack.toLocaleString()} / 敌方守军 ${expected.defense.toLocaleString()}`));
+    for (const factor of expected.factors) {
+      assert.ok(card!.textContent?.includes(`${factor.label}：${factor.detail}`), `preview factor ${factor.label}`);
+    }
+    assert.match(card!.textContent ?? '', /预计(胜利|失败)/);
+  } finally { restore(); }
+});
+
+test('M-02 C-07 完整应用战报入口呈现遭遇战与逐日围城的权威修正明细', () => {
+  const initial = createLiubiao196State(20261215);
+  const encounterState: Liubiao196State = {
+    ...initial,
+    cities: initial.cities.map((city) => city.id === 'xiangyang' || city.id === 'wancheng'
+      ? { ...city, movableGarrison: { infantry: 1000, cavalry: 0, navy: 0 } } : city),
+    campaigns: [
+      {
+        id: 'ui-m02-encounter-a', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+        commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 900, cavalry: 0, navy: 0,
+        food: 4000, remainingDays: 3, trainingAtLaunch: 50,
+        morale: 70, supplyStatus: 'carried', launchDate: { ...initial.date }
+      },
+      {
+        id: 'ui-m02-encounter-b', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: 'xiangyang',
+        commanderId: 'zhang-xiu', deputyId: null, infantry: 300, cavalry: 0, navy: 0,
+        food: 4000, remainingDays: 3, trainingAtLaunch: 50,
+        morale: 70, supplyStatus: 'carried', launchDate: { ...initial.date }
+      }
+    ]
+  };
+  const afterEncounter = applyLiubiao196Command(applyLiubiao196Command(encounterState, { type: 'advance-day' }), { type: 'advance-day' });
+  const encounterReport = afterEncounter.notifications.find((notice) => notice.battleReport?.kind === 'encounter')!.battleReport!;
+  assert.ok(encounterReport.factorDetails?.length);
+  let restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, afterEncounter);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const report = within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('region', { name: '战斗结果详情' });
+    assert.match(report.textContent ?? '', /遭遇战/);
+    assert.ok(report.textContent?.includes(encounterReport.factorDetails![0]!.label));
+  } finally { restore(); }
+
+  const siege: Liubiao196Siege = {
+    id: 'ui-m02-siege', campaignId: 'ui-m02-siege-campaign', factionId: 'liu-biao',
+    defenderFactionId: 'zhang-xiu', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 900, cavalry: 0, navy: 0,
+    trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+    startDate: { year: 196, month: 1, day: 29 }, day: 0
+  };
+  const siegeState: Liubiao196State = {
+    ...initial,
+    date: { year: 196, month: 1, day: 30 },
+    sieges: [siege],
+    cities: initial.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, ownerFactionId: 'zhang-xiu', fixedGarrison: 1000, movableGarrison: { infantry: 500, cavalry: 0, navy: 0 } }
+      : city)
+  };
+  const afterSiege = applyLiubiao196Command(siegeState, { type: 'advance-day' });
+  const siegeReport = afterSiege.notifications.find((notice) => notice.battleReport?.kind === 'siege')!.battleReport!;
+  assert.equal(siegeReport.siegeDay, 1);
+  assert.ok(siegeReport.factorDetails?.length);
+  restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, afterSiege);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const report = within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('region', { name: '战斗结果详情' });
+    assert.match(report.textContent ?? '', /围城第1日/);
+    assert.ok(report.textContent?.includes(siegeReport.factorDetails![0]!.label));
+  } finally { restore(); }
+});
+
+test('M-02 C-08 完整应用围城栏提供撤军且无手动战斗入口，非法撤军原子拒绝', () => {
+  cleanup();
+  const initial = createLiubiao196State(20261216);
+  const siege: Liubiao196Siege = {
+    id: 'ui-m02-withdraw', campaignId: 'ui-m02-withdraw-campaign', factionId: 'liu-biao',
+    defenderFactionId: 'zhang-xiu', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 800, cavalry: 0, navy: 0,
+    trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+    startDate: initial.date, day: 0
+  };
+  const state: Liubiao196State = {
+    ...initial,
+    sieges: [siege],
+    cities: initial.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, ownerFactionId: 'zhang-xiu', fixedGarrison: 800, movableGarrison: { infantry: 200, cavalry: 0, navy: 0 } }
+      : city)
+  };
+  const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, state);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const entry = screen.getByTestId('siege-entry');
+    assert.match(entry.textContent ?? '', /围城 宛城 · 第0日/);
+    assert.equal(screen.queryByRole('button', { name: /手动战斗|战斗控制/ }), null);
+    fireEvent.click(within(entry).getByRole('button', { name: `撤回围城${siege.id}` }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const after = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!) as Liubiao196State;
+    assert.equal(after.sieges.length, 0);
+    assert.ok(after.log.some((line) => line.includes('围城撤军')));
+  } finally { restore(); }
+
+  const blocked: Liubiao196State = {
+    ...state,
+    cities: state.cities.map((city) => city.id === 'xiangyang' ? { ...city, ownerFactionId: 'cao-cao' } : city)
+  };
+  const snapshot = serializeLiubiao196State(blocked);
+  assert.throws(() => applyLiubiao196Command(blocked,
+    { type: 'withdraw-siege', factionId: 'liu-biao', siegeId: siege.id }), /departure city/);
+  assert.equal(serializeLiubiao196State(blocked), snapshot);
+});
+
+// ===== R5 M-03：完整应用世界与终局入口 =====
+const m03UiNoTroops = { infantry: 0, cavalry: 0, navy: 0 };
+
+test('R5-M03 C-01/C-12 完整应用常驻显示胜利条件、阶段目标与胜利终局', () => {
+  const base = createLiubiao196State(93001);
+  let restore = installLiubiao196Save(m03UiNoTroops, base);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const panel = screen.getByRole('region', { name: '胜利条件与阶段目标' });
+    assert.match(panel.textContent ?? '', /统一胜利据有全部 43 城 · 当前 \d+\/43/);
+    assert.match(panel.textContent ?? '', /外交胜利其余存续势力全部结盟 · 当前 \d+\/\d+/);
+    assert.match(panel.textContent ?? '', /失败条件玩家城池归零/);
+    const goals = panel.querySelector('.stage-goal-list')!;
+    assert.match(goals.textContent ?? '', /荆州全境：据有 \d+\/\d+ · 未达成/);
+    assert.doesNotMatch(panel.textContent ?? '', /阶段目标达成/);
+  } finally {
+    restore();
+  }
+
+  const victory: Liubiao196State = {
+    ...base,
+    gameOutcome: { result: 'victory', reason: 'diplomatic', date: { ...base.date } }
+  };
+  restore = installLiubiao196Save(m03UiNoTroops, victory);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const alert = screen.getByRole('alert', { name: '游戏胜利终局' });
+    assert.match(alert.textContent ?? '', /外交胜利/);
+    assert.match(alert.textContent ?? '', /达成日期：196年1月1日/);
+    assert.equal((screen.getByRole('button', { name: '暂停' }) as HTMLButtonElement).disabled, true);
+    assert.match(screen.getByRole('region', { name: '胜利条件与阶段目标' }).textContent ?? '', /失败条件/);
+  } finally {
+    restore();
+  }
+});
+
+test('R5-M03 C-05 完整应用来函接受生效，失效来函点击后状态不变', () => {
+  const base = createLiubiao196State(93005);
+  const proposal: Liubiao196State['proposals'][number] = {
+    id: 'ui-m03-alliance', fromFactionId: 'huang-zu', toFactionId: base.playerFactionId,
+    action: 'alliance', daysRemaining: 31, createdDate: { ...base.date },
+    expiresDate: { year: 196, month: 2, day: 1 }, status: 'pending'
+  };
+  const notice: Liubiao196Notification = {
+    id: 'diplomacy-ui-m03-alliance', kind: 'diplomacy', proposalId: proposal.id,
+    title: '黄祖提出结盟请求。', pause: true
+  };
+  const offered: Liubiao196State = { ...base, proposals: [proposal], notifications: [notice] };
+  let restore = installLiubiao196Save(m03UiNoTroops, offered);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const modal = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(within(modal).getByRole('button', { name: '接受外交提议' }));
+    assert.ok(within(modal).getByRole('button', { name: '拒绝外交提议' }));
+    fireEvent.click(within(modal).getByRole('button', { name: '接受外交提议' }));
+    assert.ok(within(modal).getByText('该提议已失效，不能回应。'));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const saved = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!) as Liubiao196State;
+    assert.equal(saved.proposals.find((item) => item.id === proposal.id)?.status, 'accepted');
+    assert.ok(saved.treaties.some((treaty) => treaty.kind === 'alliance'
+      && ((treaty.fromFactionId === 'huang-zu' && treaty.toFactionId === 'liu-biao')
+        || (treaty.toFactionId === 'huang-zu' && treaty.fromFactionId === 'liu-biao'))));
+  } finally {
+    restore();
+  }
+
+  const stale: Liubiao196State = {
+    ...offered,
+    proposals: [{ ...proposal, status: 'accepted' }]
+  };
+  const snapshot = serializeLiubiao196State(stale);
+  restore = installLiubiao196Save(m03UiNoTroops, stale);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const modal = screen.getByRole('dialog', { name: '事件通知' });
+    fireEvent.click(within(modal).getByRole('button', { name: '接受外交提议' }));
+    assert.match(modal.textContent ?? '', /该提议已失效，不能回应/);
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    assert.equal(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2'), snapshot);
+  } finally {
+    restore();
+  }
+});
+
+test('R5-M03 C-15 完整应用战事栏与和约来函显示理由、开战日期并可回应', () => {
+  const base = createLiubiao196State(93015);
+  const war: Liubiao196State['wars'][number] = {
+    id: 'ui-m03-war', attackerFactionId: 'zhang-xiu', defenderFactionId: base.playerFactionId,
+    targetCityId: 'xiangyang', reason: 'retaliation', startDate: { ...base.date },
+    lastBattleDate: null, lastWinnerFactionId: null, status: 'active', endDate: null
+  };
+  const peace: Liubiao196State['peaceProposals'][number] = {
+    id: 'ui-m03-peace', warId: war.id, fromFactionId: war.attackerFactionId, toFactionId: war.defenderFactionId,
+    term: { kind: 'resources', gold: 50, food: 50 }, daysRemaining: 31,
+    createdDate: { ...base.date }, expiresDate: { year: 196, month: 2, day: 1 }, status: 'pending'
+  };
+  const notice: Liubiao196Notification = {
+    id: 'peace-ui-m03-peace', kind: 'diplomacy', proposalId: peace.id, warId: war.id,
+    title: '张绣提出和约。', pause: true
+  };
+  const state: Liubiao196State = { ...base, wars: [war], peaceProposals: [peace], notifications: [notice] };
+  const restore = installLiubiao196Save(m03UiNoTroops, state);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const outliner = screen.getByRole('complementary', { name: '局势概览' });
+    assert.match(outliner.textContent ?? '', /战事记录 · 张绣 → 刘表 · 理由 报复反击 · 开战 196-1-1/);
+    const modal = screen.getByRole('dialog', { name: '事件通知' });
+    assert.match(modal.textContent ?? '', /和约条款：支付黄金 50、粮草 50/);
+    assert.match(modal.textContent ?? '', /战争理由：报复反击 · 开战日期：196-1-1/);
+    fireEvent.click(within(modal).getByRole('button', { name: '拒绝外交提议' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const saved = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!) as Liubiao196State;
+    assert.equal(saved.peaceProposals.find((item) => item.id === peace.id)?.status, 'rejected');
+    assert.equal(saved.wars.find((item) => item.id === war.id)?.status, 'active');
+    assert.equal(saved.truces.length, 0);
+  } finally {
+    restore();
+  }
+});
+
+test('R5-M03 C-17 完整应用独立请求可拒绝并显示独立战争结果', () => {
+  const base = createLiubiao196State(93017);
+  const relation: Liubiao196State['vassalRelations'][number] = {
+    suzerainFactionId: base.playerFactionId, vassalFactionId: 'zhang-xiu',
+    establishedDate: { ...base.date }
+  };
+  const request: Liubiao196State['independenceRequests'][number] = {
+    id: 'ui-m03-independence', vassalFactionId: relation.vassalFactionId,
+    suzerainFactionId: relation.suzerainFactionId, daysRemaining: 31,
+    createdDate: { ...base.date }, expiresDate: { year: 196, month: 2, day: 1 }, status: 'pending'
+  };
+  const notice: Liubiao196Notification = {
+    id: 'independence-ui-m03-independence', kind: 'diplomacy', requestId: request.id,
+    title: '张绣请求独立。', pause: true
+  };
+  const state: Liubiao196State = {
+    ...base, vassalRelations: [relation], independenceRequests: [request], notifications: [notice]
+  };
+  const restore = installLiubiao196Save(m03UiNoTroops, state);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const modal = screen.getByRole('dialog', { name: '事件通知' });
+    assert.match(modal.textContent ?? '', /请求脱离刘表独立/);
+    fireEvent.click(within(modal).getByRole('button', { name: '拒绝独立请求' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const saved = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!) as Liubiao196State;
+    assert.equal(saved.independenceRequests.find((item) => item.id === request.id)?.status, 'rejected');
+    assert.deepEqual(saved.vassalRelations, []);
+    assert.ok(saved.wars.some((war) => war.reason === 'independence'
+      && war.attackerFactionId === 'zhang-xiu' && war.defenderFactionId === base.playerFactionId));
+    assert.ok(saved.log.some((line) => line.includes('独立被拒，双方开战')));
+  } finally {
+    restore();
+  }
+});
+
+test('R5-M03 C-09 完整应用显示边境调动与世界外交结果且不扩大全图视野', () => {
+  const base = createLiubiao196State(93009);
+  const transfer: Liubiao196State['transfers'][number] = {
+    id: 'ui-m03-staging', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: 'xiangyang',
+    route: ['wancheng', 'xiangyang'], infantry: 200, cavalry: 0, navy: 0, food: 600, remainingDays: 2
+  };
+  const worldNotice: Liubiao196Notification = {
+    id: 'diplomacy-response-proposal-npc-kong-rong-qingzhou-turbans',
+    kind: 'diplomacy', proposalId: 'proposal-npc-kong-rong-qingzhou-turbans',
+    title: '青州黄巾拒绝了孔融提出的结盟请求。', pause: false
+  };
+  const state: Liubiao196State = { ...base, transfers: [transfer], notifications: [worldNotice] };
+  const restore = installLiubiao196Save(m03UiNoTroops, state);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const outliner = screen.getByRole('complementary', { name: '局势概览' });
+    assert.match(outliner.textContent ?? '', /宛城 → 襄阳 · 调动 · 2日/);
+    assert.match(outliner.textContent ?? '', /青州黄巾拒绝了孔融提出的结盟请求/);
+    fireEvent.click(screen.getByRole('button', { name: '成都' }));
+    const unknown = inspectSelectedCity('成都');
+    assert.match(unknown.textContent ?? '', /归属与城市数值未知/);
+    assert.doesNotMatch(unknown.textContent ?? '', /人口|守军|城防|土地/);
+  } finally {
+    restore();
+  }
+});
+
+test('R5-M03 C-19 完整应用民变事件提供权威二选一并结算选择', () => {
+  const base = createLiubiao196State(93019);
+  const notice: Liubiao196Notification = {
+    id: 'random-event-village-uprising-196-1-xiangyang', kind: 'event', title: '乡里民变',
+    eventId: 'village-uprising', eventCityId: 'xiangyang',
+    eventDescription: '襄阳：乡里因长期失修而聚众闹事，官府需要决定抚辑或弹压。',
+    eventChoices: [
+      { id: 'open-relief', label: '开仓抚辑', description: '支出钱粮安抚乡里。' },
+      { id: 'suppress', label: '发兵弹压', description: '抽调守军平乱并修补城垣。' }
+    ],
+    pause: true
+  };
+  const state: Liubiao196State = {
+    ...base,
+    randomEventHistory: [{
+      id: 'village-uprising', cityId: 'xiangyang', date: { ...base.date }, choiceId: null, status: 'pending'
+    }],
+    notifications: [notice]
+  };
+  const restore = installLiubiao196Save(m03UiNoTroops, state);
+  try {
+    render(<Liubiao196 />);
+    loadRecallState();
+    const modal = screen.getByRole('dialog', { name: '事件通知' });
+    assert.match(modal.textContent ?? '', /乡里民变/);
+    const choices = within(modal).getAllByRole('button', { name: /开仓抚辑|发兵弹压/ });
+    assert.equal(choices.length, 2);
+    fireEvent.click(within(modal).getByRole('button', { name: /开仓抚辑/ }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const saved = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!) as Liubiao196State;
+    assert.equal(saved.randomEventHistory[0]?.choiceId, 'open-relief');
+    assert.equal(saved.randomEventHistory[0]?.status, 'resolved');
+    assert.equal(saved.cities.find((city) => city.id === 'xiangyang')?.ownerFactionId, base.playerFactionId);
+    assert.ok(saved.log.some((line) => line.includes('乡里民变') && line.includes('开仓抚辑')));
+    assert.match(screen.getByRole('dialog', { name: '事件通知' }).textContent ?? '', /已处理：开仓抚辑/);
+  } finally {
+    restore();
+  }
+});
+
+// ===== R5-M04：完整应用成长 / 研发 / 设施 / 忠诚入口 =====
+
+function m04UiRichState(seed: number): Liubiao196State {
+  const base = createLiubiao196State(seed);
+  return {
+    ...base,
+    notifications: [],
+    factions: base.factions.map((faction) => faction.id === base.playerFactionId
+      ? { ...faction, resources: { gold: 10000, food: 10000 } } : faction)
+  };
+}
+
+function m04OpenFactionResearch() {
+  fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+  const panel = screen.getByRole('dialog', { name: '刘表势力详情' });
+  return { panel, research: within(panel).getByTestId('research-panel') };
+}
+
+test('R5-M04 C-06/C-14 完整应用研发入口显示固定目录、进度、完成通知与资格反馈', () => {
+  const base = m04UiRichState(4206);
+  const restore = renderWithLoadedState(base);
+  try {
+    const status = screen.getByRole('banner', { name: '刘表势力状态' });
+    assert.match(status.textContent ?? '', /声望0/);
+    assert.match(status.textContent ?? '', /稳定度60/);
+    const { research } = m04OpenFactionResearch();
+    assert.equal(research.querySelectorAll('.research-catalog > li').length, 2);
+    assert.match(research.textContent ?? '', /固定目录：军事、内政两条线，各三级；无分支或前置科技树/);
+    assert.match(research.textContent ?? '', /军事当前 0 级 · 下一级 1 级：1500 金 \/ 90 日/);
+    assert.match(research.textContent ?? '', /内政.*3级：4500 金 \/ 90 日/);
+    const military = within(research).getByRole('button', { name: '研发军事1级' }) as HTMLButtonElement;
+    assert.equal(military.disabled, false);
+    fireEvent.click(military);
+    assert.match(research.textContent ?? '', /研发中：军事1级 · 预计 196-03-31 完成/);
+    assert.equal((within(research).getByRole('button', { name: '研发内政1级' }) as HTMLButtonElement).disabled, true);
+    fireEvent.click(screen.getByText('存档'));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const saved = deserializeLiubiao196State(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!);
+    assert.equal(saved.factions.find((faction) => faction.id === base.playerFactionId)!.resources.gold, 8500);
+    assert.deepEqual(saved.factionMeasures.find((measure) => measure.factionId === base.playerFactionId)!.research, {
+      factionId: base.playerFactionId, line: 'military', level: 1,
+      startDate: base.date, completionDate: { year: 196, month: 3, day: 31 }
+    });
+  } finally { restore(); }
+
+  const poor = { ...base, factions: base.factions.map((faction) => faction.id === base.playerFactionId
+    ? { ...faction, resources: { gold: 0, food: 10000 } } : faction) };
+  const restorePoor = renderWithLoadedState(poor);
+  try {
+    const { research } = m04OpenFactionResearch();
+    const blocked = within(research).getByRole('button', { name: '研发军事1级' }) as HTMLButtonElement;
+    assert.equal(blocked.disabled, true);
+    assert.match(research.textContent ?? '', /黄金不足：需 1500 金，现有 0 金/);
+  } finally { restorePoor(); }
+
+  const completed: Liubiao196State = {
+    ...base,
+    notifications: [{
+      id: 'research-liu-biao-military-1', kind: 'growth-complete',
+      title: '军事1级研发完成：全部兵种战力 ×1.05。', pause: true
+    }]
+  };
+  const restoreNotice = renderWithLoadedState(completed);
+  try {
+    assert.match(screen.getByRole('dialog', { name: '事件通知' }).textContent ?? '', /军事1级研发完成：全部兵种战力 ×1.05/);
+  } finally { restoreNotice(); }
+});
+
+test('R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待确认与逐项建造反馈', () => {
+  const base = m04UiRichState(4210);
+  const restore = renderWithLoadedState(base);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const panel = inspectSelectedCity('襄阳');
+    const facilities = within(panel).getByTestId('facility-panel');
+    assert.match(facilities.textContent ?? '', new RegExp(`设施槽：0/${liubiao196FacilitySlots}`));
+    assert.match(facilities.textContent ?? '', /城市特产：归属待确认，不参与结算/);
+    assert.equal(within(facilities).getAllByRole('button', { name: /在襄阳建造/ }).length, 4);
+    fireEvent.click(within(facilities).getByRole('button', { name: '在襄阳建造市集' }));
+    fireEvent.click(screen.getByText('存档'));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    const saved = deserializeLiubiao196State(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!);
+    assert.equal(saved.cities.find((city) => city.id === 'xiangyang')!.facilityProjects[0]?.kind, 'market');
+    assert.equal(saved.factions.find((faction) => faction.id === base.playerFactionId)!.resources.gold, 9200);
+  } finally { restore(); }
+
+  const full: Liubiao196State = {
+    ...base,
+    cities: base.cities.map((city) => city.id === 'xiangyang' ? {
+      ...city,
+      facilities: (['market', 'farm', 'barracks'] as const).map((kind, index) => ({
+        id: `facility-ui-full-${index}`, cityId: city.id, kind, completedDate: base.date
+      }))
+    } : city)
+  };
+  const restoreFull = renderWithLoadedState(full);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const panel = inspectSelectedCity('襄阳');
+    const facilities = within(panel).getByTestId('facility-panel');
+    assert.match(facilities.textContent ?? '', new RegExp(`设施槽：3/${liubiao196FacilitySlots}`));
+    const wall = within(facilities).getByRole('button', { name: '在襄阳建造城墙' }) as HTMLButtonElement;
+    assert.equal(wall.disabled, true);
+    assert.match(facilities.textContent ?? '', /设施槽已满：3\/3。/);
+  } finally { restoreFull(); }
+});
+
+test('R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预警、赠礼与月初离队结果', () => {
+  const base = m04UiRichState(4212);
+  const fixture: Liubiao196State = {
+    ...base,
+    persons: base.persons.map((person) => person.id === 'cai-mao'
+      ? { ...person, loyalty: 25, experience: 8, personality: null, specialty: null, traitSource: null }
+      : person)
+  };
+  const restore = renderWithLoadedState(fixture);
+  try {
+    const warning = screen.getByTestId('loyalty-warning-panel');
+    assert.match(warning.textContent ?? '', /蔡瑁 · 忠诚 25/);
+    const { panel } = m04OpenFactionResearch();
+    const personEntry = within(panel).getAllByText('蔡瑁')
+      .find((element) => element.tagName === 'STRONG')?.closest('li');
+    assert.ok(personEntry);
+    assert.match(personEntry.textContent ?? '', /忠诚 25 · 忠诚预警/);
+    assert.match(personEntry.textContent ?? '', new RegExp(`经验 8/${liubiao196GrowthParams.experienceThreshold}`));
+    assert.match(personEntry.textContent ?? '', /个性 未核验（不参与结算） · 特技 未核验（不参与结算）/);
+    fireEvent.click(within(panel).getByRole('button', { name: '关闭势力详情' }));
+
+    const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    fireEvent.click(commands.getByRole('button', { name: '外交' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '刘表外交' })).getByRole('button', { name: '张绣' }));
+    const diplomacy = screen.getByRole('dialog', { name: '张绣外交' });
+    const gift = within(diplomacy).getByRole('button', { name: '赠礼' }) as HTMLButtonElement;
+    assert.equal(gift.disabled, false);
+    fireEvent.click(gift);
+    assert.match(screen.getByRole('dialog', { name: '事件通知' }).textContent ?? '', /赠礼/);
+  } finally { restore(); }
+
+  const monthEnd: Liubiao196State = {
+    ...fixture,
+    date: { year: 196, month: 1, day: 31 },
+    personRelations: [
+      ...fixture.personRelations.filter((relation) => relation.toPersonId !== 'cai-mao'),
+      { fromPersonId: 'zhang-xiu', toPersonId: 'cai-mao', favor: 60, trust: 50 }
+    ]
+  };
+  const departed = applyLiubiao196Command(monthEnd, { type: 'advance-day' });
+  const restoreDeparted = renderWithLoadedState(departed);
+  try {
+    const summary = screen.getByText('战报', { selector: 'summary' });
+    fireEvent.click(summary);
+    assert.match(summary.closest('.log-drop')?.textContent ?? '', /蔡瑁忠诚过低/);
+  } finally { restoreDeparted(); }
 });

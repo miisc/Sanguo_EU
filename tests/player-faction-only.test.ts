@@ -9,7 +9,7 @@ import {
   isLiubiao196BlockingNotification,
   serializeLiubiao196State
 } from '../src/simulation/liubiao196';
-import type { Liubiao196Command, Liubiao196State } from '../src/simulation/liubiao196';
+import type { Liubiao196Command, Liubiao196Siege, Liubiao196State } from '../src/simulation/liubiao196';
 import { nextRandom } from '../src/simulation/rng';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -54,6 +54,19 @@ function acceptPlayerSubmission(state: Liubiao196State): Liubiao196State {
 
 function finalCityBattle(state: Liubiao196State, survivingPlayerCity = false): Liubiao196State {
   const targetCityId = 'xiangyang';
+  const campaign = {
+    id: 'checklist-final-city-campaign', factionId: 'cao-cao', fromCityId: 'wancheng', targetCityId,
+    commanderId: 'cao-cao', deputyId: null, infantry: 100000, cavalry: 0, navy: 0,
+    food: 100000, remainingDays: 1, trainingAtLaunch: 50
+  };
+  const siege: Liubiao196Siege = {
+    id: `siege-${campaign.id}`, campaignId: campaign.id, factionId: campaign.factionId,
+    defenderFactionId: state.playerFactionId, fromCityId: campaign.fromCityId, targetCityId: campaign.targetCityId,
+    commanderId: campaign.commanderId, deputyId: campaign.deputyId,
+    infantry: campaign.infantry, cavalry: campaign.cavalry, navy: campaign.navy,
+    trainingAtLaunch: campaign.trainingAtLaunch, morale: 70, supplyStatus: 'carried',
+    startDate: { year: 196, month: 1, day: 30 }, day: 0
+  };
   return {
     ...state,
     date: { year: 196, month: 1, day: 31 },
@@ -64,11 +77,8 @@ function finalCityBattle(state: Liubiao196State, survivingPlayerCity = false): L
       ...(city.id === targetCityId ? { fort: 0, fixedGarrison: 0, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } } : {})
     })),
     persons: state.persons.map((person) => person.id === 'cao-cao' ? { ...person, cityId: 'wancheng' } : person),
-    campaigns: [{
-      id: 'checklist-final-city-campaign', factionId: 'cao-cao', fromCityId: 'wancheng', targetCityId,
-      commanderId: 'cao-cao', deputyId: null, infantry: 100000, cavalry: 0, navy: 0,
-      food: 100000, remainingDays: 1, trainingAtLaunch: 50
-    }]
+    campaigns: [],
+    sieges: [siege]
   };
 }
 
@@ -84,9 +94,15 @@ function npcCaptive(state: Liubiao196State, personId = 'jia-xu', byFactionId = s
 
 function acknowledgeAndAdvance(state: Liubiao196State): Liubiao196State {
   let next = state;
-  for (const notification of [...next.notifications]) {
-    if (isLiubiao196BlockingNotification(next, notification)) {
-      next = applyLiubiao196Command(next, { type: 'acknowledge-notification', notificationId: notification.id });
+  while (true) {
+    const notice = next.notifications.find((item) => isLiubiao196BlockingNotification(next, item));
+    if (!notice) break;
+    if (notice.eventChoices) {
+      next = applyLiubiao196Command(next, {
+        type: 'resolve-random-event', notificationId: notice.id, choiceId: notice.eventChoices[0]!.id
+      });
+    } else {
+      next = applyLiubiao196Command(next, { type: 'acknowledge-notification', notificationId: notice.id });
     }
   }
   return applyLiubiao196Command(next, { type: 'advance-day' });
@@ -680,18 +696,22 @@ test('C-26 historical Cao invasion proceeds through ordinary final-city battle d
     cities: base.cities.map((city) => ({
       ...city,
       ownerFactionId: city.id === 'xiangyang' ? base.playerFactionId : city.id === 'wancheng' ? 'cao-cao' : 'sun-quan',
-      ...(city.id === 'wancheng' ? { movableGarrison: { infantry: 100000, cavalry: 0, navy: 0 } } : {})
+      ...(city.id === 'xiangyang'
+        ? { fort: 0, fixedGarrison: 0, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } }
+        : city.id === 'wancheng' ? { movableGarrison: { infantry: 100000, cavalry: 0, navy: 0 } } : {})
     })),
     persons: base.persons.map((person) => person.id === 'cao-cao' ? { ...person, cityId: 'wancheng' } : person),
     factions: base.factions.map((faction) => faction.id === 'cao-cao'
       ? { ...faction, resources: { ...faction.resources, food: 100000 } }
-      : faction)
+      : faction.id === 'zhang-xiu'
+        ? { ...faction, resources: { ...faction.resources, gold: 0, food: 0 } }
+        : faction)
   };
   const invasion = applyLiubiao196Command(eventStart, { type: 'advance-day' });
   assert.equal(invasion.historicalEvents.find((event) => event.id === 'cao-cao-south-208')?.status, 'triggered');
   assert.equal(invasion.gameOutcome, null);
   let afterBattle = invasion;
-  for (let day = 0; day < 40 && afterBattle.gameOutcome === null; day += 1) {
+  for (let day = 0; day < 365 && afterBattle.gameOutcome === null; day += 1) {
     afterBattle = acknowledgeAndAdvance(afterBattle);
   }
   assert.equal(afterBattle.gameOutcome?.result, 'defeat');
@@ -782,15 +802,21 @@ test('C-61 NPC-on-NPC captive outcome does not pause the player', () => {
     ...base,
     cities: base.cities.map((city) => city.id === 'xiangyang'
       ? { ...city, ownerFactionId: 'cao-cao' }
-      : city.id === 'wancheng' ? { ...city, ownerFactionId: 'zhang-xiu' } : city),
+      : city.id === 'wancheng'
+        ? { ...city, ownerFactionId: 'zhang-xiu', fort: 0, fixedGarrison: 0, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } }
+        : city),
     persons: base.persons.map((person) => person.id === 'cao-cao' ? { ...person, cityId: 'xiangyang' } : person),
+    factions: base.factions.map((faction) => faction.id === 'zhang-xiu'
+      ? { ...faction, resources: { ...faction.resources, gold: 0, food: 0 } }
+      : faction),
     campaigns: [{
       id: 'npc-vs-npc-battle', factionId: 'cao-cao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
       commanderId: 'cao-cao', deputyId: null, infantry: 100000, cavalry: 0, navy: 0,
       food: 100000, remainingDays: 1, trainingAtLaunch: 50
     }]
   };
-  const after = applyLiubiao196Command(npcBattle, { type: 'advance-day' });
+  let after = applyLiubiao196Command(npcBattle, { type: 'advance-day' });
+  after = applyLiubiao196Command(after, { type: 'advance-day' });
   const battle = after.notifications.find((notification) => notification.id === 'battle-npc-vs-npc-battle');
   assert.ok(battle);
   assert.equal(isLiubiao196BlockingNotification(after, battle!), false);

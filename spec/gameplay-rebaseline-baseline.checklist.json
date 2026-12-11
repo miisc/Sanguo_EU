@@ -53,12 +53,13 @@
         "C-02",
         "C-03"
       ],
-      "status": "gap",
-      "note": "The backlog's N/A rationale says no interface structure changed, but docs/design/02_ui.md §§1, 2.2, 9.5 still describe only defeat and omit the R5/vision victory terminal and player-visible victory-goal/progress shape. Cross-document alignment is therefore incomplete; synchronize the UI target or provide a justified N/A before this item can be verified.",
+      "status": "verified",
+      "evidence": "Direct read + read-only git diff/status: this slice changed only docs/design/01_vision.md, README.md, docs/tasks/21_remaining_gaps.md and docs/design/02_ui.md; no docs/rules, docs/content, command or state-field documentation changed. docs/README.md §6 lines 189-204: the only triggered linked change is interface structure → design/02_ui.md, which is synchronized in §§1, 2.1, 2.2, 3, 5.1, 5.7, 6, 7, 9.5, with no rule口径 change. docs/tasks/21_remaining_gaps.md:516 now gives explicit N/A reasons for rule cases, content, design/04_actions.md, design/05_flows.md and implementation docs; tasks/00_task_template.md §§1, 3, 4 permit N/A for pure document/process work. UI-SYS-003 uses FR-03/FR-09 as upstream trace references; §6 of 02_ui.md has no MUST restricting the column to A-*/F-* IDs, and no rule ID/status change occurred, so no further §6 sync is required.",
       "implementedIn": [
         "docs/design/01_vision.md",
         "README.md",
-        "docs/tasks/21_remaining_gaps.md"
+        "docs/tasks/21_remaining_gaps.md",
+        "docs/design/02_ui.md"
       ]
     },
     {
@@ -108,8 +109,11 @@
       "dependsOn": [
         "C-07"
       ],
-      "status": "gap",
-      "note": "docs/design/02_ui.md §§1, 2.2, 9.5 specify failure only and contain no victory outcome or visible victory goals/progress. R5 §2/FR-03 and vision §4 require both terminal outcomes and visible goals/progress. Update the UI shape without redefining mechanics, or document a justified N/A."
+      "status": "verified",
+      "evidence": "Direct read: docs/design/02_ui.md §§1 (lines 9, 13), 2.1/2.2 (33, 86, 109), 3 (125), 5.1 (176-178), 5.7 (275-276), 6 (314), 7 (384, 387), 9.5 (456-462) now describe persistent victory-goal/progress info, unification and diplomatic victory terminals plus the defeat terminal, save/load without continue, and same-shape outcomes. This matches docs/design/01_vision.md §4 lines 86-87, 99, 105 and product R5 §2 lines 26, 29, FR-03 lines 59-62 and FR-09 line 68. Additions stay as target-shape statements: no gameplay numbers/formulas, rule argumentation, player-person ambition or identity. UI-SYS-003's FR-03/FR-09 column is an acceptable upstream requirement reference, not a rule/A/F ID violation.",
+      "implementedIn": [
+        "docs/design/02_ui.md"
+      ]
     }
   ]
 }

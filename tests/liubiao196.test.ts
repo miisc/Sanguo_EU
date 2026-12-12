@@ -12640,6 +12640,95 @@ test('R5-M02 C-02 enemy arrival creates a persistent daily siege with breach/lim
   assert.ok(limited.log.some((line) => line.includes('围城满30日自动解围')));
 });
 
+// ===== R5 M02-RESIDUAL-01：守方粮尽日数判据、最近连通补给源与城墙日降量登记闭合 =====
+function m02rSiegeState(day: number, overrides: Partial<Liubiao196State> = {}): Liubiao196State {
+  const initial = createLiubiao196State(20261218);
+  return {
+    ...initial,
+    date: { year: 196, month: 1, day: 2 },
+    factions: initial.factions.map((faction) => faction.id === 'liu-biao'
+      ? { ...faction, resources: { ...faction.resources, food: 50000 } } : faction),
+    cities: initial.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, ownerFactionId: 'zhang-xiu', fort: 100, fixedGarrison: 1000, movableGarrison: garrison(1000) }
+      : city),
+    sieges: [{
+      id: 'm02r-siege', campaignId: 'm02r-campaign', factionId: 'liu-biao', defenderFactionId: 'zhang-xiu',
+      fromCityId: 'xiangyang', targetCityId: 'wancheng', commanderId: 'liu-biao', deputyId: 'cai-mao',
+      infantry: 1000, cavalry: 0, navy: 0, trainingAtLaunch: 50, morale: 70,
+      supplyStatus: 'carried', startDate: { year: 196, month: 1, day: 1 }, day
+    }],
+    ...overrides
+  };
+}
+
+test('R5-M02R C-01 defender starvation defense factor activates only after the 10-day carried period', () => {
+  const atNine = applyLiubiao196Command(m02rSiegeState(9), { type: 'advance-day' });
+  const atTen = applyLiubiao196Command(m02rSiegeState(10), { type: 'advance-day' });
+  const beforeReport = atNine.notifications.find((notice) => notice.battleReport?.kind === 'siege')?.battleReport;
+  const afterReport = atTen.notifications.find((notice) => notice.battleReport?.kind === 'siege')?.battleReport;
+  assert.ok(beforeReport);
+  assert.ok(afterReport);
+  assert.equal(beforeReport!.factorDetails?.some((factor) => factor.label === '守方粮尽') ?? false, false,
+    'the 10th round (day=9 before advance) stays within the carried period');
+  assert.equal(afterReport!.factorDetails?.some((factor) => factor.label === '守方粮尽') ?? false, true,
+    'the 11th round (day=10 before advance) triggers defender starvation');
+});
+
+test('R5-M02R C-02 supply source uses the nearest road-connected friendly city and starves without one', () => {
+  const initial = createLiubiao196State(20261219);
+  const campaign = {
+    id: 'm02r-supply', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: null, infantry: 100, cavalry: 0, navy: 0,
+    food: 0, remainingDays: 5, trainingAtLaunch: 50,
+    morale: 70, supplyStatus: 'carried' as const, launchDate: { ...initial.date }
+  };
+  const withOwnerFood = (food: number, cities: Liubiao196State['cities']): Liubiao196State => ({
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === 'liu-biao'
+      ? { ...faction, resources: { ...faction.resources, food } } : faction),
+    cities,
+    campaigns: [{ ...campaign }]
+  });
+  const ordinary = applyLiubiao196Command(withOwnerFood(1000, initial.cities), { type: 'advance-day' });
+  assert.equal(ordinary.campaigns[0]!.supplyStatus, 'resupplied',
+    'origin city still friendly remains the nearest supply source');
+
+  // 出发城易主，但道路网上仍有其它己方城市：应改由最近连通己方城市补给。
+  const alternate = initial.cities.map((city) => {
+    if (city.id === 'xiangyang') return { ...city, ownerFactionId: 'zhang-xiu' };
+    if (city.id === 'jiangling') return { ...city, ownerFactionId: 'liu-biao' };
+    return city;
+  });
+  const viaAlternate = applyLiubiao196Command(withOwnerFood(1000, alternate), { type: 'advance-day' });
+  assert.equal(viaAlternate.campaigns[0]!.supplyStatus, 'resupplied',
+    'loss of origin city falls back to the nearest road-connected friendly city');
+
+  // 全局只剩敌城：无可连通己方城市，判断粮并扣士气。
+  const noFriendly = initial.cities.map((city) => ({ ...city, ownerFactionId: 'zhang-xiu' }));
+  const starved = applyLiubiao196Command(withOwnerFood(1000, noFriendly), { type: 'advance-day' });
+  assert.equal(starved.campaigns[0]!.supplyStatus, 'starving');
+  assert.equal(starved.campaigns[0]!.morale, 65);
+});
+
+test('R5-M02R C-03 wall facility cuts the siege fort drop from two to one', () => {
+  const withWall = createLiubiao196State(20261220).cities.map((city) => city.id === 'wancheng'
+    ? {
+      ...city, ownerFactionId: 'zhang-xiu', fort: 100, fixedGarrison: 1000, movableGarrison: garrison(1000),
+      facilities: [{ id: 'm02r-wall', cityId: 'wancheng', kind: 'wall' as const, completedDate: { year: 195, month: 1, day: 1 } }]
+    }
+    : city);
+  const noWall = withWall.map((city) => city.id === 'wancheng'
+    ? { ...city, facilities: [] } : city);
+  const strongSiege = (cities: Liubiao196State['cities']): Liubiao196State => ({
+    ...m02rSiegeState(0, { cities }),
+    sieges: m02rSiegeState(0).sieges.map((siege) => ({ ...siege, infantry: 5000 }))
+  });
+  const wallResult = applyLiubiao196Command(strongSiege(withWall), { type: 'advance-day' });
+  const plainResult = applyLiubiao196Command(strongSiege(noWall), { type: 'advance-day' });
+  assert.equal(wallResult.cities.find((city) => city.id === 'wancheng')!.fort, 99);
+  assert.equal(plainResult.cities.find((city) => city.id === 'wancheng')!.fort, 98);
+});
+
 // ===== R5 M-03：终局、阶段目标、世界外交、战争、附庸与民变 =====
 function m03SettlementCheck(state: Liubiao196State): Liubiao196State {
   const proposal = {

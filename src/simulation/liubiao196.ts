@@ -2257,6 +2257,42 @@ function isSupplyLineIntercepted(state: Liubiao196State, force: Liubiao196Campai
     && isEnemyForceMeeting(state, force, other));
 }
 
+// M02-RESIDUAL-01 / rules/03_economy.md §6.1、D-28：按道路最短路找与补给锚点连通的最近己方城市。
+// 补给线只经过己方城市（rules/02_map.md §4）；并列按城市 ID 字典序，判定由状态唯一确定、无随机数。
+// 锚点自身属己方时即为最近补给源；锚点易主后改从道路连通的己方城市里取最近者，无可连通城市返回 null。
+function nearestSupplyCity(state: Liubiao196State, factionId: string, anchorCityId: string): string | null {
+  const cityById = new Map(state.cities.map((city) => [city.id, city]));
+  const owned = new Set(state.cities.filter((city) => city.ownerFactionId === factionId).map((city) => city.id));
+  if (owned.has(anchorCityId)) return anchorCityId;
+  if (!cityById.has(anchorCityId)) return null;
+  const distances = new Map<string, number>([[anchorCityId, 0]]);
+  const settled = new Set<string>();
+  for (;;) {
+    let current: string | null = null;
+    let currentDistance = Number.POSITIVE_INFINITY;
+    for (const [id, distance] of distances) {
+      if (settled.has(id)) continue;
+      if (distance < currentDistance
+        || (distance === currentDistance && current !== null && id.localeCompare(current) < 0)) {
+        current = id;
+        currentDistance = distance;
+      }
+    }
+    if (current === null) break;
+    settled.add(current);
+    if (owned.has(current)) return current;
+    for (const [first, second, days] of liubiao196Roads) {
+      const neighbor = first === current ? second : second === current ? first : null;
+      if (!neighbor || !owned.has(neighbor) || settled.has(neighbor)) continue;
+      const nextDistance = currentDistance + days;
+      if (nextDistance < (distances.get(neighbor) ?? Number.POSITIVE_INFINITY)) {
+        distances.set(neighbor, nextDistance);
+      }
+    }
+  }
+  return null;
+}
+
 // rules/03_economy.md §6.1：携粮覆盖行军天数 + 10 日；耗尽后按最近连通己方城市由共同库存补给；
 // 补给线被敌军交会切断或无法补给时每日士气 −5，恢复后停止。
 function dailySupply(state: Liubiao196State): Liubiao196State {
@@ -2277,9 +2313,10 @@ function dailySupply(state: Liubiao196State): Liubiao196State {
       status = 'carried';
     } else {
       const owner = next.factions.find((faction) => faction.id === campaign.factionId);
-      const connected = next.cities.some((city) => city.ownerFactionId === campaign.factionId
-        && next.cities.some((other) => other.id === campaign.fromCityId && other.ownerFactionId === campaign.factionId));
-      if (owner && owner.resources.food >= dailyFood && connected) {
+      // M02-RESIDUAL-01：补给源取与出发城锚点道路连通的最近己方城市；出发城仍属己方时即其自身，
+      // 出发城易主后改由道路网上的最近己方城市供给，无可连通城市则断粮。
+      const supplyCityId = nearestSupplyCity(next, campaign.factionId, campaign.fromCityId);
+      if (owner && owner.resources.food >= dailyFood && supplyCityId !== null) {
         next = {
           ...next,
           factions: next.factions.map((faction) => faction.id === campaign.factionId
@@ -2316,8 +2353,9 @@ function dailySupply(state: Liubiao196State): Liubiao196State {
         status = 'interrupted';
       } else {
         const owner = next.factions.find((faction) => faction.id === siege.factionId);
-        const origin = next.cities.find((city) => city.id === siege.fromCityId);
-        if (owner && origin?.ownerFactionId === siege.factionId && owner.resources.food >= dailyFood) {
+        // M02-RESIDUAL-01：围城补给源同样取道路连通的最近己方城市，目标城被敌方控制不阻断己方补给。
+        const supplyCityId = nearestSupplyCity(next, siege.factionId, siege.fromCityId);
+        if (owner && supplyCityId !== null && owner.resources.food >= dailyFood) {
           next = {
             ...next,
             factions: next.factions.map((faction) => faction.id === siege.factionId
@@ -2864,7 +2902,9 @@ function resolveSieges(state: Liubiao196State): Liubiao196State {
       && person.factionId === target.ownerFactionId && person.status === 'alive'
       && person.office === 'administrator') ?? null;
     const terrain = liubiao196SiegeTerrain(current.targetCityId);
-    const defenderStarvation = false; // 围城守方不得接收外来粮运，粮尽防御修正预留给后续设施/存粮切片。
+    // M02-RESIDUAL-01 / rules/03_economy.md §6.1、D-28：守方不得接收外来粮运，
+    // 携粮期（10 日）后视为粮尽，防御 ×0.5；判据仅由围城日数派生，不新增城市存粮字段。
+    const defenderStarvation = day > liubiao196SiegeParams.carriedSiegeDays;
     const factors = computeBattleContext({
       attackerTroops, defenderTroops,
       attackerCommander: commander.status === 'alive' ? commander : null,

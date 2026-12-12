@@ -288,9 +288,9 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 
 **M-02 规则-实现差异登记（MUST NOT 据此宣称 CAP-11–CAP-13 全部验收闭合）：**
 
-- 围城守方粮尽 ×0.5 的纯函数与战报因子已具备，但当前每日围城结算显式传 `defenderStarvation=false`，尚无城市存粮来源驱动该修正。
-- 当前补给源以出发城仍属攻方且势力共同库存充足为条件；锁定路线上的敌军相向交会已按 `rules/02_map.md` §4.1 判据写 `interrupted` 并停止当日补给，但 `rules/03_economy.md` §6.1 的“最近连通己方城市 + 最短路”尚未完整消费。
-- 城墙因设施导致的日降量修正尚未接入；攻方占优时城防每日下降 2 与按 §4 计算值 10% 的每日战损已按规则实现。
+- **已闭合（2026-12-12，M02-RESIDUAL-01）**：围城守方粮尽 ×0.5 已由围城日数驱动接入每日结算——`resolveSieges` 中 `day > carriedSiegeDays(10)` 时置 `defenderStarvation=true`，复用既有纯函数与战报因子；判据仅由围城日数派生，零 schema 变化，见 `spec/m02-residual-01-closure.md`。
+- **已闭合（2026-12-12，M02-RESIDUAL-01）**：补给源改由 `nearestSupplyCity` 按 `rules/02_map.md` §3–§4 道路最短路选最近连通己方城市，出发城易主后改由道路网上最近己方城市供给；无可连通城市判 `starving`，敌军交会仍优先 `interrupted`。
+- **已闭合（M-04）**：城墙设施使围城每轮城防下降由 2 变 1，按 `rules/03_economy.md` §8.1 用例 35 由 `target.facilities` 中 `wall` 驱动（`resolveSieges` 的 `fortDrop`）。
 - 战斗数值仍由 `battleMechanics.ts` 与 `liubiao196SiegeParams` 的单一带类型常量承载，没有文档读取 / 生成入口，沿用 `docs/tasks/18_document_numeric_sources.md` 的既有差异登记。
 
 ### 2.13 成长规则状态维度（规划记录，v33 已按 §2.15 落地）
@@ -497,7 +497,7 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 - 变更字段：新增顶层 `sieges`（`Siege[]`，显式必填，初值 `[]`）；`campaigns` 在 v31 原生档中新增显式 `morale`（整数 `0..100`）、`supplyStatus`（`carried` / `resupplied` / `interrupted` / `starving`）、`launchDate`（合法日期），`food` 明确为携粮余量；`Liubiao196BattleReport` 新增可选 `kind` / `terrain` / `factorDetails` / `siegeDay` / `supplyStatus` / `attackingFactionId` / `defendingFactionId`，旧战报保持缺省。`version` 由 30 升 31，读档接受 4–31。
 - 不变量影响：围城记录 ID 唯一且保留来源 `campaignId`，攻守势力存在且不同，城市与人物引用闭包，三兵种非负且合计 `>= 1`，`trainingAtLaunch` / `morale` 在 `0..100`，`supplyStatus` 在四类值域，`startDate` 合法且 `day` 为 `0..29`；在途出征剩余天数仍受道路天数约束。v31 原生档缺新字段或含非法记录整档拒绝，`launch-campaign` 与 `withdraw-siege` 失败时规范状态深度不变；战斗结算不消耗额外 RNG。
 - 迁移方案：30→31 对旧档注入 `sieges: []`、在途出征 `morale: 70` / `supplyStatus: 'carried'` / `launchDate = 当前日期`，不推断历史围城、士气、补给或先出发日期；v4–v29 经完整既有链升至 30 后再执行本步。迁移后重跑完整加载校验；失败保持当前状态不变，不存在自动回滚写回。`supplyCut` 仍是派生判据，不单独持久化。
-- 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-M02 C-01/C-02/C-03/C-04/C-05/C-09` 与 `C-18 v31 版本常量、序列化与读档范围 4–31` 覆盖遭遇、围城终局、援军、因子、carried/resupplied/starving/interrupted 补给与恢复、v31 原生档往返、旧档迁移、缺字段与非法值拒绝；`tests/liubiao196-ui.test.tsx` 的 `M-02 C-06/C-07/C-08` 覆盖完整应用战前预判、逐项战报与围城撤军。规则-实现差异（守方粮尽、最近补给线与城墙设施日降量）见 §2.12，MUST NOT 据本切片宣称整条规则族完成。
+- 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-M02 C-01/C-02/C-03/C-04/C-05/C-09` 与 `C-18 v31 版本常量、序列化与读档范围 4–31` 覆盖遭遇、围城终局、援军、因子、carried/resupplied/starving/interrupted 补给与恢复、v31 原生档往返、旧档迁移、缺字段与非法值拒绝；`tests/liubiao196-ui.test.tsx` 的 `M-02 C-06/C-07/C-08` 覆盖完整应用战前预判、逐项战报与围城撤军。本切片时点的规则-实现差异（守方粮尽、最近补给线与城墙设施日降量）已于 2026-12-12 闭合，当前口径见 §2.12 与 `spec/m02-residual-01-closure.md`，MUST NOT 据本切片宣称整条规则族完成。
 
 ### 6.13 变更记录（31→32 世界与终局状态，M-03）
 

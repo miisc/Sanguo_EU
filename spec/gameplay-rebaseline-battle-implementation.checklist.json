@@ -46,7 +46,7 @@
       "implementedIn": ["src/simulation/battleMechanics.ts", "src/simulation/terrainCatalog.ts", "src/simulation/liubiao196.ts"],
       "test": "tests/liubiao196.test.ts — R5-M02 C-04 battle preview exposes authoritative ordered factors without RNG or duplicated state；tests/liubiao196-ui.test.tsx — M-02 C-06/C-07",
       "status": "verified",
-      "evidence": "独立直读 src/simulation/battleMechanics.ts：liubiao196ComputeBattleFactors() 按兵种克制 → 地形 → 士气 → 计谋 → 单挑 → 守方粮尽顺序组装 factorDetails，单挑先行改变双方士气，最终战力由 effectivePowers() 向下取整；地形与道路地形只取 terrainCatalog.ts 的已核验目录，resolveEncounters/resolveSieges/getLiubiao196BattlePreview 不读取或推进 RNG。具名用例验证兵种克制早于地形、地形早于士气、士气早于计谋、计谋早于单挑，权威关隘地形、重复 preview 深度一致与 rngState 不变；完整应用 C-06/C-07 验证 UI 只消费导出的 preview/report/factorDetails。完整测试套件退出码 0。守方粮尽修正未接入围城比较的差异已在实现文档登记，不影响本项列出的五类因子顺序与无 RNG 判据。"
+      "evidence": "独立直读 src/simulation/battleMechanics.ts：liubiao196ComputeBattleFactors() 按兵种克制 → 地形 → 士气 → 计谋 → 单挑 → 守方粮尽顺序组装 factorDetails，单挑先行改变双方士气，最终战力由 effectivePowers() 向下取整；地形与道路地形只取 terrainCatalog.ts 的已核验目录，resolveEncounters/resolveSieges/getLiubiao196BattlePreview 不读取或推进 RNG。具名用例验证兵种克制早于地形、地形早于士气、士气早于计谋、计谋早于单挑，权威关隘地形、重复 preview 深度一致与 rngState 不变；完整应用 C-06/C-07 验证 UI 只消费导出的 preview/report/factorDetails。完整测试套件退出码 0。守方粮尽 ×0.5 已由围城日数驱动于 2026-12-12 接入围城比较（M02-RESIDUAL-01，`R5-M02R C-01`），位于地形之后，不改变本项五类因子顺序与无 RNG 判据。"
     },
     {
       "id": "C-05",
@@ -57,7 +57,7 @@
       "implementedIn": ["src/simulation/liubiao196.ts"],
       "test": "tests/liubiao196.test.ts — R5-M02 C-05 marching supply moves from carried to resupplied to starvation deterministically",
       "status": "verified",
-      "evidence": "独立直读 dailySupply()：在途/围城部队按 max(1, ceil(总兵力)) 日耗扣携粮，携粮耗尽由己方共同库存补粮并写 resupplied；isSupplyLineIntercepted() 复用 §4.1 锁定路线相向交会判据，命中写 interrupted；无库存或补给被切断时 starving/interrupted 均每日士气 −5，恢复补给后不再扣减且 supplyStatus 更新。具名用例验证 carried→resupplied→starving、敌军交会切断写 interrupted 并扣士气、无敌军后写 resupplied 且士气不再下降；完整测试套件退出码 0。最近连通己方城市与最短路补给源的完整判定仍作为后续实现差异登记。"
+      "evidence": "独立直读 dailySupply()：在途/围城部队按 max(1, ceil(总兵力)) 日耗扣携粮，携粮耗尽由己方共同库存补粮并写 resupplied；isSupplyLineIntercepted() 复用 §4.1 锁定路线相向交会判据，命中写 interrupted；无库存或补给被切断时 starving/interrupted 均每日士气 −5，恢复补给后不再扣减且 supplyStatus 更新。具名用例验证 carried→resupplied→starving、敌军交会切断写 interrupted 并扣士气、无敌军后写 resupplied 且士气不再下降；完整测试套件退出码 0。最近连通己方城市与最短路补给源已由 `nearestSupplyCity` 于 2026-12-12 接入（M02-RESIDUAL-01，`R5-M02R C-02`）。"
     },
     {
       "id": "C-06",

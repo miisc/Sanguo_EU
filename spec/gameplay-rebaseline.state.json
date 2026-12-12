@@ -268,12 +268,12 @@
       "command": "node",
       "args": [
         "-e",
-        "const fs=require(\"fs\");const g=JSON.parse(fs.readFileSync(\"spec/gameplay-rebaseline-growth-implementation.checklist.json\",\"utf8\"));const m=JSON.parse(fs.readFileSync(\"spec/gameplay-rebaseline.checklist.json\",\"utf8\"));const docs=[\"docs/implementation/01_architecture.md\",\"docs/implementation/02_rule_map.md\",\"docs/implementation/03_data_contract.md\",\"docs/tasks/21_remaining_gaps.md\"];const ok=g.items.length===15&&g.items.every(i=>i.status===\"verified\"&&Array.isArray(i.implementedIn)&&i.implementedIn.length>0&&i.test&&i.evidence)&&m.items.length===30&&m.items.every(i=>i.status===\"verified\")&&docs.every(p=>fs.readFileSync(p,\"utf8\").includes(\"33\"));console.log(\"workflow-spec-and-contract: growth checklist 15/15 verified, master checklist 30/30 verified, current format 33 synchronized\");if(!ok)process.exit(1);"
+        "const fs=require(\"fs\");const g=JSON.parse(fs.readFileSync(\"spec/gameplay-rebaseline-growth-implementation.checklist.json\",\"utf8\"));const m=JSON.parse(fs.readFileSync(\"spec/gameplay-rebaseline.checklist.json\",\"utf8\"));const docs=[\"docs/implementation/01_architecture.md\",\"docs/implementation/02_rule_map.md\",\"docs/implementation/03_data_contract.md\",\"docs/tasks/21_remaining_gaps.md\"];const ok=g.items.length===15&&g.items.every(i=>i.status===\"verified\"&&Array.isArray(i.implementedIn)&&i.implementedIn.length>0&&i.test&&i.evidence)&&m.items.length===30&&m.items.every(i=>i.status===\"verified\")&&docs.every(p=>fs.readFileSync(p,\"utf8\").includes(\"33\"));console.log(\"workflow-spec-and-contract: growth 15/15, master 30/30, v33 docs synchronized\");if(!ok)process.exit(1);"
       ],
       "exitCode": 0,
-      "stdout": "workflow-spec-and-contract: growth checklist 15/15 verified, master checklist 30/30 verified, current format 33 synchronized\n",
+      "stdout": "workflow-spec-and-contract: growth 15/15, master 30/30, v33 docs synchronized\n",
       "stderr": "",
-      "fingerprint": "43f07a4525671de8d72b9b4e8096116b82501cc60cb58db6aa3da16e00d46e13"
+      "fingerprint": "5755c42aab75c52e176510b1c9b8c2a0a2235ab907f46447f42d8661d81d826c"
     },
     {
       "id": "gameplay-slice-integration",
@@ -287,7 +287,7 @@
       "exitCode": 0,
       "stdout": "✓ R5-M04 C-01 unapproved traits are never consumed and growth is deterministic under ceiling and age limits\n✓ R5-M04 C-02/C-13 v33 growth state round-trips, v32 migrates explicitly, and invalid v33 is rejected\n✓ R5-M04 C-04/C-14 research is a fixed two-line three-level catalog with atomic single-project eligibility\n✓ R5-M04 C-05 NPC research uses the same catalog and only at the monthly strategic opportunity\n✓ R5-M04 C-07 reputation favor is bounded and only low stability widens the revolt threshold\n✓ R5-M04 C-08 facility construction uses the authoritative catalog and rejects every ineligible branch atomically\n✓ R5-M04 C-09 facility effects are catalog-bound and pending historical specialties are not consumed\n✓ R5-M04 C-11 monthly defection follows warning, target, treaty, and no-target rules without transferring city or troops\n✓ R5-M04 C-06/C-14 完整应用研发入口显示固定目录、进度、完成通知与资格反馈\n✓ R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待确认与逐项建造反馈\n✓ R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预警、赠礼与月初离队结果\n",
       "stderr": "",
-      "fingerprint": "43f07a4525671de8d72b9b4e8096116b82501cc60cb58db6aa3da16e00d46e13"
+      "fingerprint": "5755c42aab75c52e176510b1c9b8c2a0a2235ab907f46447f42d8661d81d826c"
     },
     {
       "id": "save-migration-roundtrip",
@@ -301,7 +301,7 @@
       "exitCode": 0,
       "stdout": "✓ R5-M04 C-01 unapproved traits are never consumed and growth is deterministic under ceiling and age limits\n✓ R5-M04 C-02/C-13 v33 growth state round-trips, v32 migrates explicitly, and invalid v33 is rejected\n✓ R5-M04 C-04/C-14 research is a fixed two-line three-level catalog with atomic single-project eligibility\n✓ R5-M04 C-05 NPC research uses the same catalog and only at the monthly strategic opportunity\n✓ R5-M04 C-07 reputation favor is bounded and only low stability widens the revolt threshold\n✓ R5-M04 C-08 facility construction uses the authoritative catalog and rejects every ineligible branch atomically\n✓ R5-M04 C-09 facility effects are catalog-bound and pending historical specialties are not consumed\n✓ R5-M04 C-11 monthly defection follows warning, target, treaty, and no-target rules without transferring city or troops\n✓ R5-M04 C-06/C-14 完整应用研发入口显示固定目录、进度、完成通知与资格反馈\n✓ R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待确认与逐项建造反馈\n✓ R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预警、赠礼与月初离队结果\n",
       "stderr": "",
-      "fingerprint": "43f07a4525671de8d72b9b4e8096116b82501cc60cb58db6aa3da16e00d46e13"
+      "fingerprint": "5755c42aab75c52e176510b1c9b8c2a0a2235ab907f46447f42d8661d81d826c"
     },
     {
       "id": "atomic-rejection-and-boundaries",
@@ -315,7 +315,7 @@
       "exitCode": 0,
       "stdout": "✓ R5-M04 C-01 unapproved traits are never consumed and growth is deterministic under ceiling and age limits\n✓ R5-M04 C-02/C-13 v33 growth state round-trips, v32 migrates explicitly, and invalid v33 is rejected\n✓ R5-M04 C-04/C-14 research is a fixed two-line three-level catalog with atomic single-project eligibility\n✓ R5-M04 C-05 NPC research uses the same catalog and only at the monthly strategic opportunity\n✓ R5-M04 C-07 reputation favor is bounded and only low stability widens the revolt threshold\n✓ R5-M04 C-08 facility construction uses the authoritative catalog and rejects every ineligible branch atomically\n✓ R5-M04 C-09 facility effects are catalog-bound and pending historical specialties are not consumed\n✓ R5-M04 C-11 monthly defection follows warning, target, treaty, and no-target rules without transferring city or troops\n✓ R5-M04 C-06/C-14 完整应用研发入口显示固定目录、进度、完成通知与资格反馈\n✓ R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待确认与逐项建造反馈\n✓ R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预警、赠礼与月初离队结果\n",
       "stderr": "",
-      "fingerprint": "43f07a4525671de8d72b9b4e8096116b82501cc60cb58db6aa3da16e00d46e13"
+      "fingerprint": "5755c42aab75c52e176510b1c9b8c2a0a2235ab907f46447f42d8661d81d826c"
     }
   ],
   "applicability": {
@@ -338,108 +338,109 @@
   },
   "acceptanceEvidence": {
     "AC-01": {
-      "evidence": "Verifier rechecked the approved R5 product mission and baseline checklist mapping; M-01 authority closure remains verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked the approved R5 product mission and baseline checklist mapping; M-01 authority closure remains verified. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-07": {
-      "evidence": "Verifier rechecked world implementation C-02 and C-03 evidence for the fixed opening and basic state contract. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked world implementation C-02 and C-03 evidence for the fixed opening and basic state contract. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-08": {
-      "evidence": "Verifier rechecked world implementation C-04 and C-05 evidence for authoritative catalog consumption. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked world implementation C-04 and C-05 evidence for authoritative catalog consumption. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-09": {
-      "evidence": "Verifier rechecked numeric provenance and authority gates across battle, world, and growth C-17 items. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked numeric provenance and authority gates across battle, world, and growth C-17 items. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-15": {
-      "evidence": "Verifier rechecked battle foundations against battle-rules C-01..C-07 and battle-implementation C-01..C-03. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked battle foundations against battle-rules C-01..C-07 and battle-implementation C-01..C-03. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-16": {
-      "evidence": "Verifier rechecked deterministic battle modifiers and rejection boundaries against the linked battle checklists. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked deterministic battle modifiers and rejection boundaries against the linked battle checklists. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-17": {
-      "evidence": "Verifier rechecked battle reports and UI feedback against battle-implementation C-05. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked battle reports and UI feedback against battle-implementation C-05; defender starvation x0.5 now driven by siege day count per M02-RESIDUAL-01 and supply source by nearestSupplyCity. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-24": {
-      "evidence": "Verifier rechecked deterministic save/load across slices including v33 migration and strict validation; R5-M04 C-02/C-13 and UI save assertions pass. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked deterministic save/load including v33 migration and strict validation; R5-M04 C-02/C-13 and UI save assertions pass. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-02": {
-      "evidence": "Verifier rechecked the fixed player faction opening and world baseline mapping against the linked world-implementation checklist. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked the fixed player faction opening and world baseline mapping against the linked world-implementation checklist. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-03": {
-      "evidence": "Verifier rechecked the authoritative city and province catalog mapping and its implementation tests. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked the authoritative city and province catalog mapping and its implementation tests. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-04": {
-      "evidence": "Verifier rechecked the authoritative road and connectivity mapping and its implementation tests. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked the authoritative road and connectivity mapping and its implementation tests. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-05": {
-      "evidence": "Verifier rechecked terrain attribution provenance; source-verified values remain inferred with provenance and pending claims remain non-authoritative. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked terrain attribution provenance; source-verified values remain inferred with provenance and pending claims remain non-authoritative. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-06": {
-      "evidence": "Verifier rechecked fog-limited visibility and road scouting mapping from world rules to complete-application tests. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked fog-limited visibility and road scouting mapping from world rules to complete-application tests. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-10": {
-      "evidence": "Verifier rechecked world implementation C-07 through C-10 evidence for towns, infrastructure, and city actions. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked world implementation C-07 through C-10 evidence for towns, infrastructure, and city actions. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-11": {
-      "evidence": "Verifier rechecked world implementation C-11 and C-12 evidence for NPC and map interactions. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked world implementation C-11 and C-12 evidence for NPC and map interactions. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-12": {
-      "evidence": "Verifier rechecked world implementation C-13 through C-15 evidence for world-state transitions. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked world implementation C-13 through C-15 evidence for world-state transitions. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-13": {
-      "evidence": "Verifier rechecked world implementation C-18 and C-19 evidence for UI and feedback integration. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked world implementation C-18 and C-19 evidence for UI and feedback integration. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-14": {
-      "evidence": "Verifier rechecked world implementation C-09 evidence for authority-before-code behavior. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked world implementation C-09 evidence for authority-before-code behavior. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-18": {
-      "evidence": "Verifier rechecked M-04 growth implementation C-01..C-03; traits require verified source and experience growth is deterministic under ceiling and age limits. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked M-04 growth implementation C-01..C-03; traits require verified source and experience growth is deterministic under ceiling and age limits. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-19": {
-      "evidence": "Verifier rechecked M-04 research implementation C-04..C-06 and C-14; fixed two-line three-level catalog, atomic eligibility, progress, and completion notice are covered. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked M-04 research implementation C-04..C-06 and C-14; fixed two-line three-level catalog, atomic eligibility, progress, and completion notice are covered. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-20": {
-      "evidence": "Verifier rechecked M-04 C-06 and C-07; reputation/stability are visible, bounded, and only low stability widens the revolt threshold. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked M-04 C-06 and C-07; reputation/stability are visible, bounded, and only low stability widens the revolt threshold. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-21": {
-      "evidence": "Verifier rechecked M-04 C-08..C-10; facility slots, construction, effects, and pending specialty handling are covered. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked M-04 C-08..C-10; facility slots, construction, effects, and pending specialty handling are covered, including wall-driven fort-drop. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-22": {
-      "evidence": "Verifier rechecked M-04 C-11 and C-12; loyalty warning, monthly departure rules, and no city or troop transfer are covered. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked M-04 C-11 and C-12; loyalty warning, monthly departure rules, and no city or troop transfer are covered. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     },
     "AC-23": {
-      "evidence": "Verifier rechecked M-03 world, diplomacy, terminal-goal, revolt, and vassalage evidence plus the growth-rule authority baseline. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures; all four required process checks refreshed with exit 0.",
-      "fingerprint": "eed0e48fce31dd8a5b96619f3a06c276f9163e903749a9a224b7489f314dcbcb"
+      "evidence": "Verifier rechecked M-03 world, diplomacy, terminal-goal, revolt, and vassalage evidence plus the growth-rule authority baseline. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests and 0 failures; four required process checks refreshed with exit 0.",
+      "fingerprint": "c8388e8b2325c939ed9be4b4860a72d4263cfe6083e72fced4a94ffaf80e758a"
     }
   },
   "defects": [
     {
       "id": "M02-RESIDUAL-01",
       "blocking": false,
-      "resolved": false,
-      "description": "M-02 residual rule-family differences: defender-starvation defense x0.5, facility-driven daily fort-drop modifier, and nearest-connected-city/shortest supply-route sourcing remain unimplemented. They are explicitly registered in implementation/01_architecture.md and implementation/03_data_contract.md and do not invalidate the verified M-02 slice."
+      "resolved": true,
+      "resolution": "2026-12-12 闭合：守方粮尽 ×0.5 由围城日数（day > carriedSiegeDays 10）驱动接入 resolveSieges；补给源由 nearestSupplyCity 按道路最短路取最近连通己方城市；城墙日降量（wall → 1）由 M-04 落地并修正全部过期文档登记。零 schema/version/migration 变化。验证：tsc exit 0；npm test exit 0，763 pass/0 fail（含 3 项 R5-M02R）；独立 Verifier 探针 11/11 PASS；文档旧措辞独立探针 8/8 清理；产品门禁状态结构修复后复跑 SUCCESS。见 spec/m02-residual-01-closure.md。",
+      "description": "M-02 residual rule-family differences closed on 2026-12-12 under spec/m02-residual-01-closure.md: defender-starvation defense x0.5 is driven by siege day count (day > carriedSiegeDays 10); supply sourcing uses nearestSupplyCity over the road graph; wall-facility fort-drop reduction was already landed in M-04 and its stale registration was corrected. Zero schema/version/migration change. Full verification: tsc exit 0; npm test exit 0 with 763 passing tests including 3 named R5-M02R tests."
     }
   ],
   "failedApproaches": [
@@ -449,13 +450,13 @@
   "nextStep": "Approved product mission independently verified",
   "outcome": "SUCCESS",
   "invocation": {
-    "number": 5,
-    "budget": 4,
-    "consumed": 3
+    "number": 6,
+    "budget": 6,
+    "consumed": 4
   },
   "lifetime": {
-    "invocations": 5,
-    "attempts": 14,
+    "invocations": 6,
+    "attempts": 18,
     "failedAttempts": 2,
     "correctionsByChecklistItem": {}
   },
@@ -466,8 +467,8 @@
     "resolution": "用户 2026-12-10 在会话中明确回复授权，依据 spec/gameplay-rebaseline.product.md §10 D-36（用户已授权修改与 R5 冲突的现行规则，范围限 §12 列出的冲突条款）与 §12，授权修改两处冲突条款：docs/rules/04_military.md §§1/1.1/2/3 禁止兵种克制/地形/士气/计谋/单挑影响战斗结果的条款（D-23–D-27 / CAP-11），以及 docs/rules/05_diplomacy.md §1 与 §9:96 提议只允许玩家势力发起、MUST NOT 出现 NPC 主动提议的条款（FR-04）。授权仅限上述冲突条款本身，逐条保留原文出处与修改理由，不得改写已确认条款的其余内容；不等同于 Designer 任务规格/清单审批，也不授权改动无关条款。当前 BLOCKED 因此解除，后续战斗(N-02)/世界(N-03)规则切片须另经 Designer 起草规格与清单、Orchestrator 批准后才能实施，本轮不修改任何 docs/rules/ 文件。"
   },
   "verifierAttestation": {
-    "fingerprint": "6d874aade9193fce035fa6827f496afe6d2baf5d111c01cd6c8c4bf42218ed6c",
-    "summary": "独立 Verifier 收口复核：M-04 growth-implementation checklist C-01..C-15 15/15 verified，主验收清单 30/30 verified；逐项直读 v33 成长、研发、势力治理、设施、忠诚叛变、UI、迁移与文档同步实现，并核对 11 项 R5-M04 具名模拟/完整应用测试。tsc exit 0；npm test exit 0，760 pass/0 fail；四类 required checks 均 exit 0；AC-01..AC-24 证据已刷新。未核验历史个性/特技和城市特产仍按 [待确认] 保留且不参与结算；M02-RESIDUAL-01 非阻断差异已审阅并保留；无新增阻断缺陷。",
+    "fingerprint": "d04efbc75dbd68ca2af9cdb5f4cf1ab5142c4faaa4e381f7bed62b20262a1be9",
+    "summary": "独立 Verifier 收口复核：M-04 growth-implementation checklist C-01..C-15 15/15 verified，主验收清单 30/30 verified；逐项直读 v33 成长、研发、势力治理、设施、忠诚叛变、UI、迁移与文档同步实现，并核对 11 项 R5-M04 具名模拟/完整应用测试。M02-RESIDUAL-01 三项差异已闭合：守方粮尽 ×0.5 由围城日数驱动、补给源由 nearestSupplyCity 最短路选取、城墙日降量由 M-04 设施驱动且全部过期登记已同步；3 项 R5-M02R 具名测试通过。tsc exit 0；npm test exit 0，763 pass/0 fail；四类 required checks 均 exit 0；AC-01..AC-24 证据已刷新；文档旧措辞独立探针 8/8 清理。未核验历史个性/特技和城市特产仍按 [待确认] 保留且不参与结算；无新增阻断缺陷。",
     "defectsReviewed": true
   }
 }

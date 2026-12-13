@@ -28,7 +28,7 @@ partial mapping set.
 
 | 字段 | 类型 | 必填 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `version` | `33` | 是 | 当前格式版本；读档接受 4–33，按既有链逐级升级；29→30 按 §6.11 映射玩家势力并写入 `gameOutcome`，30→31 按 §6.12 注入战斗状态缺省值，31→32 按 §6.13 补齐权威世界目录并注入空世界关系状态，32→33 按 §6.14 注入势力成长、设施与人物成长缺省值 | `rules/01_time.md` §8、`rules/10_identity.md` §1、`implementation/01_architecture.md` §3.1 |
+| `version` | `34` | 是 | 当前格式版本；读档接受 4–34，按既有链逐级升级；29→30 按 §6.11 映射玩家势力并写入 `gameOutcome`，30→31 按 §6.12 注入战斗状态缺省值，31→32 按 §6.13 补齐权威世界目录并注入空世界关系状态，32→33 按 §6.14 注入势力成长、设施与人物成长缺省值，33→34 按 §6.15 补入缺失的推断个性/特技与特产归属 | `rules/01_time.md` §8、`rules/10_identity.md` §1、`implementation/01_architecture.md` §3.1 |
 | `seed` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `rngState` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `date` | `{ year, month, day }` | 是 | 公历合法日期 | `rules/01_time.md` §2 |
@@ -73,7 +73,7 @@ partial mapping set.
 | `factionMeasures`（v33 新增） | `FactionMeasure[]` | 是（v33 起） | 每势力恰一条；`reputation` / `stability` 为 `0..100` 整数；`research` 为 null 或合法单项目；`completedResearch.military` / `domestic` 为 `0..3`，详细约束见 §2.15 | `rules/11_technology.md` §2–§4；`rules/12_faction.md` §2–§3 |
 | `log` | `string[]` | 是 | 最多 500 条，按时间顺序 | `implementation/01_architecture.md` §3.1 |
 
-**21.08/21.10 切片 A 历史记录（不覆盖上表当前口径）：**该切片实施时 `version` 为 `27`，读档接受 `4–27`，v4–v26 经既有链逐级迁移到 27（含 25→26 的 `truces: []`），并对 `saveVersion < 27` 注入顶层 `diplomacyCooldowns: []`；v27 原生存档缺该字段或含非法记录整档拒绝。当前格式为 v33、读档接受 4–33；29→30 迁移见 §6.11，30→31 战斗状态迁移见 §6.12，31→32 世界状态迁移见 §6.13，32→33 成长状态迁移见 §6.14。
+**21.08/21.10 切片 A 历史记录（不覆盖上表当前口径）：**该切片实施时 `version` 为 `27`，读档接受 `4–27`，v4–v26 经既有链逐级迁移到 27（含 25→26 的 `truces: []`），并对 `saveVersion < 27` 注入顶层 `diplomacyCooldowns: []`；v27 原生存档缺该字段或含非法记录整档拒绝。当前格式为 v34、读档接受 4–34；29→30 迁移见 §6.11，30→31 战斗状态迁移见 §6.12，31→32 世界状态迁移见 §6.13，32→33 成长状态迁移见 §6.14，33→34 推断归属迁移见 §6.15。
 
 **21.02 民生切片增补（不覆盖上表及 v27 历史口径）：**`version` 当时为 `28`；读档接受 `4–28`，v4–v27 经既有链逐级迁移后，对每座城市注入 `welfare: 0`；v28 原生存档缺少 `welfare` 或含非法值整档拒绝。v27 的 `diplomacyCooldowns` 与全部既有冷却保持原值。本轮安民合并后续升为 v29（读档 4–29），见下文 28→29 记录。
 
@@ -101,6 +101,7 @@ partial mapping set.
 | `civicWorks` | `{ lastTrainDate?: 日期; … }` | 训练冷却记录，`lastTrainDate` 为合法日期或空，易主随城保留；旧档注入 `{}`（冷却视为届满，`[状态: 推断]`） |
 | `facilities`（v33 新增） | `Facility[]` | 每城至多 `liubiao196FacilitySlots = 3` 个；同类唯一，`kind` 限市集/农庄/兵营/城墙，`completedDate` 合法且不晚于当前日；旧档注入 `[]` |
 | `facilityProjects`（v33 新增） | `FacilityProject[]` | 每城至多一条在建设施；与已建设施同类互斥、合计占用槽位；执行者、起始日、完工日引用合法；旧档注入 `[]` |
+| `specialty`（v34 新增） | `{ kind: 'gold' \| 'food'; bonusPercent: number } \| null` | 推断特产归属；`bonusPercent` 为整数 `0..100`，当前目录值为 `5`，`null` 表示无特产加成；v34 原生存档缺字段或结构非法整档拒绝，33→34 仅对缺字段或 null 按目录注入 |
 
 ### 2.2 Faction
 
@@ -138,8 +139,8 @@ partial mapping set.
 | `lineage` | `'none' \| 'legitimate' \| 'concubine'` | 非子女人物为 `none`；子女按出生时母亲关系设置 |
 | `educationFocus` | `'civil' \| 'martial' \| 'strategy' \| 'administration' \| 'diplomacy' \| null` | 年龄 7–15 岁时必填；其余年龄为空 |
 | `nextMemorySequence` | `number` | 正整数；每人下一个可分配的 NPC 记忆序号，初值为 1，裁剪记忆时不重置 |
-| `personality` / `specialty`（v33 新增） | `Personality \| null` / `Specialty \| null` | 开局与 32→33 旧档一律 `null`；仅 `traitSource === 'verified'` 时允许消费 `[待确认]` 候选表之外已核验值 |
-| `traitSource`（v33 新增） | `'verified' \| null` | 唯一允许运行时消费个性/特技的来源标记；开局与旧档迁移均为 `null` |
+| `personality` / `specialty`（v33 新增，v34 注入推断归属） | `Personality \| null` / `Specialty \| null` | 值必须在各自枚举内；开局按 `content/01_world.md` §3.11 推断目录注入，未登记人物保持 `null`；33→34 仅补缺字段或 null，已有非 null 值不改写；加载校验不强制目录一一对应，允许合法测试夹具 |
+| `traitSource`（v33 新增） | `'verified' \| null` | 运行时消费个性/特技的允许标记；`verified` 在本切片表示用户授权推断附卷且允许消费，MUST NOT 解释为史实核验或用户逐项确认；有 traits 时必须为 `verified`，无 traits 时必须为 `null` |
 | `experience`（v33 新增） | `number` | 非负整数，`0..liubiao196GrowthParams.experienceThreshold - 1`；达到阈值按固定顺序成长并归零；旧档注入 `0` |
 
 ### 2.4 Campaign
@@ -295,15 +296,15 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 
 ### 2.13 成长规则状态维度（规划记录，v33 已按 §2.15 落地）
 
-本表保留规则切片时的规划口径；以下字段与实体由 `rules/08_character.md` §13–§15、`rules/11_technology.md` §2–§5、`rules/12_faction.md` §2–§4、`rules/03_economy.md` §8.1 要求，已在 v33 中按 §2.15 的具体字段与实体落地，并以 §6.14 的显式迁移和加载校验落地。规划表中的 `factions[].reputation` / `stability` 实际规范位置为顶层 `factionMeasures[]`，`cities[].specialtyBonus` 因 `[待确认]` 不进入规范状态。
+本表保留规则切片时的规划口径；以下字段与实体由 `rules/08_character.md` §13–§15、`rules/11_technology.md` §2–§5、`rules/12_faction.md` §2–§4、`rules/03_economy.md` §8.1 要求，已在 v33 中按 §2.15 的具体字段与实体落地，并以 §6.14 的显式迁移和加载校验落地。规划表中的 `factions[].reputation` / `stability` 实际规范位置为顶层 `factionMeasures[]`；`cities[].specialtyBonus` 的规划字段在 v34 中以 `cities[].specialty` 落地并按推断目录消费，当前口径见 §2.16 与 §6.15。
 
 | 状态维度 | 规划字段/实体 | 规则约束 | 迁移约定与阻断 |
 |---|---|---|---|
-| `S-PER-GROWTH` | `persons[].personality`、`persons[].specialty`、`persons[].experience` | 个性恰取有限集之一；特技至多一项；经验为非负整数，成长按确定性并列顺序与上限结算；水将效果 `[状态: 待确认]` | 旧档 MUST NOT 推断逐人归属，MUST 以显式迁移注入待确认占位或拒绝；逐人归属来源见 `content/01_world.md` §3.11，全部 `[待确认]` 阻断效果消费；水将阻断精确实现 |
-| `S-PER-LOYALTY` | 人物忠诚离开结果与在野归属表达 | 月初按规则判定投奔或在野；不带走城市与兵力；目标受结盟、停战与好感约束 | 旧档不得推断历史离开记录；赠礼提升人物忠诚为 `[状态: 待确认]`，不得借既有势力赠礼实现 |
+| `S-PER-GROWTH` | `persons[].personality`、`persons[].specialty`、`persons[].experience` | 个性恰取有限集之一；特技至多一项；经验为非负整数，成长按确定性并列顺序与上限结算；水将效果为 `[状态: 推断]` 的水军部分战力 ×1.1 | 本行为规划时点口径；v34 当前由 §6.15 按 `content/01_world.md` §3.11 推断目录对缺字段或 null 显式补入，已有非 null 值不改写，水将允许消费且标明推断 |
+| `S-PER-LOYALTY` | 人物忠诚离开结果与在野归属表达 | 月初按规则判定投奔或在野；不带走城市与兵力；目标受结盟、停战与好感约束 | 本行为规划时点口径；旧档不得推断历史离开记录；v34 赠礼忠诚按 `[状态: 推断]` 的接受方势力全体存活、非被俘人物 +5 接入，原势力好感语义不变 |
 | `S-FACTION-TECH` | 顶层或势力级科研项目集合：线别、级别、发起日、完成日、状态 | 同时至多一项；完成日唯一确定；玩家与 NPC 共享效果；无分支/前置/科技树 | 旧档 MUST 注入空在研集合与已完成级别集合，不得推断历史研发；既有资源与完成效果不得被迁移改写 |
 | `S-FACTION-MEASURES` | `factions[].reputation`、`factions[].stability` 或等价势力级字段 | 范围 `0..100`；声望来源四类；稳定度开局、月靠拢与事件变化；低稳定度只放宽既有民变候选条件 | 旧档 MUST 显式迁移并拒绝非法范围；不得把人物名望或治安副本当作势力数值 |
-| `S-CITY-FACILITY` | `cities[].facilities`、在建设施、完成日与 `cities[].specialtyBonus` | 槽位唯一、同类唯一、与城市工程互斥；易主保留、破城毁坏最近建成设施；特产加成只取内容目录 | 旧档 MUST 注入空设施集合，不推断历史设施；特产城市归属见 `content/01_world.md` §3.13，全部 `[待确认]` 阻断消费 |
+| `S-CITY-FACILITY` | `cities[].facilities`、在建设施、完成日与 `cities[].specialty` | 槽位唯一、同类唯一、与城市工程互斥；易主保留、破城毁坏最近建成设施；特产加成只取内容目录 | 本行为规划时点口径；旧档 MUST 注入空设施集合，不推断历史设施；v34 特产归属按 `content/01_world.md` §3.13 推断目录补入并允许 +5% 消费，当前字段见 §2.16 |
 
 ### 2.14 世界状态实体（v32，M-03 已实现）
 
@@ -322,8 +323,18 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 | `Liubiao196FactionMeasure` | `factionId`、`reputation`、`stability`、`research`、`completedResearch` | 每势力恰一条；声望/稳定度 `0..100` 且仅由 §12 批准来源变化；`research` 为 null 或 `{ factionId, line, level, startDate, completionDate }`，单一活动项目；`completedResearch.military` / `domestic` 为 `0..3`，完成只提升对应线等级与永久乘数 |
 | `Liubiao196Facility` | `id`、`cityId`、`kind`、`completedDate` | `kind` 限 `market` / `farm` / `barracks` / `wall`；同类至多一件，ID 唯一，完成日合法且不晚于当前日；设施效果只按 `src/simulation/growthCatalog.ts` 权威目录消费 |
 | `Liubiao196FacilityProject` | `id`、`cityId`、`kind`、`officerId`、`startDate`、`completionDate` | 每城至多一条；与已建设施同类互斥、合计占用槽位；执行者为合法驻城人物；完工按日期派生，不消耗 RNG |
-| 人物成长字段 | `personality`、`specialty`、`traitSource`、`experience` | 开局/旧档均为 null/null/null/0；经验达 `10` 时按统率→武力→智力固定顺序在三项最高且未满 `100` 中取第一项 `+1` 并归零；年龄达到 `50` 不再成长；未核验历史归属不参与战斗因子 |
-| 城市特产 | 不进入规范状态 | `growthCatalog.ts` 的 `liubiao196CitySpecialtyCandidates` 全部 `[待确认]`；运行时不消费、不显示已核验归属；UI 仅显示“归属待确认，不参与结算” |
+| 人物成长字段 | `personality`、`specialty`、`traitSource`、`experience` | 开局按推断目录注入，未登记人物为 null/null/null；经验达 `10` 时按统率→武力→智力固定顺序在三项最高且未满 `100` 中取第一项 `+1` 并归零；年龄达到 `50` 不再成长；`traitSource: 'verified'` 的推断归属参与战斗因子 |
+| 城市特产 | `specialty`：`{ kind: 'gold' \| 'food'; bonusPercent: number } \| null` | `growthCatalog.ts` 的 `liubiao196CitySpecialtyCandidates` 为 `[状态: 推断]` 目录；开局按目录注入，运行时对对应月金或月粮 +5%，`null` 不加成；UI 显示推断归属且不冒充史实核验 |
+
+### 2.16 Discovery 推断消费与联动契约（v34）
+
+| 契约 | 规范位置 | 结算口径 |
+|---|---|---|
+| 逐人个性 / 特技 | `persons[].personality` / `specialty` / `traitSource` | 开局与 33→34 缺字段补入按 `content/01_world.md` §3.11 候选原值确定；`traitSource: 'verified'` 只表示允许消费，不表示史实核验或用户逐项确认 |
+| 水将效果 | `battleMechanics.ts` 的兵种加权因子 | 主将特技为水将且来源可消费时，水军部分战力 ×1.1，其余兵种不变；总体乘数为 `(总兵力 + 水军兵力 × 0.1) / 总兵力` |
+| 逐城特产 | `cities[].specialty` | `kind` 为 `gold` 或 `food` 时，对应月收入乘 `1 + bonusPercent / 100`；目录值为 `5`，`null` 不加成；与设施 / 科技乘数按乘法合成后才向下取整 |
+| 赠礼忠诚联动 | `gift-diplomacy` 命令的成功分支 | 赠礼成功后，接受方势力全体 `status: 'alive'` 且 `captive === null` 的人物忠诚 `+5`，上限 100；发送方与既有君主好感 +10 语义不变 |
+| 版本与迁移 | `version: 34`，读档 4–34 | 33→34 只对缺字段或 null 按目录补入；不改写已有非 null 值，不猜目录外实体；v34 原生存档缺字段或结构非法整档拒绝 |
 
 ## 3. 全局不变量
 
@@ -511,4 +522,12 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 - 变更字段：`version` 由 32 升 33，读档接受 4–33；顶层新增 `factionMeasures`（每势力声望、稳定度、在研科技与完成级别），每城新增 `facilities` / `facilityProjects`，每人新增 `personality` / `specialty` / `traitSource` / `experience`；通知 kind 增加 `growth-complete`；目录转写位于 `src/simulation/growthCatalog.ts`。
 - 不变量影响：声望/稳定度、完成级别、经验与槽位均为严格整数/范围校验；同类设施、在建设施与城市工程互斥；研发单活动项目、原子扣费与固定 90 日完工；低稳定度只放宽既有民变阈值分支；v33 原生存档缺字段、非法值、重复势力条目或越界引用整档拒绝。
 - 迁移方案：32→33 对旧档按 seed 生成默认 `factionMeasures`（声望 0、稳定度 60、空研发），对每城注入 `facilities: []` / `facilityProjects: []`，对每人注入 `personality: null` / `specialty: null` / `traitSource: null` / `experience: 0`，不推断历史研发、设施、经验或 `[待确认]` 历史归属。v4–v31 经既有链升至 32 后再执行本步；迁移后重跑完整加载校验，失败保持当前状态不变。
-- 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-M04 C-01/C-02/C-04/C-05/C-07/C-08/C-09/C-11/C-13/C-14` 覆盖成长确定性、v33 往返与 v32 迁移、研发/NPC 同轨与声望稳定、设施边界与效果、忠诚叛变；`tests/liubiao196-ui.test.tsx` 的 `R5-M04 C-03/C-06/C-10/C-12/C-14` 覆盖完整应用研发目录与进度/通知/资源反馈、城市设施与特产待确认、人物成长/忠诚预警/赠礼/月初离队结果。规则-实现差异仍按 `rules/` 正文追踪，不因本切片宣称整条规则族完成。
+- 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-M04 C-01/C-02/C-04/C-05/C-07/C-08/C-09/C-11/C-13/C-14` 覆盖成长确定性、v33 往返与 v32 迁移、研发/NPC 同轨与声望稳定、设施边界与效果、忠诚叛变；`tests/liubiao196-ui.test.tsx` 的 `R5-M04 C-03/C-06/C-10/C-12/C-14` 覆盖完整应用研发目录与进度/通知/资源反馈、城市设施与特产待确认、人物成长/忠诚预警/赠礼/月初离队结果。该行为 M-04 时点记录；v34 当前口径见 §6.15。
+
+### 6.15 变更记录（33→34 Discovery 推断闭合）
+
+- 变更字段：`version` 由 33 升 34，读档接受 4–34；每城新增 `specialty: { kind: 'gold' | 'food'; bonusPercent: number } | null`；人物 `personality` / `specialty` / `traitSource` 从 M-04 的空占位改为按推断目录注入；逐城特产、逐人个性/特技、水将效果与赠礼忠诚联动在规则和 UI 中标注为 `[状态: 推断]`。目录转写保持于 `src/simulation/growthCatalog.ts`。
+- 不变量影响：`specialty.kind` 只允许 `gold` / `food`，`bonusPercent` 为 `0..100` 整数且当前目录值均为 `5`，`null` 表示无加成；人物 traits 必须取合法枚举，且 `traitSource === 'verified'` 当且仅当存在个性或特技；加载校验不强制实体与目录一一对应，合法测试夹具仍可使用目录外 traits。v34 原生存档缺 `specialty`、结构非法、traits 值域非法或 `traitSource` 不一致均整档拒绝。
+- 迁移方案：33→34 对旧档按 ID 查推断目录；城市 `specialty` 缺字段或 null 时按目录补入，人物 `personality` 缺字段或 null 时同时补入 `personality` / `specialty` / `traitSource: 'verified'`，未登记实体保持 `null`；已有非 null 值不改写，不推断目录外历史实体。v4–v32 经既有链升至 33 后再执行本步；迁移后重跑完整加载校验，失败保持当前状态不变，不消耗 RNG。
+- 结算联动：城市特产对 `kind` 对应的月金或月粮乘 `1 + bonusPercent / 100`，与设施、科技乘数相乘后再取整；水将对主将水军部分战力 ×1.1；`gift-diplomacy` 成功后接受方势力全体存活、非被俘人物忠诚 `+5`（上限 100），原君主好感 `+10` 语义不变。
+- 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-DISC-C1` 至 `R5-DISC-C5` 与 `R5-DISC-AC-10` 覆盖开局注入、战斗因子、水将限定、赠礼忠诚、特产收入、v34 往返与迁移、外交胜利可达性；`tests/liubiao196-ui.test.tsx` 的 `R5-DISC-UI` 覆盖完整应用人物、城市与赠礼入口的推断标注。规则权威与推断依据见 `spec/discovery-pending-authority-closure.md`。

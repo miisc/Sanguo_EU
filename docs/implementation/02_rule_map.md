@@ -2,7 +2,7 @@
 
 **层级** `implementation/` ｜ **用途** 建立规则条目到交互、动作、流程、代码入口与测试用例的追踪映射 ｜ **读者** 实现者、验收者、自动化 agent ｜ **上游** 全部 `rules/`、`design/02_ui.md`、`design/04_actions.md`、`design/05_flows.md` ｜ **下游** `docs/tasks/00_task_template.md`、实现与测试
 
-> 本文是规则实现追踪表，不重新定义规则。规则正文以 `rules/` 为准，代码现状以 `implementation/01_architecture.md` 为准。当前存档版本为 33（读档 4–33）；备注中较低版本为对应切片实施时点的历史口径。
+> 本文是规则实现追踪表，不重新定义规则。规则正文以 `rules/` 为准，代码现状以 `implementation/01_architecture.md` 为准。当前存档版本为 34（读档 4–34）；备注中较低版本为对应切片实施时点的历史口径。
 
 ## 0. 使用方式
 
@@ -77,14 +77,14 @@
 | `R-WRL-003` | `rules/05_diplomacy.md` §16–§17 | `UI-MIL-003`, `UI-DIP-001` | `A-DIP-008`, `A-DIP-010` | 战争理由/和约/附庸链路 | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/05_diplomacy.md` §12 用例 28–30） | 待实现 | R5 D-17、D-34：战争理由、和约与附庸规则已写入；D-15/D-35 gate；`[状态: 推断]` |
 | `R-WRL-004` | `rules/06_npc.md` §1、§4、§4.1–§4.2 | `UI-TIME-001` | `A-TIME-001` | 月初经济循环 | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/06_npc.md` §7 用例 17–22） | 待实现 | R5 D-12–D-14、D-19：主动提议时点、边境集结、情报估算、盟友优先排序已写入；D-15 gate；`[状态: 推断]` |
 | `R-WRL-005` | `rules/07_events.md` §6；`content/02_events.md` §2 | `UI-EVT-001` | `A-EVT-001`（复用） | 随机事件链路 | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/07_events.md` §6.1 用例 14–16） | 待实现 | R5 D-18：民变触发与五字段效果规则、三条内容条目已写入；D-15 gate；`[状态: 推断]`，历史归因 `[待确认]` |
-| `R-CHA-006` | `rules/08_character.md` §13、§15 | `UI-PER-005` | `A-TIME-001`、`A-MIL-001`（复用） | `F-CHA-003` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/08_character.md` §15 用例 G-01–G-07） | 待实现 | R5 D-29：个性/特技有限集与经验成长；并列顺序为 `[状态: 推断]`；逐人归属 `[待确认]` 阻断消费，水将效果缺来源阻断精确实现 |
-| `R-CHA-007` | `rules/08_character.md` §14–§15 | `UI-PER-005` | `A-TIME-001`、`A-DIP-003`（复用，不提升忠诚） | `F-CHA-003` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/08_character.md` §15 用例 G-08–G-13） | 待实现 | R5 D-33：预警、月初离开、目标资格、在野、战斗忠诚变化；赠礼提升人物忠诚为 `[状态: 待确认]` 并阻断 |
+| `R-CHA-006` | `rules/08_character.md` §13、§15 | `UI-PER-005` | `A-TIME-001`、`A-MIL-001`（复用） | `F-CHA-003` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/08_character.md` §15 用例 G-01–G-07） | 待实现 | R5 D-29：个性/特技有限集与经验成长；并列顺序为 `[状态: 推断]`；本行为规则切片历史时点口径，逐人归属与水将效果已按 v34 推断闭合，当前映射见 §2 v34 补充 |
+| `R-CHA-007` | `rules/08_character.md` §14–§15 | `UI-PER-005` | `A-TIME-001`、`A-DIP-003`（复用，不提升忠诚） | `F-CHA-003` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/08_character.md` §15 用例 G-08–G-13） | 待实现 | R5 D-33：预警、月初离开、目标资格、在野、战斗忠诚变化；本行为规则切片历史时点口径，赠礼忠诚已按 v34 推断闭合，当前映射见 §2 v34 补充 |
 | `R-TEC-001` | `rules/11_technology.md` §2、§5 | `UI-GOV-004` | `A-GOV-005` | `F-GOV-001` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/11_technology.md` §5 用例 T-01、T-04） | 待实现 | R5 D-30：恰两线、每线固定级别，非科技树、无分支/前置 |
 | `R-TEC-002` | `rules/11_technology.md` §3、§5 | `UI-GOV-004` | `A-GOV-005` | `F-GOV-001` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/11_technology.md` §5 用例 T-02、T-03、T-05、T-08） | 待实现 | R5 D-30：成本、单项目、进度、完成效果与通知；`[状态: 推断]` |
 | `R-TEC-003` | `rules/11_technology.md` §4–§5 | `UI-GOV-004` | `A-TIME-001`（复用） | `F-GOV-001` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/11_technology.md` §5 用例 T-06、T-07） | 待实现 | R5 D-30：玩家/NPC 共享效果，NPC 月初资格；`[状态: 推断]` |
 | `R-FAC-001` | `rules/12_faction.md` §2、§4 | `UI-GOV-005` | `A-DIP-001`、`A-DIP-007`（复用） | `F-GOV-002` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/12_faction.md` §4 用例 FAC-01–FAC-06、FAC-11） | 待实现 | R5 D-31：声望来源与有界外交好感映射，不绕过既有拒绝条款；`[状态: 推断]` |
 | `R-FAC-002` | `rules/12_faction.md` §3–§4 | `UI-GOV-005` | `A-TIME-001`（复用） | `F-GOV-002` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/12_faction.md` §4 用例 FAC-07–FAC-10） | 待实现 | R5 D-31：稳定度月靠拢、事件变化与唯一低稳定度后果；`[状态: 推断]` |
-| `R-ECO-009` | `rules/03_economy.md` §8.1、§10；`content/01_world.md` §3.12–§3.13 | `UI-CITY-005` | `A-ECO-011` | `F-ECO-004` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/03_economy.md` §10 用例 32–37） | 待实现 | R5 D-32：设施槽、建造与效果、互斥、毁坏；特产城市 `[待确认]` 阻断加成消费 |
+| `R-ECO-009` | `rules/03_economy.md` §8.1、§10；`content/01_world.md` §3.12–§3.13 | `UI-CITY-005` | `A-ECO-011` | `F-ECO-004` | 待实现（本切片纯文档，不改代码） | 待实现（规则验收用例 `rules/03_economy.md` §10 用例 32–37） | 待实现 | R5 D-32：设施槽、建造与效果、互斥、毁坏；本行为规则切片历史时点口径，特产归属已按 v34 推断闭合，当前映射见 §2 v34 补充 |
 
 未标注为“已实现”的条目不代表整条规则都缺失。备注已指出的差异按相应工单处理；其余尚未逐验收项核验的覆盖由 `tasks/21_remaining_gaps.md` 子任务 `21.21` 核对后按 §0 更新状态。
 
@@ -163,12 +163,21 @@
 
 | 规则范围 | 交互/动作/流程 | 代码入口 | 测试入口 | 覆盖状态 |
 |---|---|---|---|---|
-| `rules/08_character.md` §13–§15；`content/01_world.md` §3.11 | 个性/特技仅核验来源可消费，经验固定顺序成长、属性上限与年龄截止 | `src/simulation/growthCatalog.ts`（候选与参数）；`src/simulation/battleMechanics.ts`（已核验因子）；`src/simulation/liubiao196.ts`（`grantPersonExperience`）；`src/Liubiao196.tsx`（人物成长信息） | `tests/liubiao196.test.ts` R5-M04 C-01/C-02；`tests/liubiao196-ui.test.tsx` R5-M04 C-03 | 已实现本切片；`[待确认]` 历史归属不消费，规则族整条状态不变 |
+| `rules/08_character.md` §13–§15；`content/01_world.md` §3.11 | 推断个性/特技按 `traitSource: 'verified'` 消费，经验固定顺序成长、属性上限与年龄截止 | `src/simulation/growthCatalog.ts`（推断目录与参数）；`src/simulation/battleMechanics.ts`（可消费因子）；`src/simulation/liubiao196.ts`（`grantPersonExperience`）；`src/Liubiao196.tsx`（人物成长信息） | `tests/liubiao196.test.ts` R5-M04 C-01/C-02、R5-DISC-C1/C2/C3；`tests/liubiao196-ui.test.tsx` R5-M04 C-03、R5-DISC-UI | 已实现本切片；归属为 `[状态: 推断]`，非史实核验，规则族整条状态不变 |
 | `rules/11_technology.md` §2–§4；`rules/06_npc.md` §1、§6 | 两线三级固定目录、玩家/NPC 同轨研发、完成通知与永久乘数 | `src/simulation/growthCatalog.ts`；`src/simulation/liubiao196.ts`（`start-research` / `getLiubiao196ResearchPreview` / `runMonthlyNpcResearch` / `completeGrowthProjects`）；`src/Liubiao196.tsx`（`research-panel`） | `tests/liubiao196.test.ts` R5-M04 C-04/C-05/C-13/C-14；`tests/liubiao196-ui.test.tsx` R5-M04 C-06/C-14 | 已实现本切片；无科技树/前置分支，规则族整条状态不变 |
 | `rules/12_faction.md` §2–§3；`rules/05_diplomacy.md` §4；`rules/07_events.md` §6 | 势力声望/稳定度、NPC 好感临时修正、低稳定度放宽民变阈值 | `src/simulation/growthCatalog.ts`；`src/simulation/liubiao196.ts`（`getLiubiao196FactionMeasure` / `getLiubiao196ReputationFavorBonus` / `adjustFactionMeasures`）；`src/Liubiao196.tsx`（常驻声望/稳定度） | `tests/liubiao196.test.ts` R5-M04 C-07；`tests/liubiao196-ui.test.tsx` R5-M04 C-06 | 已实现本切片；声望不写回关系，稳定度不改其它事件条件 |
-| `rules/03_economy.md` §8.1；`rules/04_military.md` §5；`content/01_world.md` §3.12–§3.13 | 设施槽/同类唯一/工程互斥/成本工期、四类效果、特产候选待确认 | `src/simulation/growthCatalog.ts`；`src/simulation/liubiao196.ts`（`build-facility` / `getLiubiao196FacilityBuildPreviews` / 收益与围城消费）；`src/Liubiao196.tsx`（`facility-panel`） | `tests/liubiao196.test.ts` R5-M04 C-08/C-09/C-13；`tests/liubiao196-ui.test.tsx` R5-M04 C-10 | 已实现本切片；特产归属 `[待确认]`，不进入规范状态与结算 |
-| `rules/05_diplomacy.md` §5；`rules/08_character.md` §6 | 忠诚预警、月初离队目标规则、无目标转在野、条约/停战不绕过 | `src/simulation/liubiao196.ts`（`runMonthlyDefections`）；`src/Liubiao196.tsx`（`loyalty-warning-panel`、战报与赠礼入口） | `tests/liubiao196.test.ts` R5-M04 C-11/C-13；`tests/liubiao196-ui.test.tsx` R5-M04 C-03/C-12 | 已实现本切片；赠礼仍为既有势力好感语义，不改人物忠诚 |
-| `rules/01_time.md` §8；`implementation/01_architecture.md` §3.1；`implementation/03_data_contract.md` §6.14 | v32→33 显式迁移、v33 严格校验与确定性存读档 | `src/simulation/liubiao196.ts`（`deserializeLiubiao196State` / `serializeLiubiao196State`） | `tests/liubiao196.test.ts` R5-M04 C-02/C-13；`tests/liubiao196-ui.test.tsx` 存读槽断言 | 已实现本切片；旧档不推断历史成长数据 |
+| `rules/03_economy.md` §8.1；`rules/04_military.md` §5；`content/01_world.md` §3.12–§3.13 | 设施槽/同类唯一/工程互斥/成本工期、四类效果、推断特产 +5% 月收入 | `src/simulation/growthCatalog.ts`；`src/simulation/liubiao196.ts`（`build-facility` / `getLiubiao196FacilityBuildPreviews` / `getLiubiao196CityYields` / 围城消费）；`src/Liubiao196.tsx`（`facility-panel`） | `tests/liubiao196.test.ts` R5-M04 C-08/C-09/C-13、R5-DISC-C5；`tests/liubiao196-ui.test.tsx` R5-M04 C-10、R5-DISC-UI | 已实现本切片；特产归属为 `[状态: 推断]`，进入规范状态与结算并标明非史实核验 |
+| `rules/05_diplomacy.md` §5、§8；`rules/08_character.md` §6、§14 | 忠诚预警、月初离队目标规则、无目标转在野、条约/停战不绕过；赠礼成功后接受方势力人物忠诚 +5 | `src/simulation/liubiao196.ts`（`runMonthlyDefections` / `gift-diplomacy` 联动）；`src/Liubiao196.tsx`（`loyalty-warning-panel`、战报与赠礼入口） | `tests/liubiao196.test.ts` R5-M04 C-11/C-13、R5-DISC-C4、R5-DISC-AC-10；`tests/liubiao196-ui.test.tsx` R5-M04 C-03/C-12、R5-DISC-UI | 已实现本切片；原势力好感语义不变，赠礼忠诚为 `[状态: 推断]` 且明确标注 |
+| `rules/01_time.md` §8；`implementation/01_architecture.md` §3.1；`implementation/03_data_contract.md` §6.14–§6.15 | v32→33、33→34 显式迁移、v34 严格校验与确定性存读档 | `src/simulation/liubiao196.ts`（`deserializeLiubiao196State` / `serializeLiubiao196State`） | `tests/liubiao196.test.ts` R5-M04 C-02/C-13、R5-DISC-C5；`tests/liubiao196-ui.test.tsx` 存读槽断言 | 已实现本切片；33→34 只按目录补缺，不改写已有非 null 的历史成长数据 |
+
+**v34 Discovery 推断闭合补充（当前实现增补，取代上文历史行中的“待确认 / 不消费”口径）：**
+
+| 规则范围 | 交互/动作/流程 | 代码入口 | 测试入口 | 覆盖状态 |
+|---|---|---|---|---|
+| `rules/08_character.md` §13.1–§13.2；`content/01_world.md` §3.11 | 逐人个性 / 特技按推断目录注入并参与战斗因子；水将作用于水军部分战力 ×1.1 | `src/simulation/growthCatalog.ts`；`src/simulation/battleMechanics.ts`；`src/simulation/liubiao196.ts`（`inferredPersonTraits`）；`src/Liubiao196.tsx`（人物资料与列表） | `tests/liubiao196.test.ts` R5-DISC-C1/C2/C3；`tests/liubiao196-ui.test.tsx` R5-DISC-UI | 已实现本切片；全部标 `[状态: 推断]`，非史实核验 |
+| `rules/03_economy.md` §8.1；`content/01_world.md` §3.13 | 逐城特产 +5% 月金 / 月粮推断归属参与结算，空归属不加成 | `src/simulation/growthCatalog.ts`；`src/simulation/liubiao196.ts`（`inferredCitySpecialty` / `getLiubiao196CityYields`）；`src/Liubiao196.tsx`（城市特产面板） | `tests/liubiao196.test.ts` R5-DISC-C5；`tests/liubiao196-ui.test.tsx` R5-DISC-UI | 已实现本切片；全部标 `[状态: 推断]`，非史实核验 |
+| `rules/08_character.md` §14；`rules/05_diplomacy.md` §8 | 赠礼成功后接受方势力全体存活、非被俘人物忠诚 +5，原君主好感语义不变 | `src/simulation/liubiao196.ts`（`gift-diplomacy` 联动）；`src/Liubiao196.tsx`（赠礼预览提示） | `tests/liubiao196.test.ts` R5-DISC-C4；`tests/liubiao196-ui.test.tsx` R5-DISC-UI | 已实现本切片；用户已确认改变核心玩法，推断值仍非史实核验 |
+| `rules/05_diplomacy.md` §13–§14；`spec/gameplay-rebaseline.product.md` §12 | 外交胜利在霸道势力拒盟时仍可达，补产品结论保留限制的具名证据 | `src/simulation/liubiao196.ts`（`resolveVictoryReason` / `settleLiubiao196Outcome`） | `tests/liubiao196.test.ts` R5-DISC-AC-10 | 已验证可达性；不改写胜利规则本身 |
 
 **Task 18 数值来源盘点（2026-12-09）：**当前源树审计与分组清单见 `docs/tasks/18_document_numeric_sources.md` §8。#22 迁移前的历史基线为 26 族（待迁移 21、来源阻断 4、待审计 1）；当前剩余 25 个独立迁移族（待迁移 20、来源阻断 4、待审计 1）。商业/农业、城防、外交及身份行动参数保持已迁移/排除。此为数据来源差异追踪，不改变本表规则实现覆盖状态，也不代表 Task 18 完成或本轮迁移。
 

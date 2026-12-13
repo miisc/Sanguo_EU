@@ -292,7 +292,7 @@
         "spec/gameplay-rebaseline-growth-implementation.checklist.json"
       ],
       "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
-      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 769 passing tests and 0 failures, including 11 named R5-M04 tests and 6 named R5-DISC tests."
     },
     {
       "id": "C-19",
@@ -308,7 +308,7 @@
         "spec/gameplay-rebaseline-growth-implementation.checklist.json"
       ],
       "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
-      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 769 passing tests and 0 failures, including 11 named R5-M04 tests and 6 named R5-DISC tests."
     },
     {
       "id": "C-20",
@@ -324,7 +324,7 @@
         "spec/gameplay-rebaseline-growth-implementation.checklist.json"
       ],
       "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
-      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 769 passing tests and 0 failures, including 11 named R5-M04 tests and 6 named R5-DISC tests."
     },
     {
       "id": "C-21",
@@ -340,7 +340,7 @@
         "spec/gameplay-rebaseline-growth-implementation.checklist.json"
       ],
       "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
-      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 769 passing tests and 0 failures, including 11 named R5-M04 tests and 6 named R5-DISC tests."
     },
     {
       "id": "C-22",
@@ -356,7 +356,7 @@
         "spec/gameplay-rebaseline-growth-implementation.checklist.json"
       ],
       "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
-      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 769 passing tests and 0 failures, including 11 named R5-M04 tests and 6 named R5-DISC tests."
     },
     {
       "id": "C-23",
@@ -391,7 +391,7 @@
         "spec/gameplay-rebaseline-growth-implementation.checklist.json"
       ],
       "test": "Linked growth-implementation checklist verified; see referenced checklist file.",
-      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 760 passing tests and 0 failures, including 11 named R5-M04 tests."
+      "evidence": "Mission-index mapping verified against the linked growth-implementation checklist; M-04 15/15 items verified. Full verification: tsc exit 0; npm test exit 0 with 769 passing tests and 0 failures, including 11 named R5-M04 tests and 6 named R5-DISC tests."
     },
     {
       "id": "C-25",

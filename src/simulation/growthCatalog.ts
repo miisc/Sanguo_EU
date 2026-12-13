@@ -1,7 +1,8 @@
 // M-04 / CAP-14–CAP-18：成长系统的唯一权威转写目录。
 // 数值来自 docs/rules/11_technology.md、docs/rules/12_faction.md、docs/rules/03_economy.md §8.1；
-// 历史归属逐条来自 docs/content/01_world.md §3.11 / §3.13，但均标 [待确认]，
-// 因此本模块只登记候选，MUST NOT 让运行时消费未核验归属。
+// 逐人/逐城归属来自 docs/content/01_world.md §3.11 / §3.13 既有候选原值，
+// 已依用户 2026-12-13 授权转为 [状态: 推断] 并允许运行时消费；非来源核验通过，MUST NOT 呈现为史实。
+// 推断闭合见 spec/discovery-pending-authority-closure.md。
 
 export type Liubiao196Personality = '勇猛' | '多谋' | '谨慎' | '仁厚';
 export type Liubiao196Specialty = '骑将' | '水将' | '枪将' | '守将' | '无';
@@ -86,50 +87,50 @@ export const liubiao196GrowthParams = {
 export type Liubiao196TraitCandidate = Readonly<{
   personality: Liubiao196Personality;
   specialty: Liubiao196Specialty;
-  status: 'pending';
+  status: 'inferred';
 }>;
 
-// 逐人候选归属转写自 docs/content/01_world.md §3.11。整表 [待确认]，运行时 MUST NOT 消费。
+// [状态: 推断] 逐人归属取 docs/content/01_world.md §3.11 候选原值，用户 2026-12-13 授权消费；非来源核验。
 export const liubiao196PersonTraitCandidates: Readonly<Record<string, Liubiao196TraitCandidate>> = {
-  'cao-cao': { personality: '多谋', specialty: '无', status: 'pending' },
-  'han-sui': { personality: '谨慎', specialty: '骑将', status: 'pending' },
-  'huang-zu': { personality: '勇猛', specialty: '水将', status: 'pending' },
-  'jingnan-officer': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'jingnan-commander': { personality: '勇猛', specialty: '无', status: 'pending' },
-  'kong-rong': { personality: '仁厚', specialty: '无', status: 'pending' },
-  'liu-bei': { personality: '仁厚', specialty: '无', status: 'pending' },
-  'cai-lady': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'cai-mao': { personality: '谨慎', specialty: '水将', status: 'pending' },
-  'kuai-yue': { personality: '多谋', specialty: '无', status: 'pending' },
-  'liu-biao': { personality: '仁厚', specialty: '无', status: 'pending' },
-  'liu-cong': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'liu-qi': { personality: '仁厚', specialty: '水将', status: 'pending' },
-  'wen-pin': { personality: '勇猛', specialty: '守将', status: 'pending' },
-  'liu-yan': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'liu-yao': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'lu-bu': { personality: '勇猛', specialty: '骑将', status: 'pending' },
-  'ma-teng': { personality: '勇猛', specialty: '骑将', status: 'pending' },
-  'qingzhou-commander': { personality: '勇猛', specialty: '无', status: 'pending' },
-  'sun-quan': { personality: '多谋', specialty: '水将', status: 'pending' },
-  'yuan-shao': { personality: '多谋', specialty: '无', status: 'pending' },
-  'yuan-shu': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'zhang-lu': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'hu-che-er': { personality: '勇猛', specialty: '骑将', status: 'pending' },
-  'jia-xu': { personality: '多谋', specialty: '无', status: 'pending' },
-  'zhang-xiu': { personality: '勇猛', specialty: '骑将', status: 'pending' },
-  'li-jue': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'zhang-yang': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'zhang-yan': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'gong-sun-zan': { personality: '勇猛', specialty: '骑将', status: 'pending' },
-  'gong-sun-du': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'shi-xie': { personality: '仁厚', specialty: '水将', status: 'pending' },
-  'sun-ce': { personality: '勇猛', specialty: '骑将', status: 'pending' },
-  'zhou-yu': { personality: '多谋', specialty: '水将', status: 'pending' },
-  'guan-yu': { personality: '勇猛', specialty: '枪将', status: 'pending' },
-  'zhang-fei': { personality: '勇猛', specialty: '枪将', status: 'pending' },
-  'liu-zhang': { personality: '谨慎', specialty: '无', status: 'pending' },
-  'ma-chao': { personality: '勇猛', specialty: '骑将', status: 'pending' },
-  'gong-sun-kang': { personality: '谨慎', specialty: '无', status: 'pending' }
+  'cao-cao': { personality: '多谋', specialty: '无', status: 'inferred' },
+  'han-sui': { personality: '谨慎', specialty: '骑将', status: 'inferred' },
+  'huang-zu': { personality: '勇猛', specialty: '水将', status: 'inferred' },
+  'jingnan-officer': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'jingnan-commander': { personality: '勇猛', specialty: '无', status: 'inferred' },
+  'kong-rong': { personality: '仁厚', specialty: '无', status: 'inferred' },
+  'liu-bei': { personality: '仁厚', specialty: '无', status: 'inferred' },
+  'cai-lady': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'cai-mao': { personality: '谨慎', specialty: '水将', status: 'inferred' },
+  'kuai-yue': { personality: '多谋', specialty: '无', status: 'inferred' },
+  'liu-biao': { personality: '仁厚', specialty: '无', status: 'inferred' },
+  'liu-cong': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'liu-qi': { personality: '仁厚', specialty: '水将', status: 'inferred' },
+  'wen-pin': { personality: '勇猛', specialty: '守将', status: 'inferred' },
+  'liu-yan': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'liu-yao': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'lu-bu': { personality: '勇猛', specialty: '骑将', status: 'inferred' },
+  'ma-teng': { personality: '勇猛', specialty: '骑将', status: 'inferred' },
+  'qingzhou-commander': { personality: '勇猛', specialty: '无', status: 'inferred' },
+  'sun-quan': { personality: '多谋', specialty: '水将', status: 'inferred' },
+  'yuan-shao': { personality: '多谋', specialty: '无', status: 'inferred' },
+  'yuan-shu': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'zhang-lu': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'hu-che-er': { personality: '勇猛', specialty: '骑将', status: 'inferred' },
+  'jia-xu': { personality: '多谋', specialty: '无', status: 'inferred' },
+  'zhang-xiu': { personality: '勇猛', specialty: '骑将', status: 'inferred' },
+  'li-jue': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'zhang-yang': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'zhang-yan': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'gong-sun-zan': { personality: '勇猛', specialty: '骑将', status: 'inferred' },
+  'gong-sun-du': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'shi-xie': { personality: '仁厚', specialty: '水将', status: 'inferred' },
+  'sun-ce': { personality: '勇猛', specialty: '骑将', status: 'inferred' },
+  'zhou-yu': { personality: '多谋', specialty: '水将', status: 'inferred' },
+  'guan-yu': { personality: '勇猛', specialty: '枪将', status: 'inferred' },
+  'zhang-fei': { personality: '勇猛', specialty: '枪将', status: 'inferred' },
+  'liu-zhang': { personality: '谨慎', specialty: '无', status: 'inferred' },
+  'ma-chao': { personality: '勇猛', specialty: '骑将', status: 'inferred' },
+  'gong-sun-kang': { personality: '谨慎', specialty: '无', status: 'inferred' }
 };
 
 export type Liubiao196CitySpecialtyKind = 'gold' | 'food' | 'none';
@@ -137,14 +138,14 @@ export type Liubiao196CitySpecialtyKind = 'gold' | 'food' | 'none';
 export type Liubiao196CitySpecialtyCandidate = Readonly<{
   kind: Liubiao196CitySpecialtyKind;
   bonusPercent: number;
-  status: 'pending';
+  status: 'inferred';
 }>;
 
 function citySpecialty(kind: Liubiao196CitySpecialtyKind): Liubiao196CitySpecialtyCandidate {
-  return { kind, bonusPercent: kind === 'none' ? 0 : 5, status: 'pending' };
+  return { kind, bonusPercent: kind === 'none' ? 0 : 5, status: 'inferred' };
 }
 
-// 逐城候选归属转写自 docs/content/01_world.md §3.13。整表 [待确认]，运行时 MUST NOT 消费。
+// [状态: 推断] 逐城归属取 docs/content/01_world.md §3.13 候选原值，用户 2026-12-13 授权消费；非来源核验。
 export const liubiao196CitySpecialtyCandidates: Readonly<Record<string, Liubiao196CitySpecialtyCandidate>> = {
   ye: citySpecialty('food'), nanpi: citySpecialty('none'), pingyuan: citySpecialty('food'), linzi: citySpecialty('gold'),
   beihai: citySpecialty('none'), donglai: citySpecialty('none'), chenliu: citySpecialty('gold'), puyang: citySpecialty('none'),

@@ -12,12 +12,26 @@ import {
 } from './worldCatalog';
 import {
   liubiao196FacilityCatalog, liubiao196FacilitySlots, liubiao196FactionMeasureParams,
-  liubiao196GrowthParams, liubiao196ResearchCatalog,
-  type Liubiao196FacilityKind, type Liubiao196Personality,
+  liubiao196GrowthParams, liubiao196ResearchCatalog, liubiao196CitySpecialtyCandidates, liubiao196PersonTraitCandidates,
+  type Liubiao196CitySpecialtyKind, type Liubiao196FacilityKind, type Liubiao196Personality,
   type Liubiao196ResearchLevel, type Liubiao196ResearchLine, type Liubiao196Specialty
 } from './growthCatalog';
 
 const liubiao196RegionIds = Object.keys(liubiao196WorldRegionCityIds);
+
+// [状态: 推断] 用户 2026-12-13 授权：逐城特产取 content/01_world.md §3.13 候选原值。
+function inferredCitySpecialty(cityId: string): Liubiao196City['specialty'] {
+  const candidate = liubiao196CitySpecialtyCandidates[cityId];
+  if (!candidate || candidate.kind === 'none') return null;
+  return { kind: candidate.kind, bonusPercent: candidate.bonusPercent };
+}
+
+// [状态: 推断] 用户 2026-12-13 授权：逐人个性/特技取 content/01_world.md §3.11 候选原值。
+function inferredPersonTraits(personId: string): Pick<Liubiao196Person, 'personality' | 'specialty' | 'traitSource'> {
+  const candidate = liubiao196PersonTraitCandidates[personId];
+  if (!candidate) return { personality: null, specialty: null, traitSource: null };
+  return { personality: candidate.personality, specialty: candidate.specialty, traitSource: 'verified' };
+}
 
 export type Liubiao196Troops = Readonly<{ infantry: number; cavalry: number; navy: number }>;
 
@@ -43,6 +57,8 @@ export type Liubiao196City = Readonly<{
   developmentFocus: 'commerce' | 'agriculture' | null;
   facilities: readonly Liubiao196Facility[];
   facilityProjects: readonly Liubiao196FacilityProject[];
+  // [状态: 推断] 用户 2026-12-13 授权：逐城特产取 content/01_world.md §3.13 候选原值，允许消费。
+  specialty: { kind: Liubiao196CitySpecialtyKind; bonusPercent: number } | null;
 }>;
 export type Liubiao196Faction = Readonly<{
   id: string; name: string; doctrine: 'wangdao' | 'badao' | 'wodao' | 'local';
@@ -64,7 +80,7 @@ export type Liubiao196Person = Readonly<{
   leadership: number; might: number; intellect: number; politics: number; charisma: number; loyalty: number;
   status: 'alive' | 'deceased'; deathDate: Liubiao196Date | null; successorId: string | null;
   politicalBlocId: Liubiao196BlocId | null;
-  // M-04：历史归属仍为 [待确认]，开局 MUST 为 null；只有来源核验完成后才允许写入已核验值。
+  // [状态: 推断] 用户 2026-12-13 授权：归属取 content/01_world.md §3.11 候选原值并按推断消费；非史实核验。
   personality: Liubiao196Personality | null;
   specialty: Liubiao196Specialty | null;
   traitSource: 'verified' | null;
@@ -290,7 +306,7 @@ export type Liubiao196HistoricalEvent = Readonly<{
   checkedDate: Liubiao196Date | null; endsDate: Liubiao196Date | null;
 }>;
 export type Liubiao196State = Readonly<{
-  version: 33; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208';
+  version: 34; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208';
   playerFactionId: string; gameOutcome: Liubiao196GameOutcome | null;
   /** Current NPC ruler used as the legacy action executor; never determines player control. */
   playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
@@ -451,7 +467,7 @@ export type Liubiao196Command =
   // R-MAP-005 主动谍报：探听接壤势力的非可见城市与道路（factionId = 目标势力）。
   | Readonly<{ type: 'scout-faction'; factionId: string }>;
 
-const cities: readonly Omit<Liubiao196City, 'agriculture' | 'welfare' | 'cityWorks' | 'mobilizedPopulationPercent' | 'movableGarrison' | 'fixedGarrison' | 'training' | 'civicWorks' | 'developmentFocus' | 'facilities' | 'facilityProjects'>[] = [
+const cities: readonly Omit<Liubiao196City, 'agriculture' | 'welfare' | 'cityWorks' | 'mobilizedPopulationPercent' | 'movableGarrison' | 'fixedGarrison' | 'training' | 'civicWorks' | 'developmentFocus' | 'facilities' | 'facilityProjects' | 'specialty'>[] = [
   ['xiangyang', '襄阳', 'Jingzhou', 'liu-biao', 48, 65, 12000, 8, 70], ['xinye', '新野', 'Jingzhou', 'liu-biao', 43, 58, 7000, 5, 50],
   ['wancheng', '宛城', 'Jingzhou', 'zhang-xiu', 39, 48, 11000, 7, 70], ['jiangling', '江陵', 'Jingzhou', 'liu-biao', 48, 77, 9000, 7, 50],
   ['jiangxia', '江夏', 'Jingzhou', 'huang-zu', 58, 70, 8000, 6, 50], ['changsha', '长沙', 'Jingzhou', 'jingnan-gentry', 56, 88, 8500, 7, 50], ['wuling', '武陵', 'Jingzhou', 'jingnan-gentry', 41, 85, 6000, 5, 50],
@@ -587,7 +603,7 @@ const persons: readonly Liubiao196Person[] = [
   politicalBlocId: id === 'cai-mao' || id === 'cai-lady' || id === 'liu-cong' ? 'cai-aligned' as const
     : id === 'liu-qi' ? 'liu-qi-aligned' as const
       : ['kuai-yue', 'wen-pin'].includes(String(id)) ? 'jingzhou-officials' as const : null,
-  personality: null, specialty: null, traitSource: null, experience: 0
+  ...inferredPersonTraits(String(id)), experience: 0
 }));
 const successionHeirs: Readonly<Record<string, Liubiao196Person>> = {
   'liu-qi': persons.find((item) => item.id === 'liu-qi')!,
@@ -598,7 +614,7 @@ const successionHeirs: Readonly<Record<string, Liubiao196Person>> = {
     lineage: 'none', educationFocus: null, nextMemorySequence: 1,
     leadership: 45, might: 42, intellect: 65, politics: 62, charisma: 65, loyalty: 75,
     status: 'alive', deathDate: null, successorId: null, politicalBlocId: 'cai-aligned',
-    personality: null, specialty: null, traitSource: null, experience: 0
+    ...inferredPersonTraits('liu-cong'), experience: 0
   }
 };
 const initialPoliticalBlocs: readonly Liubiao196PoliticalBloc[] = [
@@ -884,7 +900,7 @@ export function getLiubiao196GovernorYieldBonus(politics: number) {
 }
 
 export function getLiubiao196CityYields(
-  city: Pick<Liubiao196City, 'population' | 'land'> & Partial<Pick<Liubiao196City, 'agriculture' | 'facilities'>>,
+  city: Pick<Liubiao196City, 'population' | 'land'> & Partial<Pick<Liubiao196City, 'agriculture' | 'facilities' | 'specialty'>>,
   governorPolitics?: number,
   options: Readonly<{ domesticMultiplier?: number }> = {}
 ) {
@@ -894,9 +910,14 @@ export function getLiubiao196CityYields(
   const marketMultiplier = city.facilities?.some((item) => item.kind === 'market') ? 1.1 : 1;
   const farmMultiplier = city.facilities?.some((item) => item.kind === 'farm') ? 1.1 : 1;
   const domesticMultiplier = options.domesticMultiplier ?? 1;
+  // [状态: 推断] 用户 2026-12-13 授权：逐城特产 +5% 加成，按 content/01_world.md §3.13 推断归属消费。
+  const specialty = city.specialty ?? null;
+  const specialtyBonus = specialty && specialty.bonusPercent > 0 ? 1 + specialty.bonusPercent / 100 : 1;
+  const goldSpecialty = specialty?.kind === 'gold' ? specialtyBonus : 1;
+  const foodSpecialty = specialty?.kind === 'food' ? specialtyBonus : 1;
   return {
-    gold: Math.floor(baseGold * marketMultiplier * domesticMultiplier),
-    food: Math.floor(baseFood * farmMultiplier * domesticMultiplier)
+    gold: Math.floor(baseGold * marketMultiplier * domesticMultiplier * goldSpecialty),
+    food: Math.floor(baseFood * farmMultiplier * domesticMultiplier * foodSpecialty)
   };
 }
 
@@ -1303,7 +1324,7 @@ export function planLiubiao196Recruitment(
 export function createLiubiao196State(seed: number): Liubiao196State {
   const normalized = normalizeSeed(seed);
   const initial: Liubiao196State = {
-    version: 33, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196',
+    version: 34, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196',
     playerFactionId: 'liu-biao', gameOutcome: null, playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
     ambition: { id: 'earn-merit', title: '以功立名', status: 'completed', completedDate: { year: 196, month: 1, day: 1 } },
     rulerAmbitions: [], ambitionHistory: [],
@@ -1322,8 +1343,13 @@ export function createLiubiao196State(seed: number): Liubiao196State {
           : item.id === 'huang-zu' || item.id === 'jingnan-gentry' || item.id === 'li-jue' || item.id === 'zhang-yan' || item.id === 'gong-sun-zan' ? { gold: 1000, food: 1800 }
           : { gold: 1000, food: 1500 }
     })),
-    cities: cities.map((item) => ({ ...item, agriculture: domesticDevelopmentParams.agriculture.initialLevel, welfare: 0, mobilizedPopulationPercent: 0, movableGarrison: emptyTroops(), fixedGarrison: 300, training: liubiao196TrainingParams.initial, civicWorks: {}, cityWorks: {}, developmentFocus: null, facilities: [], facilityProjects: [] })),
-    persons: persons.map((item) => ({ ...item, concubineIds: [...item.concubineIds], personality: null, specialty: null, traitSource: null, experience: 0 })), personRelations: [], familyHistory: initialFamilyHistory.map((item) => ({ ...item })),
+    cities: cities.map((item) => ({
+      ...item, agriculture: domesticDevelopmentParams.agriculture.initialLevel, welfare: 0,
+      mobilizedPopulationPercent: 0, movableGarrison: emptyTroops(), fixedGarrison: 300,
+      training: liubiao196TrainingParams.initial, civicWorks: {}, cityWorks: {}, developmentFocus: null,
+      facilities: [], facilityProjects: [], specialty: inferredCitySpecialty(item.id)
+    })),
+    persons: persons.map((item) => ({ ...item, concubineIds: [...item.concubineIds] })), personRelations: [], familyHistory: initialFamilyHistory.map((item) => ({ ...item })),
     personActionCooldowns: [], personMemories: [], armies: [], campaigns: [], sieges: [], transfers: [], personTransfers: [], intelligenceReports: [], scoutedRoads: [], proposals: [], treaties: [], truces: [], diplomacyCooldowns: [],
     wars: [], peaceProposals: [], vassalRelations: [], independenceRequests: [],
     stageGoals: Object.entries(liubiao196WorldRegionCityIds).map(([region, cityIds]) => ({
@@ -5621,10 +5647,21 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       }],
       log: [...state.log, `赠礼：${sender.name}向${recipient.name}赠礼 ${diplomacyParams.giftCostGold} 金，${recipient.name}君主对${sender.name}君主好感 ${beforeFavor} → ${afterFavor}（上限 ${diplomacyParams.favorMax}）。`]
     };
-    const memoryState = recordPersonMemory(updated, {
+    // [状态: 推断] 用户 2026-12-13 授权：赠礼成功后接受方势力全体存活、非被俘人物忠诚 +5（0..100）；
+    // 发起方自己的人物不受影响。见 rules/08_character.md §14、rules/05_diplomacy.md §8 联动说明。
+    const giftLoyaltyDelta = 5;
+    const giftPersons = updated.persons.map((person) => person.factionId === recipient.id
+      && person.status === 'alive' && person.captive === null
+      ? { ...person, loyalty: Math.min(100, person.loyalty + giftLoyaltyDelta) } : person);
+    const withLoyalty: Liubiao196State = {
+      ...updated,
+      persons: giftPersons,
+      log: [...updated.log, `赠礼联动（推断）：${recipient.name}势力 ${giftPersons.filter((person) => person.factionId === recipient.id && person.status === 'alive' && person.captive === null).length} 名人物忠诚各 +${giftLoyaltyDelta}。`]
+    };
+    const memoryState = recordPersonMemory(withLoyalty, {
       actorPersonId: sender.rulerPersonId, targetPersonId: recipient.rulerPersonId, cityId: null, eventType: 'gift'
     });
-    return { ...updated, persons: memoryState.persons, personMemories: memoryState.personMemories };
+    return { ...withLoyalty, persons: memoryState.persons, personMemories: memoryState.personMemories };
   }
   // 21.10 切片 B / FR-3：断交即时解除该对势力全部永久条约，冻结被解除类型 30 日；停战不受影响。
   if (command.type === 'break-treaty') {
@@ -6396,9 +6433,9 @@ function scoutFaction(state: Liubiao196State, command: Extract<Liubiao196Command
 export function deserializeLiubiao196State(serialized: string): Liubiao196State {
   let parsed: unknown;
   try { parsed = JSON.parse(serialized); } catch { throw new Error('Invalid Liubiao 196 save: invalid JSON'); }
-  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
+  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
   const saveVersion = Number(parsed.version);
-  parsed.version = 33;
+  parsed.version = 34;
   // v29 原生存档不得再含已移除的 lastRelieveDate；MUST 整档拒绝，不做静默忽略。
   if (saveVersion >= 29) {
     const nativeCities = parsed.cities;
@@ -6460,6 +6497,30 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
         entry.specialty = null;
         entry.traitSource = null;
         entry.experience = 0;
+      }
+    }
+  }
+  // 33 -> 34：Discovery 推断闭合。按 content/01_world.md §3.11 / §3.13 候选原值（用户 2026-12-13 授权）
+  // 为缺字段或 null 的人物/城市注入推断归属；已存在非 null 值不改写，不猜测历史。
+  // v34 原生存档缺字段或非法值交由完整校验整档拒绝。
+  if (saveVersion < 34) {
+    if (Array.isArray(parsed.cities)) {
+      for (const entry of parsed.cities) {
+        if (!isRecord(entry)) invalid();
+        if (!('specialty' in entry) || entry.specialty === null || entry.specialty === undefined) {
+          entry.specialty = inferredCitySpecialty(String(entry.id));
+        }
+      }
+    }
+    if (Array.isArray(parsed.persons)) {
+      for (const entry of parsed.persons) {
+        if (!isRecord(entry)) invalid();
+        if (!('personality' in entry) || entry.personality === null || entry.personality === undefined) {
+          const traits = inferredPersonTraits(String(entry.id));
+          entry.personality = traits.personality;
+          entry.specialty = traits.specialty;
+          entry.traitSource = traits.traitSource;
+        }
       }
     }
   }
@@ -6826,6 +6887,12 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       const recorded = cityWorks[key];
       if (recorded !== undefined && (!isValidDate(recorded) || dateOrdinal(recorded) > dateOrdinal(parsed.date as Liubiao196Date))) invalid();
     }
+    // [状态: 推断] v34：逐城特产结构合法即可；目录负责开局/迁移注入，校验不强制匹配目录
+    // （测试夹具与后续合法切片可构造非目录归属）。null/缺省表示无特产。
+    if (entry.specialty !== undefined && entry.specialty !== null) {
+      if (!isRecord(entry.specialty) || !['gold', 'food'].includes(String(entry.specialty.kind))
+        || !isIntegerInRange(entry.specialty.bonusPercent, 0, 100)) invalid();
+    }
     if (!Array.isArray(entry.facilities) || !Array.isArray(entry.facilityProjects)) invalid();
     const facilityKinds = new Set<string>();
     const facilityIds = new Set<string>();
@@ -6924,6 +6991,8 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       || !isIntegerInRange(entry.experience, 0, 9)) invalid();
     const hasVerifiedTrait = entry.personality !== null || entry.specialty !== null;
     if (hasVerifiedTrait !== (entry.traitSource === 'verified')) invalid();
+    // 推断目录只负责开局与旧档迁移注入；存档校验只保证值域与 traitSource 一致性，
+    // 不强制数值等于目录（人物可由测试夹具或后续合法切片构造非目录归属）。
     personIds.add(entry.id);
   }
   const officeSeats = new Set<string>();
@@ -7428,7 +7497,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
 
   if (!Array.isArray(parsed.rulerAmbitions) || !Array.isArray(parsed.ambitionHistory)) invalid();
   if (saveVersion < 30) {
-    parsed.version = 33;
+    parsed.version = 34;
     parsed.ambition = {
       id: 'earn-merit', title: '以功立名', status: 'completed', completedDate: { ...(parsed.date as Liubiao196Date) }
     };

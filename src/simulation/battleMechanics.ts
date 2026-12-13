@@ -154,10 +154,14 @@ function moraleLoss(person: Liubiao196Person | null, base: number): number {
 
 export function liubiao196SpecialtyTroopMultiplier(troops: Liubiao196Troops, commander: Liubiao196Person | null): number {
   if (!commander || commander.traitSource !== 'verified' || commander.specialty === null
-    || commander.specialty === '无' || commander.specialty === '水将') return 1;
+    || commander.specialty === '无') return 1;
   const total = totalTroops(troops);
   if (total === 0) return 1;
-  const affected = commander.specialty === '骑将' ? troops.cavalry : commander.specialty === '枪将' ? troops.infantry : 0;
+  // [状态: 推断] 水将：水军部分战力 ×1.1，与骑将/枪将同类模板对齐；
+  // 用户 2026-12-13 授权自主推断，非来源核验，见 rules/08_character.md §13.2。
+  const affected = commander.specialty === '骑将' ? troops.cavalry
+    : commander.specialty === '枪将' ? troops.infantry
+      : commander.specialty === '水将' ? troops.navy : 0;
   return (total + affected * 0.1) / total;
 }
 

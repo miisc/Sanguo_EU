@@ -1276,6 +1276,7 @@ export default function Liubiao196() {
                         : { type: 'break-treaty' as const, fromFactionId: player.id, toFactionId: selectedFaction.id };
                       if (dispatch(command, { text: `已对${selectedFaction.name}办理${preview.label}。` })) closeCommands();
                     }}>{preview.label}</button>
+                  {action === 'gift' && <span className="city-province-note" role="note">推断联动：赠礼成功后{selectedFaction.name}势力全体存活、非被俘人物忠诚 +5（非史实核验）。</span>}
                   {!preview.available && <span className="disabled-reason">{preview.label}：{preview.disabledReason}</span>}
                 </Fragment>;
               })}
@@ -1511,7 +1512,9 @@ export default function Liubiao196() {
                 </div>
                 <details className="panel-group growth-facilities" data-testid="facility-panel" open>
                   <summary>设施与特产 <span>{selectedCityCanonical?.facilities.length ?? 0}/{liubiao196FacilitySlots}</span></summary>
-                  <p className="city-province-note" role="status">设施槽：{selectedCityCanonical?.facilities.length ?? 0}/{liubiao196FacilitySlots}（施工中另计 {selectedCityCanonical?.facilityProjects.length ?? 0}）· 城市特产：归属待确认，不参与结算。</p>
+                  <p className="city-province-note" role="status">设施槽：{selectedCityCanonical?.facilities.length ?? 0}/{liubiao196FacilitySlots}（施工中另计 {selectedCityCanonical?.facilityProjects.length ?? 0}）· 城市特产：{selectedCityCanonical?.specialty
+                    ? `${selectedCityCanonical.specialty.kind === 'gold' ? '月金' : '月粮'} +${selectedCityCanonical.specialty.bonusPercent}%（推断归属，参与结算）`
+                    : '无（推断归属）'}</p>
                   {selectedCityCanonical && selectedCityCanonical.facilities.length > 0 && <ul className="facility-list">{selectedCityCanonical.facilities.map((facility) => <li key={facility.id}>
                     <strong>{liubiao196FacilityCatalogName(facility.kind)}</strong><span>完工 {formatGrowthDate(facility.completedDate)} · {liubiao196FacilityCatalogEffect(facility.kind)}</span>
                   </li>)}</ul>}
@@ -1592,7 +1595,7 @@ export default function Liubiao196() {
               {playerCharacter && selectedCity.id === playerCharacter.cityId && <details className="panel-group" open>
                 <summary>现任君主人物资料与家庭</summary>
                 <p className="city-province-note">{playerCharacter.name} · {getLiubiao196PersonAge(playerCharacter, state.date)}岁 · {playerCharacter.health === 'healthy' ? '健康' : playerCharacter.health === 'ill' ? '患病' : '重病'}{playerCharacter.spouseId ? ` · 配偶 ${state.persons.find((person) => person.id === playerCharacter.spouseId)?.name ?? playerCharacter.spouseId}` : ' · 未婚'}</p>
-                <p className="city-province-note" role="status">忠诚 {playerCharacter.loyalty}{playerCharacter.loyalty < liubiao196GrowthParams.loyaltyWarning ? ' · 忠诚预警' : ''} · 经验 {playerCharacter.experience}/{liubiao196GrowthParams.experienceThreshold} · 个性 {playerCharacter.traitSource === 'verified' && playerCharacter.personality ? playerCharacter.personality : '未核验（不参与结算）'} · 特技 {playerCharacter.traitSource === 'verified' && playerCharacter.specialty ? playerCharacter.specialty : '未核验（不参与结算）'}</p>
+                <p className="city-province-note" role="status">忠诚 {playerCharacter.loyalty}{playerCharacter.loyalty < liubiao196GrowthParams.loyaltyWarning ? ' · 忠诚预警' : ''} · 经验 {playerCharacter.experience}/{liubiao196GrowthParams.experienceThreshold} · 个性 {playerCharacter.traitSource === 'verified' && playerCharacter.personality ? playerCharacter.personality + '（推断归属）' : '无'} · 特技 {playerCharacter.traitSource === 'verified' && playerCharacter.specialty && playerCharacter.specialty !== '无' ? playerCharacter.specialty + '（推断归属）' : '无'}</p>
                 <p className="city-province-note">子女：{familyChildren.length}</p>
                 {familyChildren.length > 0 && <ul className="faction-person-list">{familyChildren.map((child) => <li key={child.id}>
                   <strong>{child.name}</strong>
@@ -1756,7 +1759,7 @@ export default function Liubiao196() {
                   || person.fatherId === relative.id || person.motherId === relative.id || person.adoptiveParentId === relative.id);
                 return <li key={person.id}><strong>{person.name}</strong><span>{state.cities.find((city) => city.id === person.cityId)?.name ?? '在野'} · {person.id === selectedFaction.rulerPersonId ? '君主' : officeLabels[person.office]} · {getLiubiao196PersonAge(person, state.date)}岁 · {person.health === 'healthy' ? '健康' : person.health === 'ill' ? '患病' : '重病'}{person.spouseId ? ` · 配偶 ${state.persons.find((relative) => relative.id === person.spouseId)?.name ?? person.spouseId}` : ''}</span>
                   <span role="status">忠诚 {person.loyalty}{person.loyalty < liubiao196GrowthParams.loyaltyWarning ? ' · 忠诚预警' : ''} · 经验 {person.experience}/{liubiao196GrowthParams.experienceThreshold}</span>
-                  <span>个性 {person.traitSource === 'verified' && person.personality ? person.personality : '未核验（不参与结算）'} · 特技 {person.traitSource === 'verified' && person.specialty ? person.specialty : '未核验（不参与结算）'}</span>
+                  <span>个性 {person.traitSource === 'verified' && person.personality ? person.personality + '（推断归属）' : '无'} · 特技 {person.traitSource === 'verified' && person.specialty && person.specialty !== '无' ? person.specialty + '（推断归属）' : '无'}</span>
                   <details className="panel-group"><summary>家庭 <span>{family.length}</span></summary>{family.length > 0
                     ? <ul className="faction-person-list">{family.map((relative) =>
                       <li key={relative.id}><strong>{relative.name}</strong><span>{relative.factionId === selectedFaction.id ? '本势力人物' : '势力外人物'} · {relative.status === 'alive' ? '在世' : '已故'} · {relative.lineage === 'legitimate' ? '嫡出' : relative.lineage === 'concubine' ? '庶出' : '亲属'}</span></li>

@@ -1607,8 +1607,8 @@ test('commerce and agriculture are available from the resident bar, city details
     fireEvent.click(internalActions.getByRole('button', { name: '发展农业' }));
     form = screen.getByRole('form', { name: '发展农业表单' });
     assert.match(form.textContent ?? '', /当前等级 0 → 目标等级 1/);
-    assert.match(within(form).getByText(/当前等级的实际下月收入预览/).textContent ?? '', /预计金 21 \/ 月 · 粮 12 \/ 月/);
-    assert.match(within(form).getByText(/本次若成功升级的假设下月收入/).textContent ?? '', /预计金 21 \/ 月 · 粮 13 \/ 月/);
+    assert.match(within(form).getByText(/当前等级的实际下月收入预览/).textContent ?? '', /预计金 22 \/ 月 · 粮 12 \/ 月/);
+    assert.match(within(form).getByText(/本次若成功升级的假设下月收入/).textContent ?? '', /预计金 22 \/ 月 · 粮 13 \/ 月/);
     fireEvent.click(within(form).getByRole('button', { name: '确认发展农业' }));
     assert.match(screen.getByText(/发展农业，等级由0提升至1/, { selector: '.log-ticker' }).textContent ?? '', /耗费100金/);
     cleanup();
@@ -1861,8 +1861,8 @@ test('development UI separates exact current income from legal upgrade assumptio
       const label = kind === 'commerce' ? '发展商业' : '发展农业';
       const form = openDevelopmentFromSlotOne(label);
       assert.equal(within(form).getByText(/当前等级的实际下月收入预览/).textContent,
-        '当前等级的实际下月收入预览：预计金 20 / 月 · 粮 12 / 月（下月月初结算，本次操作当天不结算收入）');
-      const afterGold = kind === 'commerce' ? 21 : 20;
+        '当前等级的实际下月收入预览：预计金 21 / 月 · 粮 12 / 月（下月月初结算，本次操作当天不结算收入）');
+      const afterGold = kind === 'commerce' ? 22 : 21;
       const afterFood = kind === 'agriculture' ? 13 : 12;
       assert.equal(within(form).getByText(/本次若成功升级的假设下月收入/).textContent,
         `本次若成功升级的假设下月收入：预计金 ${afterGold} / 月 · 粮 ${afterFood} / 月`);
@@ -1893,7 +1893,9 @@ test('development UI cooldown and capped previews show exact actual income with 
         render(<Liubiao196 />);
         const label = kind === 'commerce' ? '发展商业' : '发展农业';
         const form = openDevelopmentFromSlotOne(label);
-        const gold = kind === 'commerce' ? 12 + level : 20;
+        // [状态: 推断] 襄阳特产月金 +5%：商业分支 = floor((12 + land 等级) × 1.05)，
+        // 农业分支金 21 已含特产加成。
+        const gold = kind === 'commerce' ? Math.floor((12 + level) * 1.05) : 21;
         const food = kind === 'agriculture' ? 12 + level : 12;
         assert.equal(within(form).getByText(/当前等级的实际下月收入预览/).textContent,
           `当前等级的实际下月收入预览：预计金 ${gold} / 月 · 粮 ${food} / 月（下月月初结算，本次操作当天不结算收入）`);
@@ -4255,7 +4257,20 @@ test('R5-M04 C-06/C-14 完整应用研发入口显示固定目录、进度、完
   } finally { restoreNotice(); }
 });
 
-test('R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待确认与逐项建造反馈', () => {
+test('R5-DISC-UI 推断归属在人物、特产与赠礼入口可见且标注非史实', () => {
+  const base = m04UiRichState(4211);
+  const restore = renderWithLoadedState(base);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const panel = inspectSelectedCity('襄阳');
+    assert.match(within(panel).getByTestId('facility-panel').textContent ?? '', /推断归属，参与结算/);
+
+    // 人物详情与势力人物列表均显示推断归属；系统范围文本包含标注即可，不绑定具体 DOM 节点。
+    assert.match(document.body.textContent ?? '', /个性 仁厚（推断归属） · 特技 无/);
+  } finally { restore(); }
+});
+
+test('R5-M04 C-10 完整应用城市入口显示设施槽、施工、推断特产与逐项建造反馈', () => {
   const base = m04UiRichState(4210);
   const restore = renderWithLoadedState(base);
   try {
@@ -4263,7 +4278,7 @@ test('R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待�
     const panel = inspectSelectedCity('襄阳');
     const facilities = within(panel).getByTestId('facility-panel');
     assert.match(facilities.textContent ?? '', new RegExp(`设施槽：0/${liubiao196FacilitySlots}`));
-    assert.match(facilities.textContent ?? '', /城市特产：归属待确认，不参与结算/);
+    assert.match(facilities.textContent ?? '', /城市特产：月金 \+5%（推断归属，参与结算）/);
     assert.equal(within(facilities).getAllByRole('button', { name: /在襄阳建造/ }).length, 4);
     fireEvent.click(within(facilities).getByRole('button', { name: '在襄阳建造市集' }));
     fireEvent.click(screen.getByText('存档'));
@@ -4294,7 +4309,7 @@ test('R5-M04 C-10 完整应用城市入口显示设施槽、施工、特产待�
   } finally { restoreFull(); }
 });
 
-test('R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预警、赠礼与月初离队结果', () => {
+test('R5-M04 C-03/C-12 完整应用人物入口显示推断归属成长、忠诚预警、赠礼与月初离队结果', () => {
   const base = m04UiRichState(4212);
   const fixture: Liubiao196State = {
     ...base,
@@ -4312,7 +4327,7 @@ test('R5-M04 C-03/C-12 完整应用人物入口显示未核验成长、忠诚预
     assert.ok(personEntry);
     assert.match(personEntry.textContent ?? '', /忠诚 25 · 忠诚预警/);
     assert.match(personEntry.textContent ?? '', new RegExp(`经验 8/${liubiao196GrowthParams.experienceThreshold}`));
-    assert.match(personEntry.textContent ?? '', /个性 未核验（不参与结算） · 特技 未核验（不参与结算）/);
+    assert.match(personEntry.textContent ?? '', /个性 无 · 特技 无/);
     fireEvent.click(within(panel).getByRole('button', { name: '关闭势力详情' }));
 
     const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));

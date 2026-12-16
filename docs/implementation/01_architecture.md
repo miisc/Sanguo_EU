@@ -4,7 +4,7 @@
 
 ## 0. 文档定位
 
-本文以当前代码为准，记录模块边界、状态流转、存档、事件分发与 Reducer 合约。行为判定以 `docs/rules/` 为准，本文不重新定义规则；代码与规则、内容的差异记录在 §6。当前存档版本为 34（读档 4–34）；文中较低版本均为对应切片实施时点的历史口径，不覆盖本句当前口径。
+本文以当前代码为准，记录模块边界、状态流转、存档、事件分发与 Reducer 合约。行为判定以 `docs/rules/` 为准，本文不重新定义规则；代码与规则、内容的差异记录在 §6。当前存档版本为 36（读档 4–36）；文中较低版本均为对应切片实施时点的历史口径，不覆盖本句当前口径。
 
 运行链路为 `src/Liubiao196.tsx` 与 `src/simulation/liubiao196.ts`。`gameState.ts` 与 Phase 0 模拟属于历史原型，不在运行链路中。
 
@@ -25,6 +25,65 @@ bind other host SDK tools or provide a general runtime sandbox, and opaque
 patch/command payload semantics remain role guidance. Mapping configuration is
 not part of game state.
 
+DiscoveryReviewer is a distinct canonical Discovery-only WHAT/WHY reviewer, not
+the `Reviewer` alias. `authorization.ts` permits only read/search/list operations
+for it, rejecting writes, opaque commands, delegation and unknown operations
+before mapping resolution. Discovery's frontmatter declares `agent` and
+`agents: ['DiscoveryReviewer']`. The shared operation/target gate in
+`authorization.ts`, `capabilityHandshake.ts` and `modelToolMapping.ts` permits
+`delegate_agent` only for caller Discovery, read mode and that explicit target.
+The ready context binds target, normalized path, caller/model, mapping snapshot
+and exact registered function inventory; dispatch wraps `{ targetRole, packet }`.
+Missing or changed registrations fail closed. No registration is created by the
+adapter itself; the actual host must expose a supported independent dispatch.
+Verifier/Reviewer command and eligible-checklist patch privileges are unchanged.
+
+`src/agentFramework/discoveryReview.ts` is a pure data-binding helper, not a
+scheduler, host identity authenticator or outward-message interceptor. Its
+packet carries original request, complete revision document, provenance-owned
+decisions, questions, source content/digests, author reference and finite budget.
+Returned findings carry location/source/impact/suggestion/owner/disposition.
+Bindings hash substantive content and relevant sources plus execution references;
+synthetic IDs cannot certify independence. `createReviewPacket` copies the entire
+loaded candidate snapshot `{path, content, sha256}`; `assertPacketMatchesSnapshot`
+compares exact complete bytes/path/digest. Packet shape alone can accept a
+headered summary and cannot prove complete current input or source reading.
+Closed canonical `discovery-review:v2` events preserve the full original return,
+trace/digest/binding and all finding/progress prose as quoted data. Linked
+disposition/progress and approval-receipt events append without overwriting the
+original or adopting requirements/decisions. `readReviewHistory` recovers all
+events; `isReviewCurrent` compares the selected return to a separately retained
+expected actual-return reference, not just a self-consistent document. This
+structural check cannot authenticate traces, dispositions, approval or execution.
+Old events remain historical across new Drafts without blocking their binding.
+Only the unique exact preamble Status Draft/Approved value is normalized for
+review; body controls/prose and arbitrary legacy approval headings remain
+substantive. Malformed/unknown nested fields, duplicate IDs/ambiguous controls,
+bad links/digests and legacy lossy envelopes fail closed. Delimiter text is
+escaped, not dropped. Full return/status/receipt writes precede the unchanged
+exact whole-file product-approval hash; later metadata can preserve review but
+still stale that hash. The lifecycle and legacy boundaries are specified in
+`spec/README.md` §Independent Discovery review. No game state,
+productWorkflow approval/gate behavior, save schema or dependency changes result.
+Discovery's three presentation gates and source/correction/budget protocol are
+role instructions, not interception of arbitrary host SDK messages/tools.
+
+`tests/model-tool-mapping.test.ts` has DR-AUTH tests C-04..C-11 for canonicalization,
+allowed reads, denied writes/commands/targets, registered dispatch and stale
+registration. `tests/agent-contract.test.ts` has DR-CONTRACT declaration/mutation,
+direct-route and unchanged-core tests. `tests/discovery-review.test.ts` has
+DR-EDGE C-42..C-47/C-72 structural freshness, anti-smuggling, full-snapshot and
+genuine Draft-to-explicit-approval fixture tests; DR-PERSIST C-53/C-68/C-73 perform
+real post-return and subsequent disposition/reload roundtrips in a single
+temporary product file outside the repository, preserving every returned field
+and rejecting changed body/decisions/questions/sources. These do not prove
+source judgment or real agent dispatch. Current implementation session has no
+DiscoveryReviewer in the parent agent catalog and no dynamic registration tool:
+runtime activation/behavior remain uncompleted pending a supported fresh host
+session registering the role, actual Discovery→DiscoveryReviewer dispatch and
+a bounded independent source-based smoke with authentic traces. No host sandbox
+or product SUCCESS is claimed.
+
 ### 1.3 Capability acceptance matrix
 
 | AC | scenario | named test | assertion |
@@ -32,7 +91,7 @@ not part of game state.
 | authorization precedes mapping | unauthorized path | MTM-12 authorization-before-mapping | `AUTHORIZATION_DENIED`, zero mapping/tool calls |
 | canonical roles and paths | Reviewer and role matrix | MTM-03 / MTM-04 | Reviewer becomes Verifier; read/write rows match |
 | no path escape | absolute or parent path | MTM-05 normalized path rejection and unchanged state | rejection and unchanged snapshot |
-| exact mapping | six logical operations | MTM-06 logical-to-actual mapping | exact actual tools |
+| exact mapping | seven logical operations, including restricted delegation | MTM-06 logical-to-actual mapping | exact actual tools; role/target gate still applies |
 | fail closed | missing/unavailable model tool | MTM-07 / MTM-08 | no default, fallback, or tool call |
 | structured failure | mapping failure | MTM-09 mapping error schema | fixed message and configured mappings |
 | startup gate and Verifier operation sets | complete/incomplete capability set; checklist and readable paths | MTM-10 / MTM-11 | Verifier/Reviewer get exactly five operations for an eligible checklist and four for another readable path; create is excluded |
@@ -94,6 +153,8 @@ flowchart TB
 
 以下属于 UI 会话状态，不进入模拟核心：选中的城市/势力、详情面板模式、常驻指令模式、内政/军事动作、待确认目标、当前操作对话框、地图缩放和平移、征兵令与编组草稿、时间运行/倍速，以及界面临时提示。`Liubiao196.tsx` 的 `commandMode` 驱动与地图并列的操作区，`ActionDialog` 复用表单并通过 `docked` 区分操作区和 Portal 快捷弹窗。未确认草稿不提交命令；取消指令与成功读档清理草稿；军事动作切换清理目标并返回当前城编组；势力印章退出指令并显示势力检查器。人物指令复用当前人物所在城的人物与家庭信息，不新增独立人物页。影响模拟规则或需要确认后才能继续的状态 MUST 放入规范状态并通过命令修改，MUST NOT 只留在 React state。
 
+数量输入在 `Liubiao196.tsx` 的完整应用表单内保持受控：`recruitmentForSelectedCity`、全境 `musterAllocations`、按城市标识归属的 `campaignQuantities` / `transferQuantities` 分别派生当前有效数量。`QuantityRange` 承载军事数量与马军占比，人数/携粮用整数步进，占比保留原 `step=5`。出征/调兵表单打开时只归一对应动作的会话值，合法选择不重置，越界截取写回会话，防止后续范围变化恢复旧超额值；返回编组使用同一有效值。显示、合计、预览及提交消费这些值，禁用的零值与固定合法携粮不依赖 `FormData`。取消/成功读档沿用 `closeCommands` 清理当前草稿；`campaignPreset` 的既有人选与逐兵种截取政策不变，不引入全局快照失效监听或自动返回编组。以上均不进入存档，无新增字段、版本或迁移。
+
 ## 2. 数据流
 
 ### 2.1 玩家命令
@@ -119,7 +180,9 @@ sequenceDiagram
 
 应用层先计算转换结果，前置校验拒绝时显示错误且不提交新状态；合法执行的结果（含规则定义的执行失败）整体原子提交，不能把登用失败、外交被拒或战败当成命令结构错误。UI 只发送公开命令，不先行乐观地改写规范状态。图中 EventBus 与领域事件一环的现状见 §4.3。
 
-城市行动通过 `getLiubiao196CityActionPersons` 共享驻地、势力、年龄、存活、健康和在途筛选（`rules/03_economy.md` §1.1）；在途包含人物调动与出征主副将。征募、太守任命、出征及调兵在命令边界再次校验；`move-garrison` 的 `officerId` 只用于发起时校验，不写入在途实体。各存档版本迁移细节见 `implementation/03_data_contract.md` §5–§6；当前为 v34（读档 4–34），29→30 固定玩家势力并引入持久化失败终局，30→31 注入战斗状态，31→32 补齐世界与终局状态，32→33 补齐势力成长数值、设施与人物成长字段，33→34 按推断目录为缺字段或 null 的人物/城市补入个性、特技与特产归属。玩家个人身份动作不再作为应用入口，NPC 模拟与势力治理仍保持既有架构边界。
+城市行动通过 `getLiubiao196CityActionPersons` 共享驻地、势力、年龄、存活、健康和在途筛选（`rules/03_economy.md` §1.1）；在途包含人物调动与出征主副将。征募、太守任命、出征及调兵在命令边界再次校验；`move-garrison` 的 `officerId` 只用于发起时校验，不写入在途实体。各存档版本迁移细节见 `implementation/03_data_contract.md` §5–§6；当前为 v36（读档 4–36），29→30 固定玩家势力并引入持久化失败终局，30→31 注入战斗状态，31→32 补齐世界与终局状态，32→33 补齐势力成长数值、设施与人物成长字段，33→34 按推断目录为缺字段或 null 的人物/城市补入个性、特技与特产归属，34→35 注入疲劳、季节快照、NPC 撤围评估基线及关键节点状态，35→36 将单一待决围城处置迁移为按 siege/round 独立的选择集合。玩家个人身份动作不再作为应用入口，NPC 模拟与势力治理仍保持既有架构边界。
+
+出征携粮范围的派生边界位于 `Liubiao196.tsx` 的 `campaignNonFoodTargetReason` / `campaignFoodRequirements`：先按当前情报、邻接、归属及只读 `getLiubiao196CampaignDiplomacyBlockReason` 构造候选，再聚合模拟 `getLiubiao196CampaignFoodRequirement`，不复制粮耗公式、不试执行命令，也不以库存或手选携粮提前筛候选。最小需求与势力库存形成合法区间，最大候选需求仅用于初值；无区间时有限零值只是禁用占位并显示原因，会话携粮以 `null` 区分未形成合法选择，首次得到合法区间再初始化，不把占位零值当作手选。兵力、出发城、日期与规范状态改变时重新派生。只读外交接口与命令使用相同既有条约、停战及附庸判据，命令原错误契约与结算不变；求和/结盟阻止玩家出征的 D2 既有分叉仍隔离保留，见 `implementation/02_rule_map.md` 的 `R-DIP-003`。调兵继续使用 `getLiubiao196FriendlyRoute` 与 `getLiubiao196TransferFoodRequirement` 筛选目标并自动携带路线最低粮草，命令仍独立校验全部输入。
 
 旧 `playerPersonId` 兼容字段通常保留为当前 NPC 君主引用；若旧档映射的玩家势力没有存活君主，则可回退保留旧人物 ID。该字段不参与玩家控制权判定。玩家个人移动、拜访、登用、赠礼、仕官、下野、起兵和自立入口均已拒绝或移除；玩家势力治理与 NPC 俘虏处置仍由固定 `playerFactionId` 授权。遗留 `personActionCooldowns` 仅用于存档兼容，不再开放上述玩家个人动作。
 
@@ -135,6 +198,8 @@ sequenceDiagram
 - 若一次日结算触发需暂停的通知，应用层在提交结果后暂停时间控制器；暂停信号不能依靠 UI 监听时再补做一次模拟结算。
 
 `Liubiao196.tsx` 用定时器定期提交 `advance-day`；模拟核心在 `applyLiubiao196Command` 内推进日期和 RNG。实时控制维持“调度器发命令、模拟器结算”的边界。
+
+R2 日步在日期及在途计数更新后立即调用 `recoverCampaignFatigue`，同日月初 NPC 策略读取恢复后的士气；后续结算点不再恢复第二次。月度目标过滤同时检查在途 `campaigns` 和持续 `sieges`。待决围城通知内部的存档控件复用顶栏 `save` / `load`，因此模态遮罩不阻止保存和恢复同轮处置；读档不派发日推进或处置命令。城市无合格主将时疲劳信息显示不可出征原因，不构造虚假的士气预览。
 
 ### 2.3 加载与保存
 
@@ -164,7 +229,7 @@ sanguo-eu-liubiao196-slot-3
 
 | 字段 | 内容 | 恢复用途 |
 |---|---|---|
-| `version` | 状态格式版本（34） | 拒绝不支持的格式，选择迁移路径；读档接受 4–34；既有字段迁移顺序不变，29→30 映射玩家势力并加入失败终局，30→31 注入战斗状态，31→32 补齐世界与终局状态，32→33 注入势力成长/设施/人物成长缺省值，33→34 按推断目录补入缺失个性/特技/特产归属 |
+| `version` | 状态格式版本（36） | 拒绝不支持的格式，选择迁移路径；读档接受 4–36；既有字段迁移顺序不变，34→35 注入 R2 fatigue/season/key-node 缺省值，35→36 迁移独立 siege-decision 集合 |
 | `seed`, `rngState` | 起始种子、当前伪随机数状态 | 继续确定性推进 |
 | `date` | 年、月、日 | 恢复模拟时间 |
 | `scenarioId` | 开局剧本 ID；当前新局固定为 `s196` | 验证并恢复场景标识 |
@@ -180,18 +245,19 @@ sanguo-eu-liubiao196-slot-3
 | `politicalBlocs` | 荆州派系及其支持度 | 恢复继承派系状态 |
 | `court` | 朝廷首都与官制品级 | 恢复全局政治状态 |
 | `factions` | 势力身份、方针与钱粮 | 恢复资源和势力状态 |
-| `cities` | 归属、坐标、人口、土地（兼商业等级）、农业等级、`developmentFocus`、`welfare`（民生修正）、城防、固定守军、可调守军（步/骑/水军三兵种）、动员比例、`training`、`civicWorks`（训练、安民与征税冷却）、`cityWorks`（商业/农业/城防冷却）、`specialty`（v34 推断特产归属与加成） | 恢复地图、城市经营、发展方向、民生、训练、冷却与特产月收入加成；治安由共享 helper 派生 |
+| `cities` | 归属、坐标、人口、土地（兼商业等级）、农业等级、`developmentFocus`、`welfare`（民生修正）、城防、固定守军、可调守军（步/骑/水军三兵种）、动员比例、`training`、`campaignFatigue` / `campaignFatigueRecoveryProgress`、`civicWorks`、`cityWorks`、`specialty`（v34 推断特产归属与加成） | 恢复地图、城市经营、发展方向、民生、训练与疲劳、冷却与特产月收入加成；治安由共享 helper 派生 |
 | `persons` | 性别、生卒年、健康、声望、家庭关系、教育重点、官职、六项属性、存歿与继承信息 | 恢复当前人物状态 |
 | `personRelations` | 人物间好感与信任 | 恢复人物关系 |
 | `familyHistory`, `personActionCooldowns`, `personMemories` | 当前版本家庭履历、人物行动冷却兼容字段与记忆序号/记录 | 恢复人物关系历史与 NPC 记忆；冷却字段不恢复已移除的玩家个人行动 |
-| `armies`、`campaigns` | 军队编组与进行中的出征（含 `trainingAtLaunch`，`0–100` 整数，发起时锁定出发城训练度，旧档在途出征注入 `50`；v31 起显式含 `morale`、`supplyStatus`、`launchDate`，`food` 即携粮余量） | 恢复军事状态、剩余时间、士气/补给快照与发起日期 |
-| `sieges`（v31 新增） | 持续围城实体：攻守双方、目标城、出发城、兵力、训练快照、士气、补给状态、发起日与当前围城日（`day` 允许 `0`） | 恢复到达敌城后的逐日围城状态；抵达日只建立状态、次日起推进 |
+| `armies`、`campaigns` | 军队编组与进行中的出征（含 `trainingAtLaunch`、v31 `morale` / `supplyStatus` / `launchDate`、v35 `winterLaunch` / `withdrawalBaselineTroops`，`food` 即携粮余量） | 恢复军事状态、剩余时间、士气/补给/冬季快照与撤退评估基线 |
+| `sieges`（v31 新增，v35 扩展） | 持续围城实体：攻守双方、目标城、出发城、兵力、训练/士气/补给快照、发起日、当前围城日（`day` 允许 `0`）、冬季快照、撤退损失基线、连续挫折计数及已消费关键节点 | 恢复到达敌城后的逐日围城状态与 R2 围城结算快照；抵达日只建立状态、次日起推进 |
+| `pendingSiegeDecisions`（v36 新增） | 待决玩家围城处置集合，每项按 `siegeId` 与 `siegeDay` 唯一键记录该轮原因 | 恢复每场 siege 独立的待决报告和选择；多场围城可同时待决 |
 | `transfers`, `personTransfers` | 在途调兵（步/骑/水军三兵种）与人物调动（含锁定路线） | 恢复在途行动 |
 | `proposals` | 外交提议及剩余期限 | 恢复待处理外交流程 |
 | `treaties` | 求和 / 结盟 / 联姻永久条约 | 恢复永久条约约束 |
 | `truces` | 有期限停战（有序势力对 + 生效日 / 失效日 / 剩余天数） | 恢复停战期限与出征限制；每日第 1 步递减、失效日移除 |
 | `intelligenceReports` | 观察者对城市的最新观测记录；每个观察者/城市组合至多一条 | 恢复已知城市情报及其日期、来源 |
-| `notifications` | 待展示通知（战斗、外交、和约、独立请求、事件、NPC 野望等） | 恢复尚未处理的阻断通知或天下动态；29→30 移除旧玩家个人野望、赎金、病重、死亡与接替通知 |
+| `notifications` | 待展示通知（战斗、外交、和约、独立请求、事件、NPC 野望等）；`battleReport.defenderCommanderId?: string` 保存报告时已知的守方主将引用 | 恢复尚未处理的阻断通知或天下动态及战报时点身份；主将引用存在时校验人物闭包，旧报告缺省不补历史；29→30 移除旧玩家个人野望、赎金、病重、死亡与接替通知 |
 | `gameOutcome`（v29 起） | 失败终局或胜利终局（统一 / 外交）及达成日期 | 恢复终局状态并阻止继续命令与时间推进 |
 | `wars`（v32 新增） | 战争记录：攻守势力、目标城、理由、开始日、最近战斗与胜方、状态与结束日 | 恢复战争理由、和约资格与世界战事历史 |
 | `peaceProposals`（v32 新增） | 和约提议：战争引用、条款（割城 / 钱粮 / 臣服）、期限与状态 | 恢复第 7 日回应、接受/拒绝/过期与和约后果 |
@@ -203,11 +269,17 @@ sanguo-eu-liubiao196-slot-3
 | `persons[].personality` / `specialty` / `traitSource` / `experience`（v33 新增，v34 注入推断归属） | 个性/特技按推断目录注入，`traitSource: 'verified'` 表示允许消费而非史实核验；未登记人物保持 null，经验为成长计数 | 恢复成长进度与战斗因子；已有非 null 历史值不被迁移改写，目录外历史归属不猜测 |
 | `log` | 最近 500 条可读模拟记录 | 恢复近期战报与世界记录；命令提交时丢弃更早条目 |
 
-上表描述当前 v34 运行格式。v31 及以下为历史迁移输入；30→31 显式注入 `sieges: []`、在途出征的 `morale: 70` / `supplyStatus: 'carried'` / `launchDate = 当前日期`，31→32 补齐 43 城 / 30 势力 / 32 人物目录种子并注入空战争、和约、附庸与独立请求及由权威目录派生的阶段目标，32→33 注入默认声望/稳定度、空科技与空设施项目、空个性/特技与经验 0，33→34 按推断目录补入缺失个性/特技与城市特产。历史步骤不推断研发、设施或经验。字段约束与迁移链见 `implementation/03_data_contract.md` §1、§2.4、§2.12、§2.14、§5–§6.15。
+上表描述当前 v36 运行格式。v35 及以下为历史迁移输入；30→31 显式注入 `sieges: []`、在途出征的 `morale: 70` / `supplyStatus: 'carried'` / `launchDate = 当前日期`，31→32 补齐 43 城 / 30 势力 / 32 人物目录种子并注入空战争、和约、附庸与独立请求及由权威目录派生的阶段目标，32→33 注入默认声望/稳定度、空科技与空设施项目、空个性/特技与经验 0，33→34 按推断目录补入缺失个性/特技与城市特产，34→35 注入 R2 城市疲劳、战役/围城快照与围城待决占位值，35→36 将遗留单值处置迁移为数组并补齐对应报告的选择关联。历史步骤不推断研发、设施或经验。字段约束与迁移链见 `implementation/03_data_contract.md` §1、§2.4、§2.12、§2.14、§5–§6.17。
 
-**成长实现切片登记（M-04 已落地，v34 推断闭合）：**当前 `version` 为 `34`。`rules/08_character.md` §13–§15、`rules/11_technology.md` §2–§4、`rules/12_faction.md` §2–§3 与 `rules/03_economy.md` §8.1 已转写为 `src/simulation/growthCatalog.ts` 与 `src/simulation/liubiao196.ts` 的确定性实现：固定顺序成长、两条三线三级科技、声望/稳定度、四类设施、忠诚预警与月初叛变；逐人个性/特技与逐城特产按用户授权的 `[状态: 推断]` 目录进入开局及 33→34 迁移并参与战斗因子与月收入结算，界面标注为非史实核验。赠礼成功后接受方势力人物忠诚 +5 的推断联动复用同一确定性命令边界。字段类型、范围和迁移约定见 `implementation/03_data_contract.md` §2.15–§2.16、§6.15；本切片不宣称整条规则族完成。
+**成长实现切片登记（M-04 已落地，v34 历史口径）：**该切片实施时 `version` 为 `34`。`rules/08_character.md` §13–§15、`rules/11_technology.md` §2–§4、`rules/12_faction.md` §2–§3 与 `rules/03_economy.md` §8.1 已转写为 `src/simulation/growthCatalog.ts` 与 `src/simulation/liubiao196.ts` 的确定性实现：固定顺序成长、两条三线三级科技、声望/稳定度、四类设施、忠诚预警与月初叛变；逐人个性/特技与逐城特产按用户授权的 `[状态: 推断]` 目录进入开局及 33→34 迁移并参与战斗因子与月收入结算，界面标注为非史实核验。赠礼成功后接受方势力人物忠诚 +5 的推断联动复用同一确定性命令边界。字段类型、范围和迁移约定见 `implementation/03_data_contract.md` §2.15–§2.16、§6.15；本切片不宣称整条规则族完成。
+
+**Campaign pacing / siege report 实现切片（R2，v36，待独立产品验收）：**campaign numeric 参数由 `rules/06_npc.md`、`rules/02_map.md`、`rules/03_economy.md` 与 `rules/04_military.md` 中带来源元数据的标记参数表生成至 `src/simulation/generated/campaignParameters.ts`；生成脚本为 `scripts/generate-campaign-parameters.ts`，并进入 `pretypecheck` / `pretest` / `prebuild` / `pretest:e2e`。缺项、重复键、非法范围或来源不符会失败。命令入口仍复用 `applyLiubiao196Command` 与 `advance-day`；已提供 `launch-campaign`、`continue-siege` 与待决节点上的 `withdraw-siege`。模拟包含 NPC 出征阈值、疲劳/恢复、季节补给快照、玩家围城关键节点决定、确定性 NPC 撤围与 v36 存档迁移；`City.campaignFatigue` / `campaignFatigueRecoveryProgress`、campaign/siege 快照和 `pendingSiegeDecisions[]` 位于规范状态。每场 siege 的待决选择及通知独立保存，所有待决项处理前不推进下一日。冬季出征途中按 campaign launch 快照、围城攻方日补给按 siege-entry 快照，守方断粮仍按既有围城日数规则，不引入守方粮库存/季节耗粮。实际规则→实现→具名测试及未实现差异按 `implementation/02_rule_map.md` 维护；清单实现、v36 schema 与开发定向测试均不代表 R2 独立验收完成。
 
 反序列化依次检查 JSON、版本、标量与日期、必需数组，并逐实体校验势力、城市、人物、出征、调动、提议、条约与通知，并校验 `training` / `trainingAtLaunch` 为 `0..100` 整数、`civicWorks.lastTrainDate` 为合法日期、引用闭包与确定性；v23 另校验每名人物 `captive` 显式存在且为 null 或合法对象、捕获势力/城市/日期引用闭包、日期不晚于当前日、`captive.cityId` 等于人物驻地、非空 `factionId` 引用现存势力、空 `factionId` 仅用于无所属人物（不得身兼官职/君主/在途/出征引用）；任一项失败即抛出错误，UI 只显示错误信息、不替换当前状态。
+
+围城待决处置加载检查覆盖 pending、同轮消费键与对应通知报告的完整关联及相同原因集合；35→36 不把缺失的 v35 必需单值默认为空。`acknowledge-notification` 在任何写入前拒绝关键节点报告，保留可往返的待决状态（`implementation/03_data_contract.md` §2.17、§6.17）。UI 编组的受控主将选择直接传入既有 `getLiubiao196CampaignDepartureMorale`；通知使用局部 `NotificationDialog` 按既有 `ActionDialog` 的进入/恢复模式处理焦点，并补齐展开控件的 Tab 循环及断开入口的时间控制回退，不改其他对话框。围城详情按仍存在的匹配围城上下文区分继续围攻与实际结束/攻占，该去向判定本身无新增规范字段或版本。
+
+围城破城报告由 `resolveSieges` 将完整已结算轮报告传给 `settleLiubiao196Assault` 的可选 `resolvedSiegeReport` 参数；占领仍使用扣损后的 campaign / city，报告中的战前兵力与损失不再进入扣兵计算。最终通知仅把该轮 `won` 改为 `true`，保留实际 `siegeDay`、战前兵力、本轮伤亡、战力、因子、城防与补给；`noteBattleForWars` 在破城时只由占领收尾调用一次，非破城日仍按原日结算记录。守方主将在日结算/普通攻城报告生成时、占领撤离或被俘清理官职前写入可选 `defenderCommanderId`。UI 摘要及守方详情按该引用读姓名，不从当前官职/势力/城市推断；旧报告缺日数或主将时显式显示未记录。此可选报告字段保持 v36、读档 4–36，无新迁移或历史补值；契约见 §3.1 字段表与 `implementation/03_data_contract.md` §2.12，定向入口为两份 `tests/liubiao196*.test.*` 的 `capture report snapshot`。
 
 本轮新增命令 `train-troops`（训练守军，动作 `A-MIL-006`）：参数 `{ type:'train-troops'; factionId; cityId; officerId }`，与 `recruit` 同构，执行者由 UI 提交并校验；经 `applyLiubiao196CommandCore` 线性 `if (command.type === …) return …` 分派，`fail()` 前置实现原子拒绝，成功只含规则规定后果（训练度 `min(100,+5)`、扣 `120` 金 / `120` 粮、写 `civicWorks.lastTrainDate`、写一条 `log`，不消耗天数 / RNG、不产生通知、不扩 `Liubiao196BattleReport`）。训练参数集中为单一带类型常量对象（`min/max/initial/base/divisor/costGold/costFood/increment/cooldownDays/npcThreshold`），数值状态为 `[状态: 推断]`（用户 2026-11-15 授权合理推断，非来源核验通过、非用户明确确认，独立依据与局限见 `docs/tasks/18` §2.4）；该对象在 §6.3 登记为既有「手写副本 / 无生成入口」差异的延续，MUST NOT 宣称已满足 `docs/README.md` §4 第 172 行「从文档读取或生成」。
 
@@ -390,12 +462,13 @@ R5 M-04 成长与势力治理实现（批准规格 `spec/gameplay-rebaseline-gro
 | 运行玩法数值从权威文档读取或生成，代码不维护副本 | `src/simulation/liubiao196.ts` 手写城市、人物、道路、资源初值、疾病概率、经济系数、野望参数与奖励，`liubiao196RecallLossPercent`、`liubiao196TruceDurationDays` 亦为手写常量；`src/simulation/eventCatalog.ts` 手写事件月份、权重和效果；`src/Liubiao196.tsx` 仍重复计算征募成本与战力，没有文档读取或生成入口 | `tasks/18_document_numeric_sources.md`；权威来源见 `docs/README.md` §4，迁移不能只改为另一份手写 TypeScript 常量 |
 | 城防参数来源迁移（本次 P1 切片） | `docs/rules/03_economy.md` §8 的指定冷却与参数条款由既有生成器精确解析为 `domesticDevelopmentParams.fortification`；`src/simulation/liubiao196.ts` 与 `src/Liubiao196.tsx` 共用生成对象，手写 `liubiao196FortifyParams` 已移除 | `tasks/18_document_numeric_sources.md` §2.4.10；`tests/liubiao196.test.ts` 来源校验与既有模拟回归、`tests/liubiao196-ui.test.tsx` UI 回归；Task 18 其余数值来源差异仍待迁移 |
 | 天下动态显示时长来源迁移（Task 18 #22） | `docs/rules/01_time.md` §7.1/§9 用例 11 经 `scripts/generate-world-notice-duration.ts` 生成 `worldNoticeDurationMs`，由 `src/Liubiao196.tsx` 每条非阻断通知 timer 消费；权威状态仍为推断，非确认或来源核验通过；timer 不进入规范状态或存档 | `tasks/18_document_numeric_sources.md` §8.2 #22；`tests/world-notice-duration.test.ts` 来源/生成校验与 `tests/liubiao196-ui.test.tsx` R-TIME-005 C-12–C-14、C-22–C-24 timer 回归；其他数值来源差异仍待迁移 |
+| R2 campaign pacing 参数来源迁移（Task 18 #27） | `rules/06_npc.md`、`02_map.md`、`03_economy.md`、`04_military.md` 的带状态来源参数表由 `scripts/generate-campaign-parameters.ts` 生成 `src/simulation/generated/campaignParameters.ts`；模拟与出征预览消费同一 typed object，参数保持 `[状态: 推断]` | `tasks/18_document_numeric_sources.md` §8.2 #27；`tests/liubiao196.test.ts` `C-15 campaign numeric generation uses complete rule sources and rejects malformed or conflicting input before output`；其余 R2 行为仍按 checklist 映射，不表示生成成功等于玩法验收 |
 | 民生参数单一化与规则来源 | `liubiao196CivicParams` 是模拟与 UI 共用的单一带类型手写常量，参数出处为 `rules/03_economy.md` §3、§9 明文，不在现有生成表内 | 作为 `tasks/18_document_numeric_sources.md` §2.4.18 登记的既有「无文档读取/生成入口」差异延续；不宣称数值已完成全量迁移或来源生成化 |
 | 自动检查动作卡、状态绑定、权威引用与验收追踪 | 当前只有类型检查、模拟/UI 测试与 E2E；没有完整规格静态检查或逐验收项覆盖门禁 | `tasks/19_automatic_spec_checks.md`；自动检查通过不得被解释为全部玩法已实现 |
 | 玩家可触发入口与动作卡双向覆盖 | `select-player-character`、`designate-heir`、`appease-bloc` 都是当前会报错的占位命令；命令联合类型不证明存在玩家入口或已实现行为 | `tasks/20_player_action_coverage.md`；立嗣已有规则，单独实现；安抚派系无动作卡时先核对入口与规则，MUST NOT 自创新规则补卡 |
 | 剩余缺口和待核验覆盖均有任务落点 | 既有差异表未逐项关联工单；状态表还包含民生等未实现维度；被俘维度由 21.06 最小切片部分落地（判定/释放/届满已实现，处置命令/专门分支仍待，见 `03_data_contract.md` §2.10）（训练度切片见 §6.1 与 `implementation/03_data_contract.md` §2.10；城市工程三项已由 `21.01` 落地、召回由 `21.04` 落地，均不代表对应整条规则完成）；历史工单记载 E2E 门禁失败但本次未重跑 | `tasks/21_remaining_gaps.md` §3；缺失维度、历史门禁和未核验项分开登记，菜单核对待核验 |
 
-分兵种切片改动了持久化字段（城市可调守军、在途调兵改为步/骑/水军三兵种结构）并完成 19→20 显式迁移；训练度切片再完成 20→21 显式迁移（注入 `training: 50` / `civicWorks: {}` / `trainingAtLaunch: 50`）；v23 基础设施切片再完成 22→23 显式迁移（注入 `Person.captive: null`、`factionId` 扩为可空并补齐加载校验）；主动谍报切片再完成 23→24 显式迁移（注入 `scoutedRoads: []`），太守城市自动发展方向切片完成 24→25 显式迁移（每城注入 `developmentFocus: null`）；21.09 停战切片新增顶层 `truces` 并完成 25→26 显式迁移（所有旧档注入 `truces: []`）；21.08/21.10 切片 A 再新增顶层 `diplomacyCooldowns` 并完成 26→27 显式迁移，此处的 v27 及读档 4–27 是 21.08/21.10 切片实施时点的历史口径；当前存档版本为 v34（读档 4–34），29→30 固定玩家势力并引入持久化失败终局，30→31 注入战斗状态，31→32 补齐世界与终局状态，32→33 注入势力成长、设施与人物成长缺省值，33→34 按推断目录补入缺失个性/特技与特产归属（见本文 §0、§3.1 与 `implementation/03_data_contract.md` §6.11–§6.15）。v23 切片本身仅为字段/迁移/校验基础设施，不实现俘虏判定、撤离、身份权限、六类提议或停战等玩法；其中被俘判定/释放/届满、四类处置与 NPC 俘玩家专门分支已由后续 21.06 切片在零 schema/version/迁移变化前提下落地（见 §5.2）；21.05/21.06 被俘全面资格联动切片再补公开命令入口统一守卫与野望暂停：公开 `applyLiubiao196Command` 入口前置拦截被俘执行者/关联人物，NPC/系统内部改经 `applyLiubiao196CommandInternal(..., { playerGuard: false })` 复用同一 Core 而不继承玩家被俘态；`advanceDay` 以起始被俘快照令 `settleDailyAmbitions` 跳过达成/失效判定（死亡终止仍照常处理）。此切片零 schema/version/migration/通知 kind/eventType 变化，全面身份权限、UI 统一禁用提示与俘虏事件记忆仍未实现，相关规则仍按差异登记；其余差异登记不涉及运行代码或持久化字段变化。「手写玩法数值副本 / 无文档读取或生成入口」差异仍保留，MUST NOT 宣称已满足 `docs/README.md` §4 第 172 行「从文档读取或生成」；城市发展参数已由 `docs/rules/03_economy.md` 参数表经 `scripts/generate-domestic-development-params.ts` 生成 `src/simulation/generated/domesticDevelopmentParams.ts`，模拟与 UI 共用，且 `pretest` / `pretypecheck` / `prebuild` / `pretest:e2e` 自动生成；城防参数此前亦为同类手写差异，现由本次 P1 切片依 `docs/rules/03_economy.md` §8 指定精确条款生成并由模拟与 UI 共用（见 §3.1 与本表新增行）；21.09 停战 60 日以单一带类型常量 `liubiao196TruceDurationDays` 承载，数值来自 `docs/rules/05_diplomacy.md` §7:64，同属该差异延续（见 `tasks/18_document_numeric_sources.md` §2.4.17），MUST NOT 宣称差异已消除；本任务不改变停战生成路径。其他玩法常数的全量迁移与数据入口仍待后续切片。历史默认精确数值的确认状态，本轮已由用户 2026-11-15 授权对四组 `待确认` 数值合理推断并统一改标 `[状态: 推断]`（推断 ≠ 来源核验通过、≠ 用户明确确认；独立依据与局限见 `docs/tasks/18` §2.4），不得将代码现值复制回文档冒充权威数据；上一轮 `docs/tasks/18` 训练参数来源核验与状态裁定切片结论 `待确认`（权威缺口登记，见其 §2 / §7）保留为历史记录，用户授权推断后其「阻断不解除」已解除（见 `docs/tasks/18` §2.4）。
+分兵种切片改动了持久化字段（城市可调守军、在途调兵改为步/骑/水军三兵种结构）并完成 19→20 显式迁移；训练度切片再完成 20→21 显式迁移（注入 `training: 50` / `civicWorks: {}` / `trainingAtLaunch: 50`）；v23 基础设施切片再完成 22→23 显式迁移（注入 `Person.captive: null`、`factionId` 扩为可空并补齐加载校验）；主动谍报切片再完成 23→24 显式迁移（注入 `scoutedRoads: []`），太守城市自动发展方向切片完成 24→25 显式迁移（每城注入 `developmentFocus: null`）；21.09 停战切片新增顶层 `truces` 并完成 25→26 显式迁移（所有旧档注入 `truces: []`）；21.08/21.10 切片 A 再新增顶层 `diplomacyCooldowns` 并完成 26→27 显式迁移，此处的 v27 及读档 4–27 是 21.08/21.10 切片实施时点的历史口径；当前存档版本为 v36（读档 4–36），29→30 固定玩家势力并引入持久化失败终局，30→31 注入战斗状态，31→32 补齐世界与终局状态，32→33 注入势力成长、设施与人物成长缺省值，33→34 按推断目录补入缺失个性/特技与特产归属，34→35 加入 R2 战役/围城与城市疲劳字段，35→36 将单一待决处置迁移为独立集合（见本文 §0、§3.1 与 `implementation/03_data_contract.md` §6.11–§6.17）。v23 切片本身仅为字段/迁移/校验基础设施，不实现俘虏判定、撤离、身份权限、六类提议或停战等玩法；其中被俘判定/释放/届满、四类处置与 NPC 俘玩家专门分支已由后续 21.06 切片在零 schema/version/迁移变化前提下落地（见 §5.2）；21.05/21.06 被俘全面资格联动切片再补公开命令入口统一守卫与野望暂停：公开 `applyLiubiao196Command` 入口前置拦截被俘执行者/关联人物，NPC/系统内部改经 `applyLiubiao196CommandInternal(..., { playerGuard: false })` 复用同一 Core 而不继承玩家被俘态；`advanceDay` 以起始被俘快照令 `settleDailyAmbitions` 跳过达成/失效判定（死亡终止仍照常处理）。此切片零 schema/version/migration/通知 kind/eventType 变化，全面身份权限、UI 统一禁用提示与俘虏事件记忆仍未实现，相关规则仍按差异登记；其余差异登记不涉及运行代码或持久化字段变化。「手写玩法数值副本 / 无文档读取或生成入口」差异仍保留，MUST NOT 宣称已满足 `docs/README.md` §4 第 172 行「从文档读取或生成」；城市发展参数已由 `docs/rules/03_economy.md` 参数表经 `scripts/generate-domestic-development-params.ts` 生成 `src/simulation/generated/domesticDevelopmentParams.ts`，模拟与 UI 共用，且 `pretest` / `pretypecheck` / `prebuild` / `pretest:e2e` 自动生成；城防参数此前亦为同类手写差异，现由本次 P1 切片依 `docs/rules/03_economy.md` §8 指定精确条款生成并由模拟与 UI 共用（见 §3.1 与本表新增行）；campaign 参数现亦由 `rules/06_npc.md`、`02_map.md`、`03_economy.md` 与 `04_military.md` 的标记参数表经 `scripts/generate-campaign-parameters.ts` 生成并纳入 `pretest` / `pretypecheck` / `prebuild` / `pretest:e2e`（见本文 R2 登记与 `tasks/18` §8.2）；21.09 停战 60 日仍以单一带类型常量承载，属于历史差异延续。其他玩法常数的全量迁移与数据入口仍待后续切片。历史默认精确数值的确认状态，本轮已由用户 2026-11-15 授权对四组 `待确认` 数值合理推断并统一改标 `[状态: 推断]`（推断 ≠ 来源核验通过、≠ 用户明确确认；独立依据与局限见 `docs/tasks/18` §2.4），不得将代码现值复制回文档冒充权威数据；上一轮 `docs/tasks/18` 训练参数来源核验与状态裁定切片结论 `待确认`（权威缺口登记，见其 §2 / §7）保留为历史记录，用户授权推断后其「阻断不解除」已解除（见 `docs/tasks/18` §2.4）。
 
 **21.10 切片 B 追加（2026-11-29，历史口径保留不改）：**赠礼与断交以 `gift-diplomacy` / `break-treaty` 两个即时命令接入既有外交弹窗，复用该切片实施时点的 v27 顶层 `diplomacyCooldowns`（`gift` 恒空 `treatyKinds`、`break-treaty` 记录实际解除类型）；当时存档版本为 27（读档 4–27），当前版本以本文 §0、§3.1 和 `implementation/03_data_contract.md` §6.11 为准。该切片当时零 schema/version/迁移/加载校验结构变化。外交数值来源已从手写常量切换为 `docs/rules/05_diplomacy.md` 末尾唯一机器表 → `scripts/generate-diplomacy-params.ts` → `src/simulation/generated/diplomacyParams.ts`；生成器渲染与写入均使用显式 CRLF 字节表示，生成文件因此在 Windows 与 Unix 保持字节一致；`pretypecheck` / `pretest` / `prebuild` / `pretest:e2e` 同时调用国内发展参数与外交参数两个生成器，模拟与 UI 共用生成结果。上文中「21.09 停战 60 日以手写常量承载 / 本任务不改生成脚本与 generated 模块」是 21.09 与 21.05/21.06 时点历史事实，现由本切片更新：停战 60 日与切片 A 的外交数值均改由生成模块派生。非外交数值的手写副本与无生成入口差异仍保留，`tasks/18` 全量迁移未完成；本切片不宣称整条 `21.10` / `21.08` / `21.07` 完成。
 
@@ -404,3 +477,5 @@ R5 M-04 成长与势力治理实现（批准规格 `spec/gameplay-rebaseline-gro
 **Task 18 当前数值来源盘点（2026-12-09）：**当前生成链已覆盖商业/农业、城防、外交、身份行动参数四族；其中身份行动数值仍保留其原 `推断` 权威状态。全量运行链审计、代码观察值与规则/内容差异、当前消费者与依赖、保存影响及计数见 `docs/tasks/18_document_numeric_sources.md` §8：**26 族（待迁移 21、来源阻断 4、待审计 1）是 #22 迁移前的历史基线；#22 已迁移后，当前为 25 个 outstanding families（待迁移 20、来源阻断 4、待审计 1）**。该登记不表示迁移或 schema/version 变更已发生；UI 征募预算公式仍重复，战力/防御 UI 预览调用模拟共享 helper，二者均不另计迁移族。历史“未有任何生成链”表述只对应当时记录，不覆盖本段当前事实。
 
 **Task 18 #22 单一切片（2026-12-09）：**天下动态 12 秒推断时长现由 `docs/rules/01_time.md` §7.1/§9 用例 11 经 `scripts/generate-world-notice-duration.ts` 生成 `src/simulation/generated/worldNoticeDuration.ts`，并由 `src/Liubiao196.tsx` 计时器消费；该值仍为推断，非已确认或来源核验通过。直接命令 `npm run generate:world-notice-duration` 已加入现有 `pretypecheck`、`pretest`、`prebuild`、`pretest:e2e` hooks。只迁移 #22 后剩余 25 族（待迁移 20、来源阻断 4、待审计 1）；#21 召回损失及其余差异保留，Task 18 继续开放。UI timer 仍为临时状态，无存档/schema/version/migration 变化。
+
+**R2 campaign pacing numeric-source update (Task 18 #27):**5 个具来源元数据的参数表由 `scripts/generate-campaign-parameters.ts` 汇入 `src/simulation/generated/campaignParameters.ts`，并纳入 `pretypecheck`、`pretest`、`prebuild`、`pretest:e2e`；生成测试名为 `C-15 campaign numeric generation uses complete rule sources and rejects malformed or conflicting input before output`。新增 generated family 保留 `[状态: 推断]`，不改权威身份，不表示全量迁移完成。当前盘点共 27 个独立迁移族，其中 2 个已迁移生成族（#22、#27），25 个仍未迁移（20/4/1）；schema/version 影响另见 §3.1 与 `implementation/03_data_contract.md` §6.16。

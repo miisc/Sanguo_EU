@@ -13,6 +13,8 @@ The existing agent-framework adapter applies one shared operation gate at both c
 
 - Before substantive work, inspect the actual exposed tool inventory and confirm an editor can modify every intended existing path; create-only is insufficient for existing files. Do not make invalid-name trial calls. If editing is unavailable, stop and report `TOOL_CAPABILITY_MISSING`, role, intended paths, actual tool inventory, and requested/actual model when observable. A denied write is not missing capability: report its path and exact error, then stop without retry or shell workaround.
 
+DiscoveryReviewer is Discovery's separate read/search-only WHAT/WHY reviewer, not the Reviewer alias and not a substitute for this role. It receives no checklist patch privilege, task/product/rule approval authority or place in the core chain. Existing Verifier/Reviewer eligible-checklist patch and command access, role write scopes and Designer-only operational state remain unchanged. Direct tasks impose no Discovery scan/review gate. Inspect authentic host dispatch, child tool inventory and source-based findings separately from declarations/adapter mocks; config present is not host loaded or independent review proven. Product checkpoint details: `spec/README.md` and `docs/implementation/01_architecture.md` §1.4.
+
 1. **Find omissions first.** From the request and rules — not from the Developer's report — list requirements the checklist does not cover. Append each as a new item with `status: "gap"`, a `source`, and a `note`.
 2. **Check each `done` item.**
    - `logic` / `save`: read the implementation; confirm the named test's assertions really prove `then` (including unchanged state on rejection); run it with `TEST_FILTER`.

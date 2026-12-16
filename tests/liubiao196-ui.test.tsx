@@ -4,9 +4,11 @@ import Liubiao196 from '../src/Liubiao196';
 import { domesticDevelopmentParams } from '../src/simulation/generated/domesticDevelopmentParams';
 import { liubiao196FacilitySlots, liubiao196GrowthParams } from '../src/simulation/growthCatalog';
 import { worldNoticeDurationMs } from '../src/simulation/generated/worldNoticeDuration';
-import { createPlayerCampaignSelectionState } from './jiangling-fixture';
+import { campaignParameters } from '../src/simulation/generated/campaignParameters';
+import { getLiubiao196CampaignDepartureMorale, getLiubiao196FriendlyRoute, getLiubiao196TransferFoodRequirement } from '../src/simulation/liubiao196';
+import { createPlayerCampaignSelectionState, nonwinterCampaignSnapshots, nonwinterSiegeSnapshots } from './jiangling-fixture';
 import { assert, test } from './test-harness';
-import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ProposalPreview, getLiubiao196BattlePreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, getLiubiao196AdviserRecommendations, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196CivicParams, liubiao196MaxMobilizedPopulationPercent, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, liubiao196AttackPower, liubiao196TroopsTotal, liubiao196CityDefense, serializeLiubiao196State, settleLiubiao196Assault, type Liubiao196Notification, type Liubiao196Siege, type Liubiao196State } from '../src/simulation/liubiao196';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196CampaignTravelDays, getLiubiao196IntelligenceForObserver, getLiubiao196ExecutePreview, getLiubiao196ProposalPreview, getLiubiao196BattlePreview, getLiubiao196InstantDiplomacyPreview, getLiubiao196DiplomacyCooldownRemaining, getLiubiao196AdviserRecommendations, liubiao196DiplomacyActions, liubiao196DiplomacyActionLabel, liubiao196Roads, liubiao196CivicParams, liubiao196MaxMobilizedPopulationPercent, getLiubiao196CivicActionPreview, getLiubiao196CityPublicOrder, liubiao196RansomAmount, liubiao196AttackPower, liubiao196TroopsTotal, liubiao196CityDefense, serializeLiubiao196State, settleLiubiao196Assault, type Liubiao196Notification, type Liubiao196Siege, type Liubiao196State } from '../src/simulation/liubiao196';
 
 function inspectSelectedCity(cityName: string) {
   const menu = screen.queryByRole('dialog', { name: `${cityName}城市菜单` });
@@ -14,7 +16,7 @@ function inspectSelectedCity(cityName: string) {
   return screen.getByRole('dialog', { name: `${cityName}城市详情` });
 }
 
-function renderWithLoadedState(state: Liubiao196State) {
+function renderWithLoadedState(state: Liubiao196State, manuallyPaused = false, beforeLoad?: (button: HTMLElement) => void) {
   cleanup();
   const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
   const storage = new Map<string, string>();
@@ -29,14 +31,941 @@ function renderWithLoadedState(state: Liubiao196State) {
   });
   window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(state));
   render(<Liubiao196 />);
+  if (manuallyPaused) fireEvent.click(screen.getByRole('button', { name: '暂停' }));
   fireEvent.click(screen.getByText('存档'));
-  fireEvent.click(screen.getByRole('button', { name: '读取槽位 1' }));
+  const loadButton = screen.getByRole('button', { name: '读取槽位 1' });
+  beforeLoad?.(loadButton);
+  loadButton.focus();
+  fireEvent.click(loadButton);
   return () => {
     cleanup();
     if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
     else Reflect.deleteProperty(window, 'localStorage');
   };
 }
+
+function pendingUiSiegeReport(resolveRound = true) {
+  const initial = createLiubiao196State(36036);
+  const state: Liubiao196State = {
+    ...initial,
+    date: { year: 196, month: 1, day: 2 },
+    cities: initial.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, ownerFactionId: 'zhang-xiu', fort: 100, fixedGarrison: 50_000,
+          movableGarrison: { infantry: 50_000, cavalry: 0, navy: 0 } } : city),
+    persons: initial.persons.map((person) => person.id === 'zhang-xiu'
+      ? { ...person, cityId: 'wancheng', office: 'administrator' } : person),
+    sieges: [{
+      id: 'c36-ui-siege', campaignId: 'c36-ui-campaign', factionId: initial.playerFactionId,
+      defenderFactionId: 'zhang-xiu', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+      commanderId: 'liu-biao', deputyId: null, infantry: 1_000, cavalry: 0, navy: 0,
+      trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+      startDate: { year: 196, month: 1, day: 1 }, day: 0, winterLaunch: false, winterSiegeEntry: false,
+      withdrawalBaselineTroops: 1_000, consecutiveSetbacks: 0, consumedKeyNodes: []
+    }],
+    notifications: []
+  };
+  return resolveRound ? applyLiubiao196Command(state, { type: 'advance-day' }) : state;
+}
+
+function ordinaryUiSiegeReport() {
+  const initial = createLiubiao196State(51051);
+  const state: Liubiao196State = {
+    ...initial,
+    date: { year: 196, month: 1, day: 2 },
+    cities: initial.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, ownerFactionId: 'zhang-xiu', fort: 100, fixedGarrison: 1_000,
+          movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } } : city),
+    sieges: [{
+      id: 'c51-ui-siege', campaignId: 'c51-ui-campaign', factionId: initial.playerFactionId,
+      defenderFactionId: 'zhang-xiu', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+      commanderId: 'liu-biao', deputyId: null, infantry: 10_000, cavalry: 0, navy: 0,
+      trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+      startDate: { year: 196, month: 1, day: 1 }, day: 0, winterLaunch: false, winterSiegeEntry: false,
+      withdrawalBaselineTroops: 100_000, consecutiveSetbacks: 0, consumedKeyNodes: []
+    }],
+    notifications: []
+  };
+  return applyLiubiao196Command(state, { type: 'advance-day' });
+}
+
+function uiCaptureReportSnapshot(defenders: 1 | 2) {
+  const prepared = pendingUiSiegeReport(false);
+  let before: Liubiao196State = {
+    ...prepared,
+    cities: prepared.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, fort: 4, fixedGarrison: defenders, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } } : city)
+  };
+  const firstRound = applyLiubiao196Command(before, { type: 'advance-day' });
+  if (defenders === 2) {
+    assert.equal(firstRound.sieges[0]?.day, 1);
+    assert.equal(firstRound.cities.find((city) => city.id === 'wancheng')!.fixedGarrison, 1);
+    const notice = firstRound.notifications.find((notice) => notice.battleReport)!;
+    before = applyLiubiao196Command(firstRound, { type: 'acknowledge-notification', notificationId: notice.id });
+  }
+  const captured = defenders === 1 ? firstRound : applyLiubiao196Command(before, { type: 'advance-day' });
+  assert.equal(captured.cities.find((city) => city.id === 'wancheng')!.ownerFactionId, 'liu-biao');
+  assert.equal(captured.sieges.length, 0);
+  return { before, captured };
+}
+
+function fatiguedUiState(month = 1): Liubiao196State {
+  const initial = createLiubiao196State(7070 + month);
+  return {
+    ...initial,
+    date: { year: 196, month, day: 1 },
+    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+      ? { ...faction, resources: { ...faction.resources, food: 100_000 } } : faction),
+    cities: initial.cities.map((city) => city.id === 'xiangyang'
+      ? { ...city, campaignFatigue: 17, campaignFatigueRecoveryProgress: 3,
+          movableGarrison: { ...city.movableGarrison, infantry: 1_000 } } : city)
+  };
+}
+
+function fundedUiCommandState(): Liubiao196State {
+  const initial = createLiubiao196State(196);
+  const launchFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'wancheng', 600);
+  return {
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+      // These flows visibly recruit and transfer before preparing a new launch.
+      ? { ...faction, resources: { ...faction.resources, food: launchFood + 1200 } } : faction)
+  };
+}
+
+type CampaignEntryPath = 'city-menu' | 'permanent-command' | 'city-details';
+
+function quantityState(): Liubiao196State {
+  const initial = createLiubiao196State(196);
+  return {
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+      ? { ...faction, resources: { gold: 100_000, food: 100_000 } } : faction),
+    cities: initial.cities.map((city) => city.id === 'xiangyang'
+      ? { ...city, movableGarrison: { infantry: 801, cavalry: 123, navy: 17 } } : city)
+  };
+}
+
+function openQuantityAction(action: '征兵' | '出征' | '调兵', entry: CampaignEntryPath = 'city-menu') {
+  if (entry === 'city-menu') {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const menu = within(screen.getByRole('dialog', { name: '襄阳城市菜单' }));
+    fireEvent.click(menu.getByRole('button', { name: '军事' }));
+    fireEvent.click(menu.getByRole('button', { name: action }));
+  } else if (entry === 'permanent-command') {
+    fireEvent.click(within(screen.getByRole('navigation', { name: '常驻指令栏' })).getByRole('button', { name: '军事' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '军事指令' })).getByRole('button', { name: '襄阳' }));
+    fireEvent.click(within(screen.getByRole('group', { name: '军事动作' })).getByRole('button', { name: action }));
+  } else {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    fireEvent.click(within(inspectSelectedCity('襄阳')).getByRole('button', { name: '军事' }));
+  }
+  const button = screen.getByRole('button', { name: action === '征兵' ? '确认征兵' : action === '出征' ? '编组并选择地图目标' : '选择友军目的地' });
+  return button.closest('form')!;
+}
+
+test('QS C-01 action quantities use named integer sliders through every shared player entry', () => {
+  for (const entry of ['city-menu', 'permanent-command', 'city-details'] as const) {
+    for (const action of ['征兵', '出征', '调兵'] as const) {
+      const restore = renderWithLoadedState(quantityState(), true);
+      try {
+        const form = openQuantityAction(action, entry);
+        assert.equal(form.querySelector('input[type="number"]'), null);
+        const sliders = within(form).getAllByRole('slider') as HTMLInputElement[];
+        assert.equal(sliders.length, action === '征兵' ? 2 : action === '出征' ? 4 : 3);
+        for (const slider of sliders) {
+          assert.ok(slider.getAttribute('aria-label'));
+          assert.equal(slider.step, '1');
+          assert.ok(slider.closest('div')?.textContent?.includes(action === '出征' && slider.name === 'food' ? '粮草' : '人'));
+          const current = slider.value;
+          const speedBefore = screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed');
+          slider.focus();
+          fireEvent.keyDown(slider, { key: '.', code: 'Period' });
+          fireEvent.keyDown(slider, { key: '3' });
+          fireEvent.keyDown(slider, { key: ' ', code: 'Space' });
+          assert.equal(slider.value, current);
+          assert.ok(screen.getByRole('dialog', { name: '襄阳军事' }));
+          assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), speedBefore);
+        }
+      } finally { restore(); }
+    }
+  }
+  const restore = renderWithLoadedState(quantityState(), true);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+    fireEvent.click(screen.getByRole('button', { name: /颁布全境征兵令/ }));
+    const modal = within(screen.getByRole('dialog', { name: '全境征兵令' }));
+    assert.equal(modal.queryByRole('spinbutton'), null);
+    const share = modal.getByRole('slider', { name: '马军占比' }) as HTMLInputElement;
+    assert.equal(share.step, '5');
+    assert.equal(share.min, '0');
+    assert.equal(share.max, '100');
+    assert.ok(modal.getByRole('slider', { name: '襄阳征兵人数' }));
+  } finally { restore(); }
+});
+
+function openCampaignTargetSelection(entry: CampaignEntryPath, foodDraft?: number, submit = true) {
+  if (entry === 'city-menu') {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const menu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+    fireEvent.click(within(menu).getByRole('button', { name: '军事' }));
+    fireEvent.click(within(menu).getByRole('button', { name: '出征' }));
+  } else if (entry === 'permanent-command') {
+    const commandbar = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
+    fireEvent.click(commandbar.getByRole('button', { name: '军事' }));
+    const military = screen.getByRole('dialog', { name: '军事指令' });
+    fireEvent.click(within(military).getByRole('button', { name: '襄阳' }));
+    fireEvent.click(screen.getByRole('button', { name: '出征' }));
+  } else {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const details = inspectSelectedCity('襄阳');
+    fireEvent.click(within(details).getByRole('button', { name: '出征编组' }));
+  }
+  const foodInput = screen.getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+  if (foodDraft !== undefined) fireEvent.change(foodInput, { target: { value: String(foodDraft) } });
+  if (submit) fireEvent.submit(foodInput.closest('form')!);
+}
+
+function uiEncounterReportState() {
+  const initial = createLiubiao196State(7878);
+  const state: Liubiao196State = {
+    ...initial,
+    cities: initial.cities.map((city) => city.id === 'xiangyang' || city.id === 'wancheng'
+      ? { ...city, movableGarrison: { infantry: 1_000, cavalry: 0, navy: 0 } } : city),
+    campaigns: [
+      {
+        id: 'c78-player-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+        commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 900, cavalry: 0, navy: 0,
+        food: 4_000, remainingDays: 3, trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+        launchDate: { ...initial.date }, winterLaunch: false, withdrawalBaselineTroops: 900
+      },
+      {
+        id: 'c78-npc-campaign', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: 'xiangyang',
+        commanderId: 'zhang-xiu', deputyId: null, infantry: 300, cavalry: 0, navy: 0,
+        food: 4_000, remainingDays: 3, trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+        launchDate: { ...initial.date }, winterLaunch: false, withdrawalBaselineTroops: 300
+      }
+    ]
+  };
+  const before = applyLiubiao196Command(state, { type: 'advance-day' });
+  return { before, encounter: applyLiubiao196Command(before, { type: 'advance-day' }) };
+}
+
+test('C-36 capture report snapshot shows actual day-1 and day-2 breach dates after visible load', () => {
+  for (const day of [1, 2] as const) {
+    const { captured } = uiCaptureReportSnapshot(day);
+    const restore = renderWithLoadedState(captured, true);
+    try {
+      const report = within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('region', { name: '战斗结果详情' });
+      assert.match(report.querySelector('.battle-report-date')?.textContent ?? '',
+        new RegExp(`196年1月${day + 2}日.*围城第${day}日`));
+      assert.equal(report.querySelector<HTMLDetailsElement>('details')!.open, false);
+    } finally { restore(); }
+  }
+});
+
+test('C-37 capture report snapshot retains both commanders after occupation and leaves legacy history unrecorded', () => {
+  const { captured } = uiCaptureReportSnapshot(2);
+  const defender = captured.persons.find((person) => person.id === 'zhang-xiu')!;
+  assert.equal(defender.office, 'none');
+  assert.ok(defender.captive || defender.cityId !== 'wancheng');
+  const restore = renderWithLoadedState(captured, true);
+  try {
+    const report = screen.getByRole('region', { name: '战斗结果详情' });
+    const summary = report.querySelector('[aria-label="围城战报摘要"]')!;
+    assert.match(summary.textContent ?? '', /刘表.*主将 刘表.*张绣.*主将 张绣/);
+    fireEvent.click(within(report).getByText('详情'));
+    const sides = report.querySelectorAll('.battle-report-sides > section');
+    for (const [index, commander] of ['刘表', '张绣'].entries()) {
+      const label = [...sides[index]!.querySelectorAll('dt')].find((item) => item.textContent === '主将')!;
+      assert.equal(label.nextElementSibling?.textContent, commander);
+    }
+  } finally { restore(); }
+
+  // An old report cannot borrow the current administrator, even when one exists.
+  const ongoing = ordinaryUiSiegeReport();
+  const legacy: Liubiao196State = {
+    ...ongoing,
+    persons: ongoing.persons.map((person) => person.id === 'zhang-xiu'
+      ? { ...person, office: 'administrator', cityId: 'wancheng' } : person),
+    notifications: ongoing.notifications.map((notice) => {
+      if (!notice.battleReport) return notice;
+      const { defenderCommanderId, siegeDay, ...oldReport } = notice.battleReport;
+      return { ...notice, battleReport: oldReport };
+    })
+  };
+  assert.equal(legacy.persons.find((person) => person.id === 'zhang-xiu')!.office, 'administrator');
+  const restoreLegacy = renderWithLoadedState(legacy, true);
+  try {
+    const report = screen.getByRole('region', { name: '战斗结果详情' });
+    assert.match(report.querySelector('.battle-report-date')?.textContent ?? '', /围城天数未记录/);
+    assert.doesNotMatch(report.textContent ?? '', /第undefined日|围城第1日|主将 张绣/);
+    assert.match(report.querySelector('.siege-report-summary')?.textContent ?? '', /守方 张绣 \/ 主将 守将未记/);
+    fireEvent.click(within(report).getByText('详情'));
+    assert.match(report.querySelectorAll('.battle-report-sides > section')[1]!.textContent ?? '', /主将守将未记/);
+  } finally { restoreLegacy(); }
+});
+
+test('C-38 siege report default summary shows both sides troop strengths', () => {
+  const state = pendingUiSiegeReport();
+  const restore = renderWithLoadedState(state);
+  try {
+    const summary = screen.getByRole('region', { name: '战斗结果详情' }).querySelector('[aria-label="围城战报摘要"]')!;
+    assert.match(summary.textContent ?? '', /攻 1,000 人 \/ 守 100,000 人/);
+  } finally { restore(); }
+});
+
+test('C-39 capture report snapshot shows actual current-round strengths and losses in summary and details', () => {
+  for (const day of [1, 2] as const) {
+    const { before, captured } = uiCaptureReportSnapshot(day);
+    const army = before.sieges[0]!;
+    const targetBefore = before.cities.find((city) => city.id === 'wancheng')!;
+    const targetAfter = captured.cities.find((city) => city.id === 'wancheng')!;
+    // Expectations come from actual state changes, not the report under test.
+    const attackerLosses = army.infantry - targetAfter.movableGarrison.infantry;
+    const defenderLosses = targetBefore.fixedGarrison - targetAfter.fixedGarrison;
+    assert.ok(attackerLosses > 0 && defenderLosses > 0);
+    if (day === 2) assert.notEqual(attackerLosses, 1000 - targetAfter.movableGarrison.infantry);
+    const restore = renderWithLoadedState(captured, true);
+    try {
+      const report = screen.getByRole('region', { name: '战斗结果详情' });
+      const readField = (section: Element, label: string) =>
+        [...section.querySelectorAll('dt')].find((item) => item.textContent === label)?.nextElementSibling?.textContent;
+      const summary = report.querySelector('.siege-report-summary')!;
+      assert.equal(readField(summary, '双方兵力'), `攻 ${army.infantry.toLocaleString()} 人 / 守 ${targetBefore.fixedGarrison} 人`);
+      assert.equal(readField(summary, '本轮伤亡'), `攻 ${attackerLosses} 人 / 守 ${defenderLosses} 人`);
+      fireEvent.click(within(report).getByText('详情'));
+      const [attacker, defender] = [...report.querySelectorAll('.battle-report-sides > section')];
+      assert.equal(readField(attacker!, '参战兵力'), `${army.infantry.toLocaleString()} 人`);
+      assert.equal(readField(defender!, '参战兵力'), `${targetBefore.fixedGarrison} 人`);
+      assert.equal(readField(attacker!, '战损兵力'), `${attackerLosses} 人`);
+      assert.equal(readField(defender!, '战损兵力'), `${defenderLosses} 人`);
+      assert.equal(readField(attacker!, '战后剩余'), `${targetAfter.movableGarrison.infantry} 人`);
+      assert.equal(readField(defender!, '战后剩余'), '0 人（被俘）');
+      assert.equal(readField(defender!, '城防'), String(targetBefore.fort));
+    } finally { restore(); }
+  }
+});
+
+test('C-39 capture report snapshot distinguishes missing legacy casualties from recorded zero after visible load', () => {
+  const { before, captured } = uiCaptureReportSnapshot(1);
+  const legacy: Liubiao196State = {
+    ...captured,
+    notifications: captured.notifications.map((notice) => {
+      if (!notice.battleReport) return notice;
+      const { casualties, siegeDay, defenderCommanderId, ...oldReport } = notice.battleReport;
+      return { ...notice, battleReport: oldReport };
+    })
+  };
+  const zeroCapture = applyLiubiao196Command({
+    ...before,
+    cities: before.cities.map((city) => city.id === 'wancheng' ? { ...city, fixedGarrison: 0 } : city)
+  }, { type: 'advance-day' });
+  assert.deepEqual(zeroCapture.notifications.find((notice) => notice.battleReport)!.battleReport!.casualties, {
+    attackerInfantry: 0, attackerCavalry: 0, attackerNavy: 0,
+    defenderFixedGarrison: 0, defenderMovableGarrison: 0
+  });
+  for (const [state, recorded] of [[legacy, false], [zeroCapture, true]] as const) {
+    const restore = renderWithLoadedState(state, true);
+    try {
+      const report = within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('region', { name: '战斗结果详情' });
+      const summary = report.querySelector('.siege-report-summary')!;
+      const losses = [...summary.querySelectorAll('dt')].find((item) => item.textContent === '本轮伤亡')!;
+      assert.equal(losses.nextElementSibling?.textContent, recorded ? '攻 0 人 / 守 0 人' : '未记录');
+      assert.equal(report.querySelector<HTMLDetailsElement>('details')!.open, false);
+      fireEvent.click(within(report).getByText('详情'));
+      const lossRows = [...report.querySelectorAll('.battle-report-sides dt')].filter((item) => item.textContent === '战损兵力');
+      if (recorded) {
+        assert.equal(report.querySelector('.battle-report-note'), null);
+        assert.deepEqual(lossRows.map((item) => item.nextElementSibling?.textContent), ['0 人', '0 人']);
+      } else {
+        assert.equal(report.querySelector('.battle-report-note')?.textContent, '此旧战报未记录战损。');
+        assert.equal(lossRows.length, 0);
+        assert.equal([...report.querySelectorAll('.battle-report-sides dt')].some((item) =>
+          ['步军 / 马军 / 水军损失', '固定 / 可调守军损失', '战后剩余'].includes(item.textContent ?? '')), false);
+      }
+    } finally { restore(); }
+  }
+});
+
+test('C-40 siege report default summary shows the current-round fortification change', () => {
+  const state = pendingUiSiegeReport();
+  const restore = renderWithLoadedState(state);
+  try {
+    const summary = screen.getByRole('region', { name: '战斗结果详情' }).querySelector('[aria-label="围城战报摘要"]')!;
+    const fortRow = [...summary.querySelectorAll('div')].find((row) => row.querySelector('dt')?.textContent === '城防变化');
+    assert.equal(fortRow?.querySelector('dd')?.textContent, '0');
+  } finally { restore(); }
+});
+
+test('C-41 siege report default summary displays the current round victory comparison', () => {
+  const state = pendingUiSiegeReport();
+  const restore = renderWithLoadedState(state);
+  try {
+    const summary = screen.getByRole('region', { name: '战斗结果详情' }).querySelector('[aria-label="围城战报摘要"]')!;
+    assert.match(summary.textContent ?? '', /攻方战力低于守方防御，本轮攻方受挫/);
+  } finally { restore(); }
+});
+
+test('C-42 siege report default summary shows the available continue-or-withdraw disposition', () => {
+  const state = pendingUiSiegeReport();
+  const restore = renderWithLoadedState(state);
+  try {
+    const dialog = screen.getByRole('dialog', { name: '事件通知' });
+    const summary = screen.getByRole('region', { name: '战斗结果详情' }).querySelector('[aria-label="围城战报摘要"]')!;
+    assert.match(summary.textContent ?? '', /待选择：继续围城或撤军/);
+    assert.ok(within(dialog).getByRole('button', { name: '继续围城' }));
+    assert.ok(within(dialog).getByRole('button', { name: '撤军' }));
+  } finally { restore(); }
+});
+
+test('C-43 siege report details start folded and reveal the complete canonical report when opened', () => {
+  const state = pendingUiSiegeReport();
+  const canonicalReport = state.notifications.find((notification) => notification.battleReport?.kind === 'siege')!.battleReport!;
+  const serializedBefore = serializeLiubiao196State(state);
+  const restore = renderWithLoadedState(state);
+  try {
+    const report = screen.getByRole('region', { name: '战斗结果详情' });
+    const details = report.querySelector<HTMLDetailsElement>('.battle-report-details')!;
+    assert.equal(details.open, false);
+    fireEvent.click(within(details).getByText('详情'));
+    assert.equal(details.open, true);
+    const factorDetails = canonicalReport.factorDetails ?? [];
+    assert.ok(factorDetails.length > 0, 'the canonical siege report has applicable itemized modifiers');
+    const renderedFactors = Array.from(report.querySelectorAll('.battle-report-factors span'))
+      .map((item) => item.textContent);
+    assert.deepEqual(renderedFactors, factorDetails.map((factor) => `${factor.label}：${factor.detail}`),
+      'every applicable canonical modifier is available in the expanded report');
+    const sides = report.querySelector('.battle-report-sides')!;
+    const sideSections = Array.from(sides.querySelectorAll(':scope > section'));
+    assert.equal(sideSections.length, 2);
+    const readRenderedField = (section: Element, label: string) => {
+      const field = Array.from(section.querySelectorAll('dt')).find((item) => item.textContent === label);
+      assert.ok(field, `expanded report exposes the ${label} component`);
+      return field.nextElementSibling?.textContent ?? '';
+    };
+    const attacker = sideSections[0]!;
+    const defender = sideSections[1]!;
+    assert.equal(readRenderedField(attacker, '步军 / 马军 / 水军'),
+      `${canonicalReport.infantry.toLocaleString()} / ${canonicalReport.cavalry.toLocaleString()} / ${canonicalReport.navy.toLocaleString()}`);
+    assert.equal(readRenderedField(attacker, '进攻战力'),
+      canonicalReport.attackPower.toLocaleString(undefined, { maximumFractionDigits: 2 }));
+    assert.equal(readRenderedField(defender, '固定守军'), `${canonicalReport.defenderFixedGarrison.toLocaleString()} 人`);
+    assert.equal(readRenderedField(defender, '可调守军'), `${canonicalReport.defenderMovableGarrison.toLocaleString()} 人`);
+    assert.equal(readRenderedField(defender, '城防'), String(canonicalReport.fort));
+    assert.equal(readRenderedField(defender, '防守战力'),
+      canonicalReport.defensePower.toLocaleString(undefined, { maximumFractionDigits: 2 }));
+    assert.deepEqual(state.notifications.find((notification) => notification.battleReport?.kind === 'siege')!.battleReport, canonicalReport);
+    assert.equal(serializeLiubiao196State(state), serializedBefore);
+  } finally { restore(); }
+});
+
+test('C-97 cycle2 repair expanded reports distinguish ongoing siege withdrawal failure and capture', () => {
+  const prepared = pendingUiSiegeReport(false);
+  const expired = applyLiubiao196Command({
+    ...prepared, sieges: prepared.sieges.map((siege) => ({ ...siege, day: 29 }))
+  }, { type: 'advance-day' });
+  const collapsed = applyLiubiao196Command({
+    ...prepared, sieges: prepared.sieges.map((siege) => ({ ...siege, morale: 1 }))
+  }, { type: 'advance-day' });
+  const captured = applyLiubiao196Command({
+    ...prepared,
+    cities: prepared.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, fort: 0, fixedGarrison: 1, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } } : city)
+  }, { type: 'advance-day' });
+  for (const [state, expected] of [
+    [pendingUiSiegeReport(), '仍在围攻宛城'], [ordinaryUiSiegeReport(), '仍在围攻宛城'],
+    [expired, '返回襄阳'], [collapsed, '返回襄阳'], [captured, '驻守宛城']
+  ] as const) {
+    const report = state.notifications.find((notice) => notice.battleReport?.kind === 'siege')!.battleReport!;
+    assert.equal(report.won, state === captured);
+    assert.equal(state.sieges.length > 0, expected.startsWith('仍在'));
+    const restore = renderWithLoadedState(state, true);
+    try {
+      const dialog = screen.getByRole('dialog', { name: '事件通知' });
+      fireEvent.click(within(dialog).getByText('详情'));
+      const field = [...dialog.querySelectorAll('dt')].find((item) => item.textContent === '进攻部队去向')!;
+      assert.match(field.nextElementSibling?.textContent ?? '', new RegExp(expected));
+      if (state.sieges.length) assert.doesNotMatch(field.nextElementSibling?.textContent ?? '', /返回|驻守/);
+    } finally { restore(); }
+  }
+});
+
+test('C-98 cycle2 repair notification keyboard focus contains details save load and choices then restores across refresh', async () => {
+  const pending = pendingUiSiegeReport();
+  let opener!: HTMLElement;
+  const restore = renderWithLoadedState(pending, true, (button) => { opener = button; });
+  // JSDOM does not synthesize browser Enter activation; dispatch it on the
+  // currently focused control, then perform that control's native activation.
+  const enter = () => {
+    const active = document.activeElement as HTMLElement;
+    if (fireEvent.keyDown(active, { key: 'Enter' })) fireEvent.click(active);
+  };
+  const tab = (backwards = false) => fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: backwards });
+  try {
+    let dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(dialog.contains(document.activeElement), 'focus enters the newly opened notification');
+    assert.equal(document.activeElement?.textContent, '详情');
+    tab(true);
+    assert.equal(document.activeElement?.textContent, '围城处置存档', 'closed details hide their save/load controls from Tab');
+    tab();
+    assert.equal(document.activeElement?.textContent, '详情', 'Tab wraps inside the dialog');
+    enter();
+    assert.equal(dialog.querySelector<HTMLDetailsElement>('.battle-report-details')!.open, true);
+    tab();
+    assert.equal(document.activeElement, within(dialog).getByRole('button', { name: '继续围城' }));
+    tab();
+    assert.equal(document.activeElement, within(dialog).getByRole('button', { name: '撤军' }));
+    tab();
+    enter();
+    tab();
+    assert.equal(document.activeElement, within(dialog).getByRole('button', { name: '保存待决槽位 1' }));
+    enter();
+    assert.ok(within(dialog).getByText('已保存至槽位 1。'));
+    const saved = window.localStorage.getItem('sanguo-eu-liubiao196-slot-1')!;
+    assert.equal(saved, serializeLiubiao196State(pending));
+    tab();
+    assert.equal(document.activeElement, within(dialog).getByRole('button', { name: '读取待决槽位 1' }));
+    enter();
+    dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(dialog.contains(document.activeElement), 'same-notification reload retains connected modal focus');
+    assert.ok(within(dialog).getByText('已读取槽位 1。'));
+    // Load a genuinely different pending report through the focused modal control.
+    const fresh = applyLiubiao196Command(applyLiubiao196Command(pending, {
+      type: 'continue-siege', factionId: pending.playerFactionId, siegeId: pending.sieges[0]!.id
+    }), { type: 'advance-day' });
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-1', serializeLiubiao196State(fresh));
+    enter();
+    dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(dialog.contains(document.activeElement), 'a new notification keeps the original restoration target');
+    assert.match(dialog.querySelector('.battle-report-date')?.textContent ?? '', /围城第2日/);
+    // Tab through all six visible save/load controls, and back around to the choice.
+    for (let index = 0; index < 6; index += 1) tab();
+    assert.equal(document.activeElement, within(dialog).getByRole('button', { name: '继续围城' }));
+    enter();
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+    assert.equal(document.activeElement, opener, 'resolution restores the original connected opener, not a removed modal control');
+    // Reopen and resolve a second session using only focused modal controls.
+    enter();
+    dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(dialog.contains(document.activeElement));
+    tab();
+    tab();
+    assert.equal(document.activeElement, within(dialog).getByRole('button', { name: '撤军' }));
+    enter();
+    assert.equal(document.activeElement, opener);
+    assert.ok((document.activeElement as HTMLElement).isConnected);
+  } finally { restore(); }
+  const restoreLive = renderWithLoadedState(pendingUiSiegeReport(false));
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const menu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+    const transientOpener = within(menu).getByRole('button', { name: '军事' });
+    transientOpener.focus();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    const dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.equal(transientOpener.isConnected, false, 'the live notification closes the transient city menu');
+    assert.ok(dialog.contains(document.activeElement));
+    tab();
+    assert.equal(document.activeElement, within(dialog).getByRole('button', { name: '继续围城' }));
+    enter();
+    assert.equal(document.activeElement, screen.getByRole('button', { name: '暂停' }),
+      'a disconnected opener restores focus to the visible persistent time control');
+  } finally { restoreLive(); }
+});
+
+test('C-69 cycle2 repair full-app failed native load preserves the current pending game including date and RNG', () => {
+  const state = pendingUiSiegeReport();
+  const restore = renderWithLoadedState(state, true);
+  try {
+    const dialog = screen.getByRole('dialog', { name: '事件通知' });
+    fireEvent.click(within(dialog).getByText('围城处置存档'));
+    const before = serializeLiubiao196State(state);
+    for (const location of ['mismatch', 'pending', 'consumed', 'notification'] as const) {
+      const malformed = {
+        ...state,
+        pendingSiegeDecisions: state.pendingSiegeDecisions.map((decision) =>
+          location === 'pending' ? { ...decision, reasons: [['attacker-setback']] } : decision),
+        sieges: state.sieges.map((siege) => ({
+          ...siege, consumedKeyNodes: siege.consumedKeyNodes.map((node) =>
+            location === 'consumed' ? { ...node, reason: ['attacker-setback'] } : node)
+        })),
+        notifications: state.notifications.map((notice) =>
+          notice.siegeDecision && (location === 'notification' || location === 'mismatch')
+            ? { ...notice, siegeDecision: { ...notice.siegeDecision,
+              reasons: location === 'mismatch' ? ['siege-day'] : [['attacker-setback']] } } : notice)
+      };
+      window.localStorage.setItem('sanguo-eu-liubiao196-slot-2', JSON.stringify(malformed));
+      fireEvent.click(within(dialog).getByRole('button', { name: '读取待决槽位 2' }));
+      assert.ok(within(dialog).getByText(/读取失败.*invalid state data/));
+      fireEvent.click(within(dialog).getByRole('button', { name: '保存待决槽位 3' }));
+      assert.equal(window.localStorage.getItem('sanguo-eu-liubiao196-slot-3'), before,
+        `${location}: failed application load preserves every canonical field, including date and RNG`);
+    }
+    assert.equal(within(dialog).getAllByRole('button', { name: '继续围城' }).length, 1);
+    assert.ok(screen.getByText('建安 196年 1月 3日'));
+  } finally { restore(); }
+});
+
+test('C-77 compact siege presentation preserves canonical report data through save/load and detail expansion', () => {
+  const state = pendingUiSiegeReport();
+  const reportBefore = state.notifications.find((notification) => notification.battleReport?.kind === 'siege')!.battleReport!;
+  const serializedBefore = serializeLiubiao196State(state);
+  const restore = renderWithLoadedState(state);
+  try {
+    const report = screen.getByRole('region', { name: '战斗结果详情' });
+    const details = report.querySelector<HTMLDetailsElement>('.battle-report-details')!;
+    assert.equal(details.open, false);
+    fireEvent.click(within(details).getByText('详情'));
+    assert.deepEqual(state.notifications.find((notification) => notification.battleReport?.kind === 'siege')!.battleReport, reportBefore);
+    assert.equal(serializeLiubiao196State(state), serializedBefore);
+  } finally { restore(); }
+});
+
+test('C-78 full-app encounter report has no siege choice while pre-arrival campaign recall remains available', () => {
+  const { before, encounter } = uiEncounterReportState();
+  assert.ok(encounter.notifications.some((notification) => notification.battleReport?.kind === 'encounter'));
+  const recalled = applyLiubiao196Command(before, {
+    type: 'recall-campaign', factionId: 'liu-biao', campaignId: 'c78-player-campaign'
+  });
+  assert.equal(recalled.campaigns.some((campaign) => campaign.id === 'c78-player-campaign'), false);
+  const restore = renderWithLoadedState(encounter);
+  try {
+    const dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.equal(within(dialog).queryByRole('button', { name: '继续围城' }), null);
+    assert.equal(within(dialog).queryByRole('button', { name: '撤军' }), null);
+    assert.ok(within(dialog).getByRole('button', { name: '确认' }));
+  } finally { restore(); }
+});
+
+test('C-49 full-app key-node report blocks time until the player selects a disposition', async () => {
+  const state = pendingUiSiegeReport();
+  const restore = renderWithLoadedState(state);
+  try {
+    assert.ok(screen.getByRole('button', { name: '继续围城' }));
+    assert.ok(screen.getByText('建安 196年 1月 3日'));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 3日'));
+    fireEvent.click(screen.getByRole('button', { name: '继续围城' }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 4日'));
+  } finally { restore(); }
+});
+
+test('C-94 full-app player-visible save and reload restores one pending siege choice exactly once', async () => {
+  const beforeRound = pendingUiSiegeReport(false);
+  assert.equal(beforeRound.pendingSiegeDecisions.length, 0);
+  const restore = renderWithLoadedState(beforeRound);
+  try {
+    assert.equal(screen.queryByRole('button', { name: '继续围城' }), null);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    const liveReport = screen.getByRole('dialog', { name: '事件通知' });
+    assert.match(liveReport.querySelector('.battle-report-date')?.textContent ?? '',
+      /196年1月3日.*围城第1日/);
+    assert.ok(within(liveReport).getByRole('button', { name: '继续围城' }));
+    fireEvent.click(within(liveReport).getByText('围城处置存档'));
+    fireEvent.click(within(liveReport).getByRole('button', { name: '保存待决槽位 2' }));
+    const saved = deserializeLiubiao196State(
+      window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!
+    );
+    assert.deepEqual(saved.date, { year: 196, month: 1, day: 3 },
+      'the player-visible save preserves the round reached by the live application clock');
+    assert.equal(saved.pendingSiegeDecisions.length, 1);
+    assert.equal(saved.notifications.filter((notice) => notice.siegeDecision).length, 1);
+
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 3日'),
+      'the initially loaded pending choice blocks time before the round is handled');
+
+    fireEvent.click(screen.getByRole('button', { name: '继续围城' }));
+    assert.equal(screen.queryByRole('button', { name: '继续围城' }), null,
+      'handling the live choice consumes its visible continue control');
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 2' }));
+
+    assert.ok(within(screen.getByRole('dialog', { name: '事件通知' })).getByText('已读取槽位 2。'));
+    assert.ok(screen.getByText('建安 196年 1月 3日'));
+    const restoredReport = screen.getByRole('dialog', { name: '事件通知' });
+    assert.equal(within(restoredReport).getAllByRole('button', { name: '继续围城' }).length, 1);
+    assert.equal(within(restoredReport).getAllByRole('button', { name: '撤军' }).length, 1);
+    assert.match(restoredReport.querySelector('.battle-report-date')?.textContent ?? '',
+      /196年1月3日.*围城第1日/);
+
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 3日'),
+      'after reload the single restored decision still blocks time');
+    assert.equal(screen.getAllByRole('button', { name: '继续围城' }).length, 1,
+      'the pending report was restored once rather than duplicated');
+    fireEvent.click(within(restoredReport).getByText('围城处置存档'));
+    fireEvent.click(within(restoredReport).getByRole('button', { name: '读取待决槽位 2' }));
+    assert.ok(screen.getByText('建安 196年 1月 3日'));
+    assert.equal(screen.getAllByRole('button', { name: '继续围城' }).length, 1,
+      'loading again through the modal-visible load control cannot duplicate the choice');
+
+    fireEvent.click(screen.getByRole('button', { name: '撤军' }));
+    assert.equal(screen.queryByRole('button', { name: '继续围城' }), null,
+      'handling the restored choice consumes the decision');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 4日'),
+      'time can advance once the restored choice has been handled');
+  } finally { restore(); }
+});
+
+test('C-51 ordinary siege report is acknowledged without mandatory continue-or-withdraw controls', () => {
+  const state = ordinaryUiSiegeReport();
+  assert.equal(state.pendingSiegeDecisions.length, 0);
+  const restore = renderWithLoadedState(state);
+  try {
+    const dialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(within(dialog).getByRole('button', { name: '确认' }));
+    assert.equal(within(dialog).queryByRole('button', { name: '继续围城' }), null);
+    assert.equal(within(dialog).queryByRole('button', { name: '撤军' }), null);
+    assert.ok(screen.getByText('本轮无需选择'));
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认' }));
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+  } finally { restore(); }
+});
+
+test('C-56 cycle2 repair visible manual pause before loading survives either siege choice with feedback', async () => {
+  for (const choice of ['继续围城', '撤军']) {
+  const state = pendingUiSiegeReport();
+  const restore = renderWithLoadedState(state, true);
+  try {
+    fireEvent.click(within(screen.getByRole('dialog', { name: '事件通知' })).getByRole('button', { name: choice }));
+    assert.ok(screen.getByText('命令已执行。'));
+    assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 3日'),
+      'clearing the final report blocker does not override the player manual-pause choice');
+  } finally { restore(); }
+  }
+});
+
+test('C-70 owned-city details show canonical fatigue and its departure-morale impact', () => {
+  const restore = renderWithLoadedState(fatiguedUiState());
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const details = inspectSelectedCity('襄阳');
+    assert.ok(within(details).getByText('出征疲劳度'));
+    assert.match(details.textContent ?? '', /出发士气/);
+    assert.match(details.textContent ?? '', /17/);
+  } finally { restore(); }
+});
+
+function assertSelectedCommanderMorale(state: Liubiao196State) {
+  const origin = state.cities.find((city) => city.id === 'xiangyang')!;
+  const commander = screen.getByLabelText('主将') as HTMLSelectElement;
+  for (const [id, morale] of [['liu-biao', 58], ['cai-mao', 53]] as const) {
+    fireEvent.change(commander, { target: { value: id } });
+    const person = state.persons.find((person) => person.id === id)!;
+    const canonical = getLiubiao196CampaignDepartureMorale(origin, person);
+    assert.equal(canonical, morale);
+    assert.equal(screen.getByTestId('campaign-fatigue-preview').textContent?.trim(),
+      `出发城疲劳度 ${origin.campaignFatigue} · 预计出发士气 ${canonical}`);
+    assert.equal(commander.value, id);
+  }
+}
+
+test('C-71 cycle2 repair city-menu campaign entry tracks selected commander morale', () => {
+  const restore = renderWithLoadedState(fatiguedUiState());
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const menu = screen.getByRole('dialog', { name: '襄阳城市菜单' });
+    fireEvent.click(within(menu).getByRole('button', { name: '军事' }));
+    fireEvent.click(within(menu).getByRole('button', { name: '出征' }));
+    assertSelectedCommanderMorale(fatiguedUiState());
+  } finally { restore(); }
+});
+
+test('C-72 cycle2 repair permanent campaign entry tracks commander and city reset defaults', () => {
+  const base = fatiguedUiState();
+  const state = { ...base, cities: base.cities.map((city) => city.id === 'jiangling'
+    ? { ...city, movableGarrison: { ...city.movableGarrison, infantry: 600 } } : city) };
+  const restore = renderWithLoadedState(state);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '军事' }));
+    const military = screen.getByRole('dialog', { name: '军事指令' });
+    fireEvent.click(within(military).getByRole('button', { name: '襄阳' }));
+    fireEvent.click(screen.getByRole('button', { name: '出征' }));
+    assertSelectedCommanderMorale(fatiguedUiState());
+    fireEvent.click(screen.getByRole('button', { name: '江陵' }));
+    const otherCommander = screen.getByLabelText('主将') as HTMLSelectElement;
+    const city = state.cities.find((city) => city.id === 'jiangling')!;
+    const expected = getLiubiao196CampaignDepartureMorale(city, state.persons.find((person) => person.id === otherCommander.value)!);
+    assert.equal(screen.getByTestId('campaign-fatigue-preview').textContent?.trim(),
+      `出发城疲劳度 ${city.campaignFatigue} · 预计出发士气 ${expected}`);
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    assert.equal((screen.getByLabelText('主将') as HTMLSelectElement).value, 'liu-biao');
+    assert.equal(screen.getByTestId('campaign-fatigue-preview').textContent?.trim(),
+      '出发城疲劳度 17 · 预计出发士气 58');
+  } finally { restore(); }
+});
+
+test('C-73 cycle2 repair city-details campaign entry tracks commander and last-composition defaults', () => {
+  const restore = renderWithLoadedState(fatiguedUiState());
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const details = inspectSelectedCity('襄阳');
+    fireEvent.click(within(details).getByRole('button', { name: '出征编组' }));
+    assertSelectedCommanderMorale(fatiguedUiState());
+    fireEvent.click(screen.getByRole('button', { name: '编组并选择地图目标' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal((screen.getByLabelText('主将') as HTMLSelectElement).value, 'cai-mao');
+    assert.equal(screen.getByTestId('campaign-fatigue-preview').textContent?.trim(),
+      '出发城疲劳度 17 · 预计出发士气 53');
+  } finally { restore(); }
+});
+
+test('C-74 winter campaign target preview uses rule-calculated travel days and food requirement', () => {
+  const initial = fatiguedUiState(campaignParameters.winterMonths[0]!);
+  const expectedDays = getLiubiao196CampaignTravelDays(initial, 'xiangyang', 'wancheng');
+  const expectedFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'wancheng', 600);
+  const restore = renderWithLoadedState(initial);
+  try {
+    openCampaignTargetSelection('city-menu');
+    const target = within(screen.getByRole('region', { name: '天下九州战略地图' }))
+      .getByRole('button', { name: '宛城' });
+    assert.equal((target as HTMLButtonElement).disabled, false);
+    fireEvent.pointerEnter(target);
+    const hoverCard = document.querySelector<HTMLElement>('.map-hover-card');
+    assert.ok(hoverCard, 'hovering the selectable map target renders the visible campaign preview');
+    assert.ok(hoverCard.textContent?.includes(`行军 ${expectedDays} 日 · 粮草至少 ${expectedFood.toLocaleString()}`));
+  } finally { restore(); }
+
+  const lowFood = {
+    ...fatiguedUiState(campaignParameters.winterMonths[0]!),
+    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+      ? { ...faction, resources: { ...faction.resources, food: 100 } } : faction)
+  };
+  const restoreShortage = renderWithLoadedState(lowFood);
+  try {
+    openCampaignTargetSelection('city-menu', undefined, false);
+    const minimum = getLiubiao196CampaignFoodRequirement(lowFood, 'xiangyang', 'jiangxia', 600);
+    const shortage = screen.getByRole('status', { name: '携粮无合法范围' });
+    assert.ok(shortage.textContent?.includes(`最低需求 ${minimum.toLocaleString()} 粮草，库存 100，缺少粮草 ${(minimum - 100).toLocaleString()}`),
+      'winter shortages below every candidate are explained before map targeting');
+    assert.equal((screen.getByRole('button', { name: '编组并选择地图目标' }) as HTMLButtonElement).disabled, true);
+  } finally { restoreShortage(); }
+});
+
+test('C-93 full-app campaign entry paths show winter travel/food previews and visible shortage feedback', () => {
+  for (const entry of ['city-menu', 'permanent-command', 'city-details'] as const) {
+    const sufficient = fatiguedUiState(campaignParameters.winterMonths[0]!);
+    const expectedDays = getLiubiao196CampaignTravelDays(sufficient, 'xiangyang', 'wancheng');
+    const expectedFood = getLiubiao196CampaignFoodRequirement(sufficient, 'xiangyang', 'wancheng', 600);
+    const restoreSufficient = renderWithLoadedState(sufficient);
+    try {
+      openCampaignTargetSelection(entry);
+      const target = within(screen.getByRole('region', { name: '天下九州战略地图' }))
+        .getByRole('button', { name: '宛城' });
+      assert.equal((target as HTMLButtonElement).disabled, false, `${entry}: sufficient-food target is selectable`);
+      fireEvent.pointerEnter(target);
+      const hoverCard = document.querySelector<HTMLElement>('.map-hover-card');
+      assert.ok(hoverCard, `${entry}: full app renders the visible target preview`);
+      assert.ok(hoverCard.textContent?.includes(
+        `行军 ${expectedDays} 日 · 粮草至少 ${expectedFood.toLocaleString()}`
+      ), `${entry}: visible preview reports rule-derived winter travel and food`);
+    } finally { restoreSufficient(); }
+
+    const lowFood: Liubiao196State = {
+      ...fatiguedUiState(campaignParameters.winterMonths[0]!),
+      factions: sufficient.factions.map((faction) => faction.id === sufficient.playerFactionId
+        ? { ...faction, resources: { ...faction.resources, food: 100 } } : faction)
+    };
+    const restoreShortage = renderWithLoadedState(lowFood);
+    try {
+      openCampaignTargetSelection(entry, undefined, false);
+      const minimum = getLiubiao196CampaignFoodRequirement(lowFood, 'xiangyang', 'jiangxia', 600);
+      const shortage = screen.getByRole('status', { name: '携粮无合法范围' });
+      assert.ok(shortage.textContent?.includes(
+        `最低需求 ${minimum.toLocaleString()} 粮草，库存 100，缺少粮草 ${(minimum - 100).toLocaleString()}`
+      ), `${entry}: full app visibly reports the helper-derived winter shortage at composition`);
+      assert.equal((screen.getByRole('button', { name: '编组并选择地图目标' }) as HTMLButtonElement).disabled, true);
+    } finally { restoreShortage(); }
+  }
+});
+
+test('C-65 full-app world dynamics visibly identifies an NPC withdrawal reason', () => {
+  const state = createLiubiao196State(6565);
+  const eventTitle = '曹操撤围宛城：连续受挫。';
+  const withEvent: Liubiao196State = {
+    ...state,
+    notifications: [{ id: 'npc-siege-withdraw-c65', kind: 'event', title: eventTitle, pause: false }]
+  };
+  const restore = renderWithLoadedState(withEvent);
+  try {
+    const worldDynamics = [...document.querySelectorAll<HTMLElement>('.outliner-group')].find((item) =>
+      item.querySelector('summary')?.textContent?.includes('天下动态'))!;
+    assert.ok(screen.getByText(eventTitle));
+    assert.ok(within(worldDynamics).getByText(eventTitle));
+  } finally { restore(); }
+});
+
+test('C-92 full app separates report acknowledgement from concurrent siege choices and blocks until all choices are handled', async () => {
+  const state = createLiubiao196State(9292);
+  const playerOrigins = new Set(state.cities.filter((item) => item.ownerFactionId === state.playerFactionId).map((item) => item.id));
+  const pairs = liubiao196Roads.flatMap(([first, second]) => {
+    const sourceId = playerOrigins.has(first) ? first : playerOrigins.has(second) ? second : null;
+    const targetId = sourceId === first ? second : sourceId === second ? first : null;
+    const target = targetId ? state.cities.find((item) => item.id === targetId) : undefined;
+    return sourceId && target && target.ownerFactionId !== state.playerFactionId
+      ? [{ sourceId, targetId: target.id, defenderFactionId: target.ownerFactionId }]
+      : [];
+  }).filter((pair, index, all) => all.findIndex((other) => other.targetId === pair.targetId) === index).slice(0, 2);
+  assert.equal(pairs.length, 2);
+  const pending = applyLiubiao196Command({
+    ...state,
+    date: { year: 196, month: 1, day: 2 },
+    cities: state.cities.map((item) => pairs.some((pair) => pair.targetId === item.id)
+      ? { ...item, fort: 100, fixedGarrison: 100_000, movableGarrison: { infantry: 100_000, cavalry: 0, navy: 0 } }
+      : item),
+    sieges: pairs.map((pair, index) => ({
+      id: `c92-siege-${index}`, campaignId: `c92-campaign-${index}`, factionId: state.playerFactionId,
+      defenderFactionId: pair.defenderFactionId, fromCityId: pair.sourceId, targetCityId: pair.targetId,
+      commanderId: 'liu-biao', deputyId: null, infantry: 10_000, cavalry: 0, navy: 0,
+      trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+      startDate: { year: 196, month: 1, day: 1 }, day: 0, winterLaunch: false, winterSiegeEntry: false,
+      withdrawalBaselineTroops: 10_000, consecutiveSetbacks: 0, consumedKeyNodes: []
+    })),
+    notifications: []
+  }, { type: 'advance-day' });
+  assert.equal(pending.pendingSiegeDecisions.length, 2);
+  const ordinaryReport = ordinaryUiSiegeReport().notifications.find((notice) =>
+    notice.battleReport?.kind === 'siege' && !notice.siegeDecision);
+  assert.ok(ordinaryReport, 'fixture provides an ordinary report acknowledgement with no siege choice');
+  const restore = renderWithLoadedState({
+    ...pending,
+    notifications: [ordinaryReport, ...pending.notifications]
+  });
+  try {
+    const ordinaryDialog = screen.getByRole('dialog', { name: '事件通知' });
+    assert.ok(within(ordinaryDialog).getByRole('region', { name: '战斗结果详情' }));
+    assert.equal(within(ordinaryDialog).queryByRole('button', { name: '继续围城' }), null,
+      'ordinary report acknowledgement does not present a siege decision');
+    fireEvent.click(within(ordinaryDialog).getByRole('button', { name: '确认' }));
+    const firstReport = screen.getByRole('dialog', { name: '事件通知' });
+    const firstDecision = firstReport.querySelector('.battle-report-date')?.textContent ?? '';
+    assert.ok(within(firstReport).getByRole('button', { name: '继续围城' }),
+      'clearing ordinary acknowledgement exposes the independent pending choice');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 3日'), 'the unresolved first choice still blocks the next day');
+    fireEvent.click(within(firstReport).getByRole('button', { name: '继续围城' }));
+    const secondReport = screen.getByRole('dialog', { name: '事件通知' });
+    const secondDecision = secondReport.querySelector('.battle-report-date')?.textContent ?? '';
+    assert.ok(firstDecision.length > 0 && secondDecision.length > 0 && firstDecision !== secondDecision,
+      'the second independent siege report is surfaced after resolving the first');
+    assert.ok(within(secondReport).getByRole('button', { name: '撤军' }));
+    assert.ok(screen.getByText('建安 196年 1月 3日'));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 3日'),
+      'time stays stopped while the second siege choice remains unresolved');
+    const remainingReport = screen.getByRole('dialog', { name: '事件通知' });
+    fireEvent.click(within(remainingReport).getByRole('button', { name: '撤军' }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    assert.ok(screen.getByText('建安 196年 1月 4日'),
+      'the next day advances only after the final concurrent siege choice is handled');
+  } finally {
+    restore();
+  }
+});
 
 type UiBattleCampaign = NonNullable<Liubiao196State['campaigns'][number]>;
 
@@ -422,8 +1351,8 @@ test('opens standalone faction commands, switches owned cities, and reaches deta
 });
 
 test('requires explicit target confirmation for standalone military commands and cancels drafts safely', () => {
-  cleanup();
-  render(<Liubiao196 />);
+  const restore = renderWithLoadedState(fundedUiCommandState());
+  try {
   const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
   const map = within(screen.getByRole('region', { name: '天下九州战略地图' }));
   fireEvent.click(commands.getByRole('button', { name: '军事' }));
@@ -478,12 +1407,12 @@ test('requires explicit target confirmation for standalone military commands and
   assert.ok(screen.getByTestId('campaign-army-marker'));
   assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
   assert.ok(screen.getByText(/人出征宛城，\d+ 日后抵达/, { selector: '.map-alert' }));
-  cleanup();
+  } finally { restore(); }
 });
 
 test('supports keyboard shortcuts, right-click step-back, hover previews, and explicit feedback', () => {
-  cleanup();
-  const { container } = render(<Liubiao196 />);
+  const restore = renderWithLoadedState(fundedUiCommandState());
+  const container = document.body;
   try {
     const commands = within(screen.getByRole('navigation', { name: '常驻指令栏' }));
     const mapRegion = screen.getByRole('region', { name: '天下九州战略地图' });
@@ -543,7 +1472,7 @@ test('supports keyboard shortcuts, right-click step-back, hover previews, and ex
     assert.equal(commands.queryByRole('button', { name: '取消指令' }), null);
     assert.equal(screen.queryByTestId('campaign-army-marker'), null);
   } finally {
-    cleanup();
+    restore();
   }
 });
 
@@ -848,16 +1777,16 @@ test('caps city sliders at the remaining shared treasury without changing other 
   for (const cityName of ['新野', '江陵']) {
     fireEvent.click(within(modal).getByRole('checkbox', { name: `将${cityName}纳入征兵分配` }));
   }
-  fireEvent.change(within(modal).getByRole('spinbutton', { name: '马军占比' }), { target: { value: '100' } });
+  fireEvent.change(within(modal).getByRole('slider', { name: '马军占比' }), { target: { value: '100' } });
   assert.match(xiangyang.textContent ?? '', /黄金可供 400 人 · 粮草可供 800 人/);
   assert.match(xiangyang.textContent ?? '', /本城最多可征 400 人/);
   assert.equal(slider.max, '400');
   assert.match(xiangyang.textContent ?? '', /本城预计消耗：黄金 360 · 粮草 360/);
-  fireEvent.change(within(modal).getByRole('spinbutton', { name: '马军占比' }), { target: { value: '50' } });
+  fireEvent.change(within(modal).getByRole('slider', { name: '马军占比' }), { target: { value: '50' } });
   assert.match(xiangyang.textContent ?? '', /本城最多可征 600 人/);
   assert.match(xiangyang.textContent ?? '', /本城预计消耗：黄金 240 · 粮草 240/);
   fireEvent.change(slider, { target: { value: '600' } });
-  fireEvent.change(within(modal).getByRole('spinbutton', { name: '马军占比' }), { target: { value: '100' } });
+  fireEvent.change(within(modal).getByRole('slider', { name: '马军占比' }), { target: { value: '100' } });
   assert.equal(slider.value, '400');
   assert.equal(slider.max, '400');
   assert.equal(confirm.disabled, false);
@@ -865,7 +1794,7 @@ test('caps city sliders at the remaining shared treasury without changing other 
   cleanup();
 });
 
-test('caps single-city recruitment sliders at the shared budget and preserves the other troop count', () => {
+test('QS C-02 caps single-city recruitment sliders at the shared budget and preserves the other troop count', () => {
   cleanup();
   render(<Liubiao196 />);
   try {
@@ -905,6 +1834,381 @@ test('caps single-city recruitment sliders at the shared budget and preserves th
   }
 });
 
+test('QS C-02 remaining mobilization gold and food independently bound linked sliders after consecutive recruitment', () => {
+  for (const limit of ['population', 'gold', 'food']) {
+    const base = quantityState();
+    const state: Liubiao196State = {
+      ...base,
+      cities: base.cities.map((city) => city.id === 'xiangyang'
+        ? { ...city, population: 100, mobilizedPopulationPercent: limit === 'population' ? 9 : 0 } : city),
+      factions: base.factions.map((faction) => faction.id === base.playerFactionId
+        ? { ...faction, resources: { gold: limit === 'gold' ? 11 : 100, food: limit === 'food' ? 11 : 100 } } : faction)
+    };
+    const restore = renderWithLoadedState(state, true);
+    try {
+      const form = openQuantityAction('征兵');
+      const infantry = within(form).getByRole('slider', { name: '步军' }) as HTMLInputElement;
+      const cavalry = within(form).getByRole('slider', { name: '马军' }) as HTMLInputElement;
+      fireEvent.change(infantry, { target: { value: '0' } });
+      fireEvent.change(cavalry, { target: { value: '1' } });
+      fireEvent.change(infantry, { target: { value: '2' } });
+      assert.equal(infantry.max, limit === 'population' ? '10' : '8');
+      assert.equal(cavalry.max, limit === 'population' ? '9' : '3');
+      fireEvent.click(within(form).getByRole('button', { name: '确认征兵' }));
+      assert.equal(infantry.value, '2');
+      assert.equal(cavalry.value, '1');
+      assert.equal(infantry.max, limit === 'population' ? '7' : '3');
+      assert.equal(cavalry.max, limit === 'population' ? '6' : '1');
+    } finally { restore(); }
+  }
+});
+
+test('QS C-03 faction allocation keeps integer tails other cities and original five-percent share steps', () => {
+  const base = quantityState();
+  const state = { ...base, factions: base.factions.map((faction) => faction.id === base.playerFactionId
+    ? { ...faction, resources: { gold: 20, food: 20 } } : faction) };
+  const restore = renderWithLoadedState(state, true);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+    fireEvent.click(screen.getByRole('button', { name: /颁布全境征兵令/ }));
+    const modal = within(screen.getByRole('dialog', { name: '全境征兵令' }));
+    for (const name of ['新野', '江陵']) fireEvent.click(modal.getByRole('checkbox', { name: `将${name}纳入征兵分配` }));
+    const share = modal.getByRole('slider', { name: '马军占比' }) as HTMLInputElement;
+    const amount = modal.getByRole('slider', { name: '襄阳征兵人数' }) as HTMLInputElement;
+    assert.equal(share.step, '5');
+    for (const [percent, max] of [[0, 20], [100, 6], [50, 10], [5, 19]]) {
+      fireEvent.change(share, { target: { value: String(percent) } });
+      assert.equal(amount.max, String(max));
+      assert.match(share.closest('.recruitment-slider')!.textContent!, new RegExp(`${percent} %`));
+    }
+    fireEvent.change(amount, { target: { value: amount.max } });
+    assert.equal(amount.value, '19', 'flooring cavalry leaves an affordable tail beyond the continuous-cost estimate');
+    assert.match(amount.closest('.muster-city-option')!.textContent!, /步 19 \/ 马 0/);
+    assert.equal((modal.getByRole('slider', { name: '新野征兵人数' }) as HTMLInputElement).value, '0');
+    assert.equal((modal.getByRole('slider', { name: '江陵征兵人数' }) as HTMLInputElement).value, '0');
+    assert.ok(modal.getByText('征兵后国库：黄金 1 · 粮草 1'));
+  } finally { restore(); }
+});
+
+test('QS C-04 campaign and transfer troop endpoints are actual stock independent of food or route', () => {
+  for (const action of ['出征', '调兵'] as const) {
+    const base = quantityState();
+    const restore = renderWithLoadedState({ ...base, factions: base.factions.map((faction) => faction.id === base.playerFactionId
+      ? { ...faction, resources: { ...faction.resources, food: 1 } } : faction) }, true);
+    try {
+      const form = openQuantityAction(action);
+      for (const [index, kind] of ['步军', '马军', '水军'].entries()) {
+        const slider = within(form).getByRole('slider', { name: `${action}${kind}` }) as HTMLInputElement;
+        assert.equal(slider.min, '0');
+        assert.equal(slider.max, String([801, 123, 17][index]));
+        fireEvent.change(slider, { target: { value: slider.max } });
+        assert.equal(slider.value, slider.max);
+        fireEvent.change(slider, { target: { value: '0' } });
+        assert.equal(slider.value, '0');
+      }
+    } finally { restore(); }
+  }
+});
+
+test('QS C-05 food endpoints aggregate current non-food candidates using seasonal helper and keep D2 isolated', () => {
+  for (const [month, blockShortRoute, tension] of [[1, false, false], [12, false, true], [12, true, false]] as const) {
+    const base = quantityState();
+    const state: Liubiao196State = { ...base, date: { year: 196, month, day: 1 },
+      historicalEvent: month === 1 ? base.historicalEvent : {
+        ...base.historicalEvent, status: tension ? 'active' : 'missed',
+        checkedDate: { year: 196, month: 2, day: 1 },
+        endsDate: tension ? { year: 197, month: 2, day: 1 } : null
+      },
+      treaties: blockShortRoute ? [{ id: 'qs-d2', formedDate: base.date, kind: 'alliance', fromFactionId: 'liu-biao', toFactionId: 'huang-zu' }] : [] };
+    // Fail at the fixture boundary, rather than misdiagnosing a rejected load as a UI defect.
+    assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
+    const restore = renderWithLoadedState(state, true);
+    try {
+      const form = openQuantityAction('出征');
+      const food = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+      const candidates = blockShortRoute ? ['wancheng'] : ['wancheng', 'jiangxia'];
+      const requirements = candidates.map((id) => getLiubiao196CampaignFoodRequirement(state, 'xiangyang', id, 600));
+      assert.equal(food.min, String(Math.min(...requirements)));
+      assert.equal(food.max, '100000');
+      assert.equal(food.value, String(Math.max(...requirements)));
+      fireEvent.change(within(form).getByRole('slider', { name: '出征步军' }), { target: { value: '301' } });
+      assert.equal(food.min, String(Math.min(...candidates.map((id) => getLiubiao196CampaignFoodRequirement(state, 'xiangyang', id, 301)))));
+      if (blockShortRoute) {
+        fireEvent.click(within(form).getByRole('button', { name: '编组并选择地图目标' }));
+        const blocked = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '江夏' }) as HTMLButtonElement;
+        assert.equal(blocked.disabled, true);
+        assert.match(blocked.getAttribute('aria-description') ?? '', /求和或结盟条约/);
+      }
+    } finally { restore(); }
+  }
+});
+
+test('QS C-06 food starts at longest candidate requirement and retains legal hand selection clamping only outside new bounds', () => {
+  const state = quantityState();
+  const restore = renderWithLoadedState(state, true);
+  try {
+    const form = openQuantityAction('出征');
+    const food = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+    const infantry = within(form).getByRole('slider', { name: '出征步军' });
+    assert.equal(food.value, String(getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 600)));
+    const handSelected = Number(food.min) + 31;
+    fireEvent.change(food, { target: { value: String(handSelected) } });
+    fireEvent.change(screen.getByLabelText('主将'), { target: { value: 'cai-mao' } });
+    assert.equal(food.value, String(handSelected));
+    fireEvent.change(infantry, { target: { value: '300' } });
+    assert.equal(food.value, String(handSelected));
+    fireEvent.change(infantry, { target: { value: '801' } });
+    assert.equal(food.value, food.min);
+    assert.equal(food.min, String(getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'jiangxia', 801)));
+  } finally { restore(); }
+  const cavalryOnly = { ...state, cities: state.cities.map((city) => city.id === 'xiangyang'
+    ? { ...city, movableGarrison: { infantry: 0, cavalry: 123, navy: 0 } } : city) };
+  const restoreEmpty = renderWithLoadedState(cavalryOnly, true);
+  try {
+    const form = openQuantityAction('出征');
+    const food = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+    assert.equal(food.disabled, true);
+    assert.equal(food.value, '0', 'a disabled empty range is not a food selection');
+    fireEvent.change(within(form).getByRole('slider', { name: '出征马军' }), { target: { value: '1' } });
+    assert.equal(food.disabled, false);
+    assert.equal(food.value, String(getLiubiao196CampaignFoodRequirement(cavalryOnly, 'xiangyang', 'wancheng', 1)),
+      'the first legal range starts at the maximum candidate requirement, not the empty placeholder');
+  } finally { restoreEmpty(); }
+});
+
+test('QS C-07 zero fixed and empty food ranges visibly distinguish real values and prevent invalid drafts', () => {
+  const base = quantityState();
+  const minimum = getLiubiao196CampaignFoodRequirement(base, 'xiangyang', 'jiangxia', 600);
+  for (const scenario of ['fixed', 'shortage', 'zero-food', 'no-target', 'zero-troops'] as const) {
+    const stock = scenario === 'fixed' ? minimum : scenario === 'shortage' ? minimum - 1 : scenario === 'zero-food' ? 0 : 100_000;
+    const state: Liubiao196State = { ...base,
+      factions: base.factions.map((faction) => faction.id === base.playerFactionId ? { ...faction, resources: { ...faction.resources, food: stock } } : faction),
+      treaties: scenario === 'no-target' ? ['huang-zu', 'zhang-xiu'].map((id) => ({ id: `qs-${id}`, formedDate: base.date, kind: 'alliance' as const, fromFactionId: 'liu-biao', toFactionId: id })) : [] };
+    const restore = renderWithLoadedState(state, true);
+    try {
+      const form = openQuantityAction('出征');
+      if (scenario === 'zero-troops') fireEvent.change(within(form).getByRole('slider', { name: '出征步军' }), { target: { value: '0' } });
+      const food = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+      const submit = within(form).getByRole('button', { name: '编组并选择地图目标' }) as HTMLButtonElement;
+      assert.equal(food.disabled, true);
+      assert.equal(food.min, food.max);
+      assert.equal(food.value, scenario === 'fixed' ? String(minimum) : '0');
+      assert.equal(submit.disabled, scenario !== 'fixed');
+      if (scenario !== 'fixed') {
+        const reason = within(form).getByRole('status', { name: '携粮无合法范围' });
+        assert.match(reason.textContent!, /无合法范围/);
+        assert.match(reason.textContent!, scenario === 'no-target' ? /无符合.*候选目标/ : scenario === 'zero-troops' ? /兵力为零/ : /最低需求.*库存.*缺少粮草/);
+        fireEvent.submit(form);
+        assert.ok(screen.getByRole('dialog', { name: '襄阳军事' }));
+      } else {
+        fireEvent.click(submit);
+        assert.ok(screen.getByRole('button', { name: '返回编组' }));
+      }
+      fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+      assert.deepEqual(JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!), state);
+    } finally { restore(); }
+  }
+  const restore = renderWithLoadedState({ ...base, factions: base.factions.map((faction) => faction.id === base.playerFactionId
+    ? { ...faction, resources: { gold: 0, food: 0 } } : faction) }, true);
+  try {
+    const form = openQuantityAction('征兵');
+    for (const slider of within(form).getAllByRole('slider') as HTMLInputElement[]) {
+      assert.equal(slider.max, '0'); assert.equal(slider.value, '0'); assert.equal(slider.disabled, true);
+    }
+    assert.match(form.textContent!, /黄金或粮草不足/);
+    assert.equal((within(form).getByRole('button', { name: '确认征兵' }) as HTMLButtonElement).disabled, true);
+  } finally { restore(); }
+});
+
+test('QS C-08 quantities normalize by city and action on return reuse stock changes and visible reload', () => {
+  const base = quantityState();
+  const state = { ...base, cities: base.cities.map((city) => city.id === 'jiangling'
+    ? { ...city, movableGarrison: { infantry: 37, cavalry: 2, navy: 0 } } : city) };
+  const restore = renderWithLoadedState(state, true);
+  try {
+    let form = openQuantityAction('出征');
+    fireEvent.change(within(form).getByRole('slider', { name: '出征步军' }), { target: { value: '301' } });
+    fireEvent.change(within(form).getByRole('slider', { name: '出征马军' }), { target: { value: '77' } });
+    const selectedFood = String(Number((within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement).min) + 31);
+    fireEvent.change(within(form).getByRole('slider', { name: '粮草' }), { target: { value: selectedFood } });
+    fireEvent.change(within(form).getByLabelText('主将'), { target: { value: 'cai-mao' } });
+    fireEvent.click(within(form).getByRole('button', { name: '编组并选择地图目标' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回编组' }));
+    assert.equal((screen.getByRole('slider', { name: '出征步军' }) as HTMLInputElement).value, '301');
+    assert.equal((screen.getByRole('slider', { name: '粮草' }) as HTMLInputElement).value, selectedFood);
+    assert.equal((screen.getByLabelText('主将') as HTMLSelectElement).value, 'cai-mao');
+    const actions = within(screen.getByRole('group', { name: '军事动作' }));
+    fireEvent.click(actions.getByRole('button', { name: '调兵' }));
+    fireEvent.change(screen.getByRole('slider', { name: '调兵步军' }), { target: { value: '211' } });
+    fireEvent.click(screen.getByRole('button', { name: '选择友军目的地' }));
+    fireEvent.click(screen.getByRole('button', { name: '返回编组' }));
+    assert.equal((screen.getByRole('slider', { name: '调兵步军' }) as HTMLInputElement).value, '211');
+    fireEvent.click(actions.getByRole('button', { name: '出征' }));
+    assert.equal((screen.getByRole('slider', { name: '出征步军' }) as HTMLInputElement).value, '301');
+    assert.equal((screen.getByRole('slider', { name: '粮草' }) as HTMLInputElement).value, selectedFood);
+    fireEvent.click(screen.getByRole('button', { name: '江陵' }));
+    for (const [label, value] of [['出征步军', '37'], ['出征马军', '2'], ['出征水军', '0']]) {
+      const slider = screen.getByRole('slider', { name: label }) as HTMLInputElement;
+      assert.equal(slider.max, value);
+      assert.equal(slider.value, value);
+    }
+    const reloaded = { ...state, cities: state.cities.map((city) => city.id === 'xiangyang'
+      ? { ...city, movableGarrison: { infantry: 98, cavalry: 3, navy: 0 } } : city) };
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-3', serializeLiubiao196State(reloaded));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 3' }));
+    assert.equal(screen.queryByRole('button', { name: '返回编组' }), null);
+    form = openQuantityAction('出征');
+    assert.ok(within(form).getByText('已沿用上次编组，可直接提交。'));
+    for (const [label, value] of [['出征步军', '98'], ['出征马军', '3'], ['出征水军', '0']]) {
+      assert.equal((within(form).getByRole('slider', { name: label }) as HTMLInputElement).value, value);
+    }
+  } finally { restore(); }
+
+  const restoreStock = renderWithLoadedState(base, true);
+  try {
+    const form = openQuantityAction('出征', 'city-details');
+    const infantry = within(form).getByRole('slider', { name: '出征步军' }) as HTMLInputElement;
+    const food = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+    fireEvent.change(infantry, { target: { value: '301' } });
+    fireEvent.change(food, { target: { value: food.max } });
+    const recruit = screen.getByRole('button', { name: '确认征兵' }).closest('form')!;
+    fireEvent.change(within(recruit).getByRole('slider', { name: '步军' }), { target: { value: '2' } });
+    fireEvent.click(within(recruit).getByRole('button', { name: '确认征兵' }));
+    assert.equal(infantry.max, '803');
+    assert.equal(infantry.value, '301', 'still-legal choices survive a canonical stock update');
+    assert.equal(food.max, '99998');
+    assert.equal(food.value, '99998', 'only an out-of-range food selection is truncated');
+    fireEvent.change(infantry, { target: { value: '201' } });
+    assert.equal(food.value, '99998', 'later range changes do not resurrect the old food selection');
+  } finally { restoreStock(); }
+});
+
+test('QS C-09 displayed endpoints previews and disabled fields submit exactly the same canonical quantities', () => {
+  for (const action of ['recruit', 'muster', 'campaign', 'transfer'] as const) {
+    const base = quantityState();
+    const food = getLiubiao196CampaignFoodRequirement(base, 'xiangyang', 'jiangxia', 401);
+    const state: Liubiao196State = { ...base,
+      factions: base.factions.map((faction) => faction.id === base.playerFactionId
+        ? { ...faction, resources: action === 'campaign' ? { gold: 100_000, food }
+          : action === 'transfer' ? faction.resources : { gold: 20, food: 20 } } : faction),
+      cities: base.cities.map((city) => city.id === 'xiangyang' && (action === 'campaign' || action === 'transfer')
+        ? { ...city, movableGarrison: { infantry: 401, cavalry: 0, navy: 0 } } : city) };
+    const restore = renderWithLoadedState(state, true);
+    try {
+      let expected: Liubiao196State;
+      if (action === 'recruit') {
+        const form = openQuantityAction('征兵');
+        const infantry = within(form).getByRole('slider', { name: '步军' }) as HTMLInputElement;
+        const cavalry = within(form).getByRole('slider', { name: '马军' }) as HTMLInputElement;
+        fireEvent.change(infantry, { target: { value: '0' } });
+        fireEvent.change(cavalry, { target: { value: cavalry.max } });
+        fireEvent.change(infantry, { target: { value: infantry.max } });
+        assert.equal(infantry.value, '2'); assert.equal(cavalry.value, '6');
+        assert.ok(within(form).getByText('消耗：黄金 20 · 粮草 20'));
+        const officerId = (within(form).getByLabelText('执行人物') as HTMLSelectElement).value;
+        expected = applyLiubiao196Command(state, { type: 'recruit', factionId: state.playerFactionId,
+          cityId: 'xiangyang', infantry: 2, cavalry: 6, officerId });
+        fireEvent.click(within(form).getByRole('button', { name: '确认征兵' }));
+        assert.match(document.querySelector('.map-alert')!.textContent!, /步军 2、马军 6/);
+      } else if (action === 'muster') {
+        fireEvent.click(screen.getByRole('button', { name: '打开刘表势力面板' }));
+        fireEvent.click(screen.getByRole('button', { name: /颁布全境征兵令/ }));
+        const modal = within(screen.getByRole('dialog', { name: '全境征兵令' }));
+        for (const name of ['新野', '江陵']) fireEvent.click(modal.getByRole('checkbox', { name: `将${name}纳入征兵分配` }));
+        fireEvent.change(modal.getByRole('slider', { name: '马军占比' }), { target: { value: '50' } });
+        const amount = modal.getByRole('slider', { name: '襄阳征兵人数' }) as HTMLInputElement;
+        fireEvent.change(amount, { target: { value: amount.max } });
+        assert.equal(amount.value, '10');
+        assert.match(amount.closest('.muster-city-option')!.textContent!, /步 5 \/ 马 5/);
+        assert.ok(modal.getByText('征兵后国库：黄金 0 · 粮草 0'));
+        expected = applyLiubiao196Command(state, { type: 'recruit-muster', factionId: state.playerFactionId,
+          allocations: [{ cityId: 'xiangyang', infantry: 5, cavalry: 5 }] });
+        fireEvent.click(modal.getByRole('button', { name: '确认颁布征兵令' }));
+        assert.match(screen.getByLabelText('战报栏').textContent!, /共征募步军5、马军5/);
+      } else {
+        const label = action === 'campaign' ? '出征' : '调兵';
+        const form = openQuantityAction(label);
+        const infantry = within(form).getByRole('slider', { name: `${label}步军` }) as HTMLInputElement;
+        fireEvent.change(infantry, { target: { value: infantry.max } });
+        assert.match(form.textContent!, new RegExp(`${label}合计 401 人`));
+        for (const kind of ['马军', '水军']) {
+          const slider = within(form).getByRole('slider', { name: `${label}${kind}` }) as HTMLInputElement;
+          assert.equal(slider.disabled, true); assert.equal(slider.value, '0');
+        }
+        const targetCityId = action === 'campaign' ? 'jiangxia' : 'jiangling';
+        if (action === 'campaign') {
+          const fixedFood = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+          assert.equal(fixedFood.min, String(food)); assert.equal(fixedFood.max, String(food));
+          assert.equal(fixedFood.disabled, true); assert.equal(fixedFood.value, String(food));
+          expected = applyLiubiao196Command(state, { type: 'launch-campaign', factionId: state.playerFactionId,
+            fromCityId: 'xiangyang', targetCityId, infantry: 401, cavalry: 0, navy: 0, food,
+            commanderId: (within(form).getByLabelText('主将') as HTMLSelectElement).value,
+            deputyId: (within(form).getByLabelText('副将') as HTMLSelectElement).value });
+        } else {
+          assert.equal(within(form).queryByRole('slider', { name: '粮草' }), null);
+          const route = getLiubiao196FriendlyRoute(state, state.playerFactionId, 'xiangyang', targetCityId)!;
+          expected = applyLiubiao196Command(state, { type: 'move-garrison', factionId: state.playerFactionId,
+            fromCityId: 'xiangyang', targetCityId, infantry: 401, cavalry: 0, navy: 0,
+            food: getLiubiao196TransferFoodRequirement(state, 401, route.days),
+            officerId: (within(form).getByLabelText('执行人物') as HTMLSelectElement).value });
+        }
+        fireEvent.click(within(form).getByRole('button', { name: action === 'campaign' ? '编组并选择地图目标' : '选择友军目的地' }));
+        fireEvent.click(within(screen.getByRole('region', { name: '天下九州战略地图' }))
+          .getByRole('button', { name: action === 'campaign' ? '江夏' : '江陵' }));
+        fireEvent.click(screen.getByRole('button', { name: action === 'campaign' ? '确认出征' : '确认调兵' }));
+        assert.match(document.querySelector('.map-alert')!.textContent!, /401/);
+      }
+      fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+      assert.deepEqual(JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!), expected, action);
+    } finally { restore(); }
+  }
+});
+
+test('QS C-10 longer-route rejection preserves hand-selected draft and cancellation preserves canonical state', () => {
+  const state = quantityState();
+  const restore = renderWithLoadedState(state, true);
+  try {
+    let form = openQuantityAction('出征');
+    const food = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+    const minimum = Number(food.min);
+    const longRequirement = getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 600);
+    assert.ok(minimum < longRequirement);
+    fireEvent.change(food, { target: { value: food.min } });
+    fireEvent.click(within(form).getByRole('button', { name: '编组并选择地图目标' }));
+    assert.equal((screen.getByRole('button', { name: '确认出征' }) as HTMLButtonElement).disabled, true);
+    const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
+    assert.equal((target as HTMLButtonElement).disabled, false, 'stock, not selected food, determines target eligibility');
+    fireEvent.click(target);
+    fireEvent.click(screen.getByRole('button', { name: '确认出征' }));
+    assert.ok(screen.getByText(`宛城至少需要${longRequirement.toLocaleString()}粮草，请取消编组并调整。`, { selector: '.command-modal-status' }));
+    assert.equal(screen.queryByTestId('campaign-army-marker'), null);
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!), state);
+    fireEvent.click(screen.getByRole('button', { name: '返回编组' }));
+    form = screen.getByRole('button', { name: '编组并选择地图目标' }).closest('form')!;
+    assert.equal((within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement).value, String(minimum));
+    assert.equal((within(form).getByRole('slider', { name: '出征步军' }) as HTMLInputElement).value, '600');
+    fireEvent.click(screen.getByRole('button', { name: '取消指令' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!), state);
+    assert.ok(screen.getByText('已暂停', { selector: '.run-state' }));
+    const empty = { ...state, cities: state.cities.map((city) => city.id === 'xiangyang'
+      ? { ...city, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } } : city) };
+    window.localStorage.setItem('sanguo-eu-liubiao196-slot-3', serializeLiubiao196State(empty));
+    fireEvent.click(screen.getByRole('button', { name: '读取槽位 3' }));
+    fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
+    const menu = within(screen.getByRole('dialog', { name: '襄阳城市菜单' }));
+    fireEvent.click(menu.getByRole('button', { name: '军事' }));
+    fireEvent.click(menu.getByRole('button', { name: '出征' }));
+    assert.ok(screen.getByText('当前没有可出征的可调守军。先征募守军，再返回此处编组。'));
+    assert.equal(screen.queryByRole('button', { name: '编组并选择地图目标' }), null);
+    fireEvent.click(screen.getByRole('button', { name: '前往征兵' }));
+    assert.ok(screen.getByRole('button', { name: '确认征兵' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!), empty);
+  } finally { restore(); }
+});
+
 test('zooms the map in, out, with the wheel, and resets to the default scale', () => {
   cleanup();
   render(<Liubiao196 />);
@@ -923,8 +2227,14 @@ test('zooms the map in, out, with the wheel, and resets to the default scale', (
 });
 
 test('provides time controls, recruitment, campaign targeting, and three save slots', () => {
-  cleanup();
-  render(<Liubiao196 />);
+  const initial = createLiubiao196State(196);
+  const requiredFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'wancheng', 600);
+  const restore = renderWithLoadedState({
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+      ? { ...faction, resources: { ...faction.resources, food: requiredFood + 600 } } : faction)
+  });
+  try {
 
   assert.ok(screen.getByRole('button', { name: '暂停' }));
   assert.ok(screen.getByRole('button', { name: '1×' }));
@@ -943,18 +2253,25 @@ test('provides time controls, recruitment, campaign targeting, and three save sl
   fireEvent.click(screen.getByRole('button', { name: '编组并选择地图目标' }));
   assert.equal(screen.queryByRole('dialog', { name: '襄阳军事' }), null);
   const wancheng = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
-  assert.match(wancheng.getAttribute('aria-description') ?? '', /3日行军 · 粮草至少 1800/);
+  assert.ok(wancheng.getAttribute('aria-description')?.includes(`3日行军 · 粮草至少 ${requiredFood}`));
   fireEvent.click(wancheng);
   assert.ok(screen.getByRole('dialog', { name: '宛城城市详情' }));
-  fireEvent.click(screen.getByText('存档', { exact: true }));
+  // Loading the funded fixture already opened the player-visible save menu.
   assert.ok(screen.getByRole('button', { name: '保存槽位 1' }));
   assert.ok(screen.getByRole('button', { name: '读取槽位 3' }));
-  cleanup();
+  } finally { restore(); }
 });
 
 test('displays a marching army and updates its map position as days advance', async () => {
-  cleanup();
-  const { container } = render(<Liubiao196 />);
+  const initial = createLiubiao196State(196);
+  const requiredFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'wancheng', 600);
+  const restore = renderWithLoadedState({
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+      ? { ...faction, resources: { ...faction.resources, food: requiredFood + 600 } } : faction)
+  });
+  const container = document.body;
+  try {
 
   fireEvent.click(screen.getByRole('button', { name: '襄阳' }));
   const cityPanel = inspectSelectedCity('襄阳');
@@ -982,6 +2299,8 @@ test('displays a marching army and updates its map position as days advance', as
   const report = within(battleNotice).getByRole('region', { name: '战斗结果详情' });
   // R5：到达日只入围城，首轮战报按围城第 1 日呈现逐日结算。
   assert.match(report.textContent ?? '', /围城第1日/);
+  const details = report.querySelector<HTMLDetailsElement>('.battle-report-details')!;
+  fireEvent.click(within(details).getByText('详情'));
   assert.ok(within(report).getByRole('heading', { name: '进攻方 · 刘表' }));
   assert.ok(within(report).getByRole('heading', { name: '守城方 · 张绣' }));
   assert.match(report.textContent ?? '', /进攻战力/);
@@ -991,7 +2310,7 @@ test('displays a marching army and updates its map position as days advance', as
   fireEvent.click(within(battleNotice).getByRole('button', { name: '确认' }));
   assert.equal(screen.queryByRole('dialog', { name: '事件通知' }), null);
   assert.equal(screen.getByRole('button', { name: '3×' }).getAttribute('aria-pressed'), 'true');
-  cleanup();
+  } finally { restore(); }
 });
 
 test('moves troops through friendly roads to a selected friendly city', () => {
@@ -1166,7 +2485,7 @@ function loadLiubiao196SlotOneAndOpenMilitary(action: 'campaign' | 'transfer') {
 for (const scenario of [
   { name: 'own', city: '新野', hint: /己方城市不能作为出征目标/ },
   { name: 'non-adjacent', city: '许昌', hint: /与出发城市不相邻/ },
-  { name: 'food', city: '宛城', hint: /行军预计\d+日，缺少粮草\d+/ },
+  { name: 'food', city: '宛城', hint: /行军预计\d+日，需粮草\d+，缺少粮草\d+/ },
   { name: 'unknown', city: '成都', hint: /情报不足，无法判定出征目标/ },
   { name: 'expired', city: '成都', hint: /情报不足，无法判定出征目标/ }
 ]) {
@@ -1198,7 +2517,7 @@ for (const scenario of [
       try {
         const { container } = render(<Liubiao196 />);
         const military = loadLiubiao196SlotOneAndOpenMilitary('campaign');
-        if (scenario.name === 'food') fireEvent.change(military.getByLabelText('粮草'), { target: { value: String(minimumFood - 2) } });
+        if (scenario.name === 'food') fireEvent.change(military.getByRole('slider', { name: '粮草' }), { target: { value: String(minimumFood - 2) } });
         fireEvent.click(military.getByRole('button', { name: '编组并选择地图目标' }));
         const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: scenario.city });
         assert.equal((target as HTMLButtonElement).disabled, true);
@@ -1209,7 +2528,7 @@ for (const scenario of [
           assert.match(card.textContent ?? '', scenario.hint);
           if (scenario.name === 'food') {
             const playerFood = state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food;
-            const tooltip = `行军预计${roadDays}日，缺少粮草${minimumFood - playerFood}`;
+            const tooltip = `行军预计${roadDays}日，需粮草${minimumFood}，缺少粮草${minimumFood - playerFood}`;
             assert.equal(card.querySelector('small')?.textContent, tooltip);
             assert.ok(target.getAttribute('aria-description')?.includes(tooltip));
           }
@@ -1243,7 +2562,7 @@ test('Xiangyang target does not show faction shortage when only draft food is lo
   try {
     const { container } = render(<Liubiao196 />);
     const military = loadLiubiao196SlotOneAndOpenMilitary('campaign');
-    fireEvent.change(military.getByLabelText('粮草'), { target: { value: String(minimumFood - 2) } });
+    fireEvent.change(military.getByRole('slider', { name: '粮草' }), { target: { value: String(minimumFood - 2) } });
     fireEvent.click(military.getByRole('button', { name: '编组并选择地图目标' }));
     const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
     assert.equal((target as HTMLButtonElement).disabled, false);
@@ -1258,15 +2577,16 @@ for (const confirmation of ['button', 'same-city'] as const) {
   test(`Xiangyang campaign UI selects and submits Wancheng via ${confirmation}`, () => {
     cleanup();
     const state = createPlayerCampaignSelectionState();
+    const requiredFood = getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 600);
     const restore = installLiubiao196Save({ infantry: 600, cavalry: 0, navy: 0 }, state);
     try {
       render(<Liubiao196 />);
       const military = loadLiubiao196SlotOneAndOpenMilitary('campaign');
-      fireEvent.change(military.getByLabelText('粮草'), { target: { value: '1800' } });
+      fireEvent.change(military.getByRole('slider', { name: '粮草' }), { target: { value: String(requiredFood) } });
       fireEvent.click(military.getByRole('button', { name: '编组并选择地图目标' }));
       const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
       assert.equal((target as HTMLButtonElement).disabled, false);
-      assert.match(target.getAttribute('aria-description') ?? '', /3日行军 · 粮草至少 1800/);
+      assert.ok(target.getAttribute('aria-description')?.includes(`3日行军 · 粮草至少 ${requiredFood}`));
       fireEvent.click(target);
       assert.equal(screen.queryByTestId('campaign-army-marker'), null);
       // Saving while only selecting must preserve every canonical field, including intel/RNG.
@@ -1278,7 +2598,7 @@ for (const confirmation of ['button', 'same-city'] as const) {
       fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
       const after = JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!) as Liubiao196State;
       assert.equal(after.campaigns[0]!.targetCityId, 'wancheng');
-      assert.equal(after.campaigns[0]!.food, 1800);
+      assert.equal(after.campaigns[0]!.food, requiredFood);
       assert.equal(after.cities.find((city) => city.id === 'xiangyang')!.movableGarrison.infantry, 0);
       assert.equal(after.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, 0);
     } finally { restore(); }
@@ -1334,22 +2654,27 @@ test('TC-9 城市快捷军事弹窗的调兵三输入上限分别取该城对应
   }
 });
 
-test('TC-9 出征编组超额提交按兵种分别说明具体库存上限并拒绝', () => {
+test('TC-9 出征编组超额选择截至兵种库存且未确认草稿不改状态', () => {
   cleanup();
-  const restore = installLiubiao196Save({ infantry: 400, cavalry: 120, navy: 0 });
+  const base = quantityState();
+  const state = { ...base, cities: base.cities.map((city) => city.id === 'xiangyang'
+    ? { ...city, movableGarrison: { infantry: 400, cavalry: 120, navy: 0 } } : city) };
+  const restore = installLiubiao196Save({ infantry: 400, cavalry: 120, navy: 0 }, state);
   try {
     render(<Liubiao196 />);
     const dialog = loadLiubiao196SlotOneAndOpenMilitary('campaign');
     const container = screen.getByRole('dialog', { name: '襄阳军事' });
     const cavalry = container.querySelector('input[name="cavalry"]') as HTMLInputElement;
-    const food = container.querySelector('input[name="food"]') as HTMLInputElement;
     const form = container.querySelector('form.panel-form') as HTMLFormElement;
     fireEvent.change(cavalry, { target: { value: '121' } });
-    fireEvent.change(food, { target: { value: '1' } });
-    // 直接派发 submit 以绕过原生 max 约束校验，验证 JS 层「按兵种分别说明具体库存上限」的拒绝路径。
+    assert.equal(cavalry.value, '120');
+    assert.ok(dialog.getByText(/各兵种上限分别取本城对应兵种可调守军/));
+    // Controlled ranges cannot submit DOM overflow. Command rejection remains
+    // covered by simulation TC-1; composing alone still cannot spend anything.
     fireEvent.submit(form);
-    assert.match(container.textContent ?? '', /出征编组必须按兵种分别不超过本城可调守军：步军 400、马军 120、水军 0/);
     assert.equal(screen.queryByTestId('campaign-army-marker'), null);
+    fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('sanguo-eu-liubiao196-slot-2')!), state);
   } finally {
     restore();
   }
@@ -1982,6 +3307,7 @@ test('R-SCALE-001 battle report displays 1,000 soldiers as 1,000 persons without
   cleanup();
   const initial = createLiubiao196State(8108);
   const campaign = {
+    ...nonwinterCampaignSnapshots({ infantry: 1000, cavalry: 0, navy: 0 }),
     id: 'scale-ui-persons', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: null, infantry: 1000, cavalry: 0, navy: 0,
     food: 0, remainingDays: 1, trainingAtLaunch: 50
@@ -2149,6 +3475,7 @@ function makeUiCampaign(id: string, overrides: Partial<UiRecallCampaign> = {}): 
     id, factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: null, infantry: 1000, cavalry: 0, navy: 0,
     food: 1800, remainingDays: 1, trainingAtLaunch: 50,
+    ...nonwinterCampaignSnapshots({ infantry: overrides.infantry ?? 1000, cavalry: overrides.cavalry ?? 0, navy: overrides.navy ?? 0 }),
     morale: 70, supplyStatus: 'carried', launchDate: { year: 196, month: 1, day: 1 }, ...overrides
   };
 }
@@ -2200,6 +3527,7 @@ test('战死 TC-11 UI：既有战报modal与战报栏呈现全军覆没战死、
   cleanup();
   const initial = createLiubiao196State(196);
   const campaign = {
+    ...nonwinterCampaignSnapshots({ infantry: 1, cavalry: 0, navy: 0 }),
     id: 'ui-battle-death', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1, cavalry: 0, navy: 0,
     food: 1, remainingDays: 1, trainingAtLaunch: 50
@@ -2259,6 +3587,7 @@ test('撤离 TC-14 UI：既有战报栏呈现城破撤离日志、战报与暂�
   cleanup();
   const initial = createLiubiao196State(196);
   const campaign = {
+    ...nonwinterCampaignSnapshots({ infantry: 1000, cavalry: 0, navy: 0 }),
     id: 'ui-evacuation', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1000, cavalry: 0, navy: 0,
     food: 1000, remainingDays: 1, trainingAtLaunch: 50
@@ -2291,6 +3620,7 @@ test('被俘 TC-17 UI：既有战报栏/战报modal呈现被俘日志与暂停�
   cleanup();
   const initial = createLiubiao196State(196);
   const campaign = {
+    ...nonwinterCampaignSnapshots({ infantry: 1000, cavalry: 0, navy: 0 }),
     id: 'ui-captive', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1000, cavalry: 0, navy: 0,
     food: 1000, remainingDays: 1, trainingAtLaunch: 50
@@ -3306,7 +4636,11 @@ test('R-TIME-005 C-12 a newly arriving world notice does not restart an active n
     const world = screen.getByText('天下动态', { selector: 'summary' }).closest('.outliner-group')!;
     assert.match(world.textContent ?? '', /旧计时动态/);
     assert.match(world.textContent ?? '', /张绣率部归附曹操/);
-    assert.equal(timers.count(), 10); // 旧通知保留原 timer；199-01-01 的历史事件与 NPC 来函各新增一个 timer
+    // R2 pacing changes the set of unrelated NPC notices, not timer cardinality:
+    // one creation per visible world notice, including the old notice exactly once.
+    const visibleNotices = world.querySelectorAll('.outliner-entry').length;
+    assert.ok(visibleNotices > 1);
+    assert.equal(timers.count(), visibleNotices);
   } finally { timers.restore(); slots.restore(); }
 });
 
@@ -3638,7 +4972,10 @@ test('R-TIME-005 C-15 world feed timers survive pause and new notices, expiry ke
     const feed = world();
     assert.match(feed.textContent ?? '', /旧世界动态探针/);
     assert.match(feed.textContent ?? '', /张绣率部归附曹操/);
-    assert.equal(timers.count(), 11);
+    const createdForCurrentFeed = 1 + feed.querySelectorAll('.outliner-entry').length;
+    assert.ok(createdForCurrentFeed > 2);
+    assert.equal(timers.count(), createdForCurrentFeed,
+      'one expired timer plus one creation per current notice; an old timer must not restart');
 
     // 世界动态到期后移除，战报日志条数不减少。
     const logCount = () => Number((screen.getByLabelText('战报栏').textContent ?? '').match(/战报 \((\d+)\)/)?.[1]);
@@ -3646,7 +4983,7 @@ test('R-TIME-005 C-15 world feed timers survive pause and new notices, expiry ke
     timers.flush();
     assert.doesNotMatch(feed.textContent ?? '', /旧世界动态探针/);
     assert.doesNotMatch(feed.textContent ?? '', /张绣率部归附曹操/);
-    assert.equal(timers.count(), 11); // capture helper reports cumulative creations; feed assertions prove expiry
+    assert.equal(timers.count(), createdForCurrentFeed); // cumulative creations do not change on expiry
     assert.equal(logCount(), logsBeforeFlush);
   } finally { timers.restore(); slots.restore(); }
 });
@@ -3692,9 +5029,9 @@ test('R-TIME-005 C-16 shortcuts are inert while inputs, selects, notices or dial
     // 输入框有焦点时（全境征兵令的马军占比）快捷键不生效。
     fireEvent.click(within(factionPanel).getByRole('button', { name: /颁布全境征兵令/ }));
     const muster = screen.getByRole('dialog', { name: '全境征兵令' });
-    const spin = within(muster).getByRole('spinbutton', { name: '马军占比' });
-    spin.focus();
-    pressAll(spin);
+    const share = within(muster).getByRole('slider', { name: '马军占比' });
+    share.focus();
+    pressAll(share);
     fireEvent.click(within(muster).getByRole('button', { name: '关闭全境征兵令' }));
     assert.deepEqual(snapshot(), baseline); // 焦点/弹窗离开后档位与手动暂停均未变
     resume(); // 且快捷键恢复生效
@@ -3842,7 +5179,9 @@ test('M-02 C-06 完整应用出征入口逐项显示权威战前预判', () => {
   try {
     const { container } = render(<Liubiao196 />);
     const military = loadLiubiao196SlotOneAndOpenMilitary('campaign');
-    fireEvent.change(military.getByLabelText('粮草'), { target: { value: '1800' } });
+    fireEvent.change(military.getByRole('slider', { name: '粮草' }), {
+      target: { value: String(getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 600)) }
+    });
     fireEvent.click(military.getByRole('button', { name: '编组并选择地图目标' }));
     const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '宛城' });
     fireEvent.pointerEnter(target);
@@ -3864,12 +5203,14 @@ test('M-02 C-07 完整应用战报入口呈现遭遇战与逐日围城的权威�
       ? { ...city, movableGarrison: { infantry: 1000, cavalry: 0, navy: 0 } } : city),
     campaigns: [
       {
+        ...nonwinterCampaignSnapshots({ infantry: 900, cavalry: 0, navy: 0 }),
         id: 'ui-m02-encounter-a', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
         commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 900, cavalry: 0, navy: 0,
         food: 4000, remainingDays: 3, trainingAtLaunch: 50,
         morale: 70, supplyStatus: 'carried', launchDate: { ...initial.date }
       },
       {
+        ...nonwinterCampaignSnapshots({ infantry: 300, cavalry: 0, navy: 0 }),
         id: 'ui-m02-encounter-b', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: 'xiangyang',
         commanderId: 'zhang-xiu', deputyId: null, infantry: 300, cavalry: 0, navy: 0,
         food: 4000, remainingDays: 3, trainingAtLaunch: 50,
@@ -3890,6 +5231,7 @@ test('M-02 C-07 完整应用战报入口呈现遭遇战与逐日围城的权威�
   } finally { restore(); }
 
   const siege: Liubiao196Siege = {
+    ...nonwinterSiegeSnapshots({ infantry: 900, cavalry: 0, navy: 0 }),
     id: 'ui-m02-siege', campaignId: 'ui-m02-siege-campaign', factionId: 'liu-biao',
     defenderFactionId: 'zhang-xiu', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 900, cavalry: 0, navy: 0,
@@ -3926,21 +5268,26 @@ test('M-02 C-08 完整应用围城栏提供撤军且无手动战斗入口，非�
     defenderFactionId: 'zhang-xiu', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 800, cavalry: 0, navy: 0,
     trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
-    startDate: initial.date, day: 0
+    startDate: initial.date, day: 9,
+    winterLaunch: false, winterSiegeEntry: false, withdrawalBaselineTroops: 800,
+    consecutiveSetbacks: 0, consumedKeyNodes: []
   };
-  const state: Liubiao196State = {
+  const setup: Liubiao196State = {
     ...initial,
     sieges: [siege],
     cities: initial.cities.map((city) => city.id === 'wancheng'
       ? { ...city, ownerFactionId: 'zhang-xiu', fixedGarrison: 800, movableGarrison: { infantry: 200, cavalry: 0, navy: 0 } }
       : city)
   };
+  const state = applyLiubiao196Command(setup, { type: 'advance-day' });
+  assert.ok(state.pendingSiegeDecisions.some((decision) => decision.siegeId === siege.id),
+    'the outliner exposes withdrawal only for an active key-node choice');
   const restore = installLiubiao196Save({ infantry: 0, cavalry: 0, navy: 0 }, state);
   try {
     render(<Liubiao196 />);
     loadRecallState();
     const entry = screen.getByTestId('siege-entry');
-    assert.match(entry.textContent ?? '', /围城 宛城 · 第0日/);
+    assert.match(entry.textContent ?? '', /围城 宛城 · 第10日/);
     assert.equal(screen.queryByRole('button', { name: /手动战斗|战斗控制/ }), null);
     fireEvent.click(within(entry).getByRole('button', { name: `撤回围城${siege.id}` }));
     fireEvent.click(screen.getByRole('button', { name: '保存槽位 2' }));
@@ -3957,6 +5304,30 @@ test('M-02 C-08 完整应用围城栏提供撤军且无手动战斗入口，非�
   assert.throws(() => applyLiubiao196Command(blocked,
     { type: 'withdraw-siege', factionId: 'liu-biao', siegeId: siege.id }), /departure city/);
   assert.equal(serializeLiubiao196State(blocked), snapshot);
+});
+
+test('R2 full-app siege outliner hides withdrawal until that siege has a pending key-node choice', () => {
+  const initial = createLiubiao196State(20261217);
+  const siege: Liubiao196Siege = {
+    id: 'r2-outliner-no-choice', campaignId: 'r2-outliner-no-choice-campaign', factionId: 'liu-biao',
+    defenderFactionId: 'zhang-xiu', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 800, cavalry: 0, navy: 0,
+    trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+    startDate: initial.date, day: 0, winterLaunch: false, winterSiegeEntry: false,
+    withdrawalBaselineTroops: 800, consecutiveSetbacks: 0, consumedKeyNodes: []
+  };
+  const state: Liubiao196State = {
+    ...initial,
+    sieges: [siege],
+    cities: initial.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, ownerFactionId: 'zhang-xiu' } : city)
+  };
+  const restore = renderWithLoadedState(state);
+  try {
+    const entry = screen.getByTestId('siege-entry');
+    assert.equal(within(entry).queryByTestId('siege-withdraw-button'), null);
+    assert.match(entry.textContent ?? '', /围城 宛城 · 第0日/);
+  } finally { restore(); }
 });
 
 // ===== R5 M-03：完整应用世界与终局入口 =====

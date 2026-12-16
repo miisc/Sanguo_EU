@@ -1,0 +1,1307 @@
+{
+  "task": "Campaign pacing and siege reports",
+  "request": "2026-12-14: NPC campaigns are too frequent; reduce them with plausible constraints. Make siege reports concise and let the ruler decide whether to continue a siege or withdraw.",
+  "spec": "spec/campaign-pacing-siege-report.md",
+  "product": "spec/campaign-pacing-siege-report.product.md",
+  "status": "Approved",
+    "approvedProductRevision": "R2",
+    "mission": "**WHAT**：让 NPC 势力的出征频率受战争后勤的自然约束，而不是每月 1 日全图同时开打；让玩家在围城中通过一份精炼的战报，在每个关键节点决定继续围城还是撤军；让 NPC 君主按同样的确定性依据作同样的决定。",
+    "milestones": [
+      {
+        "id": "M-01",
+        "outcome": "The workflow helper extracts the approved numbered R2 Vision and Acceptance criteria headings without changing product prose.",
+        "work": [
+          "Update src/agentFramework/productWorkflow.ts heading parsing to accept numbered Markdown headings, retain compatibility with unnumbered headings, and preserve leading Markdown emphasis rather than stripping it as a list marker.",
+          "Add regression tests in tests/product-workflow.test.ts proving the approved R2 mission and all sixteen acceptance IDs are extracted.",
+          "Run the focused product-workflow tests before workflow initialization or any gameplay coding."
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "M-02",
+        "outcome": "Authoritative rules, numeric provenance, and synchronized target designs define all approved R2 behaviors before gameplay implementation.",
+        "work": [
+          "Update the relevant rules in docs/rules/02_map.md, docs/rules/03_economy.md, docs/rules/04_military.md, docs/rules/06_npc.md, and docs/rules/01_time.md; encode the approved pre-increase fatigue sampling/commit ordering, launch-locked campaign snapshots, siege-entry daily-food snapshot, combined and once-per-round key-node decisions, edge-triggered thresholds, one-time day-10 event, terminal precedence, ordinary acknowledgement, and migration baselines.",
+          "Preserve inferred-value provenance and generate typed campaign parameters from authoritative rule sources; reject missing, malformed, duplicate, or conflicting parameter sources without partial output.",
+          "Synchronize target shapes in docs/design/02_ui.md, docs/design/03_npc.md, docs/design/04_actions.md, and docs/design/05_flows.md, then record rule-to-code/test mappings and non-applicable documents."
+        ],
+        "dependsOn": [
+          "M-01"
+        ]
+      },
+      {
+        "id": "M-03",
+        "outcome": "Pure simulation enforces campaign eligibility, fatigue, seasonal costs, player siege choices, and deterministic NPC dispositions.",
+        "work": [
+          "Implement the rule-defined campaign count, food, reserve, morale, and cooldown-preservation behavior in src/simulation/liubiao196.ts using generated typed parameters.",
+          "Implement city fatigue and recovery so personality-adjusted base departure morale is computed before fatigue subtraction, fatigue is sampled before each attempted launch's +10 increase, the R2 floor of 40 is enforced, and only a committed launch adds fatigue. Preserve rejected-command state invariance.",
+          "Implement launch-locked march-day, initial-food, and in-transit resupply snapshots; siege-entry-date daily siege food; and no seasonal recalculation when crossing seasons.",
+          "Implement one combined decision for all key-node reasons reached in a daily resolution, persisted consumed keys preventing the same exact round from reprompting after load, later-round setback eligibility, edge-triggered morale/loss thresholds, one-time day-10 handling, and breach, siege end/relief, or game terminal superseding and discarding a new choice.",
+          "Implement deterministic NPC siege continuation/withdrawal with migration-defined evaluation baselines and existing battle semantics.",
+          "Cover normal results, equality and strict boundaries, rejected-state invariance, same-round and later-round key behavior, terminal precedence, no-randomness behavior, and preservation of unaffected targeting and combat outcomes in tests/liubiao196.test.ts."
+        ],
+        "dependsOn": [
+          "M-02"
+        ]
+      },
+      {
+        "id": "M-04",
+        "outcome": "New fatigue, recovery, seasonal snapshot, and pending-decision state round-trips and migrates under a documented save contract.",
+        "work": [
+          "Define the new canonical state fields, invariants, validation, version transition, and historically safe defaults in docs/implementation/03_data_contract.md: fatigue and recovery progress initialize to zero; in-flight campaigns/sieges use nonwinter snapshots without retroactive costs or delay; consumed keys are empty and no choice is pending; migrated NPC withdrawal strength is the troop count present at migration and is explicitly a new evaluation baseline, not historical launch strength.",
+          "Implement serialization, migration, and whole-save rejection behavior through the existing state/save path without changing unrelated state.",
+          "Add native roundtrip, legacy migration, malformed-save, snapshot crossing, migrated-baseline, and pending-choice same-round no-duplicate-prompt coverage in tests/liubiao196.test.ts and tests/liubiao196-ui.test.tsx."
+        ],
+        "dependsOn": [
+          "M-03"
+        ]
+      },
+      {
+        "id": "M-05",
+        "outcome": "Every full-application campaign and siege-report entry presents the required information, choices, and outcome or rejection feedback.",
+        "work": [
+          "Wire simulation-derived fatigue, morale, winter preview, and shortage feedback to the city menu, permanent military command, city details, and map/details entries in src/Liubiao196.tsx.",
+          "Implement compact default siege reports, folded details, ordinary acknowledgement, pending continue/withdraw choices, and NPC withdrawal dynamics feedback in the full application.",
+          "Add full-app entry-point and feedback tests in tests/liubiao196-ui.test.tsx without substituting child-component-only tests."
+        ],
+        "dependsOn": [
+          "M-03",
+          "M-04"
+        ]
+      },
+      {
+        "id": "M-06",
+        "outcome": "All applicable product evidence, document synchronization, and existing campaign/siege regressions are complete.",
+        "work": [
+          "Synchronize actual architecture and rule-map changes in docs/implementation/01_architecture.md and docs/implementation/02_rule_map.md, plus any required numeric-source inventory and docs/README.md §6 audit entries.",
+          "Run campaign-tsc-noemit as npx tsc --noEmit, campaign-tests-run-tests as npx tsx tests/run-tests.ts, campaign-vite-build as npx vite build, and campaign-playwright-e2e as npx playwright test; record each actual result and fresh evidence for all four evidence categories.",
+          "Review all eighty original checklist items and the appended gap items against their sources, preserve approved product prose, and return semantic acceptance findings to Verifier."
+        ],
+        "dependsOn": [
+          "M-01",
+          "M-02",
+          "M-03",
+          "M-04",
+          "M-05"
+        ]
+      }
+    ],
+    "decisions": {
+      "architecture": "Keep the existing Vite/React application and pure simulation boundary: implement canonical campaign, fatigue, winter, siege, and migration behavior in src/simulation/liubiao196.ts; keep browser presentation in src/Liubiao196.tsx; consume generated typed numeric parameters rather than duplicating gameplay values. Persist only canonical consumed-key-node and pending-choice state needed to make daily resolution idempotent across save/load.",
+      "interfaces": "Reuse the existing applyLiubiao196Command validation/state-transition boundary and simulation-derived previews/reports. Calculate personality-adjusted base departure morale before subtracting origin fatigue sampled pre-launch; add the R2 +10 fatigue only after successful commit and enforce the R2 floor of 40. UI controls submit existing command-boundary inputs and display returned outcomes or rejection reasons. Key-node state records one pending decision per siege and resolved round, merging that round's reasons only within that siege; multiple sieges may have pending decisions concurrently and each is handled through the existing notification/report interaction before the next day. Ordinary battle-report acknowledgements remain separate pause blockers. Treat R2 A-09 daily campaign food as the attacking force's carried/resupply consumption: lock in-transit winter status to campaign launch and attacker siege-day supply status to siege entry; do not model defender city food stock or consumption, and preserve the existing §6.1 defender-starvation rule without a seasonal multiplier.",
+      "integration": "Update authoritative rules first, then typed numeric generation, simulation, save validation/migration, full-app entry points, and synchronized design/implementation documents. Lock campaign march days, initial food, and in-transit attacker resupply to launch date; lock attacker siege-day supply to siege-entry date. Keep defender starvation on the existing deterministic siege-day rule, without inventing city food stock or applying the seasonal multiplier. Preserve existing monthly NPC evaluation, treaty restrictions, target ranking, base combat, casualty, occupation, and encounter behavior except where R2 explicitly adds constraints. Apply docs/README.md §6 as the synchronization audit obligation, not an audit log: after implementation, record actual rule→code→test mappings and affected/non-applicable document decisions in docs/implementation/02_rule_map.md and C-14 implementation/evidence fields; do not add a documentation file.",
+      "testDesign": "Use focused tests/product-workflow.test.ts coverage for numbered-heading bootstrap; tests/liubiao196.test.ts for deterministic normal, boundary, rejection-with-unchanged-state, same-round key-node merging within one siege, concurrent pending choices across multiple sieges, one choice per siege per resolved round, later-round setback, terminal precedence, NPC, and migration logic; tests/liubiao196-ui.test.tsx for complete-app entry points, feedback, and every pending choice being handled before the next day while ordinary acknowledgement blockers remain separate. Cover launch/entry season crossing for attacker carried/resupply consumption, unchanged deterministic defender starvation without seasonal adjustment, nonwinter no-multiplier behavior, zero-history migration defaults, and the migrated troop-count evaluation baseline. Use one fresh planned process check per evidence ID and cover workflow, integration, persistence, and edge-case categories."
+    },
+    "requiredChecks": [
+      {
+        "id": "campaign-workflow-bootstrap",
+        "category": "workflow"
+      },
+      {
+        "id": "campaign-full-app-integration",
+        "category": "integration"
+      },
+      {
+        "id": "campaign-save-migration",
+        "category": "persistence"
+      },
+      {
+        "id": "campaign-boundaries-and-rejections",
+        "category": "edge-case"
+      },
+      {
+        "id": "campaign-tsc-noemit",
+        "category": "integration"
+      },
+      {
+        "id": "campaign-tests-run-tests",
+        "category": "edge-case"
+      },
+      {
+        "id": "campaign-vite-build",
+        "category": "integration"
+      },
+      {
+        "id": "campaign-playwright-e2e",
+        "category": "integration"
+      }
+    ],
+    "implementationPaths": [
+      "src/agentFramework/productWorkflow.ts",
+      "tests/product-workflow.test.ts",
+      "scripts/generate-campaign-parameters.ts",
+      "src/simulation/generated/campaignParameters.ts",
+      "src/simulation/liubiao196.ts",
+      "src/Liubiao196.tsx",
+      "tests/liubiao196.test.ts",
+      "tests/liubiao196-ui.test.tsx",
+      "docs/rules/01_time.md",
+      "docs/rules/02_map.md",
+      "docs/rules/03_economy.md",
+      "docs/rules/04_military.md",
+      "docs/rules/06_npc.md",
+      "docs/design/02_ui.md",
+      "docs/design/03_npc.md",
+      "docs/design/04_actions.md",
+      "docs/design/05_flows.md",
+      "docs/implementation/01_architecture.md",
+      "docs/implementation/02_rule_map.md",
+      "docs/implementation/03_data_contract.md"
+    ],
+    "processBudget": 24,
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "logic",
+      "source": "spec/README.md §Optional product discovery; scripts/product-workflow.ts headingSection, missionFrom, acceptanceIds; spec/campaign-pacing-siege-report.product.md §1 Vision, §9 Acceptance criteria",
+      "then": "The workflow helper reads the approved R2 mission and all sixteen acceptance IDs from the numbered product headings without changing approved product prose.",
+      "dependsOn": [],
+      "implementedIn": [
+        "src/agentFramework/productWorkflow.ts"
+      ],
+      "test": "C-01 numbered product headings preserve approved mission markdown and table-only acceptance IDs with unnumbered compatibility",
+      "status": "verified",
+      "evidence": "TEST_FILTER=C-01 npx tsx tests/run-tests.ts → exit 0; ✓ C-01 numbered product headings preserve approved mission markdown and table-only acceptance IDs with unnumbered compatibility; verifies R2 mission equality, all 16 AC IDs, approval hash, unnumbered compatibility and unchanged product bytes."
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "docs/README.md §1.1, §2.1, §4; spec/campaign-pacing-siege-report.product.md §10 A-02–A-10",
+      "then": "Each A-02–A-10 value is sourced from its assigned rule authority and retains inferred status, provenance, and rationale rather than being presented as user-confirmed.",
+      "dependsOn": ["C-01"],
+      "implementedIn": ["docs/rules/02_map.md", "docs/rules/03_economy.md", "docs/rules/04_military.md", "docs/rules/06_npc.md"],
+      "status": "verified",
+      "evidence": "Read docs/rules/02_map.md §3.1, docs/rules/03_economy.md §6.2, docs/rules/04_military.md §§1.5–1.6/2.8, and docs/rules/06_npc.md §4: A-02–A-10 source tables retain [状态: 推断], source metadata, rationale and matching values."
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §10 Q-01; docs/rules/02_map.md §3, §6",
+      "then": "The map rule permits only the R2-authorized winter-launched campaign duration exception, preserves the former prohibition and its rationale as provenance, and leaves the road table and other travel unchanged.",
+      "dependsOn": ["C-02"],
+      "implementedIn": ["docs/rules/02_map.md"],
+      "status": "verified",
+      "evidence": "Read docs/rules/02_map.md §§3–3.1, §6: winter-launched campaign exception is isolated; former prohibition/rationale is retained as provenance; road table and non-campaign travel remain unchanged."
+    },
+    {
+      "id": "C-04",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-01–FR-04, FR-12–FR-13, §6; docs/rules/06_npc.md §1, §4, §6, §7",
+      "then": "NPC rules define the live faction cap and launch eligibility while retaining the existing monthly strategy cadence, target selection, victory estimate, and per-city limits.",
+      "dependsOn": ["C-02"],
+      "implementedIn": ["docs/rules/06_npc.md"],
+      "status": "verified",
+      "evidence": "Read docs/rules/06_npc.md §§1, 4, 6, 7: live cap/eligibility and monthly strategy cadence are specified; existing target ranking, victory estimate and per-city monthly/active limits remain."
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-07–FR-17, §10 A-05, A-06, A-10; docs/rules/04_military.md §1.1, §1.4, §2.5, §5, §7",
+      "then": "Military rules define fatigue, key-node choice, player withdrawal, NPC withdrawal, report data, rejection, and terminal-outcome handling with judgeable cases before implementation.",
+      "dependsOn": ["C-02"],
+      "implementedIn": ["docs/rules/04_military.md", "docs/implementation/02_rule_map.md"],
+      "status": "verified",
+      "evidence": "Read docs/rules/04_military.md §§1.5, 1.6, 2.8 and docs/implementation/02_rule_map.md §§1, 3: player key-node rules use R-MIL-011, NPC disposition R-MIL-012, fatigue R-MIL-013; existing R-MIL-005/006/007 remain recall (§1.2), captive handling (§5.3), and training (§2.1). The rules' parameter tables and provenance align with rule-map rows and Task 18 #27."
+    },
+    {
+      "id": "C-06",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05–FR-06, §10 A-08–A-09; docs/rules/03_economy.md §6, §6.1, §10",
+      "then": "Economy rules define winter initial-food and daily-food calculations, rounding order, and the applicable launch/entry snapshots without adding a food price.",
+      "dependsOn": ["C-03"],
+      "implementedIn": ["docs/rules/03_economy.md"],
+      "status": "verified",
+      "evidence": "Read docs/rules/03_economy.md §§6.1–6.2 and §10: winter initial food uses corrected travel coverage before seasonal ceiling; launch/entry snapshots and one-time daily attacker supply are explicit; no new price."
+    },
+    {
+      "id": "C-07",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09–FR-11, §8 SC-07, SC-10; docs/rules/01_time.md §4, §7, §8",
+      "then": "Time rules distinguish the existing player-related siege report acknowledgement pause from a key-node decision pause and prevent next-day progress while a required choice is pending.",
+      "dependsOn": ["C-05"],
+      "implementedIn": ["docs/rules/01_time.md"],
+      "status": "verified",
+      "evidence": "Read docs/rules/01_time.md §§7.1, 8, 9 cases 26–28: ordinary siege reports retain acknowledgement pause, pending choices separately block next day, and save/load behavior is specified."
+    },
+    {
+      "id": "C-08",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §2 Intended UX, §4 FR-07–FR-11, FR-16; docs/design/02_ui.md §5.2–§5.7",
+      "then": "UI design describes city fatigue/morale information, every existing campaign entry, compact siege reports, folded details, key-node controls, ordinary acknowledgement, and outcome/rejection feedback.",
+      "dependsOn": ["C-04", "C-05", "C-06", "C-07"],
+      "implementedIn": ["docs/design/02_ui.md"],
+      "status": "verified",
+      "evidence": "Read docs/design/02_ui.md §§5.2–5.7 and UI-MIL entries: fatigue/morale and all three campaign entries, compact report/folded detail, choices, ordinary acknowledgement, and feedback are described."
+    },
+    {
+      "id": "C-09",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §2 Intended UX, §4 FR-12–FR-13; docs/design/03_npc.md military decision shape",
+      "then": "NPC design describes the rule-bound deterministic siege disposition and its player-visible dynamics entry without adding a daily strategic launch.",
+      "dependsOn": ["C-04", "C-05"],
+      "implementedIn": ["docs/design/03_npc.md"],
+      "status": "verified",
+      "evidence": "Read docs/design/03_npc.md military-decision sections: NPC siege disposition is deterministic/rule-bound and withdrawal is surfaced in world dynamics without a new daily strategic launch."
+    },
+    {
+      "id": "C-10",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-01–FR-17; docs/design/04_actions.md §1.1, §2, retreat card, save/load cards",
+      "then": "Action cards bind campaign launch, continue, withdraw, and save/load behavior to the new rule references and list the applicable rejection feedback.",
+      "dependsOn": ["C-04", "C-05", "C-06", "C-07"],
+      "implementedIn": ["docs/design/04_actions.md"],
+      "status": "verified",
+      "evidence": "Read docs/design/04_actions.md campaign launch, withdrawal, siege-disposition and save/load cards: rule references, inputs, success effects and applicable rejection feedback are specified."
+    },
+    {
+      "id": "C-11",
+      "layer": "doc",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09–FR-13; docs/design/05_flows.md §1, §3, §4, §8",
+      "then": "Flow design covers launch, idle recovery, winter crossing, siege decision, NPC withdrawal, terminal outcomes, and interrupted/save-load recovery.",
+      "dependsOn": ["C-05", "C-06", "C-07"],
+      "implementedIn": ["docs/design/05_flows.md"],
+      "status": "verified",
+      "evidence": "Read docs/design/05_flows.md §§1, 3, 4, 8: launch/recovery, season crossing, siege choices, NPC withdrawal, terminal precedence and save/load interruption are covered."
+    },
+    {
+      "id": "C-12",
+      "layer": "doc",
+      "source": "docs/README.md §6; docs/implementation/01_architecture.md §1.2, §3, §5, §6",
+      "then": "Architecture documents the actual command, state, generation, save-version, and integration changes without redefining gameplay rules.",
+      "dependsOn": ["C-05", "C-06", "C-07"],
+      "implementedIn": ["docs/implementation/01_architecture.md"],
+      "status": "verified",
+      "evidence": "Read docs/implementation/01_architecture.md §§1.2, 3, 5, 6: command/state/generation/schema integration and current single-pending-choice/unfinished UI differences are documented without redefining rules."
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "docs/README.md §6; docs/implementation/03_data_contract.md §1, §2.1, §2.4, §2.12, §3–§6",
+      "then": "The data contract defines the actual new fields, invariants, validation, migration defaults, and corrected remaining-day bounds without guessing historical values.",
+      "dependsOn": ["C-05", "C-06", "C-07"],
+      "implementedIn": ["docs/implementation/03_data_contract.md"],
+      "status": "verified",
+      "evidence": "Read docs/implementation/03_data_contract.md §§1, 2.17, 3–6.16: fields, validation, migration defaults and remaining-day bounds are explicit; known winter-siege migration conflict and singular pending-decision limitation are disclosed, not misrepresented as compliant."
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "docs/README.md §3, §6; docs/implementation/02_rule_map.md §0, §3; docs/tasks/18_document_numeric_sources.md affected slices",
+      "then": "The rule map and numeric-source inventory link each changed rule to its actual design, implementation, and named test, and the §6 audit records affected and non-applicable documents.",
+      "dependsOn": ["C-08", "C-09", "C-10", "C-11", "C-12", "C-13"],
+      "implementedIn": [
+        "docs/rules/04_military.md",
+        "docs/implementation/02_rule_map.md",
+        "docs/tasks/18_document_numeric_sources.md",
+        "docs/README.md"
+      ],
+      "status": "verified",
+      "evidence": "Read docs/implementation/02_rule_map.md §§1, 3, its R2 synchronization decisions, docs/tasks/18_document_numeric_sources.md #27, docs/rules/04_military.md §§1.5, 1.6, 2.8, and scripts/generate-campaign-parameters.ts: separate R-MIL-011/012/013 rows map design/code/named tests; parameter keys and inferred provenance agree with the rule tables and generator source families. The §6 synchronization note records affected documents and explicit non-applicability."
+    },
+    {
+      "id": "C-15",
+      "layer": "logic",
+      "source": "docs/README.md §4 numeric-source contract; .github/copilot-instructions.md §项目指引; spec/campaign-pacing-siege-report.product.md §10",
+      "then": "All new gameplay-number consumers use typed values generated from authoritative rules, and missing, malformed, duplicate, or conflicting parameter sources fail explicitly without partial generated output.",
+      "dependsOn": ["C-02", "C-04", "C-05", "C-06"],
+      "implementedIn": [
+        "scripts/generate-campaign-parameters.ts",
+        "src/simulation/generated/campaignParameters.ts",
+        "src/simulation/liubiao196.ts"
+      ],
+      "test": "C-15 campaign numeric generation uses complete rule sources and rejects malformed or conflicting input before output",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-15 campaign numeric generation' npx tsx tests/run-tests.ts → exit 0; ✓ C-15 campaign numeric generation uses complete rule sources and rejects malformed or conflicting input before output. Test compares parsed/generated typed parameters, rejects missing/duplicate/malformed/conflicting sources, and confirms generated file bytes unchanged on rejection."
+    },
+    {
+      "id": "C-16",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-01–FR-02, §9 AC-01; docs/rules/06_npc.md §4",
+      "given": "A faction's live campaign-and-siege count is at its rule-defined cap.",
+      "when": "NPC monthly launch evaluation runs.",
+      "then": "The faction starts no new campaign and its launch evaluation does not change canonical state.",
+      "dependsOn": ["C-04", "C-15"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-16 NPC campaign cap skips launch evaluation without changing launch state",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-16 NPC campaign cap skips launch evaluation without changing launch state' npx tsx tests/run-tests.ts → exit 0; ✓ C-16 NPC campaign cap skips launch evaluation without changing launch state. Assertion includes an existing siege in the live cap, no new campaign, unchanged origin troops/fatigue, no campaign-food spending, and no extra RNG consumption."
+    },
+    {
+      "id": "C-17",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-01–FR-02, §9 AC-01; docs/rules/06_npc.md §4",
+      "given": "The faction is below its live cap and the candidate passes all launch eligibility checks.",
+      "when": "NPC monthly launch evaluation runs.",
+      "then": "The candidate launches and the live faction count increases exactly once, including when a campaign becomes a siege.",
+      "dependsOn": ["C-16"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-17 NPC launch increments the live count once and preserves it when entering siege",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-17 NPC launch increments the live count once' npx tsx tests/run-tests.ts → exit 0; ✓ C-17 confirms one live campaign/siege slot before and after campaign arrival."
+    },
+    {
+      "id": "C-18",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-03, §9 AC-02, §10 A-03; docs/rules/06_npc.md §4",
+      "given": "Faction food is below the rule safety-adjusted requirement.",
+      "when": "NPC evaluates the candidate campaign.",
+      "then": "The candidate is skipped and its launch-specific resource state is unchanged.",
+      "dependsOn": ["C-04", "C-15"],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "C-18 NPC skips a campaign below the faction food safety requirement without spending launch resources",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-18 NPC skips a campaign below' npx tsx tests/run-tests.ts → exit 0; ✓ C-18 checks below-threshold faction food and unchanged origin troops."
+    },
+    {
+      "id": "C-19",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-03, §9 AC-02, §10 A-03; docs/rules/06_npc.md §4",
+      "given": "Faction food equals or exceeds the rule safety-adjusted requirement and other launch conditions pass.",
+      "when": "NPC launches the candidate.",
+      "then": "The launch is permitted and only the rule-defined campaign food cost is deducted.",
+      "dependsOn": ["C-18"],
+      "implementedIn": ["src/simulation/liubiao196.ts"],
+      "test": "C-19 NPC campaign launches at the exact food safety threshold and deducts only initial food",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-19 NPC campaign launches at the exact' npx tsx tests/run-tests.ts → exit 0; ✓ C-19 confirms exact safety threshold eligibility and deducts only initial campaign food."
+    },
+    {
+      "id": "C-20",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-03, §9 AC-03, §10 A-04; docs/rules/06_npc.md §4",
+      "given": "The required campaign force would leave less than the rule-defined origin reserve.",
+      "when": "NPC evaluates the candidate.",
+      "then": "The candidate is skipped without changing troops or other launch state.",
+      "dependsOn": ["C-04", "C-15"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-20 NPC skips a campaign that would leave less than the origin reserve",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-20 NPC skips a campaign that would leave less than the origin reserve' npx tsx tests/run-tests.ts → exit 0; ✓ C-20 NPC skips a campaign that would leave less than the origin reserve. Assertions cover no launch, unchanged origin troops/fatigue, and no campaign-food spend (allowing unrelated monthly income)."
+    },
+    {
+      "id": "C-21",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-03, §9 AC-03, §10 A-04; docs/rules/06_npc.md §4",
+      "given": "The required campaign force leaves exactly the rule-defined origin reserve and other launch conditions pass.",
+      "when": "NPC evaluates the candidate.",
+      "then": "The launch is permitted without reducing the origin below its reserve.",
+      "dependsOn": ["C-20"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-21 NPC campaign launches while preserving exactly the required origin reserve",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-21 NPC campaign launches while preserving' npx tsx tests/run-tests.ts → exit 0; ✓ C-21 confirms equality at the reserve boundary and retained minimum troops."
+    },
+    {
+      "id": "C-22",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-03, §9 AC-15, §10 A-07; docs/rules/04_military.md §2.5",
+      "given": "Predicted departure morale is below the rule-defined NPC minimum.",
+      "when": "NPC evaluates the candidate.",
+      "then": "The candidate is skipped; equality with the minimum remains eligible when other conditions pass.",
+      "dependsOn": ["C-05", "C-15"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-22 NPC departure morale rejects below the minimum and accepts equality",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-22 NPC departure morale rejects below the minimum and accepts equality' npx tsx tests/run-tests.ts → exit 0; ✓ C-22 NPC departure morale rejects below the minimum and accepts equality. Below-threshold branch asserts no launch, unchanged origin troops/fatigue and no campaign-food spend; equality branch launches."
+    },
+    {
+      "id": "C-23",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-03–FR-04, §9 AC-04; docs/rules/06_npc.md §1, §4",
+      "then": "No month-based campaign cooldown or post-defeat/rest/stability timer is added, while existing same-city monthly and active-campaign limits remain enforced.",
+      "dependsOn": ["C-04"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-23 NPC monthly campaign evaluation adds no cooldown and keeps one active launch per city",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-23 NPC monthly campaign evaluation adds no cooldown and keeps one active launch per city' npx tsx tests/run-tests.ts → exit 0; ✓ C-23 NPC monthly campaign evaluation adds no cooldown and keeps one active launch per city. Test proves an eligible monthly launch and that an existing same-origin in-transit campaign blocks a second launch."
+    },
+    {
+      "id": "C-24",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-14, §9 AC-14, §10 A-10; docs/rules/04_military.md §1.1",
+      "given": "A campaign launch succeeds from a city.",
+      "when": "The launch is committed.",
+      "then": "That city's fatigue increases once according to the rule and does not exceed its rule-defined cap.",
+      "dependsOn": ["C-05", "C-15"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-24 committed campaign launch adds fatigue once and clamps at the generated maximum",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-24 committed campaign launch adds fatigue once and clamps at the generated maximum' npx tsx tests/run-tests.ts → exit 0; ✓ C-24 committed campaign launch adds fatigue once and clamps at the generated maximum. Valid player launch increments fatigue to the cap once and preserves recovery progress."
+    },
+    {
+      "id": "C-25",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-14, §9 AC-14, §10 A-10; docs/rules/01_time.md §4",
+      "given": "A city has no in-transit campaign and no ongoing siege originating there.",
+      "when": "Daily recovery is evaluated.",
+      "then": "Fatigue recovers at the rule-defined interval and never falls below its rule-defined minimum.",
+      "dependsOn": ["C-24"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-25 idle cities recover fatigue on the generated interval while active origins pause progress",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-25 idle cities recover fatigue on the generated interval while active origins pause progress' npx tsx tests/run-tests.ts → exit 0; ✓ C-25 idle cities recover fatigue on the generated interval while active origins pause progress. Assertions cover interval recovery, active campaign/siege pause, and zero-floor behavior."
+    },
+    {
+      "id": "C-26",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-15, §9 AC-14, AC-16, §10 A-10; docs/rules/04_military.md §2.5",
+      "then": "Departure morale equals the rule-defined base departure morale less the applicable city fatigue, subject to the rule floor; fatigue adds no separate combat multiplier.",
+      "dependsOn": ["C-24"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-26 personality-adjusted base morale is reduced by origin fatigue only through morale",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-26 personality-adjusted base morale is reduced' npx tsx tests/run-tests.ts → exit 0; ✓ C-26 personality-adjusted base morale is reduced by origin fatigue only through morale. Test asserts max-fatigue departure morale equals the rule floor and a committed launch stores morale exactly 40."
+    },
+    {
+      "id": "C-27",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-15–FR-16; docs/rules/04_military.md §2.5, §6",
+      "then": "Player and NPC campaigns use the same fatigue-to-departure-morale calculation.",
+      "dependsOn": ["C-26"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-27 player and NPC launches share the same fatigue-adjusted departure morale",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-27 player and NPC launches share the same fatigue-adjusted departure morale' npx tsx tests/run-tests.ts → exit 0; ✓ C-27 player and NPC launches share the same fatigue-adjusted departure morale. Valid player and NPC launches with the same personality/fatigue produce equal morale."
+    },
+    {
+      "id": "C-28",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05–FR-06, §9 AC-05, §10 A-08; docs/rules/02_map.md §3",
+      "then": "Campaigns launched in every rule-defined winter month use winter costs, while campaigns launched in the immediately adjacent outside months use unchanged costs.",
+      "dependsOn": ["C-03", "C-06", "C-15"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-28 campaigns launched in every winter month use winter costs and adjacent months do not",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-28 campaigns launched in every winter month' npx tsx tests/run-tests.ts → exit 0; ✓ C-28 covers all winter months plus September/January with winter flag, duration and initial-food comparisons."
+    },
+    {
+      "id": "C-29",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, §9 AC-05, §10 A-09; docs/rules/02_map.md §3",
+      "then": "A winter-launched campaign's rule-corrected march duration uses the specified multiplier and ceiling order.",
+      "dependsOn": ["C-28"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-29 winter campaign march duration applies the multiplier before rounding up",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-29 winter campaign march duration' npx tsx tests/run-tests.ts → exit 0; ✓ C-29 checks every road against the generated multiplier and ceiling, including committed duration."
+    },
+    {
+      "id": "C-30",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, §9 AC-05, §10 A-08–A-09; docs/rules/02_map.md §3–§4",
+      "then": "A campaign crossing a month, winter, or year boundary retains its launch-locked march duration and initial-food calculation.",
+      "dependsOn": ["C-29"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-30 winter campaign keeps launch costs while crossing into the next year",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-30 winter campaign keeps launch costs' npx tsx tests/run-tests.ts → exit 0; ✓ C-30 confirms Dec-to-Jan launch snapshot, remaining duration and one daily supply charge."
+    },
+    {
+      "id": "C-31",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, §9 AC-05, §10 A-09; docs/rules/03_economy.md §6, §6.1",
+      "then": "Winter initial food is calculated from corrected march duration and existing coverage before applying the winter food adjustment and its rule-defined rounding.",
+      "dependsOn": ["C-29"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-31 winter initial food uses corrected march coverage before the seasonal ceiling",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-31 winter initial food uses corrected march coverage' npx tsx tests/run-tests.ts → exit 0; ✓ C-31 checks corrected march days plus carried period before seasonal ceiling."
+    },
+    {
+      "id": "C-32",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, §10 A-09; docs/rules/03_economy.md §6.1",
+      "then": "Daily in-transit resupply and siege food use the season snapshot and single application defined by the rules, without duplicate charging.",
+      "dependsOn": ["C-06", "C-31"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/rules/03_economy.md"],
+      "test": "C-32 winter in-transit and siege supply use their separate snapshots exactly once",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-32 winter in-transit and siege supply' npx tsx tests/run-tests.ts → exit 0; ✓ C-32 exercises launch and siege-entry snapshots across seasons and confirms single charging."
+    },
+    {
+      "id": "C-33",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05–FR-06, §6, §9 AC-05; docs/rules/03_economy.md §6, §6.1",
+      "then": "Nonwinter campaign costs, player/NPC parity, and existing transfer costs remain unchanged.",
+      "dependsOn": ["C-28", "C-32"],
+      "implementedIn": ["tests/liubiao196.test.ts"],
+      "test": "C-33 nonwinter attacker supply stays unmodified and defender starvation remains siege-day based",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-33 nonwinter attacker supply' npx tsx tests/run-tests.ts → exit 0; ✓ C-33 checks nonwinter supply, unchanged transfer food, NPC winter parity and existing defender starvation."
+    },
+    {
+      "id": "C-34",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, §9 AC-05; docs/rules/03_economy.md §6",
+      "given": "Player faction food is exactly the rule-calculated winter launch requirement.",
+      "when": "The player submits the campaign.",
+      "then": "The campaign launch is accepted.",
+      "dependsOn": ["C-31"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-34 player campaign launches when winter food exactly meets the generated requirement",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-34 player campaign launches when winter food exactly' npx tsx tests/run-tests.ts → exit 0; ✓ C-34 exact generated winter food threshold is accepted."
+    },
+    {
+      "id": "C-35",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, §9 AC-05; docs/rules/03_economy.md §6",
+      "given": "Player faction food is below the rule-calculated winter launch requirement.",
+      "when": "The player submits the campaign.",
+      "then": "The command is rejected and canonical state remains unchanged.",
+      "dependsOn": ["C-31"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-35 player campaign below winter food requirement is rejected without state mutation",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-35 player campaign below winter food' npx tsx tests/run-tests.ts → exit 0; ✓ C-35 player campaign below winter food requirement is rejected without state mutation; test asserts rejection and deep equality of canonical state."
+    },
+    {
+      "id": "C-36",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-07–FR-08, §9 AC-06; docs/design/02_ui.md §5.7",
+      "then": "The full-app siege report's default view shows the date and siege duration.",
+      "dependsOn": ["C-05", "C-08"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "src/Liubiao196.tsx", "tests/liubiao196.test.ts", "tests/liubiao196-ui.test.tsx", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md", "docs/implementation/03_data_contract.md"],
+      "test": "C-36 capture report snapshot shows actual day-1 and day-2 breach dates after visible load",
+      "status": "verified",
+      "evidence": "Independent UI repair review 2026-12-15: $env:TEST_FILTER='capture report snapshot'; npx tsx tests/run-tests.ts → exit 0; all 4 selected tests passed, including C-36 capture report snapshot shows actual day-1 and day-2 breach dates after visible load. Read tests/liubiao196-ui.test.tsx:19–44,94–112,184–195 and src/Liubiao196.tsx:2197–2200. Actual advance-day resolution, not fabricated battleReport → serialize fixture → render complete Liubiao196 → 暂停 → 存档 → 读取槽位 1 asserts 196年1月3日 / 围城第1日 and 196年1月4日 / 围城第2日, with details folded. C-37's legacy case asserts 围城天数未记录 and rejects 第undefined日/invented 第1日. Supplemental $env:TEST_FILTER='C-97 cycle2 repair'; npx tsx tests/run-tests.ts → exit 0; 1 selected full-app destination regression passed. Reviewed app SHA256 6082E87B94447C6545C139454F4ADE72ACC471DC60BCEC685E982616A2C091DE; UI tests SHA256 02F5EE678451E57ED6C787207B50D3863A5F5C5F0D1D65A7D3E93B4DE087DD18.",
+      "note": "The original undefined capture-day defect is repaired for actual day-1 and later day-2 captures; absent historical day data is explicitly unrecorded, not inferred. This verifies the UI then, not the overall R2 gate. Coverage limit: these full-app tests visibly load a serializer-seeded slot; they do not activate a player-visible capture Save action. The combined logic test covers canonical roundtrip, whose semantic ownership remains with the concurrent LogicVerifier. A visible capture-save roundtrip is not attested."
+    },
+    {
+      "id": "C-37",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-07, §9 AC-06; docs/design/02_ui.md §5.7",
+      "then": "The full-app siege report's default view identifies both factions and their commanders.",
+      "dependsOn": ["C-36"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "src/Liubiao196.tsx", "tests/liubiao196.test.ts", "tests/liubiao196-ui.test.tsx", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md", "docs/implementation/03_data_contract.md"],
+      "test": "C-37 capture report snapshot retains both commanders after occupation and leaves legacy history unrecorded",
+      "status": "verified",
+      "evidence": "Independent UI repair review 2026-12-15: $env:TEST_FILTER='capture report snapshot'; npx tsx tests/run-tests.ts → exit 0; all 4 selected tests passed, including C-37 capture report snapshot retains both commanders after occupation and leaves legacy history unrecorded. Read tests/liubiao196-ui.test.tsx:197–239 and src/Liubiao196.tsx:2202–2207,2249–2250. Real day-2 capture asserts 张绣 office=none and captive-or-relocated before complete-app visible slot load; summary identifies 刘表 / 主将 刘表 and 张绣 / 主将 张绣, and expanded side fields retain both commanders. Legacy report removes defenderCommanderId/siegeDay while current 张绣 is explicitly administrator: summary and details still show 守将未记, not guessed 主将 张绣. Reviewed app/UI-test fingerprints are recorded in C-36.",
+      "note": "The report-time defender identity now drives both summary and details independently of the current administrator; the original capture-office-change identity loss is repaired. Explicit unknown handling for absent commander/day is covered. This is the assigned AC-06 identity UI finding only; canonical save validation/generation/war are delegated to LogicVerifier. As noted in C-36, the tests exercise visible loading but not a visible capture Save action."
+    },
+    {
+      "id": "C-38",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-07, §9 AC-06; docs/design/02_ui.md §5.7",
+      "then": "The full-app siege report's default view shows both sides' troop strengths.",
+      "dependsOn": ["C-36"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-38 siege report default summary shows both sides troop strengths",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='siege report default'; npx tsx tests/run-tests.ts → exit 0; ✓ C-38 siege report default summary shows both sides troop strengths. Full-app notification summary asserts attacker 1,000 / defender 100,000; renderer sums each side's report troops."
+    },
+    {
+      "id": "C-39",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-07, §9 AC-06; docs/design/02_ui.md §5.7",
+      "then": "The full-app siege report's default view shows the current round's casualties.",
+      "dependsOn": ["C-36"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "src/Liubiao196.tsx", "tests/liubiao196.test.ts", "tests/liubiao196-ui.test.tsx", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md", "docs/implementation/03_data_contract.md"],
+      "test": "C-39 capture report snapshot shows actual current-round strengths and losses in summary and details; C-39 capture report snapshot distinguishes missing legacy casualties from recorded zero after visible load",
+      "status": "verified",
+      "evidence": "Final C-39-only independent recheck 2026-12-15: $env:TEST_FILTER='capture report snapshot'; npx tsx tests/run-tests.ts → exit 0; exactly 5 selected cases passed. Key output: ✓ C-39 capture report snapshot shows actual current-round strengths and losses in summary and details; ✓ C-39 capture report snapshot distinguishes missing legacy casualties from recorded zero after visible load. The other three passing output lines are C-36/C-37/C-39 capture report snapshot preserves actual breach rounds, survivors and save history; C-36 capture report snapshot shows actual day-1 and day-2 breach dates after visible load; C-37 capture report snapshot retains both commanders after occupation and leaves legacy history unrecorded. Read src/Liubiao196.tsx:637–639,2197–2285 and tests/liubiao196-ui.test.tsx:19–44,94–112,184–239,251–319. Complete Liubiao196 app → 暂停 → 存档 → 读取槽位 1 → report → 详情. Actual resolved day-1/day-2 captures retain their date, siege day and report-time commanders after occupation; C-39 derives nonzero losses from state changes rather than report values, rejects cumulative day-2 losses, and checks summary, detailed strengths/losses and survivors. New paired regression removes casualties/siegeDay/defenderCommanderId from an actual capture for the legacy arm and uses a separately resolved explicit-zero capture for the other arm: summary equals 未记录 versus 攻 0 人 / 守 0 人; details start folded, then show 此旧战报未记录战损。 with no casualty/survivor rows versus two explicit 0 人 loss rows with no unknown note. Current SHA256: src/Liubiao196.tsx=75e9e45bbac8a690509044dddcb12d7aeb0881126a107820651c674dce5a6ec6; tests/liubiao196-ui.test.tsx=a62e2faeb96316a68f0567b6ba5ed745872de19d85d132357b03bf911466beae; src/simulation/liubiao196.ts=7c8f07244a9fe84322d856d3e3bcb46a4e44933e186ca86c8277a3f710684618.",
+      "note": "Semantic PASS for the bounded three-field capture-report repair (R2 AC-06/AC-13 report-display subset): actual day, report-time commander and current-round casualties remain intact; absent legacy casualties are explicitly unrecorded, not fabricated zero, while a recorded zero remains numeric. No uncovered requirement or unresolved blocking defect found within C-39. Workflow/integration evidence is the full-app visible load and details interaction; persistence is exercised by serializer-seeded load and the selected canonical-roundtrip regression, not a player-visible capture Save action; edge cases are missing optional historical fields versus genuine recorded zero and later-day round-only losses. Ordinary report-modal Save controls are not required by this bounded repair; pending-choice visible save/load remains C-94, not reverified here. Only C-39 verification fields changed; C-36/C-37 and logic/save/doc findings remain untouched. No browser, broader gates, product-state write or overall R2 product attestation."
+    },
+    {
+      "id": "C-40",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-07, §9 AC-06; docs/design/02_ui.md §5.7",
+      "then": "The full-app siege report's default view shows the current round's fortification change.",
+      "dependsOn": ["C-36"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-40 siege report default summary shows the current-round fortification change",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='siege report default'; npx tsx tests/run-tests.ts → exit 0; ✓ C-40 siege report default summary shows the current-round fortification change. Full-app 城防变化 row asserts 0 for the setback fixture; read renderer subtracting report.fort from current city fort. This test does not exercise a nonzero fort change."
+    },
+    {
+      "id": "C-41",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-07, §9 AC-06; docs/design/02_ui.md §5.7",
+      "then": "The full-app siege report's default view shows the current round's victory-comparison result.",
+      "dependsOn": ["C-36"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-41 siege report default summary displays the current round victory comparison",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='siege report default'; npx tsx tests/run-tests.ts → exit 0; ✓ C-41 siege report default summary displays the current round victory comparison. Full-app summary asserts lower attack power / attacker setback; reviewed attackPower >= defensePower comparison rather than occupation won flag."
+    },
+    {
+      "id": "C-42",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-07, §9 AC-06; docs/design/02_ui.md §5.7",
+      "then": "The full-app siege report's default view shows the currently available disposition when one exists.",
+      "dependsOn": ["C-36"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-42 siege report default summary shows the available continue-or-withdraw disposition",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='siege report default'; npx tsx tests/run-tests.ts → exit 0; ✓ C-42 siege report default summary shows the available continue-or-withdraw disposition. Full-app report asserts pending-disposition text and accessible buttons named 继续围城 and 撤军 inside 事件通知."
+    },
+    {
+      "id": "C-43",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-08, §9 AC-06; docs/design/02_ui.md §5.3, §5.7",
+      "then": "Siege report details start folded and, when opened, expose every applicable listed modifier and attack/defense component without deleting report data.",
+      "dependsOn": ["C-36"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-43 siege report details start folded and reveal the complete canonical report when opened",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='C-43 siege report'; npx tsx tests/run-tests.ts → exit 0; ✓ C-43 siege report details start folded and reveal the complete canonical report when opened. Full-app native details starts closed; clicking 详情 opens it; all canonical factor labels/details and both sides' attack/defense components match. Separate C-97 records incorrect troop-disposition prose not asserted here."
+    },
+    {
+      "id": "C-44",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-07, §10 A-05; docs/rules/01_time.md §4, §7",
+      "then": "A player siege round that reaches a rule-defined key node completes that day's settlement once and leaves a pending player decision that blocks the next day.",
+      "dependsOn": ["C-05", "C-07"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-44 player siege key node settles once and blocks the next day with a pending choice",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-44 player siege key node' npx tsx tests/run-tests.ts → exit 0; ✓ C-44 player siege key node settles once and blocks the next day with a pending choice."
+    },
+    {
+      "id": "C-45",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-07, §10 A-05; docs/rules/04_military.md §1.4",
+      "then": "An attacker setback triggers a key-node decision at the rule-defined point.",
+      "dependsOn": ["C-44"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-45 attacker setback creates a player key-node reason at the end of that round",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-45 attacker setback creates' npx tsx tests/run-tests.ts → exit 0; ✓ C-45 attacker setback creates a player key-node reason at the end of that round."
+    },
+    {
+      "id": "C-46",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-07, §10 A-05; docs/rules/03_economy.md §6.1",
+      "then": "The siege-duration key node triggers at its rule-defined day boundary and not before it.",
+      "dependsOn": ["C-44"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-46 siege-duration choice triggers at day ten but not day nine",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-46 siege-duration choice' npx tsx tests/run-tests.ts → exit 0; ✓ C-46 siege-duration choice triggers at day ten but not day nine. Additional focused confirmation (actual PowerShell command: $env:TEST_FILTER='R5-M02 C-02 enemy arrival creates'; npx tsx tests/run-tests.ts) → exit 0; ✓ R5-M02 C-02 enemy arrival creates a persistent daily siege with breach/limit/withdrawal termination. The latter reaches the valid day-10 decision and successfully withdraws."
+    },
+    {
+      "id": "C-47",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-07, §10 A-05; docs/rules/04_military.md §2.5",
+      "then": "The low-morale key node triggers strictly below its rule threshold and not at equality.",
+      "dependsOn": ["C-44"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-47 low-morale reason triggers below 50 after the round but not at equality",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-47 low-morale reason' npx tsx tests/run-tests.ts → exit 0; ✓ C-47 low-morale reason triggers below 50 after the round but not at equality."
+    },
+    {
+      "id": "C-48",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-07, §10 A-05; docs/rules/04_military.md §1.4",
+      "then": "The cumulative-loss key node triggers at its rule ratio of original campaign strength and not below that boundary.",
+      "dependsOn": ["C-44"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-48 cumulative loss crossing the rule ratio creates the troop-loss reason",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-48 cumulative loss crossing' npx tsx tests/run-tests.ts → exit 0; ✓ C-48 cumulative loss crossing the rule ratio creates the troop-loss reason."
+    },
+    {
+      "id": "C-49",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §2 Intended UX, §4 FR-09, §9 AC-07; docs/design/02_ui.md §5.7",
+      "then": "The full-app pending key-node report offers explicit continue and withdraw choices and keeps time from advancing until one is selected.",
+      "dependsOn": ["C-44", "C-43"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-49 full-app key-node report blocks time until the player selects a disposition",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='C-49 full-app key-node report'; npx tsx tests/run-tests.ts → exit 0; ✓ C-49 full-app key-node report blocks time until the player selects a disposition. Full-app visible notification retains Jan 3 after 800 ms; clicking 继续围城 permits Jan 4 after the next 800 ms. Native choice buttons dispatch the matching siege ID."
+    },
+    {
+      "id": "C-50",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-11, §8 SC-07, §9 AC-09; docs/rules/01_time.md §7.1",
+      "then": "An ordinary player-related siege round retains the existing report acknowledgement pause but creates no continue/withdraw decision requirement.",
+      "dependsOn": ["C-07", "C-44"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-50 ordinary player-related siege rounds pause for a report without creating a key-node choice",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-50 ordinary player-related siege rounds' npx tsx tests/run-tests.ts → exit 0; ✓ C-50 ordinary player-related siege rounds pause for a report without creating a key-node choice."
+    },
+    {
+      "id": "C-51",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-11, §8 SC-07, §9 AC-09; docs/design/02_ui.md §5.7",
+      "then": "The ordinary siege report can be acknowledged normally and presents no mandatory continue/withdraw controls.",
+      "dependsOn": ["C-50", "C-36"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-51 ordinary siege report is acknowledged without mandatory continue-or-withdraw controls",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='C-51 ordinary siege report'; npx tsx tests/run-tests.ts → exit 0; ✓ C-51 ordinary siege report is acknowledged without mandatory continue-or-withdraw controls. Full-app ordinary notification has 本轮无需选择 and 确认, no continue/withdraw buttons; clicking 确认 dismisses it."
+    },
+    {
+      "id": "C-52",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-10, §9 AC-08; docs/rules/04_military.md §1.4; docs/rules/01_time.md §7.3",
+      "then": "Choosing continue clears the pending decision and permits the next normal siege round without replaying the settled round.",
+      "dependsOn": ["C-49"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-52 continue resolves the pending choice and allows only the next normal siege round",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-52 continue resolves the pending choice' npx tsx tests/run-tests.ts → exit 0; ✓ C-52 continue resolves the pending choice and allows only the next normal siege round."
+    },
+    {
+      "id": "C-53",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-10, §9 AC-08; docs/rules/04_military.md §1.2, §1.4",
+      "then": "Choosing withdraw ends the siege and leaves target-city ownership unchanged.",
+      "dependsOn": ["C-49"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-53 player withdrawal ends the siege and preserves target ownership",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-53 player withdrawal ends the siege' npx tsx tests/run-tests.ts → exit 0; ✓ C-53 player withdrawal ends the siege and preserves target ownership."
+    },
+    {
+      "id": "C-54",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-10, §9 AC-08; docs/rules/04_military.md §1.2, §1.4, §4",
+      "then": "Player siege withdrawal applies the existing retreat-loss and surviving-troop return rules.",
+      "dependsOn": ["C-53"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-54 player siege withdrawal returns remaining troops after standard retreat loss",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-54 player siege withdrawal returns' npx tsx tests/run-tests.ts → exit 0; ✓ C-54 player siege withdrawal returns remaining troops after standard retreat loss."
+    },
+    {
+      "id": "C-55",
+      "layer": "logic",
+      "source": "docs/README.md §4; .github/copilot-instructions.md §项目指引; docs/rules/04_military.md §1.4",
+      "then": "A continue/withdraw command without a currently valid player pending decision is rejected with a reason and leaves canonical state unchanged.",
+      "dependsOn": ["C-52", "C-53"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-55 continue or withdraw without a valid pending siege choice rejects atomically",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-55 continue or withdraw without a valid pending' npx tsx tests/run-tests.ts → exit 0; ✓ C-55 continue or withdraw without a valid pending siege choice rejects atomically; assertion compares serialized state before and after both rejections."
+    },
+    {
+      "id": "C-56",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-10; docs/design/02_ui.md §5.7; docs/rules/01_time.md §7.3",
+      "then": "The full-app continue/withdraw entry reports the resulting action or rejection reason and resumes only when all pause blockers clear, preserving manual pause state.",
+      "dependsOn": ["C-52", "C-53", "C-55"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-56 cycle2 repair visible manual pause before loading survives either siege choice with feedback",
+      "status": "verified",
+      "evidence": "Final scoped UI review 2026-12-14: $env:TEST_FILTER='cycle2 repair'; npx tsx tests/run-tests.ts → exit 0; all 9 selected tests passed, including ✓ C-56 cycle2 repair visible manual pause before loading survives either siege choice with feedback. Re-read full-app helper and test at tests/liubiao196-ui.test.tsx:19–42,541–554: click visible 暂停 BEFORE 存档/load, resolve each modal choice, require 命令已执行, no remaining notification and Jan 3 after 800ms. No covered background activation. Current implementation/test fingerprints recorded in C-94; no acceptance of terminal-summary defects C-36/C-37/C-39 is implied.",
+      "note": "Prior covered-background-click evidence defect is resolved. Neither disposition test activates the topbar behind the notification; load leaves manual running state unchanged, and effective running remains gated by notification/dialog blockers. This recheck closes the manual-pause UI repair only; independent logic and final product gates remain required."
+    },
+    {
+      "id": "C-57",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-12, §9 AC-10, §10 A-06; docs/rules/04_military.md §1.4",
+      "then": "NPC siege withdrawal triggers strictly below the rule-defined fraction of original campaign strength, not at equality.",
+      "dependsOn": ["C-05", "C-15"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-57 NPC siege withdraws below half its baseline but not at the exact strength boundary",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-57 NPC siege withdraws below half its baseline' npx tsx tests/run-tests.ts → exit 0; ✓ C-57 NPC siege withdraws below half its baseline but not at the exact strength boundary."
+    },
+    {
+      "id": "C-58",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-12, §9 AC-10, §10 A-06; docs/rules/04_military.md §2.5",
+      "then": "NPC siege withdrawal triggers strictly below its rule-defined morale threshold, not at equality.",
+      "dependsOn": ["C-57"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-58 NPC siege morale withdrawal is strict below 40 after the resolved round",
+      "status": "verified",
+      "evidence": "TEST_FILTER='NPC siege morale withdrawal' npx tsx tests/run-tests.ts → exit 0; ✓ C-58 NPC siege morale withdrawal is strict below 40 after the resolved round."
+    },
+    {
+      "id": "C-59",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-12, §9 AC-10, §10 A-06; docs/rules/03_economy.md §6.1",
+      "then": "NPC siege withdrawal for exhausted carried food occurs only when the rule-defined connected supply line is absent.",
+      "dependsOn": ["C-57"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-59 NPC siege withdraws for exhausted food only when no connected friendly supply city exists",
+      "status": "verified",
+      "evidence": "TEST_FILTER='NPC siege withdraws for exhausted food' npx tsx tests/run-tests.ts → exit 0; ✓ C-59 NPC siege withdraws for exhausted food only when no connected friendly supply city exists."
+    },
+    {
+      "id": "C-60",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-12, §9 AC-10, §10 A-06; docs/rules/04_military.md §1.4",
+      "then": "NPC siege withdrawal triggers when the rule-defined number of consecutive setbacks is reached.",
+      "dependsOn": ["C-57"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-60 NPC siege withdraws on the configured consecutive-setback count",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-60 NPC siege withdraws on the configured consecutive-setback count' npx tsx tests/run-tests.ts → exit 0; ✓ C-60 NPC siege withdraws on the configured consecutive-setback count. Assertions reach the configured second-setback withdrawal, exactly one event, correct faction/reason, and no pause; no undefined debug variable interrupts them."
+    },
+    {
+      "id": "C-61",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-12, §9 AC-10; docs/rules/04_military.md §1.4",
+      "then": "If none of the rule-defined NPC withdrawal conditions holds, the NPC siege continues.",
+      "dependsOn": ["C-57", "C-58", "C-59", "C-60"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-61 NPC siege continues when every withdrawal condition remains false",
+      "status": "verified",
+      "evidence": "TEST_FILTER='NPC siege continues when every withdrawal' npx tsx tests/run-tests.ts → exit 0; ✓ C-61 NPC siege continues when every withdrawal condition remains false."
+    },
+    {
+      "id": "C-62",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-12, §9 AC-10; docs/rules/01_time.md §8",
+      "then": "Identical NPC siege states produce the same disposition without consuming random state.",
+      "dependsOn": ["C-57", "C-58", "C-59", "C-60"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-62 identical NPC siege dispositions are deterministic and consume no disposition randomness",
+      "status": "verified",
+      "evidence": "TEST_FILTER='NPC siege dispositions are deterministic' npx tsx tests/run-tests.ts → exit 0; ✓ C-62 identical NPC siege dispositions are deterministic and consume no disposition randomness."
+    },
+    {
+      "id": "C-63",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-13, §9 AC-10–AC-11; docs/rules/04_military.md §1.2, §1.4, §4",
+      "then": "NPC siege withdrawal uses the existing retreat-loss and surviving-troop return rules.",
+      "dependsOn": ["C-54", "C-61"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-63 NPC siege withdrawal returns surviving troops after the standard retreat loss",
+      "status": "verified",
+      "evidence": "TEST_FILTER='NPC siege withdrawal returns surviving' npx tsx tests/run-tests.ts → exit 0; ✓ C-63 NPC siege withdrawal returns surviving troops after the standard retreat loss."
+    },
+    {
+      "id": "C-64",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §2 Intended UX, §4 FR-13, §9 AC-11; docs/rules/01_time.md §7.1",
+      "then": "A successful NPC siege withdrawal records one world-dynamics event identifying the faction and the rule-defined withdrawal reason category.",
+      "dependsOn": ["C-63"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-64 NPC siege withdrawal emits one nonblocking world event with faction and reason",
+      "status": "verified",
+      "evidence": "TEST_FILTER='NPC siege withdrawal emits one' npx tsx tests/run-tests.ts → exit 0; ✓ C-64 NPC siege withdrawal emits one nonblocking world event with faction and reason."
+    },
+    {
+      "id": "C-65",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §2 Intended UX, §9 AC-11; docs/design/02_ui.md §5.4",
+      "then": "The full-app world-dynamics entry visibly identifies the NPC withdrawal and its reason category.",
+      "dependsOn": ["C-64"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-65 full-app world dynamics visibly identifies an NPC withdrawal reason",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='C-65 full-app world dynamics'; npx tsx tests/run-tests.ts → exit 0; ✓ C-65 full-app world dynamics visibly identifies an NPC withdrawal reason. Full app loaded through visible save menu; 曹操撤围宛城：连续受挫。 is present inside the default-expanded 天下动态 group. This proves presentation of a supplied event, not NPC event production (separate logic scope)."
+    },
+    {
+      "id": "C-66",
+      "layer": "save",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-17, §9 AC-12, AC-16; docs/rules/01_time.md §8; docs/implementation/03_data_contract.md §1, §2",
+      "then": "Save/load roundtrip preserves city fatigue and the rule-required recovery state.",
+      "dependsOn": ["C-13", "C-24", "C-25"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-66 save/load roundtrip preserves city fatigue and recovery progress",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-66 save/load roundtrip preserves city fatigue' npx tsx tests/run-tests.ts → exit 0; ✓ C-66 save/load roundtrip preserves city fatigue and recovery progress."
+    },
+    {
+      "id": "C-67",
+      "layer": "save",
+      "source": "spec/campaign-pacing-siege-report.product.md §8 SC-10, §9 AC-12; docs/rules/01_time.md §8; docs/implementation/03_data_contract.md §2.12, §6",
+      "then": "Loading a save made while a player key-node choice is pending restores that same visible choice without advancing the date or generating a duplicate prompt.",
+      "dependsOn": ["C-13", "C-44", "C-49"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-67 loading a pending player choice restores one visible report without advancing or duplicating it",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-67 loading a pending player choice' npx tsx tests/run-tests.ts → exit 0; ✓ C-67 loading a pending player choice restores one visible report without advancing or duplicating it."
+    },
+    {
+      "id": "C-68",
+      "layer": "save",
+      "source": "docs/README.md §4; docs/implementation/03_data_contract.md §0, §3–§6; docs/rules/01_time.md §8",
+      "then": "Legacy saves migrate using only documented defaults, without guessing historical fatigue, recovery, or pending-decision history, and preserve unrelated date, resources, and random state.",
+      "dependsOn": ["C-13", "C-66", "C-67"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-68 v34 migration uses fatigue and decision-history defaults while preserving date resources and RNG",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-68 v34 migration uses fatigue' npx tsx tests/run-tests.ts → exit 0; ✓ C-68 v34 migration uses fatigue and decision-history defaults while preserving date resources and RNG."
+    },
+    {
+      "id": "C-69",
+      "layer": "save",
+      "source": "docs/README.md §4; docs/implementation/03_data_contract.md §0, §3–§6",
+      "then": "A native save with malformed or inconsistent new fields is rejected as a whole with an explicit reason and leaves the currently loaded canonical state unchanged.",
+      "dependsOn": ["C-13", "C-68"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "tests/liubiao196-ui.test.tsx", "docs/implementation/03_data_contract.md", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md"],
+      "test": "C-69 final repair rejects malformed pending reason values without replacing loaded canonical state; C-69 final repair rejects malformed consumed reason values without replacing loaded canonical state; C-69 final repair rejects malformed notification reason values without replacing loaded canonical state; C-69 final repair valid string reasons roundtrip with exact pending consumed and notification equality; C-69 cycle2 repair rejects inconsistent native decision relationships and missing v35 fields atomically; C-69 cycle2 repair full-app failed native load preserves the current pending game including date and RNG",
+      "status": "verified",
+      "evidence": "Independent invocation4 cycle3 logic/save/doc recheck: $env:TEST_FILTER='C-69'; npx tsx tests/run-tests.ts → exit 0, all 6 selected cases passed, including ✓ C-69 final repair rejects malformed pending reason values without replacing loaded canonical state, the consumed and notification counterparts, valid string equality roundtrip, prior relationship/missing-v35 checks, and failed native load. Read src/simulation/liubiao196.ts:6657–6662,6791–6803,7505–7557,7703–7722; tests/liubiao196.test.ts:14466–14576; docs/implementation/03_data_contract.md §2.17. Each of the three enum locations requires typeof reason === 'string' before membership and set equality. The three rejection tests separately mutate only one representation with 9 malformed values (including nested arrays), assert the exact invalid-state Error, and compare the actually loaded serialized game unchanged; valid three-reason state roundtrips by full deep equality and advance-day remains an exact no-op. Prior 9 inconsistent/missing-field rejections and valid v35 singleton/null migration remain asserted. $env:TEST_FILTER='C-'; npx tsx tests/run-tests.ts → exit 0, 629 passing selected cases, including ✓ C-68 v34 migration uses fatigue and decision-history defaults while preserving date resources and RNG; ✓ C-89 legacy in-flight campaigns and sieges migrate with safe seasonal snapshots and preserved costs/duration; ✓ C-99 cycle2 repair rejects key-node acknowledgement after real setback and preserves roundtrip date and RNG. Simulation SHA256=f628cc7b5697dbef6f5bf5396538a3018e3fc2a5ade39367f6e366e2d9f364ce; tests/liubiao196.test.ts SHA256=1c6a06aed671dd91dcc4bcf26532f1c07f1abe37ae3f75a4728cacc1c7ca8be7; read-only workflow implementationFingerprint=f3149a9eb3b6ac38a0d76a105e6a004ef2c6f9f3b1b29d7dc9f055a297d43a95, approved R2 contentSha256=33c8339e52ad980fba5719c6cd59812e60d145ffe462ecd7c5f0c0fd7a25df98.",
+      "note": "The second repair closes the non-string reason coercion blocker at all three locations without weakening equality, duplicate, or required-v35-field validation. Legacy safe defaults preserve in-flight entities, food, duration, date and RNG. No further non-UI omission or unresolved blocking defect found in this scoped delta review. Only C-69 verification fields changed; UI findings remain their owner's. Selected UI output is not an independent UI attestation. Designer still needs fresh results for all eight required process checks and combined product attestation; no product-gate SUCCESS is claimed."
+    },
+    {
+      "id": "C-70",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-16, §9 AC-16; docs/design/02_ui.md §5.5",
+      "then": "Opening an owned city through the full-app map/details entry shows that city's fatigue and its departure-morale impact.",
+      "dependsOn": ["C-26", "C-08"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-70 owned-city details show canonical fatigue and its departure-morale impact",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='C-70 owned-city details'; npx tsx tests/run-tests.ts → exit 0; ✓ C-70 owned-city details show canonical fatigue and its departure-morale impact. Full-app map 襄阳 → 城市详情 shows 出征疲劳度, 17, 出发士气; reviewed canonical city lookup and simulation-helper rendering. No child-only render or direct app handler."
+    },
+    {
+      "id": "C-71",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-16, §8 SC-13, §9 AC-16; docs/design/04_actions.md §2",
+      "then": "The city-menu campaign entry shows canonical origin-city fatigue and predicted departure morale.",
+      "dependsOn": ["C-70"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-71 cycle2 repair city-menu campaign entry tracks selected commander morale",
+      "status": "verified",
+      "evidence": "Final scoped UI review 2026-12-14: $env:TEST_FILTER='cycle2 repair'; npx tsx tests/run-tests.ts → exit 0; 9 selected tests passed, including ✓ C-71 cycle2 repair city-menu campaign entry tracks selected commander morale. Re-read tests/liubiao196-ui.test.tsx:567–590 and src/Liubiao196.tsx:822–833,1316–1323. Full-app map 襄阳 → 城市菜单 → 军事 → 出征 changes actual 主将 刘表/蔡瑁; exact preview must match canonical fatigue 17 and morale 58/53, with matching select value. No child render or direct app handler; current fingerprints in C-94.",
+      "note": "Stale assembly prediction is fixed through this player-visible entry; no subcomponent-only render, direct app handler, or UI-side morale formula is used. No new in-scope omission found."
+    },
+    {
+      "id": "C-72",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-16; docs/design/04_actions.md §2; docs/design/02_ui.md §5.2",
+      "then": "The permanent military-command campaign entry shows the same canonical origin-city fatigue and predicted departure morale.",
+      "dependsOn": ["C-70"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-72 cycle2 repair permanent campaign entry tracks commander and city reset defaults",
+      "status": "verified",
+      "evidence": "Final scoped UI review 2026-12-14: $env:TEST_FILTER='cycle2 repair'; npx tsx tests/run-tests.ts → exit 0; 9 selected tests passed, including ✓ C-72 cycle2 repair permanent campaign entry tracks commander and city reset defaults. Re-read tests/liubiao196-ui.test.tsx:567–579,592–614 and shared selection/preview implementation. Full-app 常驻军事 → 襄阳 → 出征 asserts fatigue17/刘表58/蔡瑁53, switches to 江陵 and matches its actual selected commander to canonical morale, then returns to 襄阳 and requires default 刘表58. Current fingerprints in C-94.",
+      "note": "Shared-form commander tracking is fixed; changing city resets the temporary commander selection and falls back to eligible city/preset defaults rather than retaining another city's commander. Existing composition defaults and per-troop clamping remain intact in the implementation."
+    },
+    {
+      "id": "C-73",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-16; docs/design/04_actions.md §2; docs/design/02_ui.md §5.5",
+      "then": "The city-details campaign shortcut shows the same canonical origin-city fatigue and predicted departure morale.",
+      "dependsOn": ["C-70"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-73 cycle2 repair city-details campaign entry tracks commander and last-composition defaults",
+      "status": "verified",
+      "evidence": "Final scoped UI review 2026-12-14: $env:TEST_FILTER='cycle2 repair'; npx tsx tests/run-tests.ts → exit 0; 9 selected tests passed, including ✓ C-73 cycle2 repair city-details campaign entry tracks commander and last-composition defaults. Re-read tests/liubiao196-ui.test.tsx:567–579,616–629 and shared selection/preview implementation. Full-app map 襄阳 → 城市详情 → 出征编组 asserts fatigue17/刘表58/蔡瑁53; visible submit then Escape requires retained 蔡瑁 and morale53. All three campaign entry paths remain real full-app interactions. Current fingerprints in C-94.",
+      "note": "Shared-form commander tracking is fixed through the details shortcut, and returning to the same-city assembly retains the last submitted commander with matching morale. Existing deputy/troop preset defaults and inventory clamping are unchanged; no new in-scope omission found."
+    },
+    {
+      "id": "C-74",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05–FR-06, §9 AC-05; docs/design/02_ui.md §5.2–§5.3; docs/rules/03_economy.md §6",
+      "then": "The campaign target preview shows rule-calculated winter travel days and food requirement, or the rule-derived shortage reason.",
+      "dependsOn": ["C-29", "C-31", "C-08"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-74 winter campaign target preview uses rule-calculated travel days and food requirement",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='C-74 winter campaign target preview'; npx tsx tests/run-tests.ts → exit 0; ✓ C-74 winter campaign target preview uses rule-calculated travel days and food requirement. Full-app assembly → target map hover shows helper-derived winter days/minimum food; low-food case exposes exact days, requirement and shortfall in named status 粮草不足的出征目标."
+    },
+    {
+      "id": "C-75",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §6, §9 AC-13; docs/rules/06_npc.md §4, §4.2, §6",
+      "then": "For equivalent eligible inputs, NPC target ranking and known-information victory estimates remain unchanged.",
+      "dependsOn": ["C-17"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-75 equivalent eligible NPC inputs keep the selected target and known battle estimate stable",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-75 equivalent eligible NPC inputs' npx tsx tests/run-tests.ts → exit 0; ✓ C-75 equivalent eligible NPC inputs keep the selected target and known battle estimate stable. Assertions require the frozen target Puyang and independent estimate {attack: 107250, defense: 495, terrain: plain, expectedWin: true} with expected factors."
+    },
+    {
+      "id": "C-76",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §6, §9 AC-13; docs/rules/04_military.md §1.4, §2, §4, §5",
+      "then": "For equivalent nonwinter, non-fatigue inputs, existing base battle, casualty, and occupation outcomes remain unchanged.",
+      "dependsOn": ["C-26", "C-33"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-76 equivalent nonwinter fatigue-free assault preserves deterministic battle, casualty, and occupation results",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-76 equivalent nonwinter fatigue-free assault' npx tsx tests/run-tests.ts → exit 0; ✓ C-76 equivalent nonwinter fatigue-free assault preserves deterministic battle, casualty, and occupation results. Frozen assertions require attack 18562, defense 1100, casualties (attacker 724, defender 260), attacker occupation, and survivors 9276."
+    },
+    {
+      "id": "C-77",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-08, §9 AC-13; docs/rules/04_military.md §1.3, §1.4, §2.2, §5",
+      "then": "Compact siege presentation does not delete or alter canonical battle-report data.",
+      "dependsOn": ["C-43"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-77 compact siege presentation preserves canonical report data through save/load and detail expansion",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-77 compact siege presentation preserves canonical report data' npx tsx tests/run-tests.ts → exit 0; ✓ C-77 compact siege presentation preserves canonical report data through save/load and detail expansion; assertions compare canonical report and serialized state before/after details expansion."
+    },
+    {
+      "id": "C-78",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §11 Explicit exclusions; docs/rules/04_military.md §1.2–§1.4",
+      "then": "Encounter battles expose no manual retreat or siege key-node choice; pre-arrival campaign recall remains its existing separate action.",
+      "dependsOn": ["C-53"],
+      "implementedIn": ["src/Liubiao196.tsx", "src/simulation/liubiao196.ts", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-78 full-app encounter report has no siege choice while pre-arrival campaign recall remains available",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-78 full-app encounter report has no siege choice' npx tsx tests/run-tests.ts → exit 0; ✓ C-78 full-app encounter report has no siege choice while pre-arrival campaign recall remains available; assertion checks no siege disposition controls and confirms recall removes the in-transit campaign."
+    },
+    {
+      "id": "C-79",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §6, §9 AC-13; docs/rules/02_map.md §3–§4",
+      "then": "Winter changes only the authorized campaign duration path and does not change nonwinter travel or garrison/person-transfer travel.",
+      "dependsOn": ["C-03", "C-29", "C-33"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-79 winter campaign travel scaling leaves nonwinter, garrison-transfer, and person-transfer travel unchanged",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-79 winter campaign travel scaling' npx tsx tests/run-tests.ts → exit 0; ✓ C-79 winter campaign travel scaling leaves nonwinter, garrison-transfer, and person-transfer travel unchanged."
+    },
+    {
+      "id": "C-80",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §6, §11; docs/rules/05_diplomacy.md §7",
+      "then": "Campaign pacing and siege disposition preserve existing treaty restrictions on launching campaigns.",
+      "dependsOn": ["C-04"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-80 active peace treaty restrictions still reject a new campaign atomically",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-80 active peace treaty restrictions' npx tsx tests/run-tests.ts → exit 0; ✓ C-80 active peace treaty restrictions still reject a new campaign atomically."
+    },
+    {
+      "id": "C-81",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09–FR-10; docs/rules/01_time.md §4, §7.1; docs/rules/04_military.md §1.4, §5",
+      "given": "A terminal siege or game outcome and a key-node trigger are reached during the same daily resolution.",
+      "when": "The siege round resolves.",
+      "then": "The terminal outcome takes precedence and no pending key-node decision is created.",
+      "dependsOn": ["C-44", "C-45"],
+      "note": "The original checklist lacks an assertion that same-day terminal outcomes suppress newly reached key-node decisions.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-81 same-day terminal outcome supersedes an already reached player siege decision",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-81 same-day terminal outcome' npx tsx tests/run-tests.ts → exit 0; ✓ C-81 same-day terminal outcome supersedes an already reached player siege decision."
+    },
+    {
+      "id": "C-82",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09–FR-10; docs/rules/01_time.md §4, §7.1; docs/rules/04_military.md §1.4, §5",
+      "given": "Siege settlement reaches a terminal game outcome.",
+      "when": "The terminal result is committed.",
+      "then": "The siege settlement and terminal outcome are committed atomically, and no post-terminal same-day action or notification is produced.",
+      "dependsOn": ["C-81"],
+      "note": "The original checklist lacks coverage for atomic terminal settlement and suppression of later same-day effects.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-82 terminal siege day commits once and suppresses all same-day follow-up notifications",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-82 terminal siege day' npx tsx tests/run-tests.ts → exit 0; ✓ C-82 terminal siege day commits once and suppresses all same-day follow-up notifications."
+    },
+    {
+      "id": "C-83",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-07, AC-12; docs/rules/01_time.md §7; docs/rules/04_military.md §1.4",
+      "given": "More than one key-node reason is reached in a single resolved siege round.",
+      "when": "That round's decision state is settled.",
+      "then": "All reached reasons are merged into exactly one pending decision for that round.",
+      "dependsOn": ["C-44", "C-45", "C-46", "C-47", "C-48"],
+      "note": "The original checklist tests individual key-node triggers but does not assert merging multiple reasons from one resolved round.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-83 same-round setback, day-ten, and low-morale reasons merge into one decision",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-83 same-round setback' npx tsx tests/run-tests.ts → exit 0; ✓ C-83 same-round setback, day-ten, and low-morale reasons merge into one decision."
+    },
+    {
+      "id": "C-84",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-07, AC-12; docs/rules/01_time.md §7; docs/rules/04_military.md §1.4",
+      "given": "A key-node decision for a siege round has already been consumed.",
+      "when": "The exact same resolved round is revisited.",
+      "then": "That round does not create another pending decision.",
+      "dependsOn": ["C-83"],
+      "note": "The original checklist lacks an assertion that a consumed exact siege round cannot prompt again.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-84 a pending exact siege round cannot resolve or prompt a second time",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-84 a pending exact siege round' npx tsx tests/run-tests.ts → exit 0; ✓ C-84 a pending exact siege round cannot resolve or prompt a second time."
+    },
+    {
+      "id": "C-85",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-07, AC-12; docs/rules/01_time.md §7; docs/rules/04_military.md §1.4",
+      "given": "A prior round's key-node decision was consumed and a later, distinct round reaches the setback trigger.",
+      "when": "The later round resolves.",
+      "then": "The setback trigger creates a new pending decision for the later round.",
+      "dependsOn": ["C-84", "C-45"],
+      "note": "The original checklist lacks coverage that a distinct later setback round remains eligible after an earlier decision was consumed.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-85 a setback on a later distinct siege round remains eligible after continue",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-85 a setback on a later distinct siege round' npx tsx tests/run-tests.ts → exit 0; ✓ C-85 a setback on a later distinct siege round remains eligible after continue."
+    },
+    {
+      "id": "C-86",
+      "layer": "save",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §9 AC-12; docs/rules/01_time.md §8; docs/rules/04_military.md §1.4; docs/implementation/03_data_contract.md §2, §6",
+      "given": "A save contains a siege round whose consumed key-node reasons prevent another prompt for that exact round.",
+      "when": "The save is loaded and that same round is resolved again.",
+      "then": "The consumed reasons remain available and no duplicate decision is prompted.",
+      "dependsOn": ["C-67", "C-84"],
+      "note": "The original checklist restores a pending choice but does not assert persistence of consumed-node state across load.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-86 consumed siege-round reasons survive save/load and do not duplicate the pending choice",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-86 consumed siege-round reasons survive' npx tsx tests/run-tests.ts → exit 0; ✓ C-86 consumed siege-round reasons survive save/load and do not duplicate the pending choice."
+    },
+    {
+      "id": "C-87",
+      "layer": "save",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, FR-10, §9 AC-05, AC-12; docs/rules/03_economy.md §6.1; docs/rules/01_time.md §8; docs/implementation/03_data_contract.md §2, §6",
+      "given": "A saved campaign has launch-locked march-day, initial-food, and in-transit resupply seasonal snapshots.",
+      "when": "The save is loaded after the calendar has crossed a season boundary.",
+      "then": "The campaign retains its launch snapshots and is not repriced from the load-date season.",
+      "dependsOn": ["C-30", "C-31", "C-32", "C-68"],
+      "note": "The original checklist lacks save/load coverage for preserving campaign launch-season snapshots across a season boundary.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-87 native campaign launch-season snapshot survives save/load and later season crossing",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-87 native campaign launch-season snapshot' npx tsx tests/run-tests.ts → exit 0; ✓ C-87 native campaign launch-season snapshot survives save/load and later season crossing."
+    },
+    {
+      "id": "C-88",
+      "layer": "save",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, FR-10, §9 AC-05, AC-12; docs/rules/03_economy.md §6.1; docs/rules/01_time.md §8; docs/implementation/03_data_contract.md §2, §6",
+      "given": "A saved siege has a daily-food seasonal snapshot locked to its siege-entry date.",
+      "when": "The save is loaded after the calendar has crossed a season boundary.",
+      "then": "The siege retains its entry-date snapshot and daily food is not repriced from the load-date season.",
+      "dependsOn": ["C-32", "C-68"],
+      "note": "The original checklist lacks save/load coverage for preserving the siege-entry seasonal snapshot across a season boundary.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-88 native siege-entry season snapshot survives save/load and daily food is not repriced",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-88 native siege-entry season snapshot' npx tsx tests/run-tests.ts → exit 0; ✓ C-88 native siege-entry season snapshot survives save/load and daily food is not repriced."
+    },
+    {
+      "id": "C-89",
+      "layer": "save",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05, FR-10, §9 AC-05, AC-12; docs/rules/03_economy.md §6.1; docs/rules/01_time.md §8; docs/implementation/03_data_contract.md §2, §6",
+      "given": "A legacy save contains in-flight campaigns or sieges without the new seasonal snapshot fields.",
+      "when": "The legacy save is migrated.",
+      "then": "The original in-flight entities remain present and receive the documented nonwinter snapshot defaults without retroactive cost or delay.",
+      "dependsOn": ["C-68"],
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-89 legacy in-flight campaigns and sieges migrate with safe seasonal snapshots and preserved costs/duration",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-89 legacy in-flight campaigns and sieges migrate with safe seasonal snapshots and preserved costs/duration' npx tsx tests/run-tests.ts → exit 0; ✓ C-89 legacy in-flight campaigns and sieges migrate with safe seasonal snapshots and preserved costs/duration. A v34 winter-dated legacy fixture retains both entities, food/days/siege day, receives false nonwinter snapshots/empty consumed keys, and round-trips; validator accepts the documented snapshot independent of historical dates.",
+      "note": "Preserve C-89's existing evidence and dependsOn unchanged. The handoff described C-68 as todo, but the inspected checklist currently has C-68 status done; this pass also ran TEST_FILTER='C-68 v34 migration uses fatigue' npx tsx tests/run-tests.ts → exit 0. The earlier checklist lacked this explicit migration coverage; C-89's retained named test now verifies migration of existing in-flight entities and safe seasonal defaults."
+    },
+    {
+      "id": "C-90",
+      "layer": "save",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09–FR-10, §9 AC-12; docs/rules/01_time.md §8; docs/rules/04_military.md §1.4; docs/implementation/03_data_contract.md §2, §6",
+      "given": "A legacy save contains an existing siege without key-node history.",
+      "when": "The legacy save is migrated.",
+      "then": "The migrated siege has an empty consumed-key set and no pending decision.",
+      "dependsOn": ["C-67", "C-68"],
+      "note": "The original checklist lacks migration coverage for the defined empty consumed-node and no-pending-choice baseline.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-90 pre-campaign-migration siege starts with empty consumed keys and no pending choice",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-90 pre-campaign-migration siege' npx tsx tests/run-tests.ts → exit 0; ✓ C-90 pre-campaign-migration siege starts with empty consumed keys and no pending choice."
+    },
+    {
+      "id": "C-91",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.md §Key decisions (multiple simultaneous player sieges); spec/campaign-pacing-siege-report.product.md §2 Intended UX",
+      "then": "Simultaneous player sieges retain separate pending choices keyed to each siege and resolved round; reasons or choices from different sieges are never combined or discarded.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts"],
+      "test": "C-91 simultaneous player sieges retain separate pending choices by siege and round",
+      "status": "verified",
+      "evidence": "TEST_FILTER='C-91 simultaneous player sieges retain separate pending choices by siege and round' npx tsx tests/run-tests.ts → exit 0; ✓ C-91 simultaneous player sieges retain separate pending choices by siege and round. Assertions require two independently keyed decisions/reports, preserve both through save/load, and confirm neither is discarded while the next day is blocked."
+    },
+    {
+      "id": "C-92",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.md §Key decisions (surface each pending siege choice before advancing); spec/campaign-pacing-siege-report.product.md §2 Intended UX",
+      "then": "When multiple player sieges have pending choices, the full application exposes each siege's own report and choice, and prevents advancing the next day until every choice is handled.",
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-92 full app separates report acknowledgement from concurrent siege choices and blocks until all choices are handled",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='C-92 full app separates report'; npx tsx tests/run-tests.ts → exit 0; ✓ C-92 full app separates report acknowledgement from concurrent siege choices and blocks until all choices are handled. Full app acknowledges ordinary report, then exposes two different city reports; continue on first and withdraw on second remain distinct. Jan 3 persists through waits with either pending choice, and Jan 4 appears only after both are handled."
+    },
+    {
+      "id": "C-93",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-05–FR-06, FR-16, §9 AC-05; docs/design/02_ui.md §5.2",
+      "given": "The player starts a campaign in winter through each listed entry: city menu, permanent military command, or city-details shortcut; include sufficient-food and insufficient-food target cases.",
+      "when": "The player selects a campaign target before confirming the campaign.",
+      "then": "Each full-app entry exposes the player-visible rule-calculated winter travel/food preview and the applicable shortage feedback.",
+      "dependsOn": ["C-71", "C-72", "C-73", "C-74"],
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx"],
+      "test": "C-93 full-app campaign entry paths show winter travel/food previews and visible shortage feedback",
+      "status": "verified",
+      "evidence": "UI cycle 1: $env:TEST_FILTER='C-93 full-app campaign entry paths'; npx tsx tests/run-tests.ts → exit 0; ✓ C-93 full-app campaign entry paths show winter travel/food previews and visible shortage feedback. Loops all three real full-app entries (city menu, permanent military command, city-details shortcut), submits assembly, hovers enabled 宛城 and checks helper-derived winter days/food; low-food runs assert exact visible shortfall for each entry."
+    },
+    {
+      "id": "C-94",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-09, §8 SC-10, §9 AC-12; docs/design/02_ui.md §5.7",
+      "then": "Saving and loading through the full application while a key-node choice is pending restores its report and continue/withdraw controls at the same date, without duplicating the choice or advancing time.",
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx", "docs/design/02_ui.md", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md"],
+      "test": "C-94 full-app player-visible save and reload restores one pending siege choice exactly once",
+      "status": "verified",
+      "note": "Prior missing-roundtrip gap is closed. Test begins with no pending decision, reaches the key node through the live complete-app clock, and uses actual modal-local save/load controls rather than bypassing the backdrop. Keyboard-modal semantics remain separately recorded in C-98.",
+      "evidence": "Final scoped UI review 2026-12-14: $env:TEST_FILTER='C-94 full-app player-visible save and reload'; npx tsx tests/run-tests.ts → exit 0; ✓ C-94 full-app player-visible save and reload restores one pending siege choice exactly once. Re-read tests/liubiao196-ui.test.tsx:468–524. Full app visibly loads pre-round slot1, LIVE clock reaches Jan3/day1, modal-local save to slot2 stores one pending decision/notice; time stays blocked. Continue removes choice; now-uncovered topbar load restores one pair at same date/round. Modal-local reload cannot duplicate it; withdraw clears it and allows Jan4. Also fresh TEST_FILTER='cycle2 repair' runner → exit0/9 selected, including full-app C-69 invalid native load: four reason/relationship mutations fail visibly; saving slot3 equals every pre-load canonical byte, including date/RNG. That is UI failure-feedback evidence only; C-69 save verification remains owned by the concurrent logic Verifier. Current SHA256: src/Liubiao196.tsx=8c622bce3cb44b1b991231b1328cf8be6b72528d04757cef61e506d8631db8d3; src/simulation/liubiao196.ts=f628cc7b5697dbef6f5bf5396538a3018e3fc2a5ade39367f6e366e2d9f364ce; tests/liubiao196-ui.test.tsx=d7099da72ea0744a910afa39425e93c957844858cb473d016825f0c1f656a705. Approved R2 marker content SHA256 independently matches 33c8339e52ad980fba5719c6cd59812e60d145ffe462ecd7c5f0c0fd7a25df98. This pending-choice PASS does not clear AC-06 terminal-summary gaps."
+    },
+    {
+      "id": "C-95",
+      "layer": "logic",
+      "source": "docs/rules/06_npc.md §4 target qualification; spec/campaign-pacing-siege-report.product.md §9 AC-13",
+      "given": "An NPC monthly strategy has capacity to launch and a candidate target is already under attack by another faction through an ongoing siege.",
+      "when": "The NPC evaluates target eligibility.",
+      "then": "The already-attacked city is not selected for another campaign, preserving the existing target-eligibility rule.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md"],
+      "test": "C-95 NPC monthly target selection excludes a city already under an ongoing siege",
+      "status": "verified",
+      "note": "The prior target-filter omission is fixed: runMonthlyNpcStrategy excludes both next.campaigns and next.sieges before ranking. Read the actual paired fixture and assertions: without the other faction's siege the prepared eligible NPC selects Puyang; with it the siege remains active, Puyang is excluded, monthly strategy is reached, and the siege equals a daily-only control. No UI verification performed.",
+      "evidence": "Logic/save cycle 1: $env:TEST_FILTER='C-95 NPC monthly target selection excludes a city already under an ongoing siege'; npx tsx tests/run-tests.ts → exit 0; ✓ C-95 NPC monthly target selection excludes a city already under an ongoing siege. Read src/simulation/liubiao196.ts:5038–5044 and tests/liubiao196.test.ts:14758–14838; docs/implementation/02_rule_map.md maps the same exclusion."
+    },
+    {
+      "id": "C-96",
+      "layer": "logic",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-14, §9 AC-14; docs/rules/01_time.md §4 step 1; docs/rules/04_military.md §2.8",
+      "given": "An idle city reaches its fatigue-recovery interval on the date being advanced, including a month-start date when NPC strategy will evaluate departure morale.",
+      "when": "The daily date update and subsequent NPC campaign evaluation run.",
+      "then": "The eligible fatigue recovery is applied at the date-update step before NPC departure-morale eligibility is evaluated that day.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md"],
+      "test": "C-96 daily fatigue recovery precedes same-day monthly NPC morale eligibility exactly once",
+      "status": "verified",
+      "evidence": "Logic/save cycle 1: $env:TEST_FILTER='C-96 daily fatigue recovery precedes same-day monthly NPC morale eligibility exactly once'; npx tsx tests/run-tests.ts → exit 0; ✓ C-96 daily fatigue recovery precedes same-day monthly NPC morale eligibility exactly once. Also TEST_FILTER='C-25 idle cities recover fatigue on the generated interval while active origins pause progress' and TEST_FILTER='C-22 NPC departure morale rejects below the minimum and accepts equality', each via npx tsx tests/run-tests.ts → exit 0.",
+      "note": "The prior ordering defect is fixed: advanceDay calls recoverCampaignFatigue exactly once immediately after date/counter updates, before supply/battles/monthly strategy. The C-96 fixture starts below minimum morale with a nearly completed recovery interval; assertions require a launch at exact minimum morale, fatigue equal to one recovery followed by one committed-launch increase, and zero consumed recovery progress. C-25 separately asserts idle recovery and paused campaign/siege origins. Existing user C-22 implementation/test fields were not edited."
+    },
+    {
+      "id": "C-97",
+      "layer": "ui",
+      "source": "spec/campaign-pacing-siege-report.product.md §4 FR-08, FR-10, §9 AC-06, AC-08; docs/rules/04_military.md §1.4–§1.5; docs/design/02_ui.md §5.7",
+      "then": "Expanded daily siege reports accurately distinguish an army still besieging the target from an army that has withdrawn or occupied it.",
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx", "docs/design/02_ui.md", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md"],
+      "test": "C-97 cycle2 repair expanded reports distinguish ongoing siege withdrawal failure and capture",
+      "status": "verified",
+      "note": "False returned-origin narrative for live sieges is fixed. Expanded details distinguish pending and ordinary ongoing siege, expired/collapsed return, and successful occupation. The ongoing/all-destroyed special cases are siege-only; non-siege defeat still uses the existing result and return wording.",
+      "evidence": "Final scoped UI review 2026-12-14: $env:TEST_FILTER='cycle2 repair'; npx tsx tests/run-tests.ts → exit 0; 9 selected tests passed, including ✓ C-97 cycle2 repair expanded reports distinguish ongoing siege withdrawal failure and capture. Re-read tests/liubiao196-ui.test.tsx:276–305 and src/Liubiao196.tsx:2263–2281: actual full app visible load → 事件通知 → 详情 checks pending/ordinary live armies still besieging (not returned/occupying), timeout/collapse returning, capture occupying. This verifies destination only; capture date, commander identity and round casualties are NOT asserted here and fail separately under C-36/C-37/C-39. Historical 战死 TC-11 UI non-siege regression evidence is retained by prior review, not rerun in this final scoped pass. Current fingerprints in C-94."
+    },
+    {
+      "id": "C-98",
+      "layer": "ui",
+      "source": "Current UI-only verification request: check save-menu usability and accessible semantics from actual UI; docs/design/02_ui.md §3, §5.7",
+      "then": "The pending-choice notification's modal semantics match keyboard interaction: focus enters the notification, stays within its choices/details/save/load controls while pending, and is restored appropriately after resolution.",
+      "implementedIn": ["src/Liubiao196.tsx", "tests/liubiao196-ui.test.tsx", "docs/design/02_ui.md", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md"],
+      "test": "C-98 cycle2 repair notification keyboard focus contains details save load and choices then restores across refresh",
+      "status": "verified",
+      "note": "NotificationDialog now provides actual focus entry, document focus containment, Tab/Shift+Tab cycling over only expanded controls, and session-level restoration across report refreshes. Both dispositions restore the connected original load opener; a live report that removes its city-menu opener restores the persistent time control. The JSDOM test activates only the currently focused modal control when emulating Enter; no background control is activated behind the backdrop. No browser smoke was run.",
+      "evidence": "Final scoped UI review 2026-12-14: $env:TEST_FILTER='cycle2 repair'; npx tsx tests/run-tests.ts → exit 0; 9 selected tests passed, including ✓ C-98 cycle2 repair notification keyboard focus contains details save load and choices then restores across refresh. Re-read src/Liubiao196.tsx:201–253,2195,2331–2341 and tests/liubiao196-ui.test.tsx:307–388: complete app focuses 详情, Tab/Shift+Tab wrap inside and omit collapsed controls; focused-only native activation opens details, chooses, saves/loads all slots, and preserves containment on same/different report refresh. Both choices restore the connected opener; live-report removal of a transient opener falls back to visible 暂停. No covered background activation or browser run. Current fingerprints in C-94."
+    },
+    {
+      "id": "C-99",
+      "layer": "save",
+      "source": "spec/campaign-pacing-siege-report.product.md §8 SC-10, §9 AC-12; docs/rules/01_time.md §7.1, §8; docs/rules/04_military.md §1.5; docs/implementation/03_data_contract.md §0, §2.17",
+      "given": "A real player siege round has produced a pending key-node decision and its report notification.",
+      "when": "The acknowledge-notification command is submitted for that key-node report, followed by save/load.",
+      "then": "Notification handling preserves a valid unresolved decision and its restorable report, or rejects atomically; it cannot remove the only report while leaving an unresolvable pending decision or an unloadable canonical save.",
+      "implementedIn": ["src/simulation/liubiao196.ts", "tests/liubiao196.test.ts", "docs/implementation/03_data_contract.md", "docs/implementation/01_architecture.md", "docs/implementation/02_rule_map.md"],
+      "test": "C-99 cycle2 repair rejects key-node acknowledgement after real setback and preserves roundtrip date and RNG",
+      "status": "verified",
+      "note": "Resolved in this scoped save recheck. The siegeDecision guard throws before notification filtering or post-command refresh. Acknowledgement cannot destroy a real pending report; only the valid continuation/withdrawal path consumes it. C-69's remaining malformed-reason validation gap is separate and still blocks an unqualified AC-12 persistence/nonUI attestation.",
+      "evidence": "$env:TEST_FILTER='cycle2 repair'; npx tsx tests/run-tests.ts → exit 0, 9 selected tests; ✓ C-99 cycle2 repair rejects key-node acknowledgement after real setback and preserves roundtrip date and RNG. Independently reviewed src/simulation/liubiao196.ts:5999–6005, 6328–6356 and tests/liubiao196.test.ts:14498–14527. The test resolves an actual fortified-Wancheng losing siege round, asserts the attacker-setback reason and attackPower < defensePower, then requires acknowledgement to throw the siege-choice error. Full serialization equality proves date, RNG, troops, notifications, pending/consumed decisions and all other canonical fields are unchanged. Save/load still restores one decision notice with the same pending choice/date/RNG; advance-day is a full-state no-op; continue consumes the choice without changing date/RNG, and its resulting state deep-roundtrips. Implementation SHA256=3d08141653d8f0b16759aa3d5f539ca9a5e8b412be1ae79b979b9a77c8437ebe; tests/liubiao196.test.ts SHA256=44b18f077587d070bee743992dcd520127c7668f03edee7acf89bf2d6a77d973."
+    }
+  ]
+}

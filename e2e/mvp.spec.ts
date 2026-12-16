@@ -1,8 +1,121 @@
-import { expect, test, type Page } from '@playwright/test';
-import { applyLiubiao196Command, createLiubiao196State, getLiubiao196CampaignFoodRequirement, getLiubiao196CityYields, liubiao196CivicParams, liubiao196Roads, serializeLiubiao196State, type Liubiao196State } from '../src/simulation/liubiao196';
-import { createPlayerCampaignSelectionState } from '../tests/jiangling-fixture';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { applyLiubiao196Command, createLiubiao196State, deserializeLiubiao196State, getLiubiao196CampaignDepartureMorale, getLiubiao196CampaignFoodRequirement, getLiubiao196CityYields, liubiao196AttackPower, liubiao196CityDefense, liubiao196CivicParams, liubiao196Roads, serializeLiubiao196State, settleLiubiao196Assault, type Liubiao196State } from '../src/simulation/liubiao196';
+import { createPlayerCampaignRecruitmentState, createPlayerCampaignSelectionState, nonwinterCampaignSnapshots, nonwinterSiegeSnapshots } from '../tests/jiangling-fixture';
+
+test('C-22 full-app objective strip preserves desktop map height and narrow stacked scrolling in browse and command modes', async ({ page }) => {
+  await page.setViewportSize({ width: 1355, height: 768 });
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: '胜利条件与阶段目标' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '常驻指令栏' })).toBeVisible();
+  await expect(page.locator('.controlbar')).toBeVisible();
+
+  const desktop = await page.evaluate(() => {
+    const shell = document.querySelector<HTMLElement>('.liubiao196-shell')!;
+    const bounds = (selector: string) => {
+      const rect = shell.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, height: rect.height };
+    };
+    return {
+      viewportHeight: window.innerHeight,
+      map: bounds('.liubiao196-body'),
+      commandbar: bounds('.commandbar'),
+      controlbar: bounds('.controlbar'),
+      shellDisplay: getComputedStyle(shell).display,
+      children: Array.from(shell.children).map((child) => ({
+        className: (child as HTMLElement).className,
+        flex: getComputedStyle(child).flex,
+      })),
+      objective: {
+        background: getComputedStyle(shell.querySelector('.objective-panel')!).backgroundColor,
+        borderBottom: getComputedStyle(shell.querySelector('.objective-panel')!).borderBottomColor,
+        headingColor: getComputedStyle(shell.querySelector('.objective-panel h2')!).color,
+      },
+    };
+  });
+  console.log(`C-22 desktop map body: ${desktop.map.height}px / ${desktop.viewportHeight}px`);
+  expect(desktop.shellDisplay).toBe('flex');
+  expect(desktop.map.height).toBeGreaterThan(desktop.viewportHeight / 2);
+  expect(desktop.commandbar.top).toBeGreaterThanOrEqual(0);
+  expect(desktop.commandbar.bottom).toBeLessThanOrEqual(desktop.viewportHeight);
+  expect(desktop.controlbar.top).toBeGreaterThanOrEqual(0);
+  expect(desktop.controlbar.bottom).toBeLessThanOrEqual(desktop.viewportHeight);
+  expect(desktop.children.filter((child) => !child.className.includes('liubiao196-body'))
+    .every((child) => child.flex === '0 0 auto')).toBe(true);
+  expect(desktop.objective).toEqual({
+    background: 'rgb(29, 42, 49)',
+    borderBottom: 'rgb(93, 83, 56)',
+    headingColor: 'rgb(227, 201, 137)',
+  });
+
+  await page.setViewportSize({ width: 960, height: 600 });
+  const measureNarrowLayout = () => page.evaluate(() => {
+    const bounds = (element: HTMLElement) => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, height: rect.height };
+    };
+    const appShell = document.querySelector<HTMLElement>('.app-shell')!;
+    const shell = document.querySelector<HTMLElement>('.liubiao196-shell')!;
+    const body = shell.querySelector<HTMLElement>('.liubiao196-body')!;
+    const map = shell.querySelector<HTMLElement>('.map-stage')!.getBoundingClientRect();
+    const outlinerElement = shell.querySelector<HTMLElement>('.outliner-panel')!;
+    const outliner = bounds(outlinerElement);
+    const workspaceElement = shell.querySelector<HTMLElement>('.command-workspace');
+    return {
+      pageOverflowY: getComputedStyle(appShell).overflowY,
+      shellScrollHeight: appShell.scrollHeight,
+      shellClientHeight: appShell.clientHeight,
+      documentScrollHeight: document.documentElement.scrollHeight,
+      viewportHeight: window.innerHeight,
+      body: bounds(body),
+      map: { top: map.top, bottom: map.bottom, height: map.height },
+      outliner: {
+        ...outliner,
+        clientHeight: outlinerElement.clientHeight,
+        scrollHeight: outlinerElement.scrollHeight,
+      },
+      workspace: workspaceElement ? bounds(workspaceElement) : null,
+      controlbar: bounds(shell.querySelector<HTMLElement>('.controlbar')!),
+    };
+  });
+  const narrow = await measureNarrowLayout();
+  expect(narrow.pageOverflowY).toBe('auto');
+  expect(narrow.shellScrollHeight).toBeGreaterThanOrEqual(narrow.shellClientHeight);
+  expect(narrow.documentScrollHeight).toBeGreaterThan(narrow.viewportHeight);
+  expect(narrow.body.height).toBeGreaterThanOrEqual(narrow.viewportHeight * 0.6);
+  expect(narrow.map.height).toBeGreaterThanOrEqual(narrow.viewportHeight * 0.6);
+  expect(narrow.map.bottom).toBeLessThanOrEqual(narrow.outliner.top);
+  expect(narrow.outliner.height).toBeGreaterThanOrEqual(80);
+  expect(narrow.outliner.clientHeight).toBeGreaterThanOrEqual(80);
+  expect(narrow.outliner.scrollHeight).toBeGreaterThan(narrow.outliner.clientHeight);
+  expect(narrow.body.bottom).toBeGreaterThanOrEqual(narrow.outliner.bottom);
+  expect(narrow.controlbar.top).toBeGreaterThanOrEqual(narrow.body.bottom);
+
+  await page.getByRole('navigation', { name: '常驻指令栏' }).getByRole('button', { name: '军事', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '军事指令' })).toBeVisible();
+  const narrowCommand = await measureNarrowLayout();
+  expect(narrowCommand.workspace).not.toBeNull();
+  expect(narrowCommand.body.height).toBeGreaterThanOrEqual(narrowCommand.viewportHeight * 0.6);
+  expect(narrowCommand.workspace!.bottom).toBeLessThanOrEqual(narrowCommand.map.top);
+  expect(narrowCommand.map.bottom).toBeLessThanOrEqual(narrowCommand.outliner.top);
+  expect(narrowCommand.outliner.height).toBeGreaterThanOrEqual(80);
+  expect(narrowCommand.outliner.clientHeight).toBeGreaterThanOrEqual(80);
+  expect(narrowCommand.outliner.scrollHeight).toBeGreaterThan(narrowCommand.outliner.clientHeight);
+  expect(narrowCommand.body.bottom).toBeGreaterThanOrEqual(narrowCommand.outliner.bottom);
+  expect(narrowCommand.controlbar.top).toBeGreaterThanOrEqual(narrowCommand.body.bottom);
+});
+
+async function setQuantitySlider(slider: Locator, value: number) {
+  await slider.evaluate((element, amount) => {
+    const input = element as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, String(amount));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+}
 
 async function openXiangyangCampaign(page: Page, state: Liubiao196State, draftFood?: number) {
+  const requiredFood = getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 600);
+  const availableFood = state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food;
   await page.goto('/');
   await page.getByRole('button', { name: '暂停', exact: true }).click();
   await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(state));
@@ -12,7 +125,8 @@ async function openXiangyangCampaign(page: Page, state: Liubiao196State, draftFo
   const map = page.getByRole('region', { name: '天下九州战略地图' });
   await map.getByRole('button', { name: '襄阳', exact: true }).click();
   const military = page.getByRole('dialog', { name: '襄阳军事' });
-  await military.getByLabel('粮草', { exact: true }).fill(String(draftFood ?? Math.min(1800, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food)));
+  const food = military.getByRole('slider', { name: '粮草', exact: true });
+  if (await food.isEnabled()) await setQuantitySlider(food, draftFood ?? Math.min(requiredFood, availableFood));
   await military.getByRole('button', { name: '编组并选择地图目标' }).click();
   return map;
 }
@@ -23,11 +137,18 @@ for (const confirmation of ['button', 'same-city']) {
     await page.setViewportSize({ width, height: 720 });
     await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
-    const state = createPlayerCampaignSelectionState();
+    const base = createPlayerCampaignSelectionState();
+    const requiredFood = getLiubiao196CampaignFoodRequirement(base, 'xiangyang', 'wancheng', 600);
+    const state: Liubiao196State = {
+      ...base,
+      factions: base.factions.map((faction) => faction.id === 'liu-biao'
+        ? { ...faction, resources: { ...faction.resources, food: requiredFood } }
+        : faction)
+    };
     const map = await openXiangyangCampaign(page, state);
     const target = map.getByRole('button', { name: '宛城', exact: true });
     await expect(target).toBeEnabled();
-    await expect(target).toHaveAttribute('aria-description', /3日行军 · 粮草至少 1800/);
+    await expect(target).toHaveAttribute('aria-description', new RegExp(`3日行军 · 粮草至少 ${requiredFood}`));
     await target.click();
     await expect(page.getByTestId('campaign-army-marker')).toHaveCount(0);
     await expect(page.locator('.map-hover-card')).toContainText('再次点击确认出征');
@@ -38,7 +159,7 @@ for (const confirmation of ['button', 'same-city']) {
     await expect(page.getByTestId('campaign-army-marker')).toBeVisible();
     await page.getByRole('button', { name: '保存槽位 2' }).click();
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
-    expect(after.campaigns[0]).toMatchObject({ targetCityId: 'wancheng', fromCityId: 'xiangyang', food: 1800, infantry: 600 });
+    expect(after.campaigns[0]).toMatchObject({ targetCityId: 'wancheng', fromCityId: 'xiangyang', food: requiredFood, infantry: 600 });
     expect(after.factions.find((faction) => faction.id === 'liu-biao')!.resources.food).toBe(0);
   });
 }
@@ -88,7 +209,9 @@ for (const scenario of [
     const card = page.locator('.map-hover-card');
     if (scenario.name === 'food') {
       const playerFood = state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food;
-      await expect(card.locator('small')).toHaveText(`行军预计${roadDays}日，缺少粮草${minimumFood - playerFood}`);
+      await expect(card.locator('small')).toHaveText(
+        `行军预计${roadDays}日，需粮草${minimumFood}，缺少粮草${minimumFood - playerFood}`
+      );
     } else {
       await expect(card).toContainText(scenario.hint!);
     }
@@ -242,7 +365,14 @@ test('live 3× matches 1× through monthly governor development and exposes only
   const initial = createLiubiao196State(19302);
   const base: Liubiao196State = {
     ...initial,
-    date: { year: 196, month: 1, day: 31 },
+    // Isolate player governor development from R2's changed NPC launch/offer
+    // availability; NPC pacing and diplomacy have their own integration cases.
+    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+      ? faction : { ...faction, rulerPersonId: null }),
+    rulerAmbitions: initial.rulerAmbitions.filter((ambition) => ambition.holderPersonId === initial.rulerPersonId),
+    // The historical miss is already recorded on February 1; start after that
+    // date so the native save satisfies the same strict timestamp contract.
+    date: { year: 196, month: 2, day: 29 },
     historicalEvent: {
       ...initial.historicalEvent, status: 'missed', checkedDate: { year: 196, month: 2, day: 1 }, endsDate: null
     },
@@ -251,6 +381,7 @@ test('live 3× matches 1× through monthly governor development and exposes only
     persons: initial.persons.map((person) => person.id === 'wen-pin'
       ? { ...person, office: 'administrator' } : person)
   };
+  expect(deserializeLiubiao196State(serializeLiubiao196State(base))).toEqual(base);
   let stable: Liubiao196State | undefined;
   for (let seed = 1; seed <= 1000; seed += 1) {
     const candidate: Liubiao196State = { ...base, seed, rngState: seed };
@@ -266,7 +397,7 @@ test('live 3× matches 1× through monthly governor development and exposes only
   await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(stable!));
   await page.getByText('存档', { exact: true }).click();
   await page.getByRole('button', { name: '读取槽位 1' }).click();
-  await expect(page.locator('.game-date')).toContainText('196年 1月 31日');
+  await expect(page.locator('.game-date')).toContainText('196年 2月 29日');
 
   await page.getByRole('button', { name: '江陵', exact: true }).click();
   const city = page.getByRole('dialog', { name: '江陵城市菜单' });
@@ -293,7 +424,7 @@ test('live 3× matches 1× through monthly governor development and exposes only
   await page.getByRole('button', { name: '1×', exact: true }).click();
   await page.keyboard.press('Space');
   await page.clock.runFor(700);
-  await expect(page.locator('.game-date')).toContainText('196年 2月 1日');
+  await expect(page.locator('.game-date')).toContainText('196年 3月 1日');
   await page.getByRole('button', { name: '暂停', exact: true }).click();
   await page.getByRole('button', { name: '保存槽位 2' }).click();
   const oneX = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-2')!)) as Liubiao196State;
@@ -302,14 +433,14 @@ test('live 3× matches 1× through monthly governor development and exposes only
   await page.getByRole('button', { name: '3×', exact: true }).click();
   await page.keyboard.press('Space');
   await page.clock.runFor(234);
-  await expect(page.locator('.game-date')).toContainText('196年 2月 1日');
+  await expect(page.locator('.game-date')).toContainText('196年 3月 1日');
   await page.getByRole('button', { name: '暂停', exact: true }).click();
   await page.getByRole('button', { name: '保存槽位 3' }).click();
   const threeX = await page.evaluate(() => JSON.parse(localStorage.getItem('sanguo-eu-liubiao196-slot-3')!)) as Liubiao196State;
   expect(oneX).toEqual(threeX);
   const invested = oneX.cities.find((item) => item.id === 'jiangling')!;
   expect(invested.land).toBe(configuredCity.land + 1);
-  expect(invested.cityWorks.lastDevelopDate).toEqual({ year: 196, month: 2, day: 1 });
+  expect(invested.cityWorks.lastDevelopDate).toEqual({ year: 196, month: 3, day: 1 });
 });
 
 test('a still-appointed but ineligible governor keeps manual development unavailable while focus remains selectable', async ({ page }) => {
@@ -418,6 +549,10 @@ test('city menus cascade beside the selected city and launch contextual actions 
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await page.goto('/');
+  const fixture = createPlayerCampaignRecruitmentState();
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(fixture));
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 1' }).click();
   const map = page.getByRole('region', { name: '天下九州战略地图' });
   for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -498,6 +633,10 @@ test('standalone commands support map selection, target confirmation, cancellati
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await page.goto('/');
+  const fixture = createPlayerCampaignRecruitmentState();
+  await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-3', value), serializeLiubiao196State(fixture));
+  await page.getByText('存档', { exact: true }).click();
+  await page.getByRole('button', { name: '读取槽位 3' }).click();
   const bar = page.getByRole('navigation', { name: '常驻指令栏' });
   const map = page.getByRole('region', { name: '天下九州战略地图' });
   const date = page.locator('.game-date');
@@ -530,7 +669,6 @@ test('standalone commands support map selection, target confirmation, cancellati
     expect(sideBounds!.x + sideBounds!.width).toBeLessThanOrEqual(mapBounds!.x + 1);
     await expect(map.getByRole('button', { name: '宛城', exact: true })).toBeVisible();
   }
-  await page.getByText('存档', { exact: true }).click();
   await page.getByRole('button', { name: '保存槽位 1' }).click();
   const before = await page.evaluate(() => localStorage.getItem('sanguo-eu-liubiao196-slot-1'));
   await military.getByRole('button', { name: '编组并选择地图目标' }).click();
@@ -589,22 +727,38 @@ test('routes foreign events to the outliner without blocking player notices, tim
   const initial = createLiubiao196State(196);
   const foreignBattle = applyLiubiao196Command({
     ...initial,
-    campaigns: [{
-      id: 'foreign-battle', factionId: 'cao-cao', fromCityId: 'xuchang', targetCityId: 'runan',
-      commanderId: 'cao-cao', deputyId: 'cao-cao', infantry: 1000, cavalry: 0, navy: 0,
-      food: 1000, remainingDays: 1, trainingAtLaunch: 50
-    }]
+    // Both exhausted sieges end on this round: historical reports must not leave
+    // a live player-defense siege creating another blocker after acknowledgement.
+    sieges: [
+      {
+        ...nonwinterSiegeSnapshots({ infantry: 1000, cavalry: 0, navy: 0 }),
+        id: 'foreign-battle', campaignId: 'foreign-campaign', factionId: 'cao-cao',
+        defenderFactionId: 'yuan-shu', fromCityId: 'xuchang', targetCityId: 'runan',
+        commanderId: 'cao-cao', deputyId: null, infantry: 1000, cavalry: 0, navy: 0,
+        trainingAtLaunch: 50, morale: 1, supplyStatus: 'carried',
+        startDate: initial.date, day: 0
+      },
+      {
+        ...nonwinterSiegeSnapshots({ infantry: 1000, cavalry: 0, navy: 0 }),
+        id: 'player-defense', campaignId: 'defense-campaign', factionId: 'zhang-xiu',
+        defenderFactionId: 'liu-biao', fromCityId: 'wancheng', targetCityId: 'xiangyang',
+        commanderId: 'zhang-xiu', deputyId: null, infantry: 1000, cavalry: 0, navy: 0,
+        trainingAtLaunch: 50, morale: 1, supplyStatus: 'carried',
+        startDate: initial.date, day: 0
+      }
+    ]
   }, { type: 'advance-day' });
-  const report = foreignBattle.notifications.find((notification) => notification.battleReport)!.battleReport!;
+  expect(foreignBattle.sieges).toHaveLength(0);
+  expect(foreignBattle.notifications.filter((notification) => notification.battleReport)).toHaveLength(2);
   const saved = serializeLiubiao196State({
     ...foreignBattle,
     notifications: [
       { id: 'event-zhang-xiu-submits-199', kind: 'event', title: '张绣归附曹操', pause: true },
-      ...foreignBattle.notifications.map((notification) => ({ ...notification, pause: true })),
-      {
-        id: 'player-defense', kind: 'battle-complete', title: '本方防守战报', pause: true,
-        battleReport: { ...report, defenderFactionId: 'liu-biao' }
-      }
+      ...foreignBattle.notifications.map((notification) => ({
+        ...notification, pause: true,
+        title: notification.battleReport?.defenderFactionId === initial.playerFactionId
+          ? '本方防守战报' : notification.title
+      }))
     ]
   });
   await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), saved);
@@ -837,10 +991,11 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
 
   await expect(page.getByRole('heading', { name: '三国志：刘表 196' })).toBeVisible();
   const initial = createLiubiao196State(196);
+  const requiredFood = getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'wancheng', 1200);
   const funded = serializeLiubiao196State({
     ...initial,
     factions: initial.factions.map((faction) => faction.id === 'liu-biao'
-      ? { ...faction, resources: { ...faction.resources, food: 6000 } } : faction)
+      ? { ...faction, resources: { ...faction.resources, food: requiredFood + 1200 } } : faction)
   });
   await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), funded);
   await page.getByText('存档', { exact: true }).click();
@@ -874,8 +1029,8 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   await page.getByRole('button', { name: '关闭襄阳军事' }).click();
   await page.getByRole('dialog', { name: '襄阳城市详情' }).getByRole('button', { name: '军事', exact: true }).click();
   const campaignForm = page.locator('.panel-form').filter({ hasText: '出征 · 可调守军' });
-  await campaignForm.locator('input[name="infantry"]').fill('1200');
-  await campaignForm.locator('input[name="food"]').fill('3600');
+  await campaignForm.getByRole('slider', { name: '出征步军', exact: true }).press('End');
+  await setQuantitySlider(campaignForm.getByRole('slider', { name: '粮草', exact: true }), requiredFood);
   await page.getByRole('button', { name: '编组并选择地图目标' }).click();
   const targetMap = page.locator('.map-stage');
   const wancheng = targetMap.getByRole('button', { name: '宛城' });
@@ -1047,18 +1202,33 @@ test('21.08/21.10 A-TC-22/AC-20 劝降发起→第7日拒绝→文书冷却→�
 });
 
 test('triggers the first historical event on February 1 and omits seasonal harvest', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await page.goto('/');
   const date = page.locator('.game-date');
   await page.getByRole('button', { name: '3×' }).click();
-  await expect(date).toContainText('196年 2月 1日', { timeout: 20000 });
+  await page.clock.runFor(31 * 700);
+  await expect(date).toContainText('196年 2月 1日');
   const eventNotice = page.getByRole('dialog', { name: '事件通知' });
   await expect(eventNotice).toContainText('荆州局势恶化');
   await expect(page.locator('.run-state')).toHaveText('已暂停');
   await eventNotice.getByRole('button', { name: '确认' }).click();
+  // Campaign eligibility leaves these neighbors free to use their monthly
+  // diplomacy action. Handle each real same-day blocker; historical ack alone
+  // must not dismiss unrelated proposals.
+  for (const faction of ['黄祖', '荆南豪强']) {
+    await expect(eventNotice).toContainText(`${faction}向刘表提出结盟请求。`);
+    await expect(page.locator('.run-state')).toHaveText('已暂停');
+    await eventNotice.getByRole('button', { name: '拒绝外交提议' }).click();
+    await expect(eventNotice).toContainText('该提议已失效，不能回应。');
+    await eventNotice.getByRole('button', { name: '确认', exact: true }).click();
+  }
   await expect(eventNotice).toHaveCount(0);
   await expect(page.locator('.run-state')).toHaveText('进行中');
   await expect(page.locator('.map-stage').getByRole('button', { name: '宛城' })).toHaveAttribute('aria-description', /宛城 · 张绣/);
   await expect(page.locator('body')).not.toContainText('秋收');
+  await page.clock.runFor(234);
+  await expect(date).toContainText('196年 2月 2日');
 });
 test('drags the map from a city label without selecting it and keeps space as a pause key', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
@@ -1164,14 +1334,22 @@ test('召回 21.04：在途出征经战事与行军入口真实派发召回并�
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
   await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   const initial = createLiubiao196State(196);
-  const state: Liubiao196State = {
-    ...initial,
-    campaigns: [{
-      id: 'e2e-recall-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1000, cavalry: 0, navy: 0,
-      food: 1800, remainingDays: 2, trainingAtLaunch: 50
-    }]
+  const recruited = applyLiubiao196Command(initial, {
+    type: 'recruit', factionId: initial.playerFactionId, cityId: 'xiangyang',
+    infantry: 1000, cavalry: 0, officerId: 'cai-mao'
+  });
+  const food = getLiubiao196CampaignFoodRequirement(recruited, 'xiangyang', 'wancheng', 1000);
+  const funded: Liubiao196State = {
+    ...recruited, factions: recruited.factions.map((faction) => faction.id === recruited.playerFactionId
+      ? { ...faction, resources: { ...faction.resources, food } } : faction)
   };
+  const launched = applyLiubiao196Command(funded, {
+    type: 'launch-campaign', factionId: funded.playerFactionId, fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1000, cavalry: 0, navy: 0, food
+  });
+  const marched = applyLiubiao196Command(launched, { type: 'advance-day' });
+  const state: Liubiao196State = { ...marched, campaigns: marched.campaigns.map((campaign) =>
+    ({ ...campaign, id: 'e2e-recall-campaign' })) };
   await page.goto('/');
   await page.getByRole('button', { name: '暂停' }).click();
   await page.evaluate((value) => localStorage.setItem('sanguo-eu-liubiao196-slot-1', value), serializeLiubiao196State(state));
@@ -1194,18 +1372,32 @@ test('战死 21.05：全军覆没战报经读档呈现主将战死与战后剩�
   const initial = createLiubiao196State(196);
   const base: Liubiao196State = {
     ...initial,
-    date: { year: 196, month: 1, day: 30 },
-    campaigns: [{
-      id: 'e2e-battle-death', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
-      commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1, cavalry: 0, navy: 0,
-      food: 1, remainingDays: 1, trainingAtLaunch: 50
-    }],
+    date: { year: 196, month: 1, day: 31 },
     cities: initial.cities.map((city) => city.id === 'wancheng'
       ? { ...city, fort: 0, fixedGarrison: 500, movableGarrison: { infantry: 100, cavalry: 0, navy: 0 }, training: 50 }
       : city)
   };
-  const settled = applyLiubiao196Command(base, { type: 'advance-day' });
+  // This load/report regression retains the original complete-assault report,
+  // as does 战死 TC-11 UI. Arrival now starts a siege and cannot produce that
+  // report; generate its actual death/return consequences via the canonical
+  // settlement helper, not a forged notification or changed siege prose.
+  const commander = base.persons.find((person) => person.id === 'liu-biao')!;
+  const campaign: Liubiao196State['campaigns'][number] = {
+    ...nonwinterCampaignSnapshots({ infantry: 1, cavalry: 0, navy: 0 }),
+    id: 'e2e-battle-death', factionId: base.playerFactionId, fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: commander.id, deputyId: 'cai-mao', infantry: 1, cavalry: 0, navy: 0,
+    food: 1, remainingDays: 0, trainingAtLaunch: base.cities.find((city) => city.id === 'xiangyang')!.training,
+    morale: getLiubiao196CampaignDepartureMorale(base.cities.find((city) => city.id === 'xiangyang')!, commander),
+    supplyStatus: 'carried', launchDate: { year: 196, month: 1, day: 30 }
+  };
+  const target = base.cities.find((city) => city.id === campaign.targetCityId)!;
+  const attack = liubiao196AttackPower(campaign.infantry, commander, campaign.trainingAtLaunch);
+  const defense = liubiao196CityDefense(target);
+  const settled = settleLiubiao196Assault(base, campaign, target, attack, defense, attack >= defense,
+    undefined, 'assault', 'plain', undefined, []);
   expect(settled.persons.find((person) => person.id === 'liu-biao')?.status).toBe('deceased');
+  expect(settled.persons.find((person) => person.id === 'cai-mao')?.cityId).toBe('xiangyang');
+  expect(deserializeLiubiao196State(serializeLiubiao196State(settled))).toEqual(settled);
 
   await page.goto('/');
   await page.getByRole('button', { name: '暂停' }).click();
@@ -1216,6 +1408,7 @@ test('战死 21.05：全军覆没战报经读档呈现主将战死与战后剩�
   const notice = page.getByRole('dialog', { name: '事件通知' });
   await expect(notice).toBeVisible();
   const report = notice.getByRole('region', { name: '战斗结果详情' });
+  await report.getByText('完整战报', { exact: true }).click();
   await expect(report).toContainText('主将刘表');
   await expect(report).toContainText('战后剩余0');
   await expect(report).toContainText('返回襄阳');

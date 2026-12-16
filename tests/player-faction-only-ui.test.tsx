@@ -66,7 +66,9 @@ function terminalState(seed: number): Liubiao196State {
       defenderFactionId: base.playerFactionId, fromCityId: 'wancheng', targetCityId: 'xiangyang',
       commanderId: 'cao-cao', deputyId: null, infantry: 100000, cavalry: 0, navy: 0,
       trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
-      startDate: { year: 196, month: 1, day: 30 }, day: 0
+      startDate: { year: 196, month: 1, day: 30 }, day: 0,
+      winterLaunch: false, winterSiegeEntry: false, withdrawalBaselineTroops: 100000,
+      consecutiveSetbacks: 0, consumedKeyNodes: []
     } satisfies Liubiao196Siege]
   };
   return applyLiubiao196Command(setup, { type: 'advance-day' });
@@ -516,7 +518,9 @@ test('C-64 full-app unrelated NPC battle and event appear in world dynamics with
       defenderFactionId: base.cities.find((city) => city.id === 'runan')!.ownerFactionId!,
       fromCityId: 'xuchang', targetCityId: 'runan', commanderId: 'cao-cao', deputyId: 'cao-cao',
       infantry: 1000, cavalry: 0, navy: 0, trainingAtLaunch: 50, morale: 70,
-      supplyStatus: 'carried', startDate: { year: 195, month: 12, day: 31 }, day: 0
+      supplyStatus: 'carried', startDate: { year: 195, month: 12, day: 31 }, day: 0,
+      winterLaunch: true, winterSiegeEntry: true, withdrawalBaselineTroops: 1000,
+      consecutiveSetbacks: 0, consumedKeyNodes: []
     } satisfies Liubiao196Siege]
   }, { type: 'advance-day' });
   const state: Liubiao196State = {

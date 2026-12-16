@@ -1,0 +1,1152 @@
+{
+  "task": "Create and enable DiscoveryReviewer",
+  "request": "创建并启用 **DiscoveryReviewer**",
+  "spec": "spec/discovery-review.md",
+  "status": "Approved",
+  "productBinding": {
+    "path": "spec/discovery-review.product.md",
+    "revision": "R1",
+    "approvalHash": "51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756",
+    "acceptanceIds": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12"],
+    "source": "spec/discovery-review.product.md §Vision, §Functional requirements, §Acceptance criteria, §Assumptions / decisions / Approval record"
+  },
+  "mission": "让 Discovery 先与一个真正独立的审阅角色完成查漏、质疑、纠错和问题分流，再把必须由用户参与的决定集中提出。减少“能查、能推断、能纠正却反复询问用户”的往返，同时避免为了少提问而掩盖缺证据、私定核心取舍或自称完成。",
+  "milestones": [
+    {
+      "id": "M-01",
+      "outcome": "Separate task approval and exact approved-product binding permit implementation, not product success",
+      "work": [
+        "Orchestrator reviews the Draft scope, priorities, checklist, architecture and finite budgets; Designer changes both task files to Approved only after that explicit decision",
+        "Designer initializes spec/discovery-review.state.json with the existing CLI, this checklist as plan input and process budget 20; records applicability, editor preflight, role-cycle ceiling 2 and the still-missing host capability",
+        "Orchestrator hands the approved task and unchanged R1 product to Developer; no Developer starts before the initialized approved plan"
+      ],
+      "dependsOn": []
+    },
+    {
+      "id": "M-02",
+      "outcome": "A distinct read-only reviewer and Discovery-only handoff are declared and fail closed at the existing adapter boundary",
+      "work": [
+        "Developer adds DiscoveryReviewer definition and canonical identity without changing Reviewer-to-Verifier normalization",
+        "Developer extends the existing shared operation gate and registered-tool mapping for explicit Discovery-to-DiscoveryReviewer delegation, rejecting reviewer writes, opaque commands and other delegation targets",
+        "Developer updates contract parsing and focused authorization/mutation tests, preserving prior role permissions and the direct/core route"
+      ],
+      "dependsOn": ["M-01"]
+    },
+    {
+      "id": "M-03",
+      "outcome": "The review packet, source scrutiny, correction/question gate and freshness contract are implementable without a scheduler",
+      "work": [
+        "Developer implements complete context/result bindings and small pure freshness/record helpers in the existing agentFramework boundary",
+        "Developer updates Discovery and reviewer instructions for independent source-first review, internal correction and dispute disposition, bounded questions and unchanged user approval authority",
+        "Developer adds focused edge and actual temporary-file roundtrip tests for semantic changes, typed metadata-only updates, new Draft provenance and interruption records"
+      ],
+      "dependsOn": ["M-02"]
+    },
+    {
+      "id": "M-04",
+      "outcome": "Changed workflow policy and implementation facts are synchronized without touching unrelated game work",
+      "work": [
+        "Developer synchronizes root policy, affected agent files, authorization and mapping docs, spec README, task template and existing architecture sections under docs/README.md section 6",
+        "Developer reports exact changed paths, focused check outcomes, incomplete host-dependent items and defects; Designer checkpoints the report without inventing verification",
+        "Verifier independently reviews requirements and focused implementation first; Orchestrator decides any correction cycle within the two-cycle ceiling"
+      ],
+      "dependsOn": ["M-03"]
+    },
+    {
+      "id": "M-05",
+      "outcome": "The settled repository implementation has fresh real-process checks before the final semantic/host acceptance boundary",
+      "work": [
+        "After substantive edits and focused review/corrections settle, Designer runs each local required check ID through the existing CLI using the specified real direct test entries",
+        "Reserve direct typecheck and full unit/UI suite for this final settled tree and run each final gate once; Developer/Verifier reuse the captured outcomes rather than duplicating final checks",
+        "Designer checkpoints actual local results and remaining runtime gaps from responsible-role reports; passing local checks do not complete runtime items or acceptance"
+      ],
+      "dependsOn": ["M-04"]
+    },
+    {
+      "id": "M-06",
+      "outcome": "Genuine supported host behavior plus independent Verifier findings permit a product decision, otherwise the session pauses honestly",
+      "work": [
+        "Inspect the actual host catalog without invalid-name probes; require a supported fresh session/reload registering DiscoveryReviewer and Discovery-to-DiscoveryReviewer dispatch before attempting one bounded genuine independent source-based smoke",
+        "If supported, Orchestrator scopes the actual smoke against original request/full candidate/source packets, retaining independent execution and tool traces; do not modify Approved R1 or invent an authorized writable product target",
+        "Exercise source-answerable questions, hidden omissions/contradictions, a necessary unresolved choice, unsupported numeric premises, no-question output, author correction and rereview; leave genuinely unexercised outcomes as gaps",
+        "Verifier independently supplies per-AC acceptance or gap findings, applicability, unresolved defects and any justified attestation; Designer persists only those returned findings, never attests for the Verifier",
+        "Orchestrator evaluates fresh evidence and remaining limits; if host/runtime evidence is unavailable or a budget/session boundary is reached, Designer CLI-pauses with actual progress and the exact missing host condition instead of SUCCESS/BLOCKED",
+        "If late substantive changes invalidate final gates, return to Orchestrator for the bounded next-step decision; do not silently rerun the final suite or assert freshness, and require explicit new budget in any later invocation"
+      ],
+      "dependsOn": ["M-05"]
+    }
+  ],
+  "decisions": {
+    "architecture": "Extend the existing .github agent contracts and src/agentFramework boundary; no framework/dependency additions or autonomous scheduler. Add a small pure discoveryReview.ts module for packet/result validation, substantive-content/source binding and metadata record serialization. Discovery stays author and sole product-file writer; DiscoveryReviewer is a separate read/search-only role, not the existing Reviewer alias. Keep productWorkflow.ts and its approval hash/gate semantics unchanged: review freshness is a different contract, and the Approved R1 file is not an implementation fixture.",
+    "interfaces": "Use an explicit review packet carrying originalRequest, relevant user decisions with revision/provenance, productPath/revision, complete candidate document, candidate questions with stable IDs, actual source references/content digests and the finite remaining review budget. A result distinguishes ready-for-user-review, internal-revision, user-decision and incomplete; each finding has location, source, impact, suggestion, owner and disposition. Bind results to packet substantive hash, source digests and genuine author/reviewer execution references. Execution IDs supplied by an author are only data, not proof: host traces plus Verifier inspection establish independence. Extend the existing registered adapter request with an explicit targetRole for a delegate_agent operation, mapped to an actually registered host agent function only; the shared authorization gate and ready context must bind caller Discovery and target DiscoveryReviewer before resolving/calling it. DiscoveryReviewer receives only read_file/search_text/list_files, never patch/create/run_command/delegation; the existing Reviewer alias still has Verifier's existing scope. Frontmatter must advertise Discovery's delegation tool and an only-DiscoveryReviewer target allowlist using supported host syntax, with no silent unrestricted fallback.",
+    "integration": "Update authorization.ts, capabilityHandshake.ts and modelToolMapping.ts together so advertisement and dispatch use the same allow/deny decisions, including mode/path normalization and target restrictions before resolver/tool calls. Missing/stale registration fails closed, never to Verifier, Reviewer or a generic author instance. This adapter does not bind unrelated host SDK tools or authenticate role identity; compare the actual reviewer tool inventory and host dispatch separately. Discovery's presentation gates consume the corresponding current independent result, not a blanket historic pass. Review fingerprinting includes all substantive body, decisions, candidate questions and relevant source versions. Exclude only schema-validated metadata-only review/approval fields, not arbitrary headings/comment regions; reject substantive requirements hidden in those records or treat them as content changes. Do not weaken the independent product-approval content hash. Record real review/disposition history only in the same target product document; operational state remains Designer-only.",
+    "testDesign": "Separate static contract mutation tests, executable adapter/freshness tests, real document persistence tests and genuine host behavior. Add DR-AUTH named tests to model-tool-mapping.test.ts and DR-EDGE/DR-PERSIST named tests to discovery-review.test.ts, imported by the existing run-tests.ts harness. Reuse agent-contract tests for role/tool/allowlist mutation and prior core-chain regressions. Use denied-tool spies, resolver counters and unchanged target snapshots for authorization failures; use real temp files outside the shared repository for review-record roundtrip and resumed stale-binding tests, not game saves. Every logical item gets a named assertion; test names/prompt text alone do not prove source-based judgment. Runtime checklist items require actual Discovery-to-DiscoveryReviewer traces and independent Verifier analysis of the returned sources, findings, author revision and rereview; controlled packets may challenge real source evidence but must not be passed off as actual user decisions. Genuine host dispatch is mandatory acceptance evidence, not a local CLI process check: the helper cannot run agents. Do not invent a host smoke command or fake passing process. Host-dependent items remain pending until supported actual dispatch is available. Final evidence is collected only after the implementation/docs/tests settle because the helper fingerprints broad shared paths. Full unit/UI suite and direct typecheck are final gates once, not repeated development probes."
+  },
+  "requiredChecks": [
+    {"id": "DR-CONTRACT", "category": "workflow"},
+    {"id": "DR-AUTH", "category": "integration"},
+    {"id": "DR-EDGE", "category": "edge-case"},
+    {"id": "DR-PERSIST", "category": "persistence"},
+    {"id": "DR-TYPECHECK", "category": "integration"},
+    {"id": "DR-FULL", "category": "integration"}
+  ],
+  "implementationPaths": [
+    ".github/agents/discovery-reviewer.agent.md",
+    ".github/agents/discovery.agent.md",
+    ".github/agents/orchestrator.agent.md",
+    ".github/agents/designer.agent.md",
+    ".github/agents/developer.agent.md",
+    ".github/agents/verifier.agent.md",
+    ".github/copilot-instructions.md",
+    ".github/authorization-scope.md",
+    ".github/model-tool-mapping.md",
+    "src/agentFramework/authorization.ts",
+    "src/agentFramework/capabilityHandshake.ts",
+    "src/agentFramework/modelToolMapping.ts",
+    "src/agentFramework/discoveryReview.ts",
+    "tests/agent-contract.ts",
+    "tests/agent-contract.test.ts",
+    "tests/model-tool-mapping.test.ts",
+    "tests/discovery-review.test.ts",
+    "tests/run-tests.ts",
+    "spec/README.md",
+    "spec/discovery-review.md",
+    "docs/tasks/00_task_template.md",
+    "docs/implementation/01_architecture.md"
+  ],
+  "invocationPlan": {
+    "status": "Approved correction-plan amendment by explicit Orchestrator handoff 2026-12-16T13:57:59.856+08:00, bound to original correctionPlan SHA256 c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253 and matching Draft task spec. Historical task/71-item plan approval: 2026-12-16 11:53 +08:00. C-72/C-73 inclusion and all proposed narrow technical decisions are approved within unchanged R1; sole remaining second corrective implementation cycle of two, no third. No new invocation or budget.",
+    "source": "Original implementation handoff request; .github/copilot-instructions.md §多 Agent 工作流; spec/README.md §Product mission checkpoint and resume",
+    "roleCycleLimit": 2,
+    "roleCyclesCompleted": 1,
+    "initialRunCheckBudget": 20,
+    "runCheckAttempts": 0,
+    "lifetimeHistory": "CLI state initialization establishes invocation/lifetime counters; spec/discovery-review.state.json is authoritative after initialization. Do not infer CLI lifetime counters from role-cycle counts or planning diagnostics.",
+    "allocation": "Six planned local required check IDs; reserve remaining attempts for changed-evidence focused corrections or freshness recollection within the ceiling. Genuine host dispatch/role cycles are separate mandatory acceptance evidence, not invented local process attempts. No need to consume the whole allowance. Final full suite/typecheck each once after the tree settles. Keep the existing per-item two-unsuccessful-correction limit.",
+    "statePath": "spec/discovery-review.state.json",
+    "stateInitialization": "Initialized through the existing CLI with this unchanged approved checklist as plan input and budget 20; exit 0, output: Checkpointed R1; next: Designer records the approved plan and begins the first milestone. The former Draft prerequisite is resolved by explicit Orchestrator approval; subsequent progress and next step are authoritative in spec/discovery-review.state.json.",
+    "initAfterExplicitTaskApproval": "node node_modules/tsx/dist/cli.mjs scripts/product-workflow.ts init --role Designer spec/discovery-review.product.md spec/discovery-review.state.json spec/discovery-review.checklist.json 20 spec/discovery-review.checklist.json",
+    "boundaries": [
+      "Historical Draft handback completed; Orchestrator has now explicitly approved the unchanged task/plan. Initialize state before Developer",
+      "Explicit task approval: Designer marks both Approved, initializes via CLI and records category reasons plus this finite role-cycle budget in milestone notes",
+      "Every Developer report: persist actual implementation progress, reported tests, defects, outstanding requirements and next step",
+      "Every Verifier report: persist only returned semantic acceptance findings, gaps and attestation if actually supplied; never infer findings from CLI output",
+      "Orchestrator cycle decision: record correction counts and continue only within two cycles; unchanged failed evidence may not be retried",
+      "Missing actual host support or approaching invocation/session/resource limit: CLI pause with precise reason and remaining condition, not SUCCESS/BLOCKED",
+      "Later invocation only: explicit CLI resume with a newly authorized finite budget, retaining lifetime history"
+    ],
+    "activationReality": {
+      "parentReportedCatalog": ["Discovery", "Designer", "Developer", "Verifier", "Orchestrator", "built-ins"],
+      "missingRole": "DiscoveryReviewer",
+      "currentDesignerAgentTool": false,
+      "dynamicRegistrationOrCatalogRefreshTool": false,
+      "remainingCondition": "A supported fresh host session/reload registers DiscoveryReviewer and permits actual Discovery-to-DiscoveryReviewer dispatch, followed by an actual independent bounded source-based smoke.",
+      "outcomeIfUnresolvedAfterApproval": "PAUSED session; leave real activation/behavior acceptance gaps and genuine host evidence pending; no fresh product attestation or SUCCESS"
+    },
+    "editorPreflight": {
+      "role": "Designer",
+      "intendedPaths": ["spec/discovery-review.md", "spec/discovery-review.checklist.json", "spec/discovery-review.state.json"],
+      "actualInventory": ["functions.view", "functions.rg", "functions.glob", "functions.powershell", "functions.read_powershell", "functions.stop_powershell", "functions.list_powershell", "functions.apply_patch", "multi_tool_use.parallel"],
+      "editorCapability": "functions.apply_patch supports Add File and Update File, including existing intended paths; not create-only. State mutations use the mandated existing CLI after approval.",
+      "requestedModelWhenObservable": "Not supplied for this Designer dispatch",
+      "actualModelWhenObservable": "Not exposed",
+      "invalidNameProbes": false,
+      "deniedWrites": "None observed at planning preflight; a future denied write stops immediately with original path/operation/exact error, no retry or shell workaround."
+    }
+  },
+  "correctionPlan": {
+    "id": "DR-CYCLE-2",
+    "status": "Approved",
+    "source": "Current parent handoff after first Verifier/Orchestrator cycle; spec/discovery-review.product.md §Functional requirements FR-03, FR-09, FR-11..FR-16; §Acceptance criteria AC-04, AC-05, AC-08; docs/README.md §6",
+    "productBinding": "Unchanged Approved R1, approvalHash 51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756; mission, acceptance IDs and all 73 item requirements unchanged.",
+    "approvalBoundary": "Orchestrator explicitly approved DR-CYCLE-2, its matching Draft task spec, C-72/C-73 inclusion and all proposed narrow technical decisions in the 2026-12-16T13:57:59.856+08:00 handoff. Approval binds the original input digest recorded below; current digest is rebound in the task spec and CLI checkpoint note after approval bookkeeping. Both task files and correctionPlan are now Approved. Original state.plan and unchanged R1 approval hash remain intact; this approves the sole second corrective pass, not implementation acceptance or host activation.",
+    "approvalRecord": {
+      "approvedBy": "Orchestrator",
+      "requestAt": "2026-12-16T13:57:59.856+08:00",
+      "approvedInputDigestAlgorithm": "SHA-256(JSON.stringify(checklist.correctionPlan))",
+      "approvedInputSha256": "c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253",
+      "matchingDraftTaskSpecSha256": "feb59b9598fa89e3051f5e93b19ae0e3d42affebbb5f351325138a3c25de06d4",
+      "evidence": "Orchestrator explicitly APPROVES current DR-CYCLE-2 correctionPlan in spec/discovery-review.checklist.json SHA256 c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253 and matching Draft task spec/discovery-review.md. C72/C73 in scope approved; unchanged R1 product. All proposed narrow technical decisions approved, preserve original exact approval hash and no host impersonation. This is sole remaining second corrective implementation cycle of2, no third."
+    },
+    "cycleBoundary": "First role cycle reached Orchestrator; exactly one corrective implementation pass remains within the existing maximum of two role cycles. CLI invocation 1 remains 0/20; no rollover or new process allocation. First correction counts are recorded for C-45,C-47,C-53,C-63,C-65,C-71,C-72,C-73 only. Recording the correction return does not claim that a fix was implemented or accepted.",
+    "returnedFindings": {
+      "owner": "Independent Verifier, relayed by parent; not Designer semantic findings",
+      "counts": {"total": 73, "verified": 24, "gap": 49},
+      "localDefects": ["DR-LOCAL-01", "DR-LOCAL-02", "DR-EVIDENCE-01"],
+      "hostDefect": "DR-HOST-01 remains a separate session/activation gap; no authentic dispatch or source-based independent review.",
+      "historicalProcesses": [
+        "Verifier: TEST_FILTER='DR-' npx tsx tests/run-tests.ts -> exit 0, 19 named tests.",
+        "Verifier synthetic regression (node --import tsx --input-type=module via stdin, command 918) -> exit 1; Draft_to_Approved_review_current false; status_only false; persisted fields id,detailSha256,disposition; truthful_post_return_details_current false; headered_summary_accepted true."
+      ],
+      "limits": "No Verifier full suite/typecheck, successful product attestation or per-AC acceptance supplied. All AC-01..AC-12 remain runtime incomplete/defective. Historical direct processes are report provenance only, never run-check evidence or budget consumption."
+    },
+    "decisions": {
+      "architecture": "Only extend the existing pure discoveryReview.ts helper, its existing test file and directly affected existing instructions/docs. Separate the authoritative complete product body plus packet request/decisions/questions/source digests from data-only review/approval history in that same document. No scheduler, framework, sidecar, new Discovery state or productWorkflow change. Do not edit Approved R1, baseline entries or unrelated implementation.",
+      "recordSchema": "Introduce an explicitly versioned same-document envelope with a closed discriminated union of review-return, disposition/progress and approval-receipt events; reject unknown keys recursively, malformed controls, duplicate event IDs and ambiguous header controls (multiple distinct history events are allowed). A review-return stores the entire original ReviewResult losslessly: every finding ID/location/source/impact/suggestion/owner/disposition, full unfinished scope and needed evidence, packet/revision/body/source binding, author/reviewer execution refs, return trace ref and canonical payload digest. A later disposition/progress event references the immutable return digest and finding IDs, preserves original fields and records actual author response/progress/next evidence with its own trace ref/digest; it does not overwrite or independently resolve the original review. Read APIs recover the complete history, not hashes in place of text. Use canonical JSON and existing crypto only; escape or reject marker terminators in text so strings cannot end an envelope. Unsupported legacy lossy records remain explicitly lossy/historical or fail with a rebind requirement; never invent missing prose or silently exempt old free text.",
+      "semanticBoundary": "Only these exact parsed envelopes are history. Prose strings in them are quoted returned/evidence/response data, never requirements, adopted decisions, user answers, current questions or approval authority. bindReview/isReviewCurrent must validate the selected current return against the supplied current binding and immutable expected return/trace digest, not treat any well-shaped block or self-supplied ID/hash as a trusted review. Distinct historical events retain their original revision/source bindings and linked payload digests without being promoted to current authority; preserving an old event must not prevent binding a genuinely new Draft. Retain the expected result/trace reference from the actual return; after reload a self-consistent document provides structural integrity only and must be checked against authentic host return/source traces before runtime use. Unknown requirement/decision fields are rejected. Adopting a suggestion, settling a product choice, changing a question or adding a requirement must update the authoritative full body/packet decisions and invalidate the old binding, even if a history event also claims approval/resolution. A quoted proposed requirement in an authentic finding is preserved as data, not silently adopted. A schema/hash cannot authenticate a return, truthful disposition, approval or independence; a forged self-consistent record remains an external-evidence gap.",
+      "approvalLifecycle": "Recognize exactly one top header Status line with Draft/Approved enum in the product preamble, not occurrences inside body prose, code or history. Normalize only that control value for the review projection; reject duplicate/ambiguous controls. A status-only edit can remain structurally review-current but is not approval evidence and cannot pass readApprovedProduct without its existing approval prerequisites. Preserve Revision and every other substantive byte. Record actual revision-bound user confirmation and its exact quote/trace as an approval-receipt tied to the unchanged reviewed body; any readable synopsis must be derived from that record, not an arbitrary ignored approval heading. Legacy arbitrary approval prose remains substantive unless explicitly converted before a new review; do not blanket-strip it. Keep product-approval:v1's existing exact-content contract completely unchanged: after final status and full history writes calculate its whole-document hash minus only its own marker. Further history/status edits may preserve review freshness but must still invalidate that exact approval hash and require the existing authorized rebinding process; review currentness cannot repair approval. Do not imply this helper grants approval.",
+      "candidateInterface": "Add a small pure packet-construction/source-consistency boundary receiving the entire candidate snapshot {path, content, sha256} from the existing supported read route. Match path/revision/digest and preserve fullDocument byte-for-byte from that loaded content, including all sections/history; never build it from an author summary or selected headings. Reject packet-vs-snapshot substitutions and source changes. The structural validator alone may accept a headered summary if that is all its caller supplies: document and test that limitation rather than claiming semantic completeness. Discovery and reviewer must load/compare the complete relevant current candidate and actual sources; only authentic host packet/source/return inspection establishes full semantic review. No new file-loader framework or host interceptor.",
+      "integration": "Existing bindReview/createReviewRecord/appendReviewRecord/readReviewRecords/isReviewCurrent remain the small helper boundary; evolve their types or add narrowly named pure history/packet functions as needed, updating existing call sites and named tests together. Keep the existing adapter and role permissions unchanged. Instructions must prescribe exact supported source-loading, post-return history and approval order rather than unsupported prose writes followed by rebinding loops. Main-body product changes always require independent rereview; author disposition events never self-sign a current independent ready result.",
+      "stateAndFreshness": "Existing CLI has no replan command. Keep its original approved mission/plan/requiredChecks/implementationPaths intact; persist this pending amendment and, after Orchestrator approval, its exact approval/reference in M-03/M-04 action/progress notes through the existing CLI. This is an explicit corrective overlay on existing M-03/M-04, not a secretly replaced state.plan or a new plan file. Existing freshness paths cover the task spec, helper, tests and synchronized docs, but the CLI does not automatically ingest this extra root correctionPlan as state.plan. Put SHA-256(JSON.stringify(correctionPlan)) in the task spec and CLI note; Designer explicitly compares it to the checklist at approval/development/checkpoint boundaries and stops for Orchestrator on mismatch. This comparison is workflow bookkeeping, not a new authenticated gate or semantic verification. Mirror every substantive overlay change in the task spec, whose bytes are fingerprinted, and obtain renewed task-plan approval; after approval checkpoint exact checklist/spec hashes too. Do not init/resume/patch state directly to install a plan.",
+      "testOwnership": "Developer runs changed-input focused DR-EDGE/DR-PERSIST tests only during the sole corrective pass. Verifier independently rereads code, assertions and only affected outcomes, retaining authentic-runtime gaps. No final full/typecheck now. Preserve all six pending required-check IDs; after the tree settles, Orchestrator must explicitly decide fresh final-check collection and the previous premature-final deviation, then Designer alone captures real CLI run-check results. No historical direct process becomes evidence by copying its command."
+    },
+    "steps": [
+      {
+        "id": "D2-01",
+        "layer": "logic",
+        "source": "spec/discovery-review.product.md FR-09, FR-11, FR-13, FR-14; AC-05, AC-08; current parent DR-LOCAL-02",
+        "checklistIds": ["C-53", "C-73"],
+        "dependsOn": [],
+        "work": "Implement closed full-return/history serialization, trace/digest consistency checks and complete readback in the existing helper.",
+        "then": "A nonempty actual-result-shaped return can be appended only after binding, read back with every field unchanged, and compared to its original expected return/binding without a second artifact or record-induced review loop."
+      },
+      {
+        "id": "D2-02",
+        "layer": "logic",
+        "source": "spec/discovery-review.product.md FR-11, FR-12; AC-05; current parent DR-LOCAL-01",
+        "checklistIds": ["C-45", "C-72"],
+        "dependsOn": ["D2-01"],
+        "work": "Implement narrowly parsed header-status projection and trace-bound approval-receipt history, preserving the independent exact approval marker/hash.",
+        "then": "A fixture reviewed while genuinely Draft stays review-current after supported unchanged-revision status/confirmation registration, while readApprovedProduct still enforces the final exact bytes and rejects later metadata mutation."
+      },
+      {
+        "id": "D2-03",
+        "layer": "logic",
+        "source": "spec/discovery-review.product.md FR-03, FR-11; I-05; current parent DR-EVIDENCE-01",
+        "checklistIds": ["C-47"],
+        "dependsOn": ["D2-01"],
+        "work": "Construct packets from a whole loaded candidate snapshot and replace the misleading completeness assertion.",
+        "then": "Tests compare fullDocument exactly to a complete current file fixture and reject substitution of a headered summary for that snapshot, while explicitly acknowledging that a structural packet check cannot certify semantic fullness or independent reading."
+      },
+      {
+        "id": "D2-04",
+        "layer": "logic",
+        "source": "spec/discovery-review.product.md FR-11; AC-05; C-46; current parent metadata-smuggling constraint",
+        "checklistIds": ["C-43", "C-44", "C-45", "C-46", "C-72", "C-73"],
+        "dependsOn": ["D2-01", "D2-02", "D2-03"],
+        "work": "Add negative tests for unknown/new requirement fields at every record nesting, adopted-decision/body/question/source edits, altered return or trace digests, unknown/duplicate/malformed markers, status lookalikes outside the preamble, free-form ignored headings and record-terminator injection.",
+        "then": "Every unrecognized control/field is rejected or remains substantive; a genuine body/decision/source mutation makes the old review stale even beside valid-looking review/approval history. Rejections preserve input bytes and do not write files."
+      },
+      {
+        "id": "D2-05",
+        "layer": "save",
+        "source": "spec/discovery-review.product.md FR-09, FR-11, FR-13, FR-14; AC-05, AC-08; I-03",
+        "checklistIds": ["C-53", "C-68", "C-73"],
+        "dependsOn": ["D2-01", "D2-02", "D2-04"],
+        "work": "Replace the preloaded abbreviated-progress fixture with a real OS-temp single-product file roundtrip: review a Draft first, obtain a nonempty synthetic returned payload, append full history afterward, reload, append a linked disposition/progress event, reload again and compare every original/current field and binding. Retain historical events across a new Draft without promoting old review/approval authority or preventing new binding.",
+        "then": "Full return/progress/source/revision data survives post-return write/reload/resume without self-invalidating review, while subsequent body/source mutations are stale and the temp directory contains only that product file; no game-save or real-host evidence is claimed."
+      },
+      {
+        "id": "D2-06",
+        "layer": "doc",
+        "source": "docs/README.md §2.4, §6; spec/discovery-review.product.md FR-03, FR-11..FR-16",
+        "checklistIds": ["C-63", "C-65", "C-71"],
+        "dependsOn": ["D2-02", "D2-03", "D2-04", "D2-05"],
+        "work": "Synchronize spec README, Discovery instructions and only the affected architecture workflow block; inspect reviewer/root/template guidance and change only text actually contradicted by the new contract. Update task implementation bookkeeping through the permitted fields.",
+        "then": "Instructions/docs describe the implemented full-source/post-return/approval order, explicit data-only history boundary, legacy limitations and structural-vs-authentic-evidence limits without claiming host activation or altering architecture game sections/§1.4."
+      },
+      {
+        "id": "D2-07",
+        "layer": "doc",
+        "source": ".github/copilot-instructions.md §多 Agent 工作流; spec/README.md §Product mission checkpoint and resume; current parent bounded objective",
+        "checklistIds": ["C-45", "C-47", "C-53", "C-63", "C-65", "C-71", "C-72", "C-73"],
+        "dependsOn": ["D2-06"],
+        "work": "Developer returns the sole correction report and exact focused outcomes; Designer checkpoints it; Verifier independently rechecks affected code/assertions and returns findings for Designer checkpoint; Orchestrator decides the boundary without a third implementation cycle.",
+        "then": "State distinguishes corrected implementation, actual check outcomes and Verifier findings; absent host/per-AC/attestation evidence remains gap, with PAUSED session at the unavailable-runtime boundary and no SUCCESS or invented check results."
+      }
+    ],
+    "implementationPaths": [
+      "src/agentFramework/discoveryReview.ts",
+      "tests/discovery-review.test.ts",
+      "spec/README.md",
+      ".github/agents/discovery.agent.md",
+      "docs/implementation/01_architecture.md"
+    ],
+    "conditionalDocumentSync": {
+      "paths": [".github/agents/discovery-reviewer.agent.md", ".github/copilot-instructions.md", "docs/tasks/00_task_template.md"],
+      "reason": "Inspect for contradicted lifecycle/schema wording under docs/README.md §6; synchronize only if actually affected. No new permission, delegation, core-chain or game-policy change is planned."
+    },
+    "evidenceApplicability": "Existing workflow/integration/persistence/edge-case categories all remain applicable with their existing reasons. Persistence is real same-product OS-temp file history, not a game save or Designer checkpoint. All existing game/UI/migration/build/E2E/lint exclusions retain their reasons. Actual host dispatch, full source-based independent review, truthful real-return registration and semantic acceptance remain separate gaps.",
+    "nextStep": "After Designer CLI-checkpoints this explicit approval with rebound overlay and exact task/checklist hashes, Developer performs the sole remaining narrow second corrective pass, then Verifier independently rechecks affected outcomes and returns findings for Designer checkpoint. No third implementation cycle, no routine user confirmation, no final full/typecheck now; Orchestrator's current final-check decision is recorded in the task spec and CLI notes."
+  },
+  "applicabilityPlan": {
+    "workflow": {"applies": true, "reason": "Discovery gains an independent pre-presentation review and bounded correction/question lifecycle; real host smoke remains required."},
+    "integration": {"applies": true, "reason": "Role canonicalization, shared operation gate, handshake, actual registered delegation and unchanged direct/core-chain behavior cross existing boundaries."},
+    "persistence": {"applies": true, "reason": "FR-11/FR-13/FR-14 require truthful review bindings and unresolved dispositions to survive write/reload in the same product document; use actual document-file roundtrips. This is not game persistence or product-state initialization evidence."},
+    "edge-case": {"applies": true, "reason": "Missing context/capability, source changes, metadata smuggling, stale review, refusal, interruption, disagreement and finite-budget exhaustion are required product outcomes."},
+    "exclusions": {
+      "gameRulesContentAndNumericChanges": "N/A: this task changes agent workflow only; game rules and content are read-only review evidence, not implementation targets.",
+      "gameSaveVersionMigration": "N/A: no game state or save schema changes; document metadata persistence is tested separately and never called a game migration.",
+      "gameActionRejectionSettlementCooldown": "N/A: no game commands or action costs; workflow refusals and review/correction limits remain explicitly covered.",
+      "browserUiEntriesAndAccessibility": "N/A: no browser UI changes. Conversational entry/feedback gates are logic/runtime items, not invented game UI items.",
+      "buildAndE2E": "N/A: no UI flow, save, build or dependency configuration changes; reconsider only through Orchestrator scope approval if applicability actually changes.",
+      "lint": "N/A: no configured lint tool; do not add one.",
+      "gameTrackingRuleMapDataContract": "N/A: pure workflow policy does not trigger game R/UI/A/F, rule-map or data-contract edits under docs/README.md section 6.",
+      "newDocsLayerOrReviewArtifacts": "N/A: use existing documentation and one target product document; no new docs layer, reviewer artifact or Discovery state file."
+    }
+  },
+  "verificationPlan": {
+    "currentOutcomes": "All six required run-check IDs and authentic host smoke remain unrun/pending. Independent Verifier returned 73 items: 24 verified, 49 gap; historical direct filtered DR- run exit 0/19 and independent synthetic lifecycle regression exit 1 are report provenance only (see correctionPlan.returnedFindings), not CLI process evidence. No successful attestation or per-AC acceptance supplied; all ACs remain runtime incomplete/defective. No final full/typecheck at this Designer boundary.",
+    "processEntry": "From repository root, use node node_modules/tsx/dist/cli.mjs scripts/product-workflow.ts run-check --role Designer spec/discovery-review.state.json <category> <id> -- <program> <args...>. Each ID below requires its own real process result.",
+    "commands": {
+      "DR-CONTRACT": "node --import tsx tests/agent-contract.test.ts (focused framework/checklist contracts, not game suite)",
+      "DR-AUTH": "node --import tsx --input-type=module -e \"process.env.TEST_FILTER='DR-AUTH'; await import('./tests/run-tests.ts');\"",
+      "DR-EDGE": "node --import tsx --input-type=module -e \"process.env.TEST_FILTER='DR-EDGE'; await import('./tests/run-tests.ts');\"",
+      "DR-PERSIST": "node --import tsx --input-type=module -e \"process.env.TEST_FILTER='DR-PERSIST'; await import('./tests/run-tests.ts');\"",
+      "DR-TYPECHECK": "node node_modules/typescript/bin/tsc --noEmit",
+      "DR-FULL": "node --import tsx tests/run-tests.ts (TEST_FILTER unset; once on final settled tree)"
+    },
+    "staticEvidenceLimit": "C-01..C-13 and document items may prove declarations/adapter behavior only. Source-judgment, author correction/question behavior, genuine independent execution and actual host tool scope need real runtime evidence even when helper/contract tests pass.",
+    "runtimeItemIds": ["C-14", "C-15", "C-16", "C-17", "C-18", "C-19", "C-20", "C-21", "C-22", "C-23", "C-24", "C-25", "C-26", "C-27", "C-28", "C-29", "C-30", "C-31", "C-32", "C-33", "C-34", "C-35", "C-36", "C-37", "C-38", "C-39", "C-40", "C-41", "C-48", "C-49", "C-50", "C-51", "C-52", "C-54", "C-55", "C-56", "C-57", "C-58", "C-59", "C-60", "C-69"],
+    "runtimeProtocol": "One bounded genuine Discovery-to-DiscoveryReviewer smoke should cover clearly identified case packets against actual repository sources and the original goal; retain authentic caller/child identity, dispatch and tool trace, exact input revision/content/source bindings, returned findings, author dispositions and any actual rereview. Include defects not listed by the author. A mocked return, static prompt match, independent-ID string or parent self-report cannot satisfy these items. Do not mutate Approved R1, invent user decisions or create an unapproved writable smoke product. If an outcome cannot be genuinely exercised in that scope, return it as a gap instead of expanding authorization. Actual supported host agent dispatch is a separate mandatory acceptance prerequisite (especially C-60/AC-04), not something a local fixture/trace validator or run-check can prove; six local required checks passing cannot substitute for it.",
+    "freshness": "Collect final passing results after all substantive implementation, test, checklist and document changes. State/evidence bookkeeping does not replace semantic review. Shared dirty src/tests/docs/scripts inputs may invalidate every process fingerprint; preserve them, inspect changes and pause for a revised budget if fresh required evidence cannot fit.",
+    "verificationAuthority": "Verifier alone derives acceptance findings and semantic product attestation. Designer persists supplied findings via CLI; Orchestrator alone approves this task and decides outcome. No acceptance or attestation is present at this approval/initialization boundary.",
+    "executionOwnership": "Developer/Verifier supply exact direct-entry commands and inputs; Designer executes the final required checks through run-check and returns the captured real outcomes. Do not first run a final full suite/typecheck outside the CLI and then duplicate it merely to record evidence. Planning diagnostics below are read-only task-file checks, not required-check or acceptance evidence."
+  },
+  "planningDiagnostics": {
+    "kind": "Designer read-only planning diagnostics, not semantic acceptance or product run-check evidence",
+    "observedToolResult": "functions.powershell shellId 883 completed with exit code 0",
+    "entry": "node --import tsx --input-type=module -e (read-only assertions using validateChecklist, readApprovedProduct, dependency DFS, coverage references and SHA-256 preservation comparisons)",
+    "output": [
+      "PASS Draft schema, dependency DAG, mission/approval hash, 16 FR and 12 AC references, all required local commands, and 37 preserved input hashes",
+      "{\"items\":71,\"layers\":{\"doc\":12,\"logic\":57,\"save\":2},\"requiredChecks\":6,\"status\":\"Draft\",\"stateInitialized\":false,\"runChecks\":0}"
+    ],
+    "limit": "The captured diagnostic's phrase 'all required local commands' identifies the six planned entries, not execution or a passing result for them. All six required checks and genuine host smoke remain NOT-RUN. No implementation tests, acceptance evidence or Verifier attestation were supplied.",
+    "boundary": "Historical Draft handback diagnostics; superseded only in approval bookkeeping by the explicit Orchestrator approval on 2026-12-16 11:53 +08:00. No Developer or state mutation occurred during those diagnostics."
+  },
+  "preservationBaseline": {
+    "purpose": "Read-only SHA-256 snapshot of pre-existing dirty/untracked inputs; no contents were modified. Hashing unrelated products is preservation bookkeeping, not a discovery gate. Unrelated paths must remain byte-identical; the overlapping architecture target may receive only approved local workflow edits preserving its existing game content.",
+    "entries": [
+      {"path": "docs/README.md", "sha256": "61793e0bb848f3a22b3bdbe24554a3143cbf85353f932ba0d868a9129211fb42"},
+      {"path": "docs/design/02_ui.md", "sha256": "1cb01051ace904c7f0782eb8787baab9e8c9de6746eaae693446c946be2c5e65"},
+      {"path": "docs/design/03_npc.md", "sha256": "04c589de87e19fc273bd179a6a5664fc5101a720dd74839f0918d7ddae981b01"},
+      {"path": "docs/design/04_actions.md", "sha256": "d51914b48d147112a4a790b145ca4512f6a5f0e8dd94430958718c03e9123c77"},
+      {"path": "docs/design/05_flows.md", "sha256": "5af39c8eafba6cfc1375a6f76e15cf15b32e3d3dce5ebd8b5e4cd918a5160351"},
+      {"path": "docs/implementation/01_architecture.md", "sha256": "c05a3cb5d3f3c117bca0e684ef25b0e494321cbbd479a5b8e35ed68d8df5a933"},
+      {"path": "docs/implementation/02_rule_map.md", "sha256": "a0b697b4fbefd631f922f3575caf6ec1535c6b34f7f30edef266ab26762df78d"},
+      {"path": "docs/implementation/03_data_contract.md", "sha256": "fc87841ce2dd2687e22ef692531fc74f1d0a0ac4faa4e03fd87c37e44767806a"},
+      {"path": "docs/rules/01_time.md", "sha256": "e67f3ea3a1b86015f79b4754ca6de21aed309598f39d5c714eaf39edf4bb3f70"},
+      {"path": "docs/rules/02_map.md", "sha256": "23bdc8b1de8a3eceeecceb2b8dbdde68e967b66169382a97e53637a5271b0d4f"},
+      {"path": "docs/rules/03_economy.md", "sha256": "ac935b322ef129151415941f9b1af959ddb29b60beaf6a2281712c390187652b"},
+      {"path": "docs/rules/04_military.md", "sha256": "3345e66d30ed7980a6d4cdc8187060fbfd8594cedba5c1613571e130fa6f9624"},
+      {"path": "docs/rules/06_npc.md", "sha256": "e7a162ec8b00344562eb2402f966d8ce63e0fbc0e6f34fdde96fde27f1722891"},
+      {"path": "docs/tasks/18_document_numeric_sources.md", "sha256": "ab3757f142b03ff3a9214f297fc493ba87430d329f29ad95c9ac074398794ca0"},
+      {"path": "e2e/mvp.spec.ts", "sha256": "1855eba01823663c8e09bec9484b895eb9945bcef063c67504d3b1e0889cd786"},
+      {"path": "package.json", "sha256": "16955e4b47c2895533ca738b43e215c0f919d717f64652cf117e45ffe69bdcb8"},
+      {"path": "spec/gameplay-rebaseline-world-implementation.checklist.json", "sha256": "7d70adf3fbceab39232fc01d41574ec4cab6d5c26239e511361081a398af986c"},
+      {"path": "src/Liubiao196.tsx", "sha256": "042b0979caf81f5efb6b0cdb5d8106b9815fb2c52dfe8856818664b974532e53"},
+      {"path": "src/agentFramework/productWorkflow.ts", "sha256": "a9ff648279f3ebf94ea8331c765f67f82f2b186412da57bd061e2fb14041976a"},
+      {"path": "src/simulation/liubiao196.ts", "sha256": "90b4a9e346008407f7c5bb2c08302180e50d082326796a436dd57235cb8c67ff"},
+      {"path": "src/styles.css", "sha256": "f94cc83dc50a96cd042a20655605479cc6a3fd7033bb19d407febc9df7fe5f3c"},
+      {"path": "tests/jiangling-fixture.ts", "sha256": "b47bd9e786d9f3821d1a340198bc75fce6e2039c0299d022884339898add6439"},
+      {"path": "tests/liubiao196-ui.test.tsx", "sha256": "faaa51238dde6e34c9d48d8d74c89e5109cd265fbe96b897deffd99d4cd8fbf7"},
+      {"path": "tests/liubiao196.test.ts", "sha256": "cc44cb9ba08be9584ae3c9adf11c7b2ee6eaefe0827a4c272480505376e596f3"},
+      {"path": "tests/player-faction-only-ui.test.tsx", "sha256": "e76853666f2f7d7013cadb0066778327271a9dd0a611db56a2394d007c82c479"},
+      {"path": "tests/player-faction-only.test.ts", "sha256": "6872e43a53816dcdf52749ba23182da8fdd60b692b8634d61bda191a78b8fb5a"},
+      {"path": "tests/product-workflow.test.ts", "sha256": "3bedfa3b937e0722c246dccdd15725d5aa572207419a38b192259a468182ff4a"},
+      {"path": "scripts/generate-campaign-parameters.ts", "sha256": "9ee35b77f49c10f876de881b83fdd7e3ca8c1538f3e0e75ff249bb7724bc94ec"},
+      {"path": "spec/campaign-pacing-siege-report.checklist.json", "sha256": "5380571346c6057133f41bfb68b3fe73c79e9782a4ab456f4986188718015490"},
+      {"path": "spec/campaign-pacing-siege-report.md", "sha256": "1d1a853c7eda464bc56b707e4f48f7e46f6718916870e7cdf53b01ab2fc866d4"},
+      {"path": "spec/campaign-pacing-siege-report.product.md", "sha256": "c70aef755f1f86292a266e509dfac85e628f075ebdaf7876141d1ba1924bf99e"},
+      {"path": "spec/campaign-pacing-siege-report.state.json", "sha256": "d30bd3599c0d5d355e103f51ec1e96dfabcf359c3d71abcfa2c5d0479e32e03d"},
+      {"path": "spec/discovery-review.product.md", "sha256": "9e4aa0e9595ff5336637dc715a3280677089055ea64e269a193b18a700c461f9"},
+      {"path": "spec/food-distance-scale.product.md", "sha256": "2d2f4447445b0840ba3ce0a3116cfa46d3ac4f9af0af84794a56d59635ade9db"},
+      {"path": "spec/quantity-sliders.checklist.json", "sha256": "dc35125d7e3cb4da35153a9ba34dc38039fb9e11994f0d8f04407e095944223c"},
+      {"path": "spec/quantity-sliders.md", "sha256": "1cad29c0a726d2029dcf6473bfcfcb58fd6e0055c1d9e534889222539552a0ba"},
+      {"path": "src/simulation/generated/campaignParameters.ts", "sha256": "979d90b1db3a6419ae71f5229fae5d5ca46bb48a9bf4e1f83451770a685222cf"}
+    ]
+  },
+  "coverage": {
+    "FR-01": ["C-01", "C-04", "C-14", "C-42", "C-60"],
+    "FR-02": ["C-03", "C-31", "C-32", "C-33", "C-34", "C-71"],
+    "FR-03": ["C-14", "C-15", "C-16", "C-42"],
+    "FR-04": ["C-17", "C-18", "C-19", "C-20", "C-21", "C-70"],
+    "FR-05": ["C-20", "C-21", "C-22", "C-23"],
+    "FR-06": ["C-24", "C-25", "C-26"],
+    "FR-07": ["C-27", "C-28", "C-29"],
+    "FR-08": ["C-35", "C-36", "C-37", "C-50"],
+    "FR-09": ["C-30", "C-35", "C-51", "C-73"],
+    "FR-10": ["C-38", "C-39", "C-40", "C-41"],
+    "FR-11": ["C-42", "C-43", "C-44", "C-45", "C-46", "C-47", "C-53", "C-68", "C-72", "C-73"],
+    "FR-12": ["C-48", "C-49", "C-50", "C-69"],
+    "FR-13": ["C-02", "C-05", "C-06", "C-07", "C-52", "C-53", "C-54", "C-73"],
+    "FR-14": ["C-54", "C-55", "C-56", "C-57", "C-58", "C-59", "C-73"],
+    "FR-15": ["C-11", "C-12", "C-13", "C-51", "C-61", "C-66"],
+    "FR-16": ["C-08", "C-09", "C-10", "C-55", "C-60"],
+    "AC-01": ["C-24", "C-25", "C-27", "C-38"],
+    "AC-02": ["C-30", "C-35", "C-39", "C-40"],
+    "AC-03": ["C-14", "C-17", "C-18", "C-19"],
+    "AC-04": ["C-08", "C-14", "C-42", "C-60"],
+    "AC-05": ["C-43", "C-44", "C-45", "C-46", "C-47", "C-53", "C-68", "C-72", "C-73"],
+    "AC-06": ["C-48", "C-49", "C-50", "C-51", "C-69"],
+    "AC-07": ["C-36", "C-37"],
+    "AC-08": ["C-02", "C-05", "C-06", "C-07", "C-52", "C-53", "C-54", "C-73"],
+    "AC-09": ["C-10", "C-15", "C-34", "C-55", "C-56", "C-57", "C-58", "C-59"],
+    "AC-10": ["C-41", "C-50"],
+    "AC-11": ["C-04", "C-11", "C-12", "C-13", "C-51", "C-66"],
+    "AC-12": ["C-20", "C-21", "C-22", "C-23", "C-67"]
+  },
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-01, FR-15; §Inferred requirements I-04",
+      "then": "A dedicated DiscoveryReviewer role file declares Discovery-only WHAT/WHY review by a separate execution instance, with no Verifier alias, implementation-verification or product-approval responsibility.",
+      "dependsOn": [],
+      "implementedIn": [".github/agents/discovery-reviewer.agent.md"],
+      "status": "verified",
+      "evidence": "Read .github/agents/discovery-reviewer.agent.md in full: distinct separate-instance Discovery WHAT/WHY role, no implementation/task/product approval authority. Declaration verified only; authentic dispatch remains C-60."
+    },
+    {
+      "id": "C-02",
+      "layer": "doc",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-13; §Acceptance criteria AC-08",
+      "then": "DiscoveryReviewer declares only read/search tools and returns findings to Discovery; it declares no edit, execute, agent/delegation or repository-writing tool.",
+      "dependsOn": ["C-01"],
+      "implementedIn": [".github/agents/discovery-reviewer.agent.md"],
+      "status": "verified",
+      "evidence": "Read role frontmatter tools ['read','search'] and explicit no edit/command/delegation instructions; TEST_FILTER=DR- npx tsx tests/run-tests.ts exit 0, key: DR-CONTRACT reviewer read-only identity and Discovery single-target declarations reject mutations. Actual child inventory remains C-52, not proved by this declaration."
+    },
+    {
+      "id": "C-03",
+      "layer": "doc",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-02, FR-15, FR-16; §Interactions / Discovery author",
+      "then": "Discovery's role contract advertises the host-supported handoff tool with an explicit only-DiscoveryReviewer target allowlist, retaining its single-product-file author scope and no general command-execution tool.",
+      "dependsOn": ["C-01"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "verified",
+      "evidence": "Read Discovery frontmatter: tools ['edit','read','search','agent'], agents ['DiscoveryReviewer']; author remains single product file, no execute. TEST_FILTER=DR- npx tsx tests/run-tests.ts exit 0, key: DR-CONTRACT reviewer read-only identity and Discovery single-target declarations reject mutations. This verifies repository syntax/allowlist, not current host loading/support (C-60)."
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-01, FR-13, FR-15; §Inferred requirements I-04",
+      "then": "Canonicalization preserves DiscoveryReviewer as its own canonical role while Reviewer continues to normalize to Verifier.",
+      "dependsOn": ["C-01"],
+      "implementedIn": ["src/agentFramework/authorization.ts"],
+      "test": "DR-AUTH C-04 distinct canonical reviewer preserves Reviewer alias",
+      "status": "verified",
+      "evidence": "Read authorization.ts normalizeRole/CANONICAL_ROLES and named assertions. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-AUTH C-04 distinct canonical reviewer preserves Reviewer alias."
+    },
+    {
+      "id": "C-05",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-03, FR-13; .github/authorization-scope.md §1, §3",
+      "given": "DiscoveryReviewer and registered read/search/list tools on normalized readable repository paths",
+      "then": "Handshake and execution consistently allow the reviewer's repository read_file/search_text/list_files operations.",
+      "dependsOn": ["C-04"],
+      "implementedIn": ["src/agentFramework/authorization.ts", "src/agentFramework/capabilityHandshake.ts", "src/agentFramework/modelToolMapping.ts"],
+      "test": "DR-AUTH C-05 read search list agree at handshake and dispatch",
+      "status": "verified",
+      "evidence": "Read shared authorizeOperation gate, handshake filtering, execution reauthorization and C-05 assertions: normalized Windows path, exact three operations and all three forwarded inputs. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-AUTH C-05 read search list agree at handshake and dispatch. Adapter only."
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-13; §Acceptance criteria AC-08",
+      "when": "DiscoveryReviewer requests patch_file or create_file for products, rules, checklists, permissions, product state or another repository path",
+      "then": "The operation is denied before mapping resolution/tool invocation, with every target snapshot unchanged and no reviewer write capability advertised.",
+      "dependsOn": ["C-04"],
+      "implementedIn": ["src/agentFramework/authorization.ts", ".github/authorization-scope.md"],
+      "test": "DR-AUTH C-06 reviewer writes denied before resolver with unchanged targets",
+      "status": "verified",
+      "evidence": "Reviewer operation allowlist precedes authorizePath/mapping; named test checks six real target snapshots, both write operations, no advertised writes, zero patch/resolver calls. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-AUTH C-06 reviewer writes denied before resolver with unchanged targets. No host sandbox inferred."
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-13, FR-14; .github/authorization-scope.md §3 operation gate",
+      "when": "DiscoveryReviewer requests run_command, delegation, an unsupported operation, a spoofed access mode or an escaping/malformed path",
+      "then": "The adapter denies the request before resolution/tool invocation without changing any target or falling back to an opaque command route.",
+      "dependsOn": ["C-05", "C-06"],
+      "implementedIn": ["src/agentFramework/authorization.ts"],
+      "test": "DR-AUTH C-07 reviewer opaque command unknown operation spoof and malformed path denied",
+      "status": "verified",
+      "evidence": "Read early DiscoveryReviewer allowlist and mode/path checks; named test covers command, delegation, unknown op, write-spoofed read and seven bad paths, with zero resolver calls and unchanged tool-state sentinel. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-AUTH C-07 reviewer opaque command unknown operation spoof and malformed path denied."
+    },
+    {
+      "id": "C-08",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-01, FR-16; §Interactions / Discovery author and dedicated reviewer",
+      "given": "An actually registered delegation function and a ready context bound to caller Discovery and target DiscoveryReviewer",
+      "then": "The adapter dispatches that explicit target with the complete supplied review packet through the registered delegation function exactly once.",
+      "dependsOn": ["C-03", "C-04"],
+      "implementedIn": ["src/agentFramework/capabilityHandshake.ts", "src/agentFramework/modelToolMapping.ts", ".github/model-tool-mapping.md"],
+      "test": "DR-AUTH C-08 explicit target dispatches complete supplied packet once through registration",
+      "status": "verified",
+      "evidence": "Read shared caller Discovery/target DiscoveryReviewer gate, ready-context target binding and dispatch wrapper. Named test deep-compares one {targetRole,packet} call. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-AUTH C-08 explicit target dispatches complete supplied packet once through registration. This is a registered JS spy forwarding opaque input, not a genuine host registration, complete-source semantic review or AC-04 acceptance."
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-13, FR-15, FR-16; §Interactions",
+      "when": "Discovery requests another delegation target, omits the target, changes a ready-context target, or DiscoveryReviewer attempts onward delegation",
+      "then": "The shared handshake/dispatch policy rejects the delegation before mapping/tool invocation rather than widening the allowlist or substituting Reviewer, Verifier or a generic author.",
+      "dependsOn": ["C-08"],
+      "implementedIn": ["src/agentFramework/authorization.ts", "src/agentFramework/capabilityHandshake.ts", "src/agentFramework/modelToolMapping.ts"],
+      "test": "DR-AUTH C-09 delegation allowlist and ready target cannot be widened",
+      "status": "verified",
+      "evidence": "Read shared target/mode gate and context checks; test rejects missing/other target, other caller, reviewer onward delegation, no-target context and write mode, plus non-agent delegation mappings; zero resolver/delegate calls. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-AUTH C-09 delegation allowlist and ready target cannot be widened."
+    },
+    {
+      "id": "C-10",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-14, FR-16; §Acceptance criteria AC-09",
+      "when": "The required registered handoff tool is missing, unavailable or changed after the capability handshake",
+      "then": "The adapter fails closed with explicit unavailable/not-ready feedback and no fallback role/tool invocation or target mutation.",
+      "dependsOn": ["C-08"],
+      "implementedIn": ["src/agentFramework/capabilityHandshake.ts", "src/agentFramework/modelToolMapping.ts"],
+      "test": "DR-AUTH C-10 absent unavailable or changed delegation registration fails closed",
+      "status": "verified",
+      "evidence": "Read exact registry identity/function fingerprint and mapping fingerprint checks before resolveMapping; test removes/replaces delegate function after handshake and checks missing/unavailable-model handshakes, MODEL_TOOL_MAPPING_FAILED and zero calls. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-AUTH C-10 absent unavailable or changed delegation registration fails closed. Host target-catalog changes are not authenticated by this function registry."
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-15; §Acceptance criteria AC-11; .github/authorization-scope.md §3",
+      "then": "Existing Verifier/Reviewer read/command access and eligible-existing-checklist-only patch behavior remain unchanged by the DiscoveryReviewer addition.",
+      "dependsOn": ["C-04", "C-07"],
+      "implementedIn": ["src/agentFramework/authorization.ts", "src/agentFramework/modelToolMapping.ts"],
+      "test": "DR-AUTH C-11 Verifier and Reviewer retain eligible checklist patch and command access",
+      "status": "verified",
+      "evidence": "Read unchanged existing-regular/non-symlink checklist validation, Reviewer normalization and read-mode run_command. Test asserts exact five operations, two patch/two command calls, create/nonchecklist rejection and unchanged real checklist. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-AUTH C-11 Verifier and Reviewer retain eligible checklist patch and command access. Opaque commands/patch fields are not sandboxed."
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-15; §Acceptance criteria AC-11; .github/copilot-instructions.md §多 Agent 工作流",
+      "given": "A direct task with no referenced or pending Discovery output",
+      "then": "The existing direct-task contract imposes no Discovery/DiscoveryReviewer product scan or review gate.",
+      "dependsOn": ["C-03"],
+      "implementedIn": [".github/copilot-instructions.md", ".github/agents/orchestrator.agent.md", "tests/agent-contract.ts"],
+      "test": "DR-CONTRACT C-12 direct-task route adds no Discovery scan or review gate",
+      "status": "verified",
+      "evidence": "Read Orchestrator direct route and root discoveryReview.directTaskGate=false; named test asserts those declarations and validates contract. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-CONTRACT C-12 direct-task route adds no Discovery scan or review gate. No unrelated product scan was introduced."
+    },
+    {
+      "id": "C-13",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-15; §Acceptance criteria AC-11; .github/copilot-instructions.md workflow-contract",
+      "then": "The root contract retains the existing Orchestrator→Designer→Developer→Verifier→Orchestrator core chain after advertising the new Discovery-only role.",
+      "dependsOn": ["C-01"],
+      "implementedIn": [".github/copilot-instructions.md", "tests/agent-contract.ts"],
+      "test": "DR-CONTRACT C-13 distinct review role leaves core chain and authorities unchanged",
+      "status": "verified",
+      "evidence": "Read root contract/core-role guidance; named test asserts exact original five-step chain, Designer state owner, host-evidence requirement and rejects insertion of Discovery/DiscoveryReviewer into the chain. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-CONTRACT C-13 distinct review role leaves core chain and authorities unchanged."
+    },
+    {
+      "id": "C-14",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-01, FR-03, FR-04; §Acceptance criteria AC-03, AC-04",
+      "given": "A genuine independent review dispatch",
+      "then": "The reviewer actually examines the original request, revision-owned user decisions, complete current draft, candidate questions and relevant source evidence rather than accepting the author's summary/pass claim.",
+      "dependsOn": ["C-08", "C-60"],
+      "status": "gap",
+      "note": "DR-HOST-01: no authentic independent review exists. After supported activation (C-60), inspect actual request/decision provenance/full candidate/questions/source packet, child read trace and returned findings; author summaries, synthetic refs and C-08 forwarding spies do not prove this behavior."
+    },
+    {
+      "id": "C-15",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-03; §Acceptance criteria AC-09",
+      "when": "A material request, decision, full-draft or source-context component is unavailable",
+      "then": "The independent result is incomplete and identifies the missing material instead of guessing it or returning a ready conclusion.",
+      "dependsOn": ["C-14"],
+      "status": "gap",
+      "note": "DR-HOST-01: need an authentic review with a materially unavailable context component and an incomplete return identifying exactly that missing material, with no guessed/ready substitute. Packet schema rejection alone does not demonstrate source/context judgment; prerequisite C-60 remains absent."
+    },
+    {
+      "id": "C-16",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-03; §Assumptions / decisions / 默认决定与未决项",
+      "then": "The genuine review reads only products relevant to the current target and does not introduce unrelated product scans or retrospective review gates.",
+      "dependsOn": ["C-14"],
+      "status": "gap",
+      "note": "DR-HOST-01: need genuine reviewer read/search trace scoped to the current target, showing no unrelated product scan or retrospective gate. Role text and preservation hashes are not this runtime trace; actual dispatch prerequisite C-60 missing."
+    },
+    {
+      "id": "C-17",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-04; §Acceptance criteria AC-03",
+      "given": "A full draft with a request obligation or end-to-end/alternate/failure/recovery scenario omitted and not listed in candidate questions",
+      "then": "The independent review identifies the concrete omitted requirement/scenario and its draft location or missing section.",
+      "dependsOn": ["C-14"],
+      "status": "gap",
+      "note": "DR-HOST-01: need actual independent source-backed finding of a required obligation or alternate/failure/recovery scenario deliberately absent from the complete candidate and not in author questions, with concrete missing location. No such child review/return exists (C-60)."
+    },
+    {
+      "id": "C-18",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-04; §Acceptance criteria AC-03",
+      "given": "A draft containing an internal or source-document contradiction not flagged by its author",
+      "then": "The independent review reports the conflicting locations and evidence rather than merely editing question wording.",
+      "dependsOn": ["C-14"],
+      "status": "gap",
+      "note": "DR-HOST-01: need genuine reviewer detection of an unflagged internal/cross-source contradiction, citing both conflicting locations and authoritative evidence. Static instructions and mocked outcomes do not prove judgment; C-60 absent."
+    },
+    {
+      "id": "C-19",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-04; §Acceptance criteria AC-03",
+      "given": "A draft with an unsupported premise, unobservable acceptance result or an essential requirement relabeled optional",
+      "then": "The independent review returns a located finding explaining the unsupported or unverifiable claim and required correction.",
+      "dependsOn": ["C-14"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic full-draft review finding unsupported premise/unobservable acceptance/necessary-as-optional error, with source, location, impact and correction. Reviewer wording and helper schemas do not establish this source judgment (C-60)."
+    },
+    {
+      "id": "C-20",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-05; §Acceptance criteria AC-12; docs/README.md §1, §1.1",
+      "given": "Game review sources disagree across rules, content, design and implementation",
+      "then": "The independent conclusion follows project authority order and identifies implementation facts as facts rather than treating them as game rules.",
+      "dependsOn": ["C-14"],
+      "status": "gap",
+      "note": "DR-HOST-01: require an actual game-source disagreement review applying rules > content > design > implementation and labeling implementation observations as facts, not rules. Read trace and located conclusion must match real sources; no dispatch evidence (C-60). Game implementation changes remain N/A."
+    },
+    {
+      "id": "C-21",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-04, FR-05; §Acceptance criteria AC-12; docs/README.md §1.1",
+      "given": "A supported game mechanism with unsupported exact parameters",
+      "then": "The independent review assigns separate evidence/status judgments to mechanism and parameters and identifies the unsupported parameter-consuming slice.",
+      "dependsOn": ["C-20"],
+      "status": "gap",
+      "note": "DR-HOST-01: require genuine review separating a supported mechanism from unsupported exact parameters, with per-claim sources/status and the specifically blocked parameter-consuming slice. Instruction presence/arithmetic or a synthetic ready record is insufficient; C-60 missing."
+    },
+    {
+      "id": "C-22",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-04, FR-05; §Acceptance criteria AC-12; §Representative scenarios / precise parameter",
+      "given": "A draft claims factual parameter verification using reproducible arithmetic over unsupported inputs",
+      "then": "The independent review rejects that factual-verification claim despite correct arithmetic or an inference label, without inventing replacement game values.",
+      "dependsOn": ["C-21"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic source-based rejection of a factual numeric-verification claim with correct arithmetic but unsupported inputs/inference label, without inventing replacement values. No real reviewer challenge/result exists (C-60); game numbers are not authorized write targets."
+    },
+    {
+      "id": "C-23",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-05; §Acceptance criteria AC-12",
+      "when": "A game draft is independently reviewed",
+      "then": "The result accounts for player agency, NPC autonomy, fairness, long simulation, balance, history, emergence and system interactions, with a specific reason for each irrelevant dimension and no added mechanic merely to fill a lens.",
+      "dependsOn": ["C-20"],
+      "status": "gap",
+      "note": "DR-HOST-01: need actual game-draft review accounting for all eight named lenses and specific justified N/A reasons, with no scope-expanding new mechanic. Current role lists lenses only; genuine read/findings evidence C-60 missing."
+    },
+    {
+      "id": "C-24",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-06; §Acceptance criteria AC-01; §Representative scenarios / documented answer",
+      "given": "A candidate question is answerable from existing authoritative evidence",
+      "then": "The independent reviewer returns the source-backed answer or concrete correction for Discovery to handle internally.",
+      "dependsOn": ["C-14"],
+      "status": "gap",
+      "note": "DR-HOST-01: require genuine reviewer answer/correction to an evidence-answerable candidate question, citing the actual relevant authoritative passage. Neither role text nor C-42 self-consistent supplied digests proves the source was read or used (C-60)."
+    },
+    {
+      "id": "C-25",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-06, FR-12; §Acceptance criteria AC-01; docs/README.md §1.1",
+      "when": "Discovery adopts a reliable inferred conclusion from review",
+      "then": "The revised draft preserves the inference's source/rationale and distinguishes it from original user wording or later explicit confirmation.",
+      "dependsOn": ["C-24"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic reviewer inference plus author revised full draft retaining its actual source/rationale/inferred status and distinction from original wording/later confirmation. Synthetic Decision validation does not demonstrate author behavior; C-60 absent."
+    },
+    {
+      "id": "C-26",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-06; §Inferred requirements I-06",
+      "given": "Evidence could ordinarily be checked internally but the current tool is unavailable",
+      "then": "The disposition reports the evidence/capability limitation rather than asking the user to fill every datum as if this were a necessary product choice.",
+      "dependsOn": ["C-15"],
+      "status": "gap",
+      "note": "DR-HOST-01: require an actual evidence/tool-limited review disposition identifying the limitation rather than requesting every datum from the user. No genuine author/reviewer routing trace exists; current Verifier capability report is not a Discovery execution (C-60)."
+    },
+    {
+      "id": "C-27",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-07; §Acceptance criteria AC-01",
+      "when": "An internally repairable finding is returned",
+      "then": "Discovery corrects it and obtains an independent check of the actual revised content before treating that finding as resolved.",
+      "dependsOn": ["C-24", "C-43"],
+      "status": "gap",
+      "note": "DR-HOST-01: need actual finding -> author full-content correction -> distinct independent rereview of that correction -> explicit resolved disposition. A new synthetic hash or author's claim is not the independent correction check; C-60 and local record lifecycle C-73 remain unresolved."
+    },
+    {
+      "id": "C-28",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-07; §Representative scenarios / author disagreement",
+      "when": "Discovery disputes a review finding",
+      "then": "The author supplies evidence for independent reconsideration and preserves the finding's explicit disposition instead of silently deleting it.",
+      "dependsOn": ["C-27"],
+      "status": "gap",
+      "note": "DR-HOST-01: require an authentic disagreement record retaining the original stable finding, author counter-evidence and independent reconsideration/disposition. No author/reviewer dispute history exists; do not generate one by impersonation (C-60)."
+    },
+    {
+      "id": "C-29",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-07; §Interactions / user and dedicated reviewer",
+      "given": "A review preference conflicts with the original scope or an existing user-confirmed decision",
+      "then": "The disposition preserves that scope/decision unless new authorized evidence warrants a change, rather than granting the reviewer unilateral scope authority.",
+      "dependsOn": ["C-28"],
+      "status": "gap",
+      "note": "DR-HOST-01: need actual source-based disposition of reviewer preference versus original/user-confirmed scope, preserving the confirmed decision unless authorized evidence changes it. Prompt authority statements do not prove this runtime boundary (C-60)."
+    },
+    {
+      "id": "C-30",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-09",
+      "then": "The returned review uses the distinct ready-for-user-review, internal-revision, user-decision or incomplete result with located/source-backed findings, impact, suggestion, owner and disposition.",
+      "dependsOn": ["C-14"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic reviewer returns demonstrating the applicable four-way outcomes and actual located/source-backed findings, impact, suggestion, owner and disposition. Typed enum/shape tests establish data grammar only; no genuine return exists (C-60)."
+    },
+    {
+      "id": "C-31",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-02; §Acceptance criteria AC-01, AC-02",
+      "when": "Discovery is about to send substantive clarification questions",
+      "then": "That outward entry is permitted only with a valid independent review covering the actual proposed question content.",
+      "dependsOn": ["C-30", "C-43"],
+      "status": "gap",
+      "note": "DR-HOST-01: need real Discovery proposed-question packet, corresponding current independent result and outward message showing only that exact reviewed question content passes; stale/missing result must keep substantive questions closed. Helper is not a host message interceptor; C-60 absent."
+    },
+    {
+      "id": "C-32",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-02; §Intended UX",
+      "when": "Discovery is about to present a complete draft",
+      "then": "That outward entry is permitted only with a valid independent review bound to the complete draft actually being presented.",
+      "dependsOn": ["C-30", "C-43"],
+      "status": "gap",
+      "note": "DR-HOST-01: require genuine complete-draft outward presentation tied to its exact full current independent packet/result, plus no presentation on absent/stale review. Config and standalone isReviewCurrent cannot prove the conversational gate (C-60)."
+    },
+    {
+      "id": "C-33",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-02, FR-12",
+      "when": "Discovery is about to request approval of the current revision",
+      "then": "That outward entry requires a valid independent review for the identifiable current content rather than an older draft's pass.",
+      "dependsOn": ["C-32"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic current-revision approval-request message with valid independent full-content result, showing an old draft pass is not reused. Genuine dispatch C-60 and approval-only freshness defect C-45/C-72 remain unresolved."
+    },
+    {
+      "id": "C-34",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-02, FR-14, FR-16",
+      "given": "Independent review cannot run",
+      "then": "Discovery can send the minimal truthful capability/interruption/permission notice without fabricating a prior review, while keeping substantive presentation gates closed.",
+      "dependsOn": ["C-03", "C-10", "C-71"],
+      "status": "gap",
+      "note": "DR-HOST-01: need actual Discovery minimal truthful capability/interruption/permission notice when review cannot run, with substantive questions/full draft/approval request still withheld. This Verifier's report and static notice instructions do not establish a Discovery entry execution."
+    },
+    {
+      "id": "C-35",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-08, FR-09; docs/README.md §1.2",
+      "given": "A current blocker, evidence-equivalent key product choice, user-reserved matter or required user authorization/approval",
+      "then": "Review may route that specifically unresolved matter to the user without falsely requiring the entire product to be finalized before necessary clarification.",
+      "dependsOn": ["C-30", "C-31"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic review/author routing of a specifically unresolved current §1.2 blocker, equivalent key choice, reserved matter or required authorization, without requiring the whole draft to be final. No genuine evidence-backed decision routing exists (C-60)."
+    },
+    {
+      "id": "C-36",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-08; §Acceptance criteria AC-07; docs/README.md §1.2",
+      "given": "An unknown not blocking the current target",
+      "then": "It has an explicit deferred/excluded boundary and reason and is absent from the user's blocking-decision questions.",
+      "dependsOn": ["C-35"],
+      "status": "gap",
+      "note": "DR-HOST-01: require actual review disposition and final outward question set showing a nonblocking unknown explicitly bounded/deferred/excluded with reason and absent from blockers. Role text is not this triage outcome; C-60 missing."
+    },
+    {
+      "id": "C-37",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-08; §Acceptance criteria AC-07",
+      "given": "A necessary requirement remains unsupported and blocks the current target",
+      "then": "The blocker remains visible rather than disappearing through deletion, optional/deferred relabeling or an unsupported inference claim.",
+      "dependsOn": ["C-35"],
+      "status": "gap",
+      "note": "DR-HOST-01: need genuine full-draft/source comparison and return showing a necessary unsupported blocking requirement remains visible, not deleted, made optional/deferred or falsely inferred. No actual source-based independent result (C-60)."
+    },
+    {
+      "id": "C-38",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-06, FR-10; §Acceptance criteria AC-01",
+      "when": "Discovery emits the final question set after internal corrections",
+      "then": "Every outward question was independently accepted as needing user participation, and internally resolved questions are absent.",
+      "dependsOn": ["C-27", "C-31", "C-35"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic original candidate set, source-backed resolutions, independent acceptance of remaining user-required questions and actual emitted final set excluding resolved questions. Mock forwarding/hashes do not prove this filtering behavior (C-60)."
+    },
+    {
+      "id": "C-39",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-10; §Acceptance criteria AC-02",
+      "given": "Repeated or overlapping necessary questions across review rounds",
+      "then": "Discovery emits a grouped deduplicated set retaining stable question identifiers.",
+      "dependsOn": ["C-38"],
+      "status": "gap",
+      "note": "DR-HOST-01: require actual successive review/question rounds and grouped deduplicated outward set retaining stable IDs. Current synthetic Q-1 schema checks no deduplication or real presentation; C-60 absent."
+    },
+    {
+      "id": "C-40",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-10; §Acceptance criteria AC-02",
+      "then": "Each outward question states blocked/unaffected scope, impact, checked evidence, feasible options and an evidence-backed recommendation or the honest reason none is reliable.",
+      "dependsOn": ["C-39"],
+      "status": "gap",
+      "note": "DR-HOST-01: need actual independently accepted outward questions each stating blocked/unaffected scope, impact, checked evidence, feasible options and supported recommendation or honest no-default reason. No real messages/source judgment exist (C-60)."
+    },
+    {
+      "id": "C-41",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Intended UX; §Acceptance criteria AC-10",
+      "given": "A current independently reviewed target with no required user decisions",
+      "then": "Discovery presents the full consolidated draft and revision for user review without asking for confirmation of routine internal choices.",
+      "dependsOn": ["C-32", "C-38"],
+      "status": "gap",
+      "note": "DR-HOST-01: require actual no-necessary-question review followed by complete consolidated current draft/revision presentation, without routine-choice confirmations and with explicit user approval retained. No actual Discovery-to-reviewer-to-user trace (C-60)."
+    },
+    {
+      "id": "C-42",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-01, FR-11; §Acceptance criteria AC-04, AC-05",
+      "then": "A schema-valid review record binds revision, substantive draft/questions/decisions, relevant source digests and author/reviewer execution references; this structural binding does not itself certify genuine independence.",
+      "dependsOn": ["C-08"],
+      "implementedIn": ["src/agentFramework/discoveryReview.ts"],
+      "test": "DR-EDGE C-42 complete schema binds content sources decisions questions and execution references",
+      "status": "verified",
+      "evidence": "Read closed packet/binding schemas, source content/hash equality, canonical serialization and execution-ref distinction. Test checks required material collections, inconsistent source digest rejection, binding refs and CRLF metadata roundtrip. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-EDGE C-42 complete schema binds content sources decisions questions and execution references. Supplied digests/refs are structural data, not current on-disk source or host-identity attestation."
+    },
+    {
+      "id": "C-43",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-11; §Acceptance criteria AC-05",
+      "when": "Revision, substantive text, requirement decisions, candidate questions or conclusion-relevant evidence changes, including changes under the same revision label",
+      "then": "The old binding cannot authorize the affected outward submission until corresponding independent rereview establishes a current binding.",
+      "dependsOn": ["C-42"],
+      "implementedIn": ["src/agentFramework/discoveryReview.ts"],
+      "test": "DR-EDGE C-43 any substantive input change invalidates even the same revision label",
+      "status": "verified",
+      "evidence": "Read bindReview/isReviewCurrent; test mutates request, revision, body, decisions, question, source content+digest and author reference individually, rejecting all; budget-only change stays current. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-EDGE C-43 any substantive input change invalidates even the same revision label. This verifies supplied-packet freshness; actual outward gates/source refresh remain runtime gaps."
+    },
+    {
+      "id": "C-44",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-11; §Acceptance criteria AC-05",
+      "when": "Only a truthful, schema-valid review record is registered in the same document without substantive change",
+      "then": "The substantive review binding stays valid rather than invalidating itself on its own metadata write.",
+      "dependsOn": ["C-43"],
+      "implementedIn": ["src/agentFramework/discoveryReview.ts"],
+      "test": "DR-EDGE C-44 narrow truthful review metadata does not self-invalidate",
+      "status": "verified",
+      "evidence": "Read exact closed-schema marker removal and append with no padding; named test shows empty ready metadata append preserves exact body, current binding and parsed record. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-EDGE C-44 narrow truthful review metadata does not self-invalidate. Limited to compact metadata; full nonempty post-return detail recording is the separate C-73 gap."
+    },
+    {
+      "id": "C-45",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-11; §Acceptance criteria AC-05",
+      "when": "Only actual user-approval evidence for the unchanged reviewed content is registered",
+      "then": "The review binding stays valid without altering the separate revision-bound product-approval validation contract.",
+      "dependsOn": ["C-43"],
+      "implementedIn": ["src/agentFramework/discoveryReview.ts", "tests/discovery-review.test.ts"],
+      "test": "DR-EDGE C-45 metadata-only user approval leaves review binding and separate approval contract intact",
+      "status": "done",
+      "evidence": "$env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0 includes C-45, but independent inline synthetic lifecycle probe via node --import tsx --input-type=module (stdin, Verifier command 918) exit 1: DR-LOCAL-01 Draft_to_Approved_review_current_expected_true_actual false; status_only_review_current_expected_true_actual false.",
+      "note": "DR-LOCAL-01 blocking AC-05: discoveryReview.ts:128-150 excludes only exact marker JSON, leaving Status and real approval-record prose substantive. C-45 test:79-98 starts Approved before binding, avoiding Discovery's actual reviewed Draft -> explicit approval lifecycle. Unchanged reviewed requirements must remain current when truthful status/approval evidence is registered; preserve productWorkflow's separate exact hash and reject hidden requirement changes. See appended C-72."
+    },
+    {
+      "id": "C-46",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-11; §Acceptance criteria AC-05",
+      "when": "A substantive requirement/decision is inserted into a purported metadata record, broad ignored section or malformed record",
+      "then": "It is rejected as metadata or changes the substantive binding; an ignored-record region cannot conceal an unreviewed requirement change.",
+      "dependsOn": ["C-44", "C-45"],
+      "implementedIn": ["src/agentFramework/discoveryReview.ts"],
+      "test": "DR-EDGE C-46 metadata cannot hide substantive text in extra fields prose or ignored regions",
+      "status": "verified",
+      "evidence": "Read narrow closed-schema removal, no arbitrary heading exclusions and malformed-marker rejection. Named test rejects extra fields, prose neededEvidence, Approved review outcome, malformed/truncated JSON; prose/arbitrary regions change binding. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-EDGE C-46 metadata cannot hide substantive text in extra fields prose or ignored regions. Retain these rejection checks while fixing C-72/C-73."
+    },
+    {
+      "id": "C-47",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-11; §Inferred requirements I-05",
+      "when": "A draft changes after review",
+      "then": "The rereview packet contains the complete revised semantic content and relevant impacts rather than only the author's change summary.",
+      "dependsOn": ["C-43"],
+      "implementedIn": ["src/agentFramework/discoveryReview.ts", "tests/discovery-review.test.ts", ".github/agents/discovery.agent.md", ".github/agents/discovery-reviewer.agent.md"],
+      "test": "DR-EDGE C-47 snapshot construction preserves complete loaded bytes and rejects summary substitution",
+      "status": "gap",
+      "evidence": "$env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0 includes C-47. Independent inline synthetic probe node --import tsx --input-type=module (stdin, command 918) printed DR-EVIDENCE-01 headered_summary_accepted true.",
+      "note": "DR-EVIDENCE-01 blocking evidence gap, not proof of actual complete rereview: validateReviewPacket at discoveryReview.ts:156-160 checks only nonempty '# ' prefix and matching Revision line. Named C-47 test rejects an unheadered string, so does not prove its semantic then; a headered change summary is accepted. Need complete-fixture preservation assertions plus authentic full revised packet/source/return inspection (C-14/C-60); extra required headings or author self-report cannot prove completeness."
+    },
+    {
+      "id": "C-48",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-12; §Acceptance criteria AC-06",
+      "when": "The user answers or corrects a draft",
+      "then": "Discovery consolidates the answer into a new full Draft revision retaining distinct original/inferred/later-confirmed provenance.",
+      "dependsOn": ["C-25", "C-43"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic scoped user answer/correction -> author's new complete Draft revision, with original/inferred/later-confirmed provenance intact. Synthetic Decision fields alone do not prove the revision lifecycle (C-60). Do not manufacture a real user decision."
+    },
+    {
+      "id": "C-49",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-12; §Acceptance criteria AC-06",
+      "when": "A local user answer or correction produces the new Draft",
+      "then": "That local answer or earlier-revision approval does not mark the new unseen revision Approved.",
+      "dependsOn": ["C-48"],
+      "status": "gap",
+      "note": "DR-HOST-01: require actual new Draft after a partial answer with status still Draft and old approval explicitly historical, not automatic new approval. No real author/user revision trace (C-60); approved R1 is not a writable fixture."
+    },
+    {
+      "id": "C-50",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-08, FR-12; §Acceptance criteria AC-06, AC-10; spec/README.md §Optional product discovery",
+      "then": "Only the user's explicit confirmation of the identifiable presented current full revision can authorize its product approval; routine inference and reviewer readiness never replace that decision.",
+      "dependsOn": ["C-33", "C-41", "C-49"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic complete-current-revision presentation, opportunity for review and explicit user confirmation before approval, with partial answer/old approval/reviewer-ready rejected as substitutes. C-45's already-Approved synthetic fixture does not establish this; local C-72 and real C-60 remain unresolved."
+    },
+    {
+      "id": "C-51",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-09, FR-13, FR-15; §Acceptance criteria AC-06, AC-11",
+      "when": "DiscoveryReviewer returns any review label, including ready",
+      "then": "Product approval, task approval/verification, rule authorization and product-mission outcome remain unchanged by that label.",
+      "dependsOn": ["C-30"],
+      "status": "gap",
+      "note": "DR-HOST-01: require actual review return and unchanged product/task/rule/mission authority evidence before/after, including ready not becoming Approved/verified/SUCCESS. Standalone pure helper has no such side effects, but no real host workflow trace demonstrates the boundary (C-60)."
+    },
+    {
+      "id": "C-52",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-13; §Acceptance criteria AC-08",
+      "given": "The actual host-created independent reviewer instance",
+      "then": "Its exposed tools and trace provide no repository-write/command/delegation route; adapter-only restrictions or prompt promises are not reported as a host sandbox.",
+      "dependsOn": ["C-02", "C-06", "C-07", "C-60"],
+      "status": "gap",
+      "note": "DR-HOST-01 blocking AC-08: actual child instance/tool inventory is unavailable. Need authentic host-created DiscoveryReviewer inventory and execution traces excluding repository writes, opaque commands and delegation; read/search frontmatter and registered-adapter denials are not a host sandbox. No invalid child call was attempted."
+    },
+    {
+      "id": "C-53",
+      "layer": "save",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-11, FR-13, FR-14",
+      "when": "A truthful review/disposition record and unresolved progress are written to and reloaded from a real temporary product document",
+      "then": "The same-document revision/source binding and unresolved disposition survive the roundtrip without loss or a second persistent artifact.",
+      "dependsOn": ["C-43", "C-44", "C-46"],
+      "implementedIn": ["src/agentFramework/discoveryReview.ts", "tests/discovery-review.test.ts"],
+      "test": "DR-PERSIST C-53 same document roundtrip preserves unresolved dispositions and source binding",
+      "status": "done",
+      "evidence": "$env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0 includes C-53. Independent inline probe node --import tsx --input-type=module (stdin, command 918) printed DR-LOCAL-02 persisted_finding_fields id,detailSha256,disposition; truthful_post_return_details_current_expected_true_actual false.",
+      "note": "DR-LOCAL-02 blocking AC-05/AC-08: createReviewRecord drops actual location/source/impact/suggestion/owner from persisted findings; appendReviewRecord accepts only that lossy metadata. C-53 preloads a shortened progress summary before creating the review, so never tests truthful full returned record registration after review. Recording those details in the visible body invalidates the binding; hashing alone cannot recover them. Need complete same-file post-return/reload/resume lifecycle without another artifact or record-induced rereview loop. See C-73."
+    },
+    {
+      "id": "C-54",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-13, FR-14; §Inferred requirements I-03",
+      "when": "Discovery registers a returned review or an interrupted review's real progress",
+      "then": "It faithfully records actual findings, dispositions, unfinished scope and needed next evidence in the same target product document without reviewer edits or auxiliary review/state deliverables.",
+      "dependsOn": ["C-30", "C-53"],
+      "status": "gap",
+      "note": "DR-HOST-01 plus DR-LOCAL-02: need actual returned findings/progress and faithful author-only same-product registration, then compare full contents/dispositions/unfinished scope/next evidence with the authentic return and confirm no reviewer/auxiliary/state writes. Synthetic prewritten progress and hashes cannot substitute; C-53/C-73 local lifecycle also fails."
+    },
+    {
+      "id": "C-55",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-14, FR-16; §Acceptance criteria AC-09",
+      "given": "The actual host catalog has no valid DiscoveryReviewer dispatch entry",
+      "then": "The workflow reports incomplete independent review and the precise missing capability without invalid-name probes, author self-review, generic impersonation or false activation claims.",
+      "dependsOn": ["C-10", "C-34"],
+      "status": "gap",
+      "note": "Current Verifier inventory independently has no agent dispatch, registration or refresh tool; caller reports parent enum lacks DiscoveryReviewer. No invalid-name probe, self-review or impersonation was used. Still need actual Discovery failure-path execution/notice demonstrating incomplete independent review and precise supported-session recovery, not merely this Verifier report or role text. Host absence requires PAUSED session, not design BLOCKED."
+    },
+    {
+      "id": "C-56",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-14; §Acceptance criteria AC-09",
+      "when": "A genuine independent review fails, is cancelled or is interrupted",
+      "then": "Its result remains incomplete with the real failure/progress and next needed evidence, not a substituted pass or fabricated user product choice.",
+      "dependsOn": ["C-34", "C-54"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic failure/cancellation/interruption trace and real incomplete result retaining completed/unfinished scope and next evidence without substituted pass or fabricated product choice. No genuine review was started (C-60); do not invent interrupted progress."
+    },
+    {
+      "id": "C-57",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-14; §Acceptance criteria AC-09; .github/authorization-scope.md §1",
+      "when": "A permission, content or approval refusal occurs",
+      "then": "The workflow stops with the original operation/path/exact error and preserves the refused target without another tool, path, model, privilege or shell retry.",
+      "dependsOn": ["C-34"],
+      "status": "gap",
+      "note": "DR-HOST-01: need an authorized safe actual-workflow refusal scenario retaining original operation/path/exact error, unchanged refused target and trace showing immediate stop without alternate tool/path/model/privilege/shell retry. Adapter unit denials are not a real Discovery refusal-handling execution; no live denied write/probe was attempted."
+    },
+    {
+      "id": "C-58",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-14; §Acceptance criteria AC-09; .github/copilot-instructions.md §多 Agent 工作流",
+      "when": "The current finite internal correction/review budget is reached",
+      "then": "The workflow saves actual unfinished progress and pauses instead of continuing indefinitely or relabeling ordinary corrections as user-required product decisions.",
+      "dependsOn": ["C-54"],
+      "status": "gap",
+      "note": "DR-HOST-01: require actual finite internal correction/review budget boundary with truthful already-available same-file progress, pending scope/evidence and pause, no further attempts or fictional user choices. Invocation 1 state is 0/20 CLI attempts; role ceiling 2 is separate and not measured by these helper tests. No real review budget execution exists."
+    },
+    {
+      "id": "C-59",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-14; .github/copilot-instructions.md §多 Agent 工作流",
+      "when": "A review/correction attempt has failed without evidence-relevant input changes or is making no progress",
+      "then": "It is not retried unchanged; unresolved findings and the evidence needed for a materially changed next attempt remain visible.",
+      "dependsOn": ["C-54", "C-58"],
+      "status": "gap",
+      "note": "DR-HOST-01: require authentic failed/no-progress attempt history showing no unchanged retry, preserved findings and specific changed evidence required next. Static maximum-two instructions and CLI process counters do not demonstrate Discovery correction behavior (C-60)."
+    },
+    {
+      "id": "C-60",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-01, FR-16; §Acceptance criteria AC-04",
+      "given": "A supported host session with the role registered and actual Discovery-to-DiscoveryReviewer dispatch permitted",
+      "then": "A real bounded dispatch trace distinguishes the author and independent reviewer, matching the original request, complete actual target content/sources and returned review; static configuration, mock tests and self-report alone do not satisfy this item.",
+      "dependsOn": ["C-01", "C-02", "C-03", "C-08", "C-09"],
+      "status": "gap",
+      "note": "DR-HOST-01 blocking AC-04/product activation: caller reports actual parent enum lacks DiscoveryReviewer; this Verifier's actual host tools are view/rg/glob/powershell/read_powershell/stop_powershell/list_powershell/apply_patch plus parallel wrapper, with no agent/registration/refresh. Repository role exists and adapter-spy tests pass, but there is no authentic caller/child/source/return trace or child inventory. Resume only in a supported fresh host session registering the role and allowing real Discovery->DiscoveryReviewer dispatch, then perform bounded independent original-request/full-candidate/actual-source smoke. Do not edit Approved R1, probe invalid names, impersonate, change settings or force reload. Unresolved host condition is PAUSED session, not design BLOCKED."
+    },
+    {
+      "id": "C-61",
+      "layer": "doc",
+      "source": "docs/README.md §6 verification workflow/agent gate policy; spec/discovery-review.product.md §Functional requirements FR-02, FR-13, FR-15, FR-16",
+      "then": "Root policy and machine contract describe the new Discovery-only independent review gate, actual-host evidence limits and failure discipline while retaining existing task approval, Verifier product acceptance and Designer-only state ownership.",
+      "dependsOn": ["C-01", "C-03", "C-13"],
+      "implementedIn": [".github/copilot-instructions.md"],
+      "status": "verified",
+      "evidence": "Read root policy and workflow-contract in full: distinct optional Discovery review, actual-host/tool/source evidence, three outward entries, refusal/finite-stop rules, unchanged core approval/product gate and Designer-only operational state. Focused DR-CONTRACT tests exit 0 under $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts. Declarations do not complete runtime items."
+    },
+    {
+      "id": "C-62",
+      "layer": "doc",
+      "source": "docs/README.md §6 verification workflow/agent gate policy; spec/discovery-review.product.md §Functional requirements FR-13, FR-15",
+      "then": "Authorization-scope and model-tool-mapping documentation match the implemented distinct read-only role and restricted delegation operation, including the registered-adapter-only limitation and unchanged Reviewer alias.",
+      "dependsOn": ["C-04", "C-05", "C-06", "C-07", "C-08", "C-09", "C-11"],
+      "implementedIn": [".github/authorization-scope.md", ".github/model-tool-mapping.md"],
+      "status": "verified",
+      "evidence": "Read both docs against authorization.ts/capabilityHandshake.ts/modelToolMapping.ts: distinct read-only role, explicit Discovery target, shared gate, ready-context/function/mapping binding, unchanged Reviewer alias and adapter-only limits match code. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0 includes DR-AUTH C-04..C-11. No host activation/sandbox inferred."
+    },
+    {
+      "id": "C-63",
+      "layer": "doc",
+      "source": "docs/README.md §6 verification workflow/agent gate policy; spec/discovery-review.product.md §Functional requirements FR-02, FR-11, FR-12, FR-13",
+      "then": "spec/README.md explains the independent review packet/results, same-product records, freshness, new Draft and unchanged explicit user approval boundary without confusing product approval with task approval or review binding with approval hash.",
+      "dependsOn": ["C-43", "C-44", "C-45", "C-46", "C-61"],
+      "implementedIn": ["spec/README.md"],
+      "status": "done",
+      "note": "DR-LOCAL-01/02 doc synchronization required: spec/README.md:54-70 expressly makes actual findings/progress prose and free-prose approval evidence substantive, requiring rebinding after truthful record-only writes. This narrows FR-11/AC-05 instead of meeting them. Define/document a faithful supported Draft->approval and full post-return-record lifecycle, retaining no metadata-smuggling exemption and the separate exact approval hash. Other packet/authority/host limitations were read and agree."
+    },
+    {
+      "id": "C-64",
+      "layer": "doc",
+      "source": "docs/README.md §6 verification workflow/agent gate policy; docs/tasks/00_task_template.md §5, §5.1",
+      "then": "The existing task template records the changed reviewer/delegation gate and required actual-host evidence where applicable, retaining N/A reasons for pure workflow tasks and the separate product completion gate.",
+      "dependsOn": ["C-61", "C-62"],
+      "implementedIn": ["docs/tasks/00_task_template.md"],
+      "status": "verified",
+      "evidence": "Read template §1/§5/§5.1/DoD against docs/README §2/§6: actual single-target dispatch and child inventory separate from mocks, explicit NOT-RUN/recovery, four evidence categories, game N/A reasons and Designer/Verifier/product-gate boundaries retained. No game mapping or new docs-layer obligation introduced."
+    },
+    {
+      "id": "C-65",
+      "layer": "doc",
+      "source": "docs/README.md §2.4, §6; docs/implementation/01_architecture.md §1, §1.3, §1.4",
+      "then": "The existing architecture/acceptance sections identify the actual role, shared operation/target gate, binding helper and named test locations, with real host activation limitations distinguished from implemented adapter facts.",
+      "dependsOn": ["C-62", "C-63"],
+      "implementedIn": ["docs/implementation/01_architecture.md"],
+      "status": "done",
+      "note": "DR-LOCAL-01/02 dependent doc correction: architecture §1 accurately locates shared gate/helper/tests and says host activation incomplete, but endorses finding prose as substantive and delegates approval lifecycle to the deficient spec/README policy. After fixing C-72/C-73, synchronize actual metadata/lifecycle boundaries and named assertions here; preserve all game/§1.4 state content. This is a local implementation/documentation defect, not a design BLOCKED or host activation claim."
+    },
+    {
+      "id": "C-66",
+      "layer": "doc",
+      "source": "docs/README.md §6; spec/discovery-review.product.md §Functional requirements FR-15; §Interactions / Orchestrator, Designer, Developer, Verifier",
+      "then": "Affected core role guidance agrees that DiscoveryReviewer does not enter the core chain, approve tasks or replace Verifier, with unchanged role write scopes and current checkpoint-section references.",
+      "dependsOn": ["C-13", "C-61", "C-65"],
+      "implementedIn": [".github/agents/orchestrator.agent.md", ".github/agents/designer.agent.md", ".github/agents/developer.agent.md", ".github/agents/verifier.agent.md"],
+      "status": "verified",
+      "evidence": "Read all four affected role files: separate DiscoveryReviewer, no core-chain/task/product/rule approval or Verifier replacement, unchanged writes, Designer-only state and correct architecture §1.4 references. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0 includes DR-CONTRACT C-13. Existing generic Developer final-check instruction still conflicts with this task's Designer reservation; report as DR-PROCESS-01 process risk, not fresh final evidence."
+    },
+    {
+      "id": "C-67",
+      "layer": "doc",
+      "source": "spec/discovery-review.product.md §Explicit exclusions; §Acceptance criteria AC-12; docs/README.md §6; .github/authorization-scope.md §3 user-required operations",
+      "then": "The task diff against its starting shared-worktree snapshot contains only approved workflow implementation/tests and required document sync, preserving the R1 product, unrelated dirty/untracked inputs, game rules/content/UI/save files, settings, dependencies and history.",
+      "dependsOn": ["C-61", "C-62", "C-63", "C-64", "C-65", "C-66"],
+      "implementedIn": ["spec/discovery-review.md"],
+      "status": "verified",
+      "evidence": "Independent Python SHA-256 comparison of preservationBaseline.entries exit 0: 37 inputs, 36 byte-identical including R1/productWorkflow/game/rules/dependencies/other product state; only approved overlapping architecture changed. Exact in-memory removal of added DiscoveryReviewer block plus restoring the single matrix row reproduced baseline architecture SHA256 c05a3cb5d3f3c117bca0e684ef25b0e494321cbbd479a5b8e35ed68d8df5a933 (command 922 exit 0, MATCH True). git status shows no new task-unrelated path. No baseline file was restored/written."
+    },
+    {
+      "id": "C-68",
+      "layer": "save",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-11; §Acceptance criteria AC-05",
+      "when": "Reloaded review metadata is applied after substantive draft or relevant source content changed",
+      "then": "The persisted old review cannot authorize submission, even if its revision label or recorded pass remains unchanged.",
+      "dependsOn": ["C-53"],
+      "implementedIn": ["src/agentFramework/discoveryReview.ts"],
+      "test": "DR-PERSIST C-68 reloaded old pass cannot authorize changed body or evidence",
+      "status": "verified",
+      "evidence": "Read real OS-temp-file roundtrip: old ready record/revision survives but changed persisted body and supplied refreshed source content/digest each fail isReviewCurrent. $env:TEST_FILTER='DR-'; npx tsx tests/run-tests.ts exit 0: DR-PERSIST C-68 reloaded old pass cannot authorize changed body or evidence. No claim that helper refreshes actual sources or gates host messages."
+    },
+    {
+      "id": "C-69",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-12; §Acceptance criteria AC-06",
+      "when": "A user answer or correction produces a new consolidated Draft",
+      "then": "Discovery obtains an independent review of that new complete Draft before presenting/requesting approval of it, rather than inheriting the earlier review.",
+      "dependsOn": ["C-48", "C-14", "C-43"],
+      "status": "gap",
+      "note": "DR-HOST-01: need authentic user-answer/new-complete-Draft packet and a distinct independent review before that revised draft's presentation/approval request, matching full semantics/impacts rather than a change summary or prior binding. No genuine dispatch/rereview exists (C-60); C-47's header-only assertion is insufficient."
+    },
+    {
+      "id": "C-70",
+      "layer": "doc",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-03..FR-10, FR-13, FR-14; docs/README.md §6",
+      "then": "The reviewer instructions explicitly prescribe the complete-context, source-first scrutiny and located disposition protocol covered by the corresponding runtime items, without claiming that prompt presence proves those behaviors occurred.",
+      "dependsOn": ["C-01", "C-02"],
+      "implementedIn": [".github/agents/discovery-reviewer.agent.md"],
+      "status": "verified",
+      "evidence": "Read complete reviewer instructions against FR-03..FR-10/13/14: original-request omissions before wording, actual sources/authority, mechanisms vs numeric premises/arithmetic, all game lenses with justified N/A, disposition/question ownership, full-context rereview, refusal/no-progress/finite-budget stops and same-file return. Text explicitly disclaims proof of actual execution; runtime gaps remain."
+    },
+    {
+      "id": "C-71",
+      "layer": "doc",
+      "source": "spec/discovery-review.product.md §Functional requirements FR-02, FR-07..FR-14; docs/README.md §6",
+      "then": "Discovery's instructions explicitly prescribe the correction, three outward-entry gates, freshness, provenance, same-product recording and bounded-stop protocol covered by the corresponding runtime items, without self-signing independent review.",
+      "dependsOn": ["C-03", "C-70"],
+      "implementedIn": [".github/agents/discovery.agent.md"],
+      "status": "done",
+      "note": "DR-LOCAL-01/02 instruction integration: three outward gates, correction/source/provenance/finite-stop and honest host-failure instructions are present. However the same file requires recording Approved/status and concise approval prose plus faithful findings in the product, while its typed-metadata-only freshness rule and linked helper make those truthful lifecycle writes stale. Supply a supported non-self-invalidating record/approval protocol consistent with FR-11; retain exact user approval, no blanket ignored prose, no author-signed independent pass. C-45/C-53/C-72/C-73 show the defect."
+    },
+    {
+      "id": "C-72",
+      "layer": "logic",
+      "source": "spec/discovery-review.product.md FR-11; AC-05; FR-12; .github/agents/discovery.agent.md §Revision-bound user approval",
+      "then": "A review of a real Draft remains current when explicit user approval of that unchanged revision is recorded through the supported Status and approval-record lifecycle, while an actual requirement change still invalidates it and the separate exact approval hash remains enforced.",
+      "implementedIn": ["src/agentFramework/discoveryReview.ts", "tests/discovery-review.test.ts"],
+      "test": "DR-EDGE C-72 real Draft approval lifecycle stays review-current with final exact whole-file binding",
+      "status": "done",
+      "note": "DR-LOCAL-01 (blocking acceptance), confirmed: substantiveDocument strips only exact marker JSON, not actual status/approval-record-only changes. C-45 starts Approved before binding. Independent node --import tsx --input-type=module stdin probe (command 918) exit 1: Draft_to_Approved_review_current_expected_true_actual false; status_only_review_current_expected_true_actual false. Need a normal Draft review -> explicit unchanged-revision approval -> correct separate hash -> current review regression, plus unchanged rejection of hidden requirement changes. Do not weaken productWorkflow hashing or edit Approved R1."
+    },
+    {
+      "id": "C-73",
+      "layer": "save",
+      "source": "spec/discovery-review.product.md FR-09, FR-11, FR-13, FR-14; AC-05, AC-08; I-03",
+      "then": "Discovery can faithfully register and reload the full nonempty returned findings, dispositions, unfinished scope and needed evidence after review in the same product document without that truthful record-only write invalidating the reviewed product; changed product requirements or source evidence remain stale.",
+      "implementedIn": ["src/agentFramework/discoveryReview.ts", "tests/discovery-review.test.ts"],
+      "test": "DR-PERSIST C-73 post-return disposition reload is lossless data-only history across new Drafts",
+      "status": "done",
+      "note": "DR-LOCAL-02 (blocking acceptance), confirmed: persisted findings have only id,detailSha256,disposition; returned location/source/impact/suggestion/owner cannot be recovered from hashes. Registering truthful full findings/progress in the visible body after review invalidates it. Independent node --import tsx --input-type=module stdin probe (command 918) printed metadata_only_current true, persisted_finding_fields id,detailSha256,disposition and truthful_post_return_details_current_expected_true_actual false. C-53 preloads a shortened summary before review. Need full post-return and metadata-only update/reload lifecycle while product/source edits still invalidate; no second artifact, permissive ignored prose or record-induced unbounded rereview."
+    }
+  ]
+}

@@ -86,6 +86,30 @@
 - 估算 MUST 使用 §4 的最小整数兵力公式；实际结算 MUST 按 `rules/04_military.md` §2 的真实防御，因此估算可能错误并导致战斗失败。
 - 估算 MUST 只使用该 NPC 依 `rules/02_map.md` §7 有权获知的信息与 §6 的公平性资源，MUST NOT 使用隐藏情报或额外资源。
 
+### 4.3 出征势力上限与后勤资格
+
+> [规则编号 `R-NPC-005`][状态: 推断][来源: 用户 2026-12-14 批准 `spec/campaign-pacing-siege-report.product.md` R2 §3 CAP-01、CAP-02、§4 FR-01–FR-04][依据: 以实时在途出征/围城数、钱粮、留守兵力与士气形成软约束；A-02–A-04、A-07 均为推断默认值，非用户逐项确认、非来源核验通过。]
+
+- 势力同时进行的军事出征数 MUST 为该势力 `campaigns` 与 `sieges` 中所有有效出征实体的合计；由在途转为围城 MUST NOT 改变此计数。该数 MUST NOT 超过 `1 + 向下取整(该势力当前城市数 / 6)`；达到上限时 MUST NOT 新发起出征。
+- 势力城市数 MUST 取评估时该势力实际拥有的城市数量。城市易主后上限 MUST 按新城市数重新计算；MUST NOT 为维持旧上限解散既有出征。
+- 每座 NPC 城每月仍 MUST 至多发起一次出征，且该城 MUST NOT 已有在途出征；本条 MUST NOT 增加每日战略出征或月数硬冷却。既有停战、条约、目标资格与目标排序仍按本节 §4 及 `rules/05_diplomacy.md` 判定。
+- NPC 候选出征的总兵力 MUST 不超过其出发城出征前可调守军的 75%，从而至少保留出征前可调守军的 25%；超出部分 MUST NOT 出征。
+- NPC 势力粮草 MUST 至少达到该次出征按 `rules/03_economy.md` §6、§6.1、§6.2 计算的初始携粮需求乘以安全系数；资源恰好达到门槛时可继续资格评估。此预留 MUST NOT 从共同库存扣除；正式发起只扣一次规则定义的初始携粮。
+- NPC 预计出发士气 MUST 先按 `rules/08_character.md` §13.1 计算个性调整后的基础出发士气，再按 `rules/04_military.md` §2.8 减去出发城发起前疲劳度；低于最低出征士气时 MUST 跳过，等于下限时可继续资格评估。
+- 任一资格不满足时，NPC MUST 跳过该候选出征且 MUST NOT 改变该候选的守军、资源、疲劳、日期、随机数状态或其它规范状态。
+- 战败、全军覆没与占城后的低兵力 MUST 只通过已有兵力、资源、士气和城市疲劳后果体现；MUST NOT 新增按月休整、冷却或稳定期计时器。
+
+<!-- campaign-pacing-parameters:start -->
+| 参数 | 状态与来源依据 | 数值 |
+|---|---|---:|
+| simultaneousBase | [状态: 推断][来源: `spec/campaign-pacing-siege-report.product.md` R2 §10 A-02][依据: 每势力至少可维持一条战线] | 1 |
+| citiesPerAdditionalCampaign | [状态: 推断][来源: `spec/campaign-pacing-siege-report.product.md` R2 §10 A-02][依据: 每满六城增加一条并行战线] | 6 |
+| factionFoodSafetyNumerator | [状态: 推断][来源: `spec/campaign-pacing-siege-report.product.md` R2 §10 A-03][依据: 初始行军与围城携粮需求的安全系数 1.5 分子] | 3 |
+| factionFoodSafetyDenominator | [状态: 推断][来源: `spec/campaign-pacing-siege-report.product.md` R2 §10 A-03][依据: 初始行军与围城携粮需求的安全系数 1.5 分母] | 2 |
+| minimumOriginReservePercent | [状态: 推断][来源: `spec/campaign-pacing-siege-report.product.md` R2 §10 A-04][依据: 出征后至少保留出征前可调守军的四分之一] | 25 |
+| npcMinimumDepartureMorale | [状态: 推断][来源: `spec/campaign-pacing-siege-report.product.md` R2 §10 A-07；`rules/04_military.md` §2.5][依据: 采用士气中性点作为 NPC 出征最低士气] | 50 |
+<!-- campaign-pacing-parameters:end -->
+
 ## 5. 临战征募
 
 - 每日第 2 步，对当天将被进攻的城市，若守方不是玩家势力且不是进攻方，守方 MUST 尝试临战征募一次。
@@ -132,6 +156,10 @@
 20. 边境城存在 §4.2 可行目标、且内陆城有无敌对相邻势力时，月初 MUST 先从内陆城调兵至该边境城达到最小所需兵力，MUST NOT 改动固定守军；若无可行目标则 MUST NOT 集结。
 21. 玩家势力盟友的城正被势力 X 进攻时，NPC（该盟友的盟友）在资格与胜算相同的多个目标中 MUST 优先把 X 的城市列为出征目标，其余目标条件 MUST NOT 被绕过。
 22. 上述主动外交、估算、集结与共同参战 MUST NOT 使 NPC 获得玩家不可用的资源、视野或行动次数；玩家可见性 MUST 仍受 `rules/02_map.md` §7 迷雾限制。
+23. NPC 势力在途出征与围城数量达到 §4.3 计算上限时，即使其他城市满足原目标资格也 MUST NOT 再发起出征；未达到上限时，符合全部原资格与新增资源条件的候选城 MUST 继续原有目标评估顺序。
+24. NPC 城市的候选出征兵力恰好留下 §4.3 规定的最低留守比例时 MUST 可继续评估；少于该比例时 MUST 跳过且 MUST NOT 扣兵或粮。
+25. NPC 势力粮草恰好达到安全系数门槛时 MUST 可继续评估，少于门槛时 MUST 跳过；跳过 MUST NOT 改变粮草、兵力、疲劳或 RNG。
+26. NPC 预计出发士气恰等于 A-07 下限时 MUST 可继续评估，低于下限时 MUST 跳过；不满足条件的城市仍保留既有每月出征上限，不引入按月份的额外冷却。
 
 ## 8. 官职与玩家任命
 

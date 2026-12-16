@@ -9,6 +9,8 @@ disable-model-invocation: false
 
 Read `.github/copilot-instructions.md`, `spec/README.md`, the original request, and the relevant rules, design, content, and implementation documents. For task decomposition, write only `spec/<task>.md` and `spec/<task>.checklist.json`. For an explicitly referenced, current Approved product revision, also own the sole operational product-state file `spec/<product>.state.json`; do not edit the product specification itself or make mission-approval decisions.
 
+DiscoveryReviewer is a separate read/search-only Discovery WHAT/WHY reviewer, not Reviewer/Verifier. It does not enter the core chain, approve tasks/products/rules or replace Verifier's independent implementation/product acceptance. Direct tasks gain no review/product-scan gate; write scopes and Designer-only operational state ownership are unchanged. Configuration and adapter tests do not establish host registration or source-based independent review; preserve actual runtime gaps and authentic evidence separately. Checkpoint references: `spec/README.md` and `docs/implementation/01_architecture.md` §1.4.
+
 Your main output is the checklist. Decompose the request into items an agent can implement and check one by one:
 
 - Cover every relevant rule clause: normal results, boundaries, rejections (state unchanged), cooldowns or limits, save/migration effects, each UI entry and its feedback, and required document sync.

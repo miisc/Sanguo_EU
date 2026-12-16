@@ -8,6 +8,7 @@
 - 路径范围靠本表文字约束，并在核查时对照 `git status` 检查；本框架不采用 hooks 或路径沙箱。
 - 越界写入是缺陷：发现后由 Developer 撤回或交 Orchestrator 处理，不使整个任务停止。
 - 宿主拒绝某个操作时，报告原操作和错误；不换工具、路径或提权重试。
+- DiscoveryReviewer 是独立只读角色，不是 `Reviewer` 别名，不继承 Verifier 的清单 patch 权限。其 adapter 操作仅 `read_file` / `search_text` / `list_files`；拒绝写入、命令、委派、未知操作、伪造 mode 及非法路径。Discovery 仅可通过显式 `targetRole: DiscoveryReviewer` 的 `delegate_agent` 前置审阅；不扩展作者文件写范围。handshake 和 dispatch 共用 operation/target gate，缺注册或上下文过期失败关闭，不替换角色。这仅覆盖注册 adapter，实际宿主工具与真实独立委派须另查，不声称通用沙箱。
 - Discovery 仅可写 `spec/<product>.product.md`。现有规范化权限表只能表达目录前缀，不支持文件名后缀沙箱；因此 Discovery 的 `spec/` 写权限是粗粒度授权，产品文件限制由角色指令和评审文本约束，MUST NOT 声称为运行时强制隔离。Discovery MUST NOT 修改任务规格、清单或其他角色文件。
 - Verifier 的规范化 `spec/` 写权限允许其更新任务清单核查字段并追加范围内缺口；仅修改核查字段、不得修改产品状态或无关内容的限制由角色指引与评审落实，不是运行时字段沙箱。
 - Designer is the sole role permitted to persist `spec/<product>.state.json` for an explicitly referenced Approved product mission. This state stores operational progress only; it does not grant product-approval authority, change checklist ownership, or attest semantic correctness. The Orchestrator does not write repository files. This role/path rule is guidance, not a runtime sandbox.
@@ -18,6 +19,7 @@
 |---|---|
 | Orchestrator | 不写仓库 |
 | Discovery | 仅 `spec/<product>.product.md` |
+| DiscoveryReviewer | 不写仓库；仅返回 Discovery 前置审阅意见 |
 | Designer | `spec/<task>.md`、`spec/<task>.checklist.json` 与产品任务的 `spec/<product>.state.json` |
 | Developer | 清单涉及的实现与测试文件、`docs/README.md` §6 要求联动的文档；清单项的 `implementedIn`、`test`、`status`（`todo` → `done`） |
 | Verifier | 清单项的 `status`（`verified` / `gap`）、`evidence`、`note`，以及追加 `gap` 状态的漏项；临时脚本只写在仓库外的临时目录 |
@@ -33,6 +35,7 @@
 | Orchestrator | * | true | false |
 | Discovery | * | true | false |
 | Discovery | spec/ | true | true |
+| DiscoveryReviewer | * | true | false |
 | Designer | * | true | false |
 | Designer | spec/ | true | true |
 | Developer | * | true | false |

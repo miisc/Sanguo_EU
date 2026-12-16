@@ -1,0 +1,427 @@
+{
+  "schemaVersion": 1,
+  "productPath": "spec/discovery-review.product.md",
+  "checklistPath": "spec/discovery-review.checklist.json",
+  "revision": "R1",
+  "approvedProductHash": "51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756",
+  "mission": "让 Discovery 先与一个真正独立的审阅角色完成查漏、质疑、纠错和问题分流，再把必须由用户参与的决定集中提出。减少“能查、能推断、能纠正却反复询问用户”的往返，同时避免为了少提问而掩盖缺证据、私定核心取舍或自称完成。",
+  "plan": {
+    "mission": "让 Discovery 先与一个真正独立的审阅角色完成查漏、质疑、纠错和问题分流，再把必须由用户参与的决定集中提出。减少“能查、能推断、能纠正却反复询问用户”的往返，同时避免为了少提问而掩盖缺证据、私定核心取舍或自称完成。",
+    "milestones": [
+      {
+        "id": "M-01",
+        "outcome": "Separate task approval and exact approved-product binding permit implementation, not product success",
+        "work": [
+          "Orchestrator reviews the Draft scope, priorities, checklist, architecture and finite budgets; Designer changes both task files to Approved only after that explicit decision",
+          "Designer initializes spec/discovery-review.state.json with the existing CLI, this checklist as plan input and process budget 20; records applicability, editor preflight, role-cycle ceiling 2 and the still-missing host capability",
+          "Orchestrator hands the approved task and unchanged R1 product to Developer; no Developer starts before the initialized approved plan"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "M-02",
+        "outcome": "A distinct read-only reviewer and Discovery-only handoff are declared and fail closed at the existing adapter boundary",
+        "work": [
+          "Developer adds DiscoveryReviewer definition and canonical identity without changing Reviewer-to-Verifier normalization",
+          "Developer extends the existing shared operation gate and registered-tool mapping for explicit Discovery-to-DiscoveryReviewer delegation, rejecting reviewer writes, opaque commands and other delegation targets",
+          "Developer updates contract parsing and focused authorization/mutation tests, preserving prior role permissions and the direct/core route"
+        ],
+        "dependsOn": [
+          "M-01"
+        ]
+      },
+      {
+        "id": "M-03",
+        "outcome": "The review packet, source scrutiny, correction/question gate and freshness contract are implementable without a scheduler",
+        "work": [
+          "Developer implements complete context/result bindings and small pure freshness/record helpers in the existing agentFramework boundary",
+          "Developer updates Discovery and reviewer instructions for independent source-first review, internal correction and dispute disposition, bounded questions and unchanged user approval authority",
+          "Developer adds focused edge and actual temporary-file roundtrip tests for semantic changes, typed metadata-only updates, new Draft provenance and interruption records"
+        ],
+        "dependsOn": [
+          "M-02"
+        ]
+      },
+      {
+        "id": "M-04",
+        "outcome": "Changed workflow policy and implementation facts are synchronized without touching unrelated game work",
+        "work": [
+          "Developer synchronizes root policy, affected agent files, authorization and mapping docs, spec README, task template and existing architecture sections under docs/README.md section 6",
+          "Developer reports exact changed paths, focused check outcomes, incomplete host-dependent items and defects; Designer checkpoints the report without inventing verification",
+          "Verifier independently reviews requirements and focused implementation first; Orchestrator decides any correction cycle within the two-cycle ceiling"
+        ],
+        "dependsOn": [
+          "M-03"
+        ]
+      },
+      {
+        "id": "M-05",
+        "outcome": "The settled repository implementation has fresh real-process checks before the final semantic/host acceptance boundary",
+        "work": [
+          "After substantive edits and focused review/corrections settle, Designer runs each local required check ID through the existing CLI using the specified real direct test entries",
+          "Reserve direct typecheck and full unit/UI suite for this final settled tree and run each final gate once; Developer/Verifier reuse the captured outcomes rather than duplicating final checks",
+          "Designer checkpoints actual local results and remaining runtime gaps from responsible-role reports; passing local checks do not complete runtime items or acceptance"
+        ],
+        "dependsOn": [
+          "M-04"
+        ]
+      },
+      {
+        "id": "M-06",
+        "outcome": "Genuine supported host behavior plus independent Verifier findings permit a product decision, otherwise the session pauses honestly",
+        "work": [
+          "Inspect the actual host catalog without invalid-name probes; require a supported fresh session/reload registering DiscoveryReviewer and Discovery-to-DiscoveryReviewer dispatch before attempting one bounded genuine independent source-based smoke",
+          "If supported, Orchestrator scopes the actual smoke against original request/full candidate/source packets, retaining independent execution and tool traces; do not modify Approved R1 or invent an authorized writable product target",
+          "Exercise source-answerable questions, hidden omissions/contradictions, a necessary unresolved choice, unsupported numeric premises, no-question output, author correction and rereview; leave genuinely unexercised outcomes as gaps",
+          "Verifier independently supplies per-AC acceptance or gap findings, applicability, unresolved defects and any justified attestation; Designer persists only those returned findings, never attests for the Verifier",
+          "Orchestrator evaluates fresh evidence and remaining limits; if host/runtime evidence is unavailable or a budget/session boundary is reached, Designer CLI-pauses with actual progress and the exact missing host condition instead of SUCCESS/BLOCKED",
+          "If late substantive changes invalidate final gates, return to Orchestrator for the bounded next-step decision; do not silently rerun the final suite or assert freshness, and require explicit new budget in any later invocation"
+        ],
+        "dependsOn": [
+          "M-05"
+        ]
+      }
+    ],
+    "decisions": {
+      "architecture": "Extend the existing .github agent contracts and src/agentFramework boundary; no framework/dependency additions or autonomous scheduler. Add a small pure discoveryReview.ts module for packet/result validation, substantive-content/source binding and metadata record serialization. Discovery stays author and sole product-file writer; DiscoveryReviewer is a separate read/search-only role, not the existing Reviewer alias. Keep productWorkflow.ts and its approval hash/gate semantics unchanged: review freshness is a different contract, and the Approved R1 file is not an implementation fixture.",
+      "interfaces": "Use an explicit review packet carrying originalRequest, relevant user decisions with revision/provenance, productPath/revision, complete candidate document, candidate questions with stable IDs, actual source references/content digests and the finite remaining review budget. A result distinguishes ready-for-user-review, internal-revision, user-decision and incomplete; each finding has location, source, impact, suggestion, owner and disposition. Bind results to packet substantive hash, source digests and genuine author/reviewer execution references. Execution IDs supplied by an author are only data, not proof: host traces plus Verifier inspection establish independence. Extend the existing registered adapter request with an explicit targetRole for a delegate_agent operation, mapped to an actually registered host agent function only; the shared authorization gate and ready context must bind caller Discovery and target DiscoveryReviewer before resolving/calling it. DiscoveryReviewer receives only read_file/search_text/list_files, never patch/create/run_command/delegation; the existing Reviewer alias still has Verifier's existing scope. Frontmatter must advertise Discovery's delegation tool and an only-DiscoveryReviewer target allowlist using supported host syntax, with no silent unrestricted fallback.",
+      "integration": "Update authorization.ts, capabilityHandshake.ts and modelToolMapping.ts together so advertisement and dispatch use the same allow/deny decisions, including mode/path normalization and target restrictions before resolver/tool calls. Missing/stale registration fails closed, never to Verifier, Reviewer or a generic author instance. This adapter does not bind unrelated host SDK tools or authenticate role identity; compare the actual reviewer tool inventory and host dispatch separately. Discovery's presentation gates consume the corresponding current independent result, not a blanket historic pass. Review fingerprinting includes all substantive body, decisions, candidate questions and relevant source versions. Exclude only schema-validated metadata-only review/approval fields, not arbitrary headings/comment regions; reject substantive requirements hidden in those records or treat them as content changes. Do not weaken the independent product-approval content hash. Record real review/disposition history only in the same target product document; operational state remains Designer-only.",
+      "testDesign": "Separate static contract mutation tests, executable adapter/freshness tests, real document persistence tests and genuine host behavior. Add DR-AUTH named tests to model-tool-mapping.test.ts and DR-EDGE/DR-PERSIST named tests to discovery-review.test.ts, imported by the existing run-tests.ts harness. Reuse agent-contract tests for role/tool/allowlist mutation and prior core-chain regressions. Use denied-tool spies, resolver counters and unchanged target snapshots for authorization failures; use real temp files outside the shared repository for review-record roundtrip and resumed stale-binding tests, not game saves. Every logical item gets a named assertion; test names/prompt text alone do not prove source-based judgment. Runtime checklist items require actual Discovery-to-DiscoveryReviewer traces and independent Verifier analysis of the returned sources, findings, author revision and rereview; controlled packets may challenge real source evidence but must not be passed off as actual user decisions. Genuine host dispatch is mandatory acceptance evidence, not a local CLI process check: the helper cannot run agents. Do not invent a host smoke command or fake passing process. Host-dependent items remain pending until supported actual dispatch is available. Final evidence is collected only after the implementation/docs/tests settle because the helper fingerprints broad shared paths. Full unit/UI suite and direct typecheck are final gates once, not repeated development probes."
+    },
+    "requiredChecks": [
+      {
+        "id": "DR-CONTRACT",
+        "category": "workflow"
+      },
+      {
+        "id": "DR-AUTH",
+        "category": "integration"
+      },
+      {
+        "id": "DR-EDGE",
+        "category": "edge-case"
+      },
+      {
+        "id": "DR-PERSIST",
+        "category": "persistence"
+      },
+      {
+        "id": "DR-TYPECHECK",
+        "category": "integration"
+      },
+      {
+        "id": "DR-FULL",
+        "category": "integration"
+      }
+    ],
+    "implementationPaths": [
+      ".github/agents/discovery-reviewer.agent.md",
+      ".github/agents/discovery.agent.md",
+      ".github/agents/orchestrator.agent.md",
+      ".github/agents/designer.agent.md",
+      ".github/agents/developer.agent.md",
+      ".github/agents/verifier.agent.md",
+      ".github/copilot-instructions.md",
+      ".github/authorization-scope.md",
+      ".github/model-tool-mapping.md",
+      "src/agentFramework/authorization.ts",
+      "src/agentFramework/capabilityHandshake.ts",
+      "src/agentFramework/modelToolMapping.ts",
+      "src/agentFramework/discoveryReview.ts",
+      "tests/agent-contract.ts",
+      "tests/agent-contract.test.ts",
+      "tests/model-tool-mapping.test.ts",
+      "tests/discovery-review.test.ts",
+      "tests/run-tests.ts",
+      "spec/README.md",
+      "spec/discovery-review.md",
+      "docs/tasks/00_task_template.md",
+      "docs/implementation/01_architecture.md"
+    ]
+  },
+  "progress": [
+    {
+      "milestoneId": "M-01",
+      "status": "complete",
+      "note": "Approved R1-bound planning, initialization and first Developer handoff are complete as reported by parent. Task/product approvals remain separate from implementation verification. No approval or plan changes at this checkpoint."
+    },
+    {
+      "milestoneId": "M-02",
+      "status": "complete",
+      "note": "Repository role/delegation declaration, shared gate, parser and focused tests implemented as reported by Developer. Complete means planned repository implementation work returned, not verified checklist behavior, real host activation or product acceptance."
+    },
+    {
+      "milestoneId": "M-03",
+      "status": "in-progress",
+      "note": "APPROVAL UPDATE 2026-12-16T13:57:59.856+08:00: Orchestrator explicitly APPROVED original DR-CYCLE-2 SHA256 c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253 and matching Draft task spec SHA256 feb59b9598fa89e3051f5e93b19ae0e3d42affebbb5f351325138a3c25de06d4, C-72/C-73 in unchanged R1 and every proposed narrow technical decision. Both task files and correctionPlan now Approved. Current approved corrective overlay reference: spec/discovery-review.checklist.json#correctionPlan DR-CYCLE-2; SHA256(JSON.stringify(correctionPlan))=39577be390833d6b059dec0190af7c203263f250c7dad9575fc3649247009ff1; exact new taskSpec spec/discovery-review.md SHA256=485cac42a2c0f7e5b6e7a7242d4af75f4b0843a2bf66c94b2dad3bb5575d7f53; exact new checklist spec/discovery-review.checklist.json SHA256=ca8f93cb6ce0a878fbb35dd61c85881071a9c30a904d01d281c6dd5e9d7a27df. Original exact R1 approvalHash 51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756 preserved. Approval/status/next-step bookkeeping only: original state.plan/mission/decisions/requiredChecks/implementationPaths and all73 items/verification fields unchanged. This explicitly approved M-03/M-04 overlay is not automatically installed as state.plan; Designer compares the current overlay digest and task binding at development/checkpoint boundaries and returns mismatch to Orchestrator. Original pending-approval wording is retained as historical approval input and superseded by this current record. No fixes or semantic findings supplied at this approval checkpoint; execute the existing D2-01..D2-07 dependency order. First role cycle reached Orchestrator; Developer now has the sole remaining narrow second corrective implementation pass of two, then independent affected-item Verifier recheck/report for Designer checkpoint; NO THIRD implementation cycle. Existing eight correction counts remain1, not incremented or accepted fixes. Invocation1 remains0/20; lifetime invocations1/attempts0/failedAttempts0, no init/resume/rollover/new budget. Six checks pending; testOutcomes/acceptanceEvidence empty, no verifierAttestation. Existing applicability and all exclusion reasons retained. DR-LOCAL-01/02, DR-EVIDENCE-01 and DR-TYPECHECK-HISTORY remain unresolved; DR-HOST-01 authentic registration/independent source/return/child-tool trace gap remains separate. No host impersonation, generic reviewer substitution, invalid-name probe, settings change or acceptance claim. RUNNING is only the approved local correction handoff, not activation/SUCCESS; at unavailable-runtime/session boundary PAUSED session, and any resource exhaustion PAUSED, not fundamental BLOCKED."
+    },
+    {
+      "milestoneId": "M-04",
+      "status": "in-progress",
+      "note": "NEXT: Developer performs the sole approved narrow second correction DR-CYCLE-2, then Verifier independently rechecks affected outcomes and returns actual findings for Designer checkpoint. No third fix. APPROVAL UPDATE 2026-12-16T13:57:59.856+08:00: Orchestrator explicitly APPROVED original DR-CYCLE-2 SHA256 c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253 and matching Draft task spec SHA256 feb59b9598fa89e3051f5e93b19ae0e3d42affebbb5f351325138a3c25de06d4, C-72/C-73 in unchanged R1 and every proposed narrow technical decision. Both task files and correctionPlan now Approved. Current approved corrective overlay reference: spec/discovery-review.checklist.json#correctionPlan DR-CYCLE-2; SHA256(JSON.stringify(correctionPlan))=39577be390833d6b059dec0190af7c203263f250c7dad9575fc3649247009ff1; exact new taskSpec spec/discovery-review.md SHA256=485cac42a2c0f7e5b6e7a7242d4af75f4b0843a2bf66c94b2dad3bb5575d7f53; exact new checklist spec/discovery-review.checklist.json SHA256=ca8f93cb6ce0a878fbb35dd61c85881071a9c30a904d01d281c6dd5e9d7a27df. Original exact R1 approvalHash 51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756 preserved. Approval/status/next-step bookkeeping only: original state.plan/mission/decisions/requiredChecks/implementationPaths and all73 items/verification fields unchanged. This explicitly approved M-03/M-04 overlay is not automatically installed as state.plan; Designer compares the current overlay digest and task binding at development/checkpoint boundaries and returns mismatch to Orchestrator. Original pending-approval wording is retained as historical approval input and superseded by this current record. ORCHESTRATOR FINAL-CHECK DECISION 2026-12-16T13:57:59.856+08:00: Developer prematurely executed old final checks contrary to approved execution ownership; deviation and its existing defect/history remain unchanged, not excused or erased. Old typecheck exit2/five narrowing errors and old full892 are historical/stale, not fresh passes; reported fixes are not acceptance. Because the sole second correction materially changes evidence-relevant inputs, AFTER that correction and affected Verifier recheck settle, Designer MUST capture exactly one current-tree final typecheck under required ID DR-TYPECHECK and one current-tree full unit/UI suite under required ID DR-FULL through the existing CLI run-check --role Designer. This is necessary new-input verification, not an unchanged retry. No further typecheck/full repetitions within this invocation; if a final check fails, capture exact process exit/output and PAUSE at the correction ceiling, with no third fix. Developer and Verifier MUST NOT run final typecheck/full themselves. Do not execute either now. All six required IDs remain pending; old direct commands/results are not imported as testOutcomes. This records the responsible Orchestrator decision, not Designer semantic findings, a defect resolution or Verifier acceptance. First role cycle reached Orchestrator; Developer now has the sole remaining narrow second corrective implementation pass of two, then independent affected-item Verifier recheck/report for Designer checkpoint; NO THIRD implementation cycle. Existing eight correction counts remain1, not incremented or accepted fixes. Invocation1 remains0/20; lifetime invocations1/attempts0/failedAttempts0, no init/resume/rollover/new budget. Six checks pending; testOutcomes/acceptanceEvidence empty, no verifierAttestation. Existing applicability and all exclusion reasons retained. DR-LOCAL-01/02, DR-EVIDENCE-01 and DR-TYPECHECK-HISTORY remain unresolved; DR-HOST-01 authentic registration/independent source/return/child-tool trace gap remains separate. No host impersonation, generic reviewer substitution, invalid-name probe, settings change or acceptance claim. RUNNING is only the approved local correction handoff, not activation/SUCCESS; at unavailable-runtime/session boundary PAUSED session, and any resource exhaustion PAUSED, not fundamental BLOCKED. Designer editor preflight before substantive work: actual inventory functions.view, functions.rg, functions.glob, functions.powershell, functions.read_powershell, functions.stop_powershell, functions.list_powershell, functions.apply_patch, multi_tool_use.parallel. apply_patch Update File edits each intended existing path spec/discovery-review.md, spec/discovery-review.checklist.json, spec/discovery-review.state.json (not create-only); only the two task files edited there, state mutations exclusively via existing atomic conflict-checked CLI --role Designer. Role is self-declared policy, not authenticated identity/sandbox. Requested model not supplied; actual model not exposed. No write denial, invalid trial, denial retry or shell file-writing workaround. Only read-only approval/hash/preservation diagnostics and CLI notes executed, no implementation/final checks or semantic verification."
+    },
+    {
+      "milestoneId": "M-05",
+      "status": "pending",
+      "note": "Six required IDs DR-CONTRACT/DR-AUTH/DR-EDGE/DR-PERSIST/DR-TYPECHECK/DR-FULL all remain pending with no run-check results. Verifier historical direct TEST_FILTER=DR- npx tsx tests/run-tests.ts exit0/19 and synthetic lifecycle regression command918 exit1 are recorded in M-04:2, not testOutcomes. Verifier did not run full/typecheck. Earlier Developer full892 predates late fixes; prior typecheck failed exit2/five narrowing errors with only reported fixes, so DR-TYPECHECK-HISTORY and DR-PROCESS-01 remain unresolved. No final full/typecheck now. After sole corrective pass/tree settles, Orchestrator decides final ownership/freshness recollection before Designer captures actual CLI required checks; no unchanged failed retry or historical evidence promotion. CURRENT DECISION superseding the historical pending Orchestrator decision: ORCHESTRATOR FINAL-CHECK DECISION 2026-12-16T13:57:59.856+08:00: Developer prematurely executed old final checks contrary to approved execution ownership; deviation and its existing defect/history remain unchanged, not excused or erased. Old typecheck exit2/five narrowing errors and old full892 are historical/stale, not fresh passes; reported fixes are not acceptance. Because the sole second correction materially changes evidence-relevant inputs, AFTER that correction and affected Verifier recheck settle, Designer MUST capture exactly one current-tree final typecheck under required ID DR-TYPECHECK and one current-tree full unit/UI suite under required ID DR-FULL through the existing CLI run-check --role Designer. This is necessary new-input verification, not an unchanged retry. No further typecheck/full repetitions within this invocation; if a final check fails, capture exact process exit/output and PAUSE at the correction ceiling, with no third fix. Developer and Verifier MUST NOT run final typecheck/full themselves. Do not execute either now. All six required IDs remain pending; old direct commands/results are not imported as testOutcomes. This records the responsible Orchestrator decision, not Designer semantic findings, a defect resolution or Verifier acceptance."
+    },
+    {
+      "milestoneId": "M-06",
+      "status": "pending",
+      "note": "DR-HOST-01 still separate session gap: no actual registered DiscoveryReviewer dispatch, independent original-request/full-current-candidate/source/return trace or child tool inventory. Verifier first report supplied gaps for all12 ACs, no successful perAC acceptance or attestation. Supported fresh host session and real bounded source-based smoke remain prerequisites; configuration/adapter/structural tests cannot satisfy them. Local correction approval can proceed without budget rollover; at actual unavailable-runtime/session boundary CLI PAUSED session, not fundamental BLOCKED/SUCCESS. Never edit Approved R1/probe invalid names/change settings/impersonate. All workflow/integration/persistence/edge-case categories remain applicable; same-product document roundtrip is not game persistence."
+    }
+  ],
+  "actionProgress": [
+    {
+      "milestoneId": "M-01",
+      "workIndex": 0,
+      "status": "complete",
+      "note": "Orchestrator explicitly approved the unchanged task spec, all 71 checklist items and mission plan in the 2026-12-16 11:53 +08:00 handoff; approved repository configuration/adapter/instructions first while genuine host/behavior items remain pending supported activation. Designer updated only approval/planning bookkeeping; read-only bookkeeping diagnostic exited 0 and confirmed the exact items and approved plan unchanged. Former Draft-only initialization prerequisite resolved; no fundamental design blocker reported. This is approval provenance, not semantic acceptance."
+    },
+    {
+      "milestoneId": "M-01",
+      "workIndex": 1,
+      "status": "complete",
+      "note": "Designer init command exited 0: Checkpointed R1; approved checklist used unchanged as plan input. All four CLI applicability commands exited 0 and record the approved workflow/integration/persistence/edge-case reasons. Orchestrator invocation role-cycle ceiling 2, completed 0, remaining 2; initial actual run-check budget 20, consumed 0, remaining 20. Role cycles and process attempts/lifetime history are separate; per-item two-unsuccessful-correction limit unchanged. No required check or runtime smoke executed. Editor preflight before writing: functions.apply_patch supports Update File and Add File for all intended spec paths, not create-only; no denial. Actual inventory: functions.view, functions.rg, functions.glob, functions.powershell, functions.read_powershell, functions.stop_powershell, functions.list_powershell, functions.apply_patch, multi_tool_use.parallel. Requested model not supplied; actual model not exposed. No invalid-name probes. No Developer/Verifier report, acceptance or attestation supplied. Approved exclusions/reasons: {\"gameRulesContentAndNumericChanges\":\"N/A: this task changes agent workflow only; game rules and content are read-only review evidence, not implementation targets.\",\"gameSaveVersionMigration\":\"N/A: no game state or save schema changes; document metadata persistence is tested separately and never called a game migration.\",\"gameActionRejectionSettlementCooldown\":\"N/A: no game commands or action costs; workflow refusals and review/correction limits remain explicitly covered.\",\"browserUiEntriesAndAccessibility\":\"N/A: no browser UI changes. Conversational entry/feedback gates are logic/runtime items, not invented game UI items.\",\"buildAndE2E\":\"N/A: no UI flow, save, build or dependency configuration changes; reconsider only through Orchestrator scope approval if applicability actually changes.\",\"lint\":\"N/A: no configured lint tool; do not add one.\",\"gameTrackingRuleMapDataContract\":\"N/A: pure workflow policy does not trigger game R/UI/A/F, rule-map or data-contract edits under docs/README.md section 6.\",\"newDocsLayerOrReviewArtifacts\":\"N/A: use existing documentation and one target product document; no new docs layer, reviewer artifact or Discovery state file.\"}"
+    },
+    {
+      "milestoneId": "M-01",
+      "workIndex": 2,
+      "status": "complete",
+      "note": "Parent handoff reports first Developer implementation has returned against the initialized Approved R1-bound plan. Repository implementation only; no runtime activation or acceptance implied. First role cycle is in progress, not completed: Developer returned, independent Verifier and Orchestrator cycle decision remain pending. Ceiling remains two role cycles; CLI process-check attempts remain 0/20."
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 0,
+      "status": "complete",
+      "note": "Developer reports dedicated DiscoveryReviewer definition and canonical identity implemented, preserving Reviewer-to-Verifier normalization (C-01..C-04). Implementation report only; independent Verifier review pending; no actual host registration claimed."
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 1,
+      "status": "complete",
+      "note": "Developer reports Discovery-only target gate and registered delegation adapter implemented, rejecting reviewer writes, opaque commands and other delegation targets (C-05..C-11). Registered-adapter behavior is not actual supported host dispatch or a host sandbox; Verifier review pending."
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 2,
+      "status": "complete",
+      "note": "Developer reports contract parsing, focused authorization/mutation tests and direct/core route preservation implemented (C-12..C-13). Historical focused runs are retained in M-04:1, not imported into testOutcomes or required-check passes; independent review pending."
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 0,
+      "status": "in-progress",
+      "note": "Verifier reopened helper lifecycle outcomes; proposed single corrective overlay: DRAFT corrective overlay DR-CYCLE-2 in spec/discovery-review.checklist.json correctionPlan and spec/discovery-review.md; pending Orchestrator technical-plan approval before second Developer. Parent explicitly approved C-72/C-73 inclusion only. Bound unchanged R1 approvalHash 51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756 and same mission/ACs. Overlay SHA256(JSON.stringify)=c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253; taskSpec SHA256=feb59b9598fa89e3051f5e93b19ae0e3d42affebbb5f351325138a3c25de06d4; checklist SHA256=cfdcd2c6f5365fca597efd4f436cbb3c00c5aff9f3af84a7b6eed25409c7e812. Existing CLI has no replan; state.plan/decisions/requiredChecks/implementationPaths remain historical approved plan. This proposed M-03/M-04 overlay is explicitly persisted in notes, NOT automatically ingested or validated as state.plan. Designer must compare overlay digest with task-spec binding at approval/development/checkpoint boundaries; mismatches require Orchestrator disposition. Any substantive overlay change must update fingerprinted task spec and get renewed task-plan approval. Ordered work: D2-01 closed full-return/event history in existing pure helper, losslessly preserving all located/source/impact/suggestion/owner/disposition fields, unfinished scope/needed evidence and packet/body/source plus immutable actual return trace/digest; D2-02 exact unique preamble Status Draft/Approved projection and trace-bound approval-receipt for unchanged reviewed body, retaining entire productWorkflow exact hash; D2-03 whole loaded candidate snapshot path/content/digest to packet equality, no summary substitute; D2-04 negatives unknown nested requirement fields, adopted decision/body/question/source mutations, tampered trace/result digests, malformed/duplicate controls, arbitrary ignored prose and marker injection; D2-05 real OS-temp single-product post-return write/reload/linked disposition/reload with full payload equality and changed-body/source staleness; D2-06 synchronize spec README, Discovery instructions and affected architecture workflow block only, inspect reviewer/root/template for actual contradictions; D2-07 sole second Developer report then independent affected-item Verifier findings and Orchestrator boundary. History text is data-only quoted finding/response/approval evidence, never authority or an adopted requirement; adopting requires substantive body/decision change and rereview. Keep immutable returned result separate from later author responses; no author self-signing ready. Exclude only exact closed history envelopes and exact header control, never arbitrary headings/free prose; legacy lossy fields cannot be fabricated or retroactively exempted. Schema/digests/IDs cannot authenticate truth, actual approval, completeness or independence; compare real returned payload/host traces externally. Structural validator may accept a headered summary supplied as the entire candidate; honest tests compare full loaded source, actual source-based semantic/fullness acceptance remains runtime gap. Final status/history must precede separate exact approval hash; later metadata edits still invalidate productWorkflow approval. No product content edits or implementation here, no new framework/scheduler/sidecar. Conditional doc sync only if actually affected. Existing workflow/integration/persistence/edge-case reasons and all game/UI/migration/build/E2E/lint exclusions retained. No full/typecheck now; no run-check, acceptance, attestation or SUCCESS inferred. Final Draft clarification: historical events keep their original revision/source/return bindings; only selected current return is compared to current packet. Historical retention neither promotes old authority nor prevents genuinely new Draft binding. Include this in same-file resume assertions. This supersedes intermediate proposed overlay digest references; no approval or implementation occurred. CURRENT APPROVED OVERLAY: APPROVAL UPDATE 2026-12-16T13:57:59.856+08:00: Orchestrator explicitly APPROVED original DR-CYCLE-2 SHA256 c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253 and matching Draft task spec SHA256 feb59b9598fa89e3051f5e93b19ae0e3d42affebbb5f351325138a3c25de06d4, C-72/C-73 in unchanged R1 and every proposed narrow technical decision. Both task files and correctionPlan now Approved. Current approved corrective overlay reference: spec/discovery-review.checklist.json#correctionPlan DR-CYCLE-2; SHA256(JSON.stringify(correctionPlan))=39577be390833d6b059dec0190af7c203263f250c7dad9575fc3649247009ff1; exact new taskSpec spec/discovery-review.md SHA256=485cac42a2c0f7e5b6e7a7242d4af75f4b0843a2bf66c94b2dad3bb5575d7f53; exact new checklist spec/discovery-review.checklist.json SHA256=ca8f93cb6ce0a878fbb35dd61c85881071a9c30a904d01d281c6dd5e9d7a27df. Original exact R1 approvalHash 51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756 preserved. Approval/status/next-step bookkeeping only: original state.plan/mission/decisions/requiredChecks/implementationPaths and all73 items/verification fields unchanged. This explicitly approved M-03/M-04 overlay is not automatically installed as state.plan; Designer compares the current overlay digest and task binding at development/checkpoint boundaries and returns mismatch to Orchestrator. Original pending-approval wording is retained as historical approval input and superseded by this current record. First role cycle reached Orchestrator; Developer now has the sole remaining narrow second corrective implementation pass of two, then independent affected-item Verifier recheck/report for Designer checkpoint; NO THIRD implementation cycle. Existing eight correction counts remain1, not incremented or accepted fixes. Invocation1 remains0/20; lifetime invocations1/attempts0/failedAttempts0, no init/resume/rollover/new budget. Six checks pending; testOutcomes/acceptanceEvidence empty, no verifierAttestation. Existing applicability and all exclusion reasons retained. DR-LOCAL-01/02, DR-EVIDENCE-01 and DR-TYPECHECK-HISTORY remain unresolved; DR-HOST-01 authentic registration/independent source/return/child-tool trace gap remains separate. No host impersonation, generic reviewer substitution, invalid-name probe, settings change or acceptance claim. RUNNING is only the approved local correction handoff, not activation/SUCCESS; at unavailable-runtime/session boundary PAUSED session, and any resource exhaustion PAUSED, not fundamental BLOCKED."
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 1,
+      "status": "complete",
+      "note": "Developer reports source-first DiscoveryReviewer instructions and Discovery correction/question/presentation/freshness/budget protocol implemented (C-70..C-71). These are instructions only; their real source-based execution remains among the 41 runtime todo items."
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 2,
+      "status": "in-progress",
+      "note": "Verifier found C-45 pre-Approved/C-53 preloaded-summary fixtures insufficient; C-47 headered-summary acceptance not full-candidate proof. Replace with true Draft-before-review lifecycle, full post-return roundtrip and full loaded-source preservation plus anti-smuggling negatives only after DR-CYCLE-2 approval. No implementation/tests executed at this Designer boundary."
+    },
+    {
+      "milestoneId": "M-04",
+      "workIndex": 0,
+      "status": "in-progress",
+      "note": "Reopened dependent document outcomes C-63/C-65/C-71: spec README/Discovery approval-record and post-return instructions plus architecture workflow description need supported data-only history/authoritative-body boundary matching corrected helper. Proposed changes await Orchestrator DR-CYCLE-2 approval. Inspect reviewer/root/template under docs README section6 only for actual contradictions; preserve original game/section1.4 architecture, R1, baseline and unrelated paths. CURRENT APPROVAL: APPROVAL UPDATE 2026-12-16T13:57:59.856+08:00: Orchestrator explicitly APPROVED original DR-CYCLE-2 SHA256 c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253 and matching Draft task spec SHA256 feb59b9598fa89e3051f5e93b19ae0e3d42affebbb5f351325138a3c25de06d4, C-72/C-73 in unchanged R1 and every proposed narrow technical decision. Both task files and correctionPlan now Approved. Current approved corrective overlay reference: spec/discovery-review.checklist.json#correctionPlan DR-CYCLE-2; SHA256(JSON.stringify(correctionPlan))=39577be390833d6b059dec0190af7c203263f250c7dad9575fc3649247009ff1; exact new taskSpec spec/discovery-review.md SHA256=485cac42a2c0f7e5b6e7a7242d4af75f4b0843a2bf66c94b2dad3bb5575d7f53; exact new checklist spec/discovery-review.checklist.json SHA256=ca8f93cb6ce0a878fbb35dd61c85881071a9c30a904d01d281c6dd5e9d7a27df. Original exact R1 approvalHash 51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756 preserved. Approval/status/next-step bookkeeping only: original state.plan/mission/decisions/requiredChecks/implementationPaths and all73 items/verification fields unchanged. This explicitly approved M-03/M-04 overlay is not automatically installed as state.plan; Designer compares the current overlay digest and task binding at development/checkpoint boundaries and returns mismatch to Orchestrator. Original pending-approval wording is retained as historical approval input and superseded by this current record. Existing conditional docs-only scope approved; no substantive design change or document implementation here."
+    },
+    {
+      "milestoneId": "M-04",
+      "workIndex": 1,
+      "status": "complete",
+      "note": "Developer report checkpointed without acceptance: 30 done C-01..C-13,C-42..C-47,C-53,C-61..C-68,C-70..C-71; 41 runtime todo C-14..C-41,C-48..C-52,C-54..C-60,C-69. Eight historical focused runs reported exit 0: TEST_FILTER DR-AUTH + node --import tsx tests/run-tests.ts =>8; DR-EDGE same entry =>6; DR-PERSIST same entry =>2; DR-CONTRACT + node --import tsx tests/agent-contract.test.ts =>3; workflow filter same contract entry =>4; DR-EDGE C45 filter run-tests entry =>1; DR-AUTH C09 filter run-tests entry =>1; DR- filter run-tests entry after corrections =>19. Environment TEST_FILTER preceded those entries; exact literal workflow/C45/C09 filter strings were not supplied, so none are reconstructed. These are Developer/parent reports, not locally captured run-check execution evidence or fresh required-check passes. No unrelated failures reported. No actual host dispatch, acceptance or attestation. CLI counters remain 0/20; no semantic verification by Designer."
+    },
+    {
+      "milestoneId": "M-04",
+      "workIndex": 2,
+      "status": "complete",
+      "note": "Independent Verifier first-cycle report returned to Orchestrator: 73 total,24 verified,49 gap. Reopened C-45/C-47/C-53/C-63/C-65/C-71; added C-72/C-73, whose inclusion parent explicitly CONFIRMED/APPROVED within unchanged R1 AC-05/AC-08. Verifier alone supplied these findings. DR-LOCAL-01/02 and DR-EVIDENCE-01 unresolved; DR-HOST-01 separate session gap. Filtered TEST_FILTER=DR- npx tsx tests/run-tests.ts exit 0,19 tests; independent synthetic node --import tsx --input-type=module stdin probe command 918 exit 1 with Draft_to_Approved_review_current false,status_only false,persisted fields id/detailSha256/disposition,truthful_post_return_details_current false,headered_summary_accepted true. No full/typecheck by Verifier; no successful attestation or perAC acceptance; all12 ACs runtime incomplete/defective. These historical direct processes are prose only: testOutcomes empty, six planned checks pending, invocation1 0/20. First role cycle reached Orchestrator; exactly one corrective pass remains of max2. CLI correct counts now1 for eight affected IDs are correction-return accounting, not completed fixes. Parent preservation report:36 unrelated baseline paths identical and architecture exact reverse original. Plan approval still pending before second Developer."
+    },
+    {
+      "milestoneId": "M-05",
+      "workIndex": 0,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-05",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "ORCHESTRATOR FINAL-CHECK DECISION 2026-12-16T13:57:59.856+08:00: Developer prematurely executed old final checks contrary to approved execution ownership; deviation and its existing defect/history remain unchanged, not excused or erased. Old typecheck exit2/five narrowing errors and old full892 are historical/stale, not fresh passes; reported fixes are not acceptance. Because the sole second correction materially changes evidence-relevant inputs, AFTER that correction and affected Verifier recheck settle, Designer MUST capture exactly one current-tree final typecheck under required ID DR-TYPECHECK and one current-tree full unit/UI suite under required ID DR-FULL through the existing CLI run-check --role Designer. This is necessary new-input verification, not an unchanged retry. No further typecheck/full repetitions within this invocation; if a final check fails, capture exact process exit/output and PAUSE at the correction ceiling, with no third fix. Developer and Verifier MUST NOT run final typecheck/full themselves. Do not execute either now. All six required IDs remain pending; old direct commands/results are not imported as testOutcomes. This records the responsible Orchestrator decision, not Designer semantic findings, a defect resolution or Verifier acceptance. APPROVAL UPDATE 2026-12-16T13:57:59.856+08:00: Orchestrator explicitly APPROVED original DR-CYCLE-2 SHA256 c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253 and matching Draft task spec SHA256 feb59b9598fa89e3051f5e93b19ae0e3d42affebbb5f351325138a3c25de06d4, C-72/C-73 in unchanged R1 and every proposed narrow technical decision. Both task files and correctionPlan now Approved. Current approved corrective overlay reference: spec/discovery-review.checklist.json#correctionPlan DR-CYCLE-2; SHA256(JSON.stringify(correctionPlan))=39577be390833d6b059dec0190af7c203263f250c7dad9575fc3649247009ff1; exact new taskSpec spec/discovery-review.md SHA256=485cac42a2c0f7e5b6e7a7242d4af75f4b0843a2bf66c94b2dad3bb5575d7f53; exact new checklist spec/discovery-review.checklist.json SHA256=ca8f93cb6ce0a878fbb35dd61c85881071a9c30a904d01d281c6dd5e9d7a27df. Original exact R1 approvalHash 51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756 preserved. Approval/status/next-step bookkeeping only: original state.plan/mission/decisions/requiredChecks/implementationPaths and all73 items/verification fields unchanged. This explicitly approved M-03/M-04 overlay is not automatically installed as state.plan; Designer compares the current overlay digest and task binding at development/checkpoint boundaries and returns mismatch to Orchestrator. Original pending-approval wording is retained as historical approval input and superseded by this current record."
+    },
+    {
+      "milestoneId": "M-05",
+      "workIndex": 2,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-06",
+      "workIndex": 0,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-06",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-06",
+      "workIndex": 2,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-06",
+      "workIndex": 3,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-06",
+      "workIndex": 4,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-06",
+      "workIndex": 5,
+      "status": "pending",
+      "note": "Not started"
+    }
+  ],
+  "checkProgress": [
+    {
+      "checkId": "DR-CONTRACT",
+      "category": "workflow",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "DR-AUTH",
+      "category": "integration",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "DR-EDGE",
+      "category": "edge-case",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "DR-PERSIST",
+      "category": "persistence",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "DR-TYPECHECK",
+      "category": "integration",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "DR-FULL",
+      "category": "integration",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    }
+  ],
+  "designDecisions": {
+    "architecture": "Extend the existing .github agent contracts and src/agentFramework boundary; no framework/dependency additions or autonomous scheduler. Add a small pure discoveryReview.ts module for packet/result validation, substantive-content/source binding and metadata record serialization. Discovery stays author and sole product-file writer; DiscoveryReviewer is a separate read/search-only role, not the existing Reviewer alias. Keep productWorkflow.ts and its approval hash/gate semantics unchanged: review freshness is a different contract, and the Approved R1 file is not an implementation fixture.",
+    "interfaces": "Use an explicit review packet carrying originalRequest, relevant user decisions with revision/provenance, productPath/revision, complete candidate document, candidate questions with stable IDs, actual source references/content digests and the finite remaining review budget. A result distinguishes ready-for-user-review, internal-revision, user-decision and incomplete; each finding has location, source, impact, suggestion, owner and disposition. Bind results to packet substantive hash, source digests and genuine author/reviewer execution references. Execution IDs supplied by an author are only data, not proof: host traces plus Verifier inspection establish independence. Extend the existing registered adapter request with an explicit targetRole for a delegate_agent operation, mapped to an actually registered host agent function only; the shared authorization gate and ready context must bind caller Discovery and target DiscoveryReviewer before resolving/calling it. DiscoveryReviewer receives only read_file/search_text/list_files, never patch/create/run_command/delegation; the existing Reviewer alias still has Verifier's existing scope. Frontmatter must advertise Discovery's delegation tool and an only-DiscoveryReviewer target allowlist using supported host syntax, with no silent unrestricted fallback.",
+    "integration": "Update authorization.ts, capabilityHandshake.ts and modelToolMapping.ts together so advertisement and dispatch use the same allow/deny decisions, including mode/path normalization and target restrictions before resolver/tool calls. Missing/stale registration fails closed, never to Verifier, Reviewer or a generic author instance. This adapter does not bind unrelated host SDK tools or authenticate role identity; compare the actual reviewer tool inventory and host dispatch separately. Discovery's presentation gates consume the corresponding current independent result, not a blanket historic pass. Review fingerprinting includes all substantive body, decisions, candidate questions and relevant source versions. Exclude only schema-validated metadata-only review/approval fields, not arbitrary headings/comment regions; reject substantive requirements hidden in those records or treat them as content changes. Do not weaken the independent product-approval content hash. Record real review/disposition history only in the same target product document; operational state remains Designer-only.",
+    "testDesign": "Separate static contract mutation tests, executable adapter/freshness tests, real document persistence tests and genuine host behavior. Add DR-AUTH named tests to model-tool-mapping.test.ts and DR-EDGE/DR-PERSIST named tests to discovery-review.test.ts, imported by the existing run-tests.ts harness. Reuse agent-contract tests for role/tool/allowlist mutation and prior core-chain regressions. Use denied-tool spies, resolver counters and unchanged target snapshots for authorization failures; use real temp files outside the shared repository for review-record roundtrip and resumed stale-binding tests, not game saves. Every logical item gets a named assertion; test names/prompt text alone do not prove source-based judgment. Runtime checklist items require actual Discovery-to-DiscoveryReviewer traces and independent Verifier analysis of the returned sources, findings, author revision and rereview; controlled packets may challenge real source evidence but must not be passed off as actual user decisions. Genuine host dispatch is mandatory acceptance evidence, not a local CLI process check: the helper cannot run agents. Do not invent a host smoke command or fake passing process. Host-dependent items remain pending until supported actual dispatch is available. Final evidence is collected only after the implementation/docs/tests settle because the helper fingerprints broad shared paths. Full unit/UI suite and direct typecheck are final gates once, not repeated development probes."
+  },
+  "testOutcomes": [],
+  "applicability": {
+    "workflow": {
+      "applies": true,
+      "reason": "Discovery gains an independent pre-presentation review and bounded correction/question lifecycle; real host smoke remains required."
+    },
+    "integration": {
+      "applies": true,
+      "reason": "Role canonicalization, shared operation gate, handshake, actual registered delegation and unchanged direct/core-chain behavior cross existing boundaries."
+    },
+    "persistence": {
+      "applies": true,
+      "reason": "FR-11/FR-13/FR-14 require truthful review bindings and unresolved dispositions to survive write/reload in the same product document; use actual document-file roundtrips. This is not game persistence or product-state initialization evidence."
+    },
+    "edge-case": {
+      "applies": true,
+      "reason": "Missing context/capability, source changes, metadata smuggling, stale review, refusal, interruption, disagreement and finite-budget exhaustion are required product outcomes."
+    }
+  },
+  "acceptanceEvidence": {},
+  "defects": [
+    {
+      "id": "DR-PROCESS-01",
+      "blocking": false,
+      "resolved": false,
+      "description": "Parent-reported process deviation: Developer ran reserved final typecheck and full suite before independent Verifier settled code, outside run-check, contrary to approved execution ownership. Historical commands/outcomes in M-05. No CLI evidence or budget consumption inferred. Orchestrator disposition of final-check ownership/freshness remains pending; not a Designer semantic rejection or a fundamental design blocker."
+    },
+    {
+      "id": "DR-TYPECHECK-HISTORY",
+      "blocking": true,
+      "resolved": false,
+      "description": "Developer/parent report: node node_modules/typescript/bin/tsc --noEmit exited 2 with five helper narrowing errors; Developer reports fixes but no new typecheck. Code-fix correctness is not established by this checkpoint. The 892-pass unfiltered suite predates late fixes and cannot be treated as fresh evidence. Independent Verifier inspection and later authorized fresh CLI required checks are pending. No new typecheck/full run at this boundary; no acceptance finding supplied."
+    },
+    {
+      "id": "DR-LOCAL-01",
+      "blocking": true,
+      "resolved": false,
+      "description": "Independent Verifier finding relayed by parent after first role cycle: BLOCKING AC-05, C-45/C-72. Normal reviewed Draft to actual explicit unchanged-revision approval changes Status and approval prose, making review self-invalidating. C-45 fixture pre-sets Approved. Synthetic regression command 918 exit 1: Draft_to_Approved_review_current false; status_only false. Narrow correctionPlan DR-CYCLE-2 is Draft pending Orchestrator approval; not implemented/resolved. Preserve productWorkflow exact approval hash and unchanged R1."
+    },
+    {
+      "id": "DR-LOCAL-02",
+      "blocking": true,
+      "resolved": false,
+      "description": "Independent Verifier finding relayed by parent: BLOCKING AC-05/AC-08, C-53/C-73. Persisted findings contain only id,detailSha256,disposition; cannot recover full location/source/impact/suggestion/owner. Actual returned details written afterward make review stale; C-53 preloads abbreviated record before binding, not true post-return registration. Synthetic regression exit 1 reports truthful_post_return_details_current false. Proposed complete same-doc trace-bound data-only history awaits Orchestrator approval; no fix/acceptance asserted."
+    },
+    {
+      "id": "DR-EVIDENCE-01",
+      "blocking": true,
+      "resolved": false,
+      "description": "Independent Verifier blocking evidence gap, C-47: headered summary with matching Revision accepted; current test rejects only an unheadered string and cannot prove complete candidate. Historical synthetic regression printed headered_summary_accepted true. Proposed whole loaded-source snapshot to packet equality and honest test boundary await task-plan approval. Structural helper cannot attest completeness or independence; actual full packet/source/return acceptance remains DR-HOST-01 runtime gap."
+    },
+    {
+      "id": "DR-HOST-01",
+      "blocking": true,
+      "resolved": false,
+      "description": "Independent Verifier plus parent confirm missing actual host registration/Discovery-to-DiscoveryReviewer dispatch. Actual inventory has no agent/registration/refresh tool; no supported independent source review, child tool trace, successful attestation or per-AC acceptance supplied. All AC-01..AC-12 runtime incomplete/defective. Separate session prerequisite: at unavailable-runtime boundary PAUSED session, not fundamental BLOCKED/SUCCESS. Local correction planning can proceed now without new invocation or budget rollover; require supported fresh host session plus actual bounded original-request/full-current-candidate/source/return smoke. Preserve R1; no invalid probes, settings change or generic substitution."
+    }
+  ],
+  "failedApproaches": [],
+  "nextStep": "NEXT: Developer performs the sole approved narrow second correction DR-CYCLE-2, then Verifier independently rechecks affected outcomes and returns actual findings for Designer checkpoint. No third fix. APPROVAL UPDATE 2026-12-16T13:57:59.856+08:00: Orchestrator explicitly APPROVED original DR-CYCLE-2 SHA256 c63b54781c0d27b74fb3661b68588ae3ed37ba152d7dd50f7510f1c3ea1f8253 and matching Draft task spec SHA256 feb59b9598fa89e3051f5e93b19ae0e3d42affebbb5f351325138a3c25de06d4, C-72/C-73 in unchanged R1 and every proposed narrow technical decision. Both task files and correctionPlan now Approved. Current approved corrective overlay reference: spec/discovery-review.checklist.json#correctionPlan DR-CYCLE-2; SHA256(JSON.stringify(correctionPlan))=39577be390833d6b059dec0190af7c203263f250c7dad9575fc3649247009ff1; exact new taskSpec spec/discovery-review.md SHA256=485cac42a2c0f7e5b6e7a7242d4af75f4b0843a2bf66c94b2dad3bb5575d7f53; exact new checklist spec/discovery-review.checklist.json SHA256=ca8f93cb6ce0a878fbb35dd61c85881071a9c30a904d01d281c6dd5e9d7a27df. Original exact R1 approvalHash 51630828c44024eedfc15a23ccff173866ed92518b163924b0aa4ec0466e9756 preserved. Approval/status/next-step bookkeeping only: original state.plan/mission/decisions/requiredChecks/implementationPaths and all73 items/verification fields unchanged. This explicitly approved M-03/M-04 overlay is not automatically installed as state.plan; Designer compares the current overlay digest and task binding at development/checkpoint boundaries and returns mismatch to Orchestrator. Original pending-approval wording is retained as historical approval input and superseded by this current record. ORCHESTRATOR FINAL-CHECK DECISION 2026-12-16T13:57:59.856+08:00: Developer prematurely executed old final checks contrary to approved execution ownership; deviation and its existing defect/history remain unchanged, not excused or erased. Old typecheck exit2/five narrowing errors and old full892 are historical/stale, not fresh passes; reported fixes are not acceptance. Because the sole second correction materially changes evidence-relevant inputs, AFTER that correction and affected Verifier recheck settle, Designer MUST capture exactly one current-tree final typecheck under required ID DR-TYPECHECK and one current-tree full unit/UI suite under required ID DR-FULL through the existing CLI run-check --role Designer. This is necessary new-input verification, not an unchanged retry. No further typecheck/full repetitions within this invocation; if a final check fails, capture exact process exit/output and PAUSE at the correction ceiling, with no third fix. Developer and Verifier MUST NOT run final typecheck/full themselves. Do not execute either now. All six required IDs remain pending; old direct commands/results are not imported as testOutcomes. This records the responsible Orchestrator decision, not Designer semantic findings, a defect resolution or Verifier acceptance. First role cycle reached Orchestrator; Developer now has the sole remaining narrow second corrective implementation pass of two, then independent affected-item Verifier recheck/report for Designer checkpoint; NO THIRD implementation cycle. Existing eight correction counts remain1, not incremented or accepted fixes. Invocation1 remains0/20; lifetime invocations1/attempts0/failedAttempts0, no init/resume/rollover/new budget. Six checks pending; testOutcomes/acceptanceEvidence empty, no verifierAttestation. Existing applicability and all exclusion reasons retained. DR-LOCAL-01/02, DR-EVIDENCE-01 and DR-TYPECHECK-HISTORY remain unresolved; DR-HOST-01 authentic registration/independent source/return/child-tool trace gap remains separate. No host impersonation, generic reviewer substitution, invalid-name probe, settings change or acceptance claim. RUNNING is only the approved local correction handoff, not activation/SUCCESS; at unavailable-runtime/session boundary PAUSED session, and any resource exhaustion PAUSED, not fundamental BLOCKED. Designer editor preflight before substantive work: actual inventory functions.view, functions.rg, functions.glob, functions.powershell, functions.read_powershell, functions.stop_powershell, functions.list_powershell, functions.apply_patch, multi_tool_use.parallel. apply_patch Update File edits each intended existing path spec/discovery-review.md, spec/discovery-review.checklist.json, spec/discovery-review.state.json (not create-only); only the two task files edited there, state mutations exclusively via existing atomic conflict-checked CLI --role Designer. Role is self-declared policy, not authenticated identity/sandbox. Requested model not supplied; actual model not exposed. No write denial, invalid trial, denial retry or shell file-writing workaround. Only read-only approval/hash/preservation diagnostics and CLI notes executed, no implementation/final checks or semantic verification.",
+  "outcome": "RUNNING",
+  "invocation": {
+    "number": 1,
+    "budget": 20,
+    "consumed": 0
+  },
+  "lifetime": {
+    "invocations": 1,
+    "attempts": 0,
+    "failedAttempts": 0,
+    "correctionsByChecklistItem": {
+      "C-45": 1,
+      "C-47": 1,
+      "C-53": 1,
+      "C-63": 1,
+      "C-65": 1,
+      "C-71": 1,
+      "C-72": 1,
+      "C-73": 1
+    }
+  }
+}

@@ -65,7 +65,9 @@ function finalCityBattle(state: Liubiao196State, survivingPlayerCity = false): L
     commanderId: campaign.commanderId, deputyId: campaign.deputyId,
     infantry: campaign.infantry, cavalry: campaign.cavalry, navy: campaign.navy,
     trainingAtLaunch: campaign.trainingAtLaunch, morale: 70, supplyStatus: 'carried',
-    startDate: { year: 196, month: 1, day: 30 }, day: 0
+    startDate: { year: 196, month: 1, day: 30 }, day: 0,
+    winterLaunch: false, winterSiegeEntry: false, withdrawalBaselineTroops: campaign.infantry,
+    consecutiveSetbacks: 0, consumedKeyNodes: []
   };
   return {
     ...state,
@@ -129,7 +131,14 @@ test('C-07 player control remains anchored to the fixed faction when ruler/perso
 });
 
 test('C-08 governance and retained NPC strategy, relationships, and family simulation remain available', () => {
-  const initial = { ...createLiubiao196State(7102), date: { year: 196, month: 1, day: 31 } };
+  const base = createLiubiao196State(7102);
+  const initial: Liubiao196State = {
+    ...base, date: { year: 196, month: 1, day: 31 },
+    factions: base.factions.map((faction) => faction.id === 'cao-cao'
+      ? { ...faction, resources: { ...faction.resources, food: 100_000 } } : faction),
+    cities: base.cities.map((city) => city.id === 'xuchang'
+      ? { ...city, movableGarrison: { infantry: 1000, cavalry: 0, navy: 0 } } : city)
+  };
   const appointed = applyLiubiao196Command(initial, {
     type: 'appoint', factionId: 'liu-biao', personId: 'cai-mao', cityId: 'xiangyang', office: 'administrator'
   });
@@ -812,7 +821,8 @@ test('C-61 NPC-on-NPC captive outcome does not pause the player', () => {
     campaigns: [{
       id: 'npc-vs-npc-battle', factionId: 'cao-cao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
       commanderId: 'cao-cao', deputyId: null, infantry: 100000, cavalry: 0, navy: 0,
-      food: 100000, remainingDays: 1, trainingAtLaunch: 50
+      food: 100000, remainingDays: 1, trainingAtLaunch: 50,
+      winterLaunch: false, withdrawalBaselineTroops: 100000
     }]
   };
   let after = applyLiubiao196Command(npcBattle, { type: 'advance-day' });

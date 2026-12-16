@@ -4,12 +4,12 @@ import { authorizeOperation, type AccessMode, type AuthorizationDenied, type Can
 import { isCapabilityReadyContext, type CapabilityReadyContext } from './capabilityHandshake';
 
 export const MAPPING_FAILURE_MESSAGE = 'model tool mapping failed';
-export const LOGICAL_OPERATIONS = ['read_file', 'search_text', 'list_files', 'patch_file', 'create_file', 'run_command'] as const;
+export const LOGICAL_OPERATIONS = ['read_file', 'search_text', 'list_files', 'patch_file', 'create_file', 'run_command', 'delegate_agent'] as const;
 export type LogicalOperation = typeof LOGICAL_OPERATIONS[number];
-export type ToolName = 'view' | 'rg' | 'glob' | 'apply_patch' | 'execute';
+export type ToolName = 'view' | 'rg' | 'glob' | 'apply_patch' | 'execute' | 'agent';
 export type MappingRow = Readonly<{ canonicalModel: string; alias: string; operation: LogicalOperation; tool: ToolName | 'unavailable' }>;
 const MAPPING_FILE = '.github/model-tool-mapping.md';
-const TOOLS = new Set<string>(['view', 'rg', 'glob', 'apply_patch', 'execute', 'unavailable']);
+const TOOLS = new Set<string>(['view', 'rg', 'glob', 'apply_patch', 'execute', 'agent', 'unavailable']);
 
 function readMappingMarkdown(): string { return readFileSync(resolve(process.cwd(), MAPPING_FILE), 'utf8'); }
 
@@ -23,6 +23,9 @@ export function loadModelToolMappings(markdown = readMappingMarkdown()): readonl
     const [canonicalModel, alias, operation, tool] = cells;
     if (!canonicalModel || !alias || !LOGICAL_OPERATIONS.includes(operation as LogicalOperation) || !TOOLS.has(tool)) {
       throw new Error('unknown mapping value');
+    }
+    if (operation === 'delegate_agent' && tool !== 'agent' && tool !== 'unavailable') {
+      throw new Error('delegation requires a registered agent tool');
     }
     return { canonicalModel, alias, operation: operation as LogicalOperation, tool: tool as ToolName | 'unavailable' };
   });
@@ -48,7 +51,7 @@ export function loadModelToolMappings(markdown = readMappingMarkdown()): readonl
 
 export type MappingFailure = Readonly<{ code: 'MODEL_TOOL_MAPPING_FAILED'; message: typeof MAPPING_FAILURE_MESSAGE; role: string; operation: string; model: string; path: string; availableMappings: readonly string[] }>;
 export type RegisteredTools = Readonly<Record<string, ((input: unknown) => unknown) | undefined>>;
-export type AgentRequest = Readonly<{ role: string; operation: string; model: string; path: string; mode: AccessMode; input?: unknown }>;
+export type AgentRequest = Readonly<{ role: string; operation: string; model: string; path: string; mode: AccessMode; targetRole?: string; input?: unknown }>;
 let resolverCalls = 0;
 type CapabilityFingerprintState = { ids: WeakMap<Function, number>; nextId: number };
 const capabilityFingerprintState = ((globalThis as unknown as Record<symbol, CapabilityFingerprintState>)[Symbol.for('sanguo.agent.capability-fingerprint')]
@@ -94,7 +97,8 @@ export function resolveMapping(model: string, operation: string, markdown?: stri
 
 export function executeAgentRequest(request: AgentRequest, tools: RegisteredTools, readyContext?: CapabilityReadyContext):
   { ok: true; tool: string; result: unknown; role: CanonicalRole; path: string } | { ok: false; error: AuthorizationDenied | MappingFailure } {
-  const authorized = authorizeOperation(request.role, request.path, request.operation, request.mode);
+  const authorized = authorizeOperation(request.role, request.path, request.operation, request.mode,
+    undefined, process.cwd(), request.targetRole);
   if (!authorized.ok) {
     return { ok: false, error: { ...authorized.error, model: request.model } };
   }
@@ -106,11 +110,16 @@ export function executeAgentRequest(request: AgentRequest, tools: RegisteredTool
     || readyContext.path !== authorized.path
     || !readyContext.operations.includes(request.operation)
     || readyContext.registry !== tools
+    || (request.operation === 'delegate_agent' && readyContext.targetRole !== request.targetRole)
+    || readyContext.mappingFingerprint !== JSON.stringify(mappings)
     || readyContext.toolFingerprint !== capabilityFingerprint(tools)) {
     return { ok: false, error: failure(request, authorized.path, mappings) };
   }
   const mapping = resolveMapping(request.model, request.operation);
   const tool = mapping && tools[mapping.tool];
   if (!mapping || typeof tool !== 'function') return { ok: false, error: failure(request, authorized.path, mappings) };
-  return { ok: true, tool: mapping.tool, result: tool(request.input), role: authorized.role, path: authorized.path };
+  const input = request.operation === 'delegate_agent'
+    ? { targetRole: request.targetRole, packet: request.input }
+    : request.input;
+  return { ok: true, tool: mapping.tool, result: tool(input), role: authorized.role, path: authorized.path };
 }

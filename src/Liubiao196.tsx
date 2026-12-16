@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { worldNoticeDurationMs } from './simulation/generated/worldNoticeDuration';
 import {
@@ -6,8 +6,11 @@ import {
   createLiubiao196State,
   deserializeLiubiao196State,
   getLiubiao196CampaignFoodRequirement,
+  getLiubiao196CampaignDiplomacyBlockReason,
   getLiubiao196BattlePreview,
   getLiubiao196CityActionPersons,
+  getLiubiao196CampaignDepartureMorale,
+  getLiubiao196CampaignTravelDays,
   getLiubiao196AdviserRecommendations,
   getLiubiao196IntelligenceForObserver,
   getLiubiao196ScoutPreview,
@@ -150,6 +153,21 @@ function getMusterResourceCapacity(budget: number, cavalrySharePercent: number) 
   return minimum;
 }
 
+// Shared by action quantities only; selection, speed and other non-quantity
+// controls retain their existing interactions.
+function QuantityRange({ id, label, name, value, min = 0, max, unit = '人', step = 1, disabled = false, onChange }: {
+  id: string; label: string; name?: string; value: number; min?: number; max: number;
+  unit?: string; step?: number; disabled?: boolean; onChange: (value: number) => void;
+}) {
+  return <div className="recruitment-slider">
+    <label htmlFor={id}>{label} <output htmlFor={id}>{value.toLocaleString()} {unit}</output></label>
+    <input id={id} aria-label={label} name={name} type="range" min={min} max={max} step={step}
+      value={value} disabled={disabled || min === max}
+      onChange={(event) => onChange(Math.min(max, Math.max(min, Math.floor(Number(event.target.value) || 0))))} />
+    <div className="muster-slider-bounds"><span>{min.toLocaleString()} {unit}</span><span>{max.toLocaleString()} {unit}</span></div>
+  </div>;
+}
+
 function formatGrowthDate(date: { year: number; month: number; day: number }) {
   return `${date.year}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`;
 }
@@ -196,6 +214,60 @@ function ActionDialog({ title, onClose, children, docked = false }: { title: str
   </div>, document.body);
 }
 
+// Notification sessions follow ActionDialog's entry/restore pattern, but cannot
+// be dismissed with Escape. Keep the session mounted across report/load changes
+// so restoration never captures one of the notification's own controls.
+function NotificationDialog({ children, battle, restoreFallback }: {
+  children: ReactNode; battle: boolean; restoreFallback: () => HTMLElement | null;
+}) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const fallbackRef = useRef(restoreFallback);
+  fallbackRef.current = restoreFallback;
+  const controls = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>(
+    'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]'
+  )).filter((control) => {
+    if (control.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+    for (let parent = control.parentElement; parent && parent !== root; parent = parent.parentElement) {
+      if (parent.tagName === 'DETAILS' && !parent.hasAttribute('open')) {
+        const summary = parent.querySelector(':scope > summary');
+        if (!summary?.contains(control)) return false;
+      }
+    }
+    return true;
+  });
+  useLayoutEffect(() => {
+    const root = dialogRef.current!;
+    const previousFocus = document.activeElement;
+    const containFocus = (event: FocusEvent) => {
+      if (event.target instanceof Node && !root.contains(event.target)) (controls(root)[0] ?? root).focus();
+    };
+    document.addEventListener('focusin', containFocus);
+    return () => {
+      document.removeEventListener('focusin', containFocus);
+      const target = previousFocus instanceof HTMLElement && previousFocus.isConnected
+        && previousFocus !== document.body ? previousFocus : fallbackRef.current();
+      target?.focus();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const root = dialogRef.current!;
+    if (!root.contains(document.activeElement)) (controls(root)[0] ?? root).focus();
+  });
+  return <div className="command-modal-backdrop"><section ref={dialogRef}
+    className={`command-modal${battle ? ' battle-result-modal' : ''}`}
+    role="dialog" aria-modal="true" aria-label="事件通知" tabIndex={-1}
+    onKeyDown={(event) => {
+      if (event.key !== 'Tab') return;
+      event.preventDefault();
+      const available = controls(event.currentTarget);
+      const index = available.indexOf(document.activeElement as HTMLElement);
+      const next = index < 0 ? 0 : (index + (event.shiftKey ? -1 : 1) + available.length) % available.length;
+      (available[next] ?? event.currentTarget).focus();
+    }}>
+    <div className="command-modal-body">{children}</div>
+  </section></div>;
+}
+
 export default function Liubiao196() {
   const [state, setState] = useState<Liubiao196State>(() => createLiubiao196State(seed));
   const [selectedCityId, setSelectedCityId] = useState('xiangyang');
@@ -209,6 +281,8 @@ export default function Liubiao196() {
   const [campaignDraft, setCampaignDraft] = useState<{ fromCityId: string; commanderId: string; deputyId: string; infantry: number; cavalry: number; navy: number; food: number } | null>(null);
   const [transferDraft, setTransferDraft] = useState<{ fromCityId: string; officerId: string; infantry: number; cavalry: number; navy: number } | null>(null);
   const [recruitment, setRecruitment] = useState({ cityId: 'xiangyang', infantry: 600, cavalry: 0 });
+  const [campaignQuantities, setCampaignQuantities] = useState<(Liubiao196Troops & { cityId: string; food: number | null }) | null>(null);
+  const [transferQuantities, setTransferQuantities] = useState<(Liubiao196Troops & { cityId: string }) | null>(null);
   const [isMusterModalOpen, setIsMusterModalOpen] = useState(false);
   const [actionModal, setActionModal] = useState<'internal' | 'military' | 'diplomacy' | null>(null);
   const [commandMode, setCommandMode] = useState<'internal' | 'military' | 'diplomacy' | null>(null);
@@ -225,6 +299,8 @@ export default function Liubiao196() {
   const [hoveredCityId, setHoveredCityId] = useState<string | null>(null);
   const [floaters, setFloaters] = useState<{ id: number; cityId: string; text: string }[]>([]);
   const [campaignPreset, setCampaignPreset] = useState<{ commanderId: string; deputyId: string; infantry: number; cavalry: number; navy: number } | null>(null);
+  const [campaignCommanderId, setCampaignCommanderId] = useState<string | null>(null);
+  const pauseButtonRef = useRef<HTMLButtonElement>(null);
   const [resourceDeltas, setResourceDeltas] = useState<{ gold: { value: number; key: number } | null; food: { value: number; key: number } | null }>({ gold: null, food: null });
   const mapStageRef = useRef<HTMLElement>(null);
   const mapWorldRef = useRef<HTMLDivElement>(null);
@@ -287,6 +363,8 @@ export default function Liubiao196() {
     setCampaignDraft(null);
     setTransferDraft(null);
     setPendingTargetId(null);
+    setCampaignQuantities(null);
+    setTransferQuantities(null);
   };
   const stepBack = () => {
     if (cityMenu) {
@@ -713,18 +791,24 @@ export default function Liubiao196() {
     const route = transfer.route.map((cityId) => state.cities.find((city) => city.id === cityId)!);
     return { ...transfer, person: state.persons.find((person) => person.id === transfer.personId)!, route, ...getRouteMarkerPosition(route, transfer.remainingDays) };
   });
-  const campaignTargetUnavailableReason = (city: typeof mapCityViews[number]): string | null => {
-    if (!campaignDraft) return null;
+  const campaignNonFoodTargetReason = (sourceCityId: string, city: typeof mapCityViews[number]): string | null => {
     // Resolve knowledge first: never classify an unseen target using ground truth.
     if (city.intelligence.status !== 'current') return '情报不足，无法判定出征目标';
     if (city.ownerFactionId === player.id) return '己方城市不能作为出征目标';
     const road = liubiao196Roads.find(([from, to]) =>
-      from === campaignDraft.fromCityId && to === city.id || to === campaignDraft.fromCityId && from === city.id);
+      from === sourceCityId && to === city.id || to === sourceCityId && from === city.id);
     if (!road) return '与出发城市不相邻';
+    return getLiubiao196CampaignDiplomacyBlockReason(state, player.id, city.ownerFactionId);
+  };
+  const campaignTargetUnavailableReason = (city: typeof mapCityViews[number]): string | null => {
+    if (!campaignDraft) return null;
+    const nonFoodReason = campaignNonFoodTargetReason(campaignDraft.fromCityId, city);
+    if (nonFoodReason) return nonFoodReason;
     const troops = campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy;
     const minimumFood = getLiubiao196CampaignFoodRequirement(state, campaignDraft.fromCityId, city.id, troops);
+    const travelDays = getLiubiao196CampaignTravelDays(state, campaignDraft.fromCityId, city.id);
     return minimumFood > player.resources.food
-      ? `行军预计${road[2]}日，缺少粮草${minimumFood - player.resources.food}` : null;
+      ? `行军预计${travelDays}日，需粮草${minimumFood}，缺少粮草${minimumFood - player.resources.food}` : null;
   };
   const campaignTargetPreviews = campaignDraft ? mapCityViews.flatMap((city) => {
     if (campaignTargetUnavailableReason(city)) return [];
@@ -734,23 +818,20 @@ export default function Liubiao196() {
     if (!source || !road || target.ownerFactionId === player.id) return [];
     const troops = campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy;
     const minimumFood = getLiubiao196CampaignFoodRequirement(state, source.id, target.id, troops);
+    const days = getLiubiao196CampaignTravelDays(state, source.id, target.id);
     if (minimumFood > player.resources.food) return [];
     const commander = state.persons.find((person) => person.id === campaignDraft.commanderId);
     if (!commander) return [];
     const preview = getLiubiao196BattlePreview(state, source.id, target.id, commander.id,
       { infantry: campaignDraft.infantry, cavalry: campaignDraft.cavalry, navy: campaignDraft.navy });
-    return [{ city: target, days: road[2], troops, minimumFood,
+    return [{ city: target, days, troops, minimumFood,
       attack: preview.attack, defense: preview.defense, factors: preview.factors,
       expectedWin: preview.expectedWin }];
   }) : [];
-  const defaultCampaignFood = (sourceCityId: string, troops: number) => {
-    const minimumForLongestRoute = state.cities.reduce((maximum, target) => {
-      const adjacent = liubiao196Roads.some(([from, to]) => from === sourceCityId && to === target.id || to === sourceCityId && from === target.id);
-      if (!adjacent || target.ownerFactionId === player.id) return maximum;
-      return Math.max(maximum, getLiubiao196CampaignFoodRequirement(state, sourceCityId, target.id, troops));
-    }, 0);
-    return Math.min(player.resources.food, minimumForLongestRoute);
-  };
+  const campaignTargetFoodShortages = campaignDraft ? mapCityViews.flatMap((city) => {
+    const reason = campaignTargetUnavailableReason(city);
+    return reason?.includes('缺少粮草') ? [{ city, reason }] : [];
+  }) : [];
   const presetCommanderValid = campaignPreset && actionPersons.some((person) => person.id === campaignPreset.commanderId);
   const presetDeputyValid = campaignPreset && actionPersons.some((person) => person.id === campaignPreset.deputyId);
   const presetInfantry = campaignPreset ? Math.min(campaignPreset.infantry, selectedGarrison.infantry) : Math.min(600, selectedGarrison.infantry);
@@ -762,6 +843,58 @@ export default function Liubiao196() {
     cavalry: presetCavalry,
     navy: campaignPreset ? Math.min(campaignPreset.navy, selectedGarrison.navy) : 0
   };
+  const clampComposition = (quantities: Liubiao196Troops): Liubiao196Troops => ({
+    infantry: Math.max(0, Math.min(quantities.infantry, selectedGarrison.infantry)),
+    cavalry: Math.max(0, Math.min(quantities.cavalry, selectedGarrison.cavalry)),
+    navy: Math.max(0, Math.min(quantities.navy, selectedGarrison.navy))
+  });
+  const campaignComposition = clampComposition(campaignQuantities?.cityId === selectedCity.id ? campaignQuantities : campaignDefaults);
+  const transferComposition = clampComposition(transferQuantities?.cityId === selectedCity.id ? transferQuantities
+    : { infantry: Math.min(300, selectedGarrison.infantry), cavalry: 0, navy: 0 });
+  // Build T without looking at either selected food or treasury stock.
+  const campaignFoodRequirements = mapCityViews
+    .filter((city) => !campaignNonFoodTargetReason(selectedCity.id, city))
+    .map((city) => getLiubiao196CampaignFoodRequirement(state, selectedCity.id, city.id, liubiao196TroopsTotal(campaignComposition)));
+  const campaignMinimumRequirement = campaignFoodRequirements.length ? Math.min(...campaignFoodRequirements) : null;
+  const campaignFoodRangeReason = liubiao196TroopsTotal(campaignComposition) === 0 ? '兵力为零。'
+    : campaignMinimumRequirement === null ? '无符合当前情报、邻接、归属及外交资格的候选目标。'
+      : campaignMinimumRequirement > player.resources.food
+        ? `最低需求 ${campaignMinimumRequirement.toLocaleString()} 粮草，库存 ${player.resources.food.toLocaleString()}，缺少粮草 ${(campaignMinimumRequirement - player.resources.food).toLocaleString()}。` : null;
+  const campaignFoodRangeValid = campaignFoodRangeReason === null;
+  // Finite zero is only a disabled placeholder when no interval exists.
+  const campaignFoodMin = campaignFoodRangeValid ? campaignMinimumRequirement! : 0;
+  const campaignFoodMax = campaignFoodRangeValid ? player.resources.food : 0;
+  const campaignFood = campaignFoodRangeValid ? Math.min(campaignFoodMax, Math.max(campaignFoodMin,
+    campaignQuantities?.cityId === selectedCity.id && campaignQuantities.food !== null ? campaignQuantities.food
+      : Math.max(...campaignFoodRequirements))) : 0;
+  const campaignSessionFood = campaignFoodRangeValid ? campaignFood : null;
+  const updateCampaignQuantities = (change: Partial<Liubiao196Troops & { food: number }>) =>
+    setCampaignQuantities({ cityId: selectedCity.id, ...campaignComposition, food: campaignSessionFood, ...change });
+  const updateTransferQuantities = (change: Partial<Liubiao196Troops>) =>
+    setTransferQuantities({ cityId: selectedCity.id, ...transferComposition, ...change });
+  // Keep the session's effective selection, not an old out-of-range value that
+  // could reappear when stock or route requirements later change again.
+  useEffect(() => {
+    if (actionModal !== 'military' || selectedGarrisonTotal <= 0 || actionPersons.length === 0) return;
+    if (!commandMode || militaryAction === 'campaign') {
+      setCampaignQuantities((current) => current?.cityId === selectedCity.id
+        && current.infantry === campaignComposition.infantry && current.cavalry === campaignComposition.cavalry
+        && current.navy === campaignComposition.navy && current.food === campaignSessionFood ? current
+        : { cityId: selectedCity.id, ...campaignComposition, food: campaignSessionFood });
+    }
+    if (!commandMode || militaryAction === 'transfer') {
+      setTransferQuantities((current) => current?.cityId === selectedCity.id
+        && current.infantry === transferComposition.infantry && current.cavalry === transferComposition.cavalry
+        && current.navy === transferComposition.navy ? current : { cityId: selectedCity.id, ...transferComposition });
+    }
+  }, [actionModal, commandMode, militaryAction, selectedCity.id, selectedGarrisonTotal, actionPersons.length,
+    campaignComposition.infantry, campaignComposition.cavalry, campaignComposition.navy, campaignSessionFood,
+    transferComposition.infantry, transferComposition.cavalry, transferComposition.navy]);
+  const campaignCommander = actionPersons.find((person) => person.id === campaignCommanderId)
+    ?? actionPersons.find((person) => person.id === campaignDefaults.commanderId);
+  useEffect(() => {
+    setCampaignCommanderId(null);
+  }, [selectedCityId, actionModal, militaryAction, campaignDefaults.commanderId]);
   const transferTargetPreviews = transferDraft ? state.cities.flatMap((target) => {
     const route = getLiubiao196FriendlyRoute(state, player.id, transferDraft.fromCityId, target.id);
     if (!route) return [];
@@ -968,7 +1101,7 @@ export default function Liubiao196() {
             <div className="time-controls" role="group" aria-label="时间控制">
               <strong className="game-date">建安 {state.date.year}年 {state.date.month}月 {state.date.day}日</strong>
                 <span className={`run-state${isRunning ? ' is-running' : ''}`}>{state.gameOutcome ? '已结束' : isRunning ? '进行中' : '已暂停'}</span>
-                <button className="play-toggle" type="button" aria-pressed={!isRunning} aria-keyshortcuts="Space" title="快捷键 空格" disabled={state.gameOutcome !== null} onClick={() => setRunning(false)}>暂停</button>
+                <button ref={pauseButtonRef} className="play-toggle" type="button" aria-pressed={!isRunning} aria-keyshortcuts="Space" title="快捷键 空格" disabled={state.gameOutcome !== null} onClick={() => setRunning(false)}>暂停</button>
               <button type="button" aria-pressed={isRunning && speed === 1} aria-keyshortcuts="1" title="快捷键 1" disabled={state.gameOutcome !== null} onClick={() => setSpeed(1)}>1×</button>
               <button type="button" aria-pressed={isRunning && speed === 3} aria-keyshortcuts="3" title="快捷键 3" disabled={state.gameOutcome !== null} onClick={() => setSpeed(3)}>3×</button>
             </div>
@@ -1037,7 +1170,18 @@ export default function Liubiao196() {
             {campaignDraft || transferDraft ? <>
               <p>出发城：{state.cities.find((city) => city.id === (campaignDraft?.fromCityId ?? transferDraft?.fromCityId))?.name}</p>
               <p>兵力：{campaignDraft ? campaignDraft.infantry + campaignDraft.cavalry + campaignDraft.navy : transferDraft ? liubiao196TroopsTotal(transferDraft) : null}</p>
+              {campaignDraft && (() => {
+                const origin = state.cities.find((city) => city.id === campaignDraft.fromCityId);
+                const commander = state.persons.find((person) => person.id === campaignDraft.commanderId);
+                return origin && commander
+                  ? <p>出发城疲劳度 {origin.campaignFatigue} · 预计出发士气 {getLiubiao196CampaignDepartureMorale(origin, commander)}</p>
+                  : null;
+              })()}
               <p role="status">{pendingTargetId ? `目标：${state.cities.find((city) => city.id === pendingTargetId)?.name}（再次点击该城也可确认）` : campaignDraft ? '请选择相邻敌城。' : '请选择可达的己方城市。'}</p>
+              {campaignTargetFoodShortages.length > 0 && <section className="disabled-reason" role="status" aria-label="粮草不足的出征目标">
+                <strong>粮草不足的出征目标</strong>
+                {campaignTargetFoodShortages.map(({ city, reason }) => <p key={city.id}>{city.name}：{reason}</p>)}
+              </section>}
               {pendingTargetId && <p>行军 {campaignTargetPreviews.find((preview) => preview.city.id === pendingTargetId)?.days ?? transferTargetPreviews.find((preview) => preview.city.id === pendingTargetId)?.days} 日 · 粮草 {campaignDraft?.food ?? transferTargetPreviews.find((preview) => preview.city.id === pendingTargetId)?.minimumFood}</p>}
               <button className="province-action" type="button" disabled={!pendingTargetId} onClick={() => { if (pendingTargetId) submitMapTarget(pendingTargetId); }}>{campaignDraft ? '确认出征' : '确认调兵'}</button>
               <button className="province-action" type="button" onClick={() => { setCampaignDraft(null); setTransferDraft(null); setPendingTargetId(null); setActionModal('military'); }}>返回编组</button>
@@ -1053,8 +1197,7 @@ export default function Liubiao196() {
             {actionModal === 'military' && ((!commandMode && militaryAction !== 'train-troops') || militaryAction === 'recruit') && <form className="panel-form" onSubmit={(event) => {
               event.preventDefault();
               const values = new FormData(event.currentTarget);
-              const infantry = Number(values.get('infantry'));
-              const cavalry = Number(values.get('cavalry'));
+              const { infantry, cavalry } = recruitmentForSelectedCity;
               dispatch({ type: 'recruit', factionId: player.id, cityId: selectedCity.id, infantry, cavalry, officerId: String(values.get('officer')) },
                 { text: `${selectedCity.name}征得步军 ${infantry.toLocaleString()}、马军 ${cavalry.toLocaleString()}，耗费黄金、粮草各 ${(infantry + cavalry * 3).toLocaleString()}。`, cityId: selectedCity.id, floater: `+${(infantry + cavalry).toLocaleString()} 兵` });
             }}>
@@ -1185,9 +1328,7 @@ export default function Liubiao196() {
             {actionModal === 'military' && ((!commandMode && militaryAction !== 'train-troops') || militaryAction === 'transfer') && (selectedGarrisonTotal > 0 && actionPersons.length > 0 ? <form className="panel-form" onSubmit={(event) => {
               event.preventDefault();
               const values = new FormData(event.currentTarget);
-              const infantry = Number(values.get('transferInfantry'));
-              const cavalry = Number(values.get('transferCavalry'));
-              const navy = Number(values.get('transferNavy'));
+              const { infantry, cavalry, navy } = transferComposition;
               const composition: Liubiao196Troops = { infantry, cavalry, navy };
               if (![infantry, cavalry, navy].every((value) => Number.isInteger(value) && value >= 0)
                 || liubiao196TroopsTotal(composition) <= 0
@@ -1203,22 +1344,23 @@ export default function Liubiao196() {
             }}>
               <strong>调动守军 · 可调步 {selectedGarrison.infantry.toLocaleString()} / 骑 {selectedGarrison.cavalry.toLocaleString()} / 水 {selectedGarrison.navy.toLocaleString()}</strong>
               <label>执行人物 <select name="officer">{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
-              <label>步军 <input name="transferInfantry" aria-label="调兵步军" type="number" min="0" max={selectedGarrison.infantry} step="1" defaultValue={Math.min(300, selectedGarrison.infantry)} disabled={selectedGarrison.infantry === 0} required /></label>
-              <label>马军 <input name="transferCavalry" aria-label="调兵马军" type="number" min="0" max={selectedGarrison.cavalry} step="1" defaultValue="0" disabled={selectedGarrison.cavalry === 0} required /></label>
-              <label>水军 <input name="transferNavy" aria-label="调兵水军" type="number" min="0" max={selectedGarrison.navy} step="1" defaultValue="0" disabled={selectedGarrison.navy === 0} required /></label>
+              {(['infantry', 'cavalry', 'navy'] as const).map((kind, index) => <QuantityRange key={kind}
+                id={`transfer-${kind}`} name={`transfer${kind[0]!.toUpperCase()}${kind.slice(1)}`}
+                label={`调兵${['步军', '马军', '水军'][index]}`} value={transferComposition[kind]} max={selectedGarrison[kind]}
+                onChange={(value) => updateTransferQuantities({ [kind]: value })} />)}
+              <p className="recruit-preview">调兵合计 {liubiao196TroopsTotal(transferComposition).toLocaleString()} 人</p>
               {(selectedGarrison.infantry === 0 || selectedGarrison.cavalry === 0 || selectedGarrison.navy === 0) && <p className="disabled-reason" role="status">零库存兵种不可选：步军 {selectedGarrison.infantry.toLocaleString()}、马军 {selectedGarrison.cavalry.toLocaleString()}、水军 {selectedGarrison.navy.toLocaleString()}；各兵种上限分别取本城对应兵种可调守军。</p>}
-              <button className="province-action" type="submit">选择友军目的地</button>
+              <button className="province-action" type="submit" disabled={liubiao196TroopsTotal(transferComposition) === 0}>选择友军目的地</button>
             </form> : <p role="status">{actionPersons.length === 0 ? '本城无可用武将，请先调入武将。' : '当前没有可调动守军，请先征募。'}</p>)}
             {actionModal === 'military' && ((!commandMode && militaryAction !== 'train-troops') || militaryAction === 'campaign') && (selectedGarrisonTotal > 0 && actionPersons.length > 0 ? <form className="panel-form" onSubmit={(event) => {
               event.preventDefault();
               const values = new FormData(event.currentTarget);
-              const infantry = Number(values.get('infantry'));
-              const cavalry = Number(values.get('cavalry'));
-              const navy = Number(values.get('navy'));
-              const food = Number(values.get('food'));
+              const { infantry, cavalry, navy } = campaignComposition;
+              const food = campaignFood;
               const composition: Liubiao196Troops = { infantry, cavalry, navy };
               const troops = liubiao196TroopsTotal(composition);
-              if (!Number.isInteger(food) || food < 1 || food > player.resources.food
+              if (!campaignFoodRangeValid) { setMessage(`无合法范围：${campaignFoodRangeReason}`); return; }
+              if (!Number.isInteger(food) || food < campaignFoodMin || food > player.resources.food
                 || ![infantry, cavalry, navy].every((value) => Number.isInteger(value) && value >= 0)
                 || troops <= 0
                 || infantry > selectedGarrison.infantry || cavalry > selectedGarrison.cavalry || navy > selectedGarrison.navy) {
@@ -1233,15 +1375,24 @@ export default function Liubiao196() {
               setMessage(`已从${selectedCity.name}编组，请在地图上选择相邻敌方城市。`);
             }}>
               <strong>出征 · 可调守军 {selectedGarrisonTotal.toLocaleString()}（步 {selectedGarrison.infantry.toLocaleString()} / 骑 {selectedGarrison.cavalry.toLocaleString()} / 水 {selectedGarrison.navy.toLocaleString()}） · 粮草按目标路线计算</strong>
-              <label>主将 <select name="commander" defaultValue={campaignDefaults.commanderId}>{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+              {trainingCity && campaignCommander && <p className="city-province-note" data-testid="campaign-fatigue-preview">
+                出发城疲劳度 {trainingCity.campaignFatigue} · 预计出发士气 {getLiubiao196CampaignDepartureMorale(
+                  trainingCity, campaignCommander
+                )}
+              </p>}
+              <label>主将 <select name="commander" value={campaignCommander?.id ?? ''} onChange={(event) => setCampaignCommanderId(event.target.value)}>{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
               <label>副将 <select name="deputy" defaultValue={campaignDefaults.deputyId}>{actionPersons.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
-              <label>步军 <input name="infantry" type="number" min="0" max={selectedGarrison.infantry} step="1" defaultValue={campaignDefaults.infantry} disabled={selectedGarrison.infantry === 0} required /></label>
-              <label>马军 <input name="cavalry" type="number" min="0" max={selectedGarrison.cavalry} step="1" defaultValue={campaignDefaults.cavalry} disabled={selectedGarrison.cavalry === 0} required /></label>
-              <label>水军 <input name="navy" type="number" min="0" max={selectedGarrison.navy} step="1" defaultValue={campaignDefaults.navy} disabled={selectedGarrison.navy === 0} required /></label>
+              {(['infantry', 'cavalry', 'navy'] as const).map((kind, index) => <QuantityRange key={kind}
+                id={`campaign-${kind}`} name={kind} label={`出征${['步军', '马军', '水军'][index]}`}
+                value={campaignComposition[kind]} max={selectedGarrison[kind]}
+                onChange={(value) => updateCampaignQuantities({ [kind]: value })} />)}
+              <p className="recruit-preview">出征合计 {liubiao196TroopsTotal(campaignComposition).toLocaleString()} 人</p>
               {(selectedGarrison.infantry === 0 || selectedGarrison.cavalry === 0 || selectedGarrison.navy === 0) && <p className="disabled-reason" role="status">零库存兵种不可选：步军 {selectedGarrison.infantry.toLocaleString()}、马军 {selectedGarrison.cavalry.toLocaleString()}、水军 {selectedGarrison.navy.toLocaleString()}；各兵种上限分别取本城对应兵种可调守军。</p>}
-              <label>粮草 <input name="food" type="number" min="1" max={player.resources.food} step="1" defaultValue={defaultCampaignFood(selectedCity.id, campaignDefaults.infantry + campaignDefaults.cavalry + campaignDefaults.navy)} required /></label>
+              <QuantityRange id="campaign-food" name="food" label="粮草" unit="粮草" min={campaignFoodMin}
+                max={campaignFoodMax} value={campaignFood} disabled={!campaignFoodRangeValid} onChange={(food) => updateCampaignQuantities({ food })} />
+              {!campaignFoodRangeValid && <p className="disabled-reason" role="status" aria-label="携粮无合法范围">无合法范围：{campaignFoodRangeReason}</p>}
               {campaignPreset && <p className="city-province-note">已沿用上次编组，可直接提交。</p>}
-              <button className="province-action" type="submit">编组并选择地图目标</button>
+              <button className="province-action" type="submit" disabled={!campaignFoodRangeValid}>编组并选择地图目标</button>
             </form> : <section className="panel-form" aria-label="出征">
               <strong>出征</strong>
               {actionPersons.length === 0 ? <p className="city-province-note" role="status">本城无可用武将，请先调入武将。</p> : selectedGarrisonTotal <= 0 ? <>
@@ -1485,6 +1636,13 @@ export default function Liubiao196() {
                 <div><dt>土地（商业）</dt><dd>{selectedCity.land}</dd></div>
                 {selectedCity.ownerFactionId === player.id && <div><dt>农业</dt><dd>{selectedCity.agriculture}</dd></div>}
                 <div><dt>治安</dt><dd>{getLiubiao196CityPublicOrder(selectedCity, frontierTensionActive)}</dd></div>
+                {selectedCity.ownerFactionId === player.id && selectedCityCanonical && <div>
+                  <dt>出征疲劳度</dt><dd>{selectedCityCanonical.campaignFatigue} · {actionPersons.length > 0
+                    ? <>出发士气 {getLiubiao196CampaignDepartureMorale(
+                    selectedCityCanonical,
+                    state.persons.find((person) => person.id === campaignDefaults.commanderId) ?? actionPersons[0]!
+                  )}</> : '无合格主将，无法出征'}</dd>
+                </div>}
                 {selectedCity.ownerFactionId === player.id && <div><dt>民生修正</dt><dd>{trainingCity?.welfare ?? 0}</dd></div>}
                 <div><dt>人口月增长</dt><dd>{getLiubiao196CityMonthlyPopulationGrowthRate(selectedCity, frontierTensionActive).toFixed(2)}%</dd></div>
               </dl>
@@ -1502,6 +1660,9 @@ export default function Liubiao196() {
                 </div>
                 {selectedCityHasIncumbentGovernor && <p className="city-province-note">已任命太守；所选方向在月初由合格太守自动发展，不会立即升级。</p>}
                 <div className="city-development-shortcuts">
+                  <button type="button" disabled={!canIssueCommands} onClick={() => {
+                    setPanelMode(null); setCommandMode('military'); setMilitaryAction('campaign'); setActionModal('military');
+                  }}>出征编组</button>
                   {!selectedCityHasIncumbentGovernor && <>
                     <button type="button" disabled={!canIssueCommands} onClick={() => { setInternalAction('develop-commerce'); setCommandMode('internal'); setActionModal('internal'); }}>发展商业</button>
                     <button type="button" disabled={!canIssueCommands} onClick={() => { setInternalAction('develop-agriculture'); setCommandMode('internal'); setActionModal('internal'); }}>发展农业</button>
@@ -1830,10 +1991,11 @@ export default function Liubiao196() {
               })}
               {state.sieges.map((siege) => {
                 const isPlayer = siege.factionId === player.id;
+                const hasPendingChoice = state.pendingSiegeDecisions.some((decision) => decision.siegeId === siege.id);
                 const commanderName = state.persons.find((person) => person.id === siege.commanderId)?.name ?? '';
                 return <div className="outliner-entry" key={siege.id} data-testid="siege-entry">
                   <span>围城 {state.cities.find((city) => city.id === siege.targetCityId)?.name ?? siege.targetCityId} · 第{siege.day}日 · {siege.infantry + siege.cavalry + siege.navy}人 · 士气 {siege.morale} · {siege.supplyStatus === 'starving' ? '断粮' : siege.supplyStatus === 'resupplied' ? '补给中' : '携粮'}</span>
-                  {isPlayer && <button type="button" data-testid="siege-withdraw-button" aria-label={`撤回围城${siege.id}`}
+                  {isPlayer && hasPendingChoice && <button type="button" data-testid="siege-withdraw-button" aria-label={`撤回围城${siege.id}`}
                     onClick={() => dispatch({ type: 'withdraw-siege', factionId: siege.factionId, siegeId: siege.id },
                       { text: `${commanderName}部已撤围返回出发城。`, cityId: siege.fromCityId, floater: '撤围' })}>撤军</button>}
                 </div>;
@@ -2038,10 +2200,10 @@ export default function Liubiao196() {
               <div className="command-modal-body muster-modal-body">
                 <strong>各城征兵分配</strong>
                 <div className="muster-modal-fields">
-                  <label>马军占比 <span><input aria-label="马军占比" type="number" min="0" max="100" step="5" value={musterCavalrySharePercent} onChange={(event) => {
+                  <QuantityRange id="muster-cavalry-share" label="马军占比" unit="%" max={100} step={5} value={musterCavalrySharePercent} onChange={(value) => {
                     setMusterCityAmounts(musterCurrentAmounts);
-                    setMusterCavalrySharePercent(Math.min(100, Math.max(0, Number(event.target.value) || 0)));
-                  }} />%</span></label>
+                    setMusterCavalrySharePercent(value);
+                  }} />
                 </div>
                 <p className="recruit-preview">每城累计动员上限 {liubiao196MaxMobilizedPopulationPercent}%。</p>
                 <p className="recruit-preview">势力共用国库：黄金 {player.resources.gold.toLocaleString()} · 粮草 {player.resources.food.toLocaleString()}。步军每人各耗 1，马军每人各耗 3。</p>
@@ -2096,10 +2258,40 @@ export default function Liubiao196() {
             </form>
           </section>
         </div>}
-        {visibleNotification && <div className="command-modal-backdrop"><section className={`command-modal${battleReport ? ' battle-result-modal' : ''}`} role="dialog" aria-modal="true" aria-label="事件通知"><div className="command-modal-body"><h2>{visibleNotification.title}</h2>
+        {visibleNotification && <NotificationDialog battle={!!battleReport} restoreFallback={() => pauseButtonRef.current}><h2>{visibleNotification.title}</h2>
           {battleReport && <section className="battle-report" aria-label="战斗结果详情">
             <p className="battle-report-date">{battleReport.date.year}年{battleReport.date.month}月{battleReport.date.day}日 · {state.cities.find((city) => city.id === battleReport.targetCityId)?.name}之战
-              {battleReport.kind === 'siege' ? ` · 围城第${battleReport.siegeDay}日` : battleReport.kind === 'encounter' ? ' · 遭遇战' : ''}</p>
+              {battleReport.kind === 'siege'
+                ? battleReport.siegeDay === undefined ? ' · 围城天数未记录' : ` · 围城第${battleReport.siegeDay}日`
+                : battleReport.kind === 'encounter' ? ' · 遭遇战' : ''}</p>
+            {battleReport.kind === 'siege' && <dl className="siege-report-summary" aria-label="围城战报摘要">
+              <div><dt>双方与主将</dt><dd>
+                攻方 {state.factions.find((faction) => faction.id === battleReport.attackerFactionId)?.name}
+                {' / 主将 '}{state.persons.find((person) => person.id === battleReport.commanderId)?.name}
+                {'；守方 '}{state.factions.find((faction) => faction.id === battleReport.defenderFactionId)?.name}
+                {' / 主将 '}{state.persons.find((person) => person.id === battleReport.defenderCommanderId)?.name ?? '守将未记'}
+              </dd></div>
+              <div><dt>双方兵力</dt><dd>
+                攻 { (battleReport.infantry + battleReport.cavalry + battleReport.navy).toLocaleString()} 人
+                {' / '}守 {(battleReport.defenderFixedGarrison + battleReport.defenderMovableGarrison).toLocaleString()} 人
+              </dd></div>
+              <div><dt>本轮伤亡</dt><dd>
+                {battleReport.casualties
+                  ? `攻 ${battleAttackerLosses.toLocaleString()} 人 / 守 ${battleDefenderLosses.toLocaleString()} 人`
+                  : '未记录'}
+              </dd></div>
+              <div><dt>城防变化</dt><dd>{(() => {
+                const currentFort = state.cities.find((city) => city.id === battleReport.targetCityId)?.fort;
+                return currentFort === undefined ? '未记录' : `${currentFort - battleReport.fort}`;
+              })()}</dd></div>
+              <div><dt>胜负比较</dt><dd>{battleReport.attackPower >= battleReport.defensePower
+                ? '攻方战力不低于守方防御，本轮攻方占优'
+                : '攻方战力低于守方防御，本轮攻方受挫'}</dd></div>
+              <div><dt>当前处置</dt><dd>{visibleNotification.siegeDecision
+                ? '待选择：继续围城或撤军' : '本轮无需选择'}</dd></div>
+            </dl>}
+            <details className="battle-report-details" open={battleReport.kind !== 'siege'}>
+              <summary>{battleReport.kind === 'siege' ? '详情' : '完整战报'}</summary>
             {battleReport.factorDetails && battleReport.factorDetails.length > 0 && <div className="battle-report-factors" aria-label="战斗修正明细">
               {battleReport.factorDetails.map((factor, factorIndex) => <span key={`${factor.label}-${factorIndex}`}>{factor.label}：{factor.detail}</span>)}
             </div>}
@@ -2122,6 +2314,8 @@ export default function Liubiao196() {
               <section>
                 <h3>守城方 · {state.factions.find((faction) => faction.id === battleReport.defenderFactionId)?.name}</h3>
                 <dl>
+                  {battleReport.kind === 'siege' && <div><dt>主将</dt><dd>{state.persons.find((person) =>
+                    person.id === battleReport.defenderCommanderId)?.name ?? '守将未记'}</dd></div>}
                   <div><dt>固定守军</dt><dd>{battleReport.defenderFixedGarrison.toLocaleString()} 人</dd></div>
                   <div><dt>可调守军</dt><dd>{battleReport.defenderMovableGarrison.toLocaleString()} 人</dd></div>
                   <div><dt>参战兵力</dt><dd>{(battleReport.defenderFixedGarrison + battleReport.defenderMovableGarrison).toLocaleString()} 人</dd></div>
@@ -2136,11 +2330,25 @@ export default function Liubiao196() {
               </section>
             </div>
             <dl className="battle-report-outcome">
-              <div><dt>战斗结果</dt><dd>{battleReport.won ? '进攻方胜利，城池易主' : '守城方胜利，城池归属不变'}</dd></div>
+              <div><dt>战斗结果</dt><dd>{battleReport.kind === 'siege'
+                ? battleReport.attackPower >= battleReport.defensePower ? '本轮攻方占优' : '本轮攻方受挫'
+                : battleReport.won ? '进攻方胜利，城池易主' : '守城方胜利，城池归属不变'}</dd></div>
               <div><dt>战后归属</dt><dd>{state.factions.find((faction) => faction.id === (battleReport.won ? battleReport.attackerFactionId : battleReport.defenderFactionId))?.name}</dd></div>
-              <div><dt>进攻部队去向</dt><dd>{(battleReport.infantry + battleReport.cavalry + battleReport.navy - battleAttackerLosses).toLocaleString()} 人{battleReport.won ? '驻守' : '返回'}{state.cities.find((city) => city.id === (battleReport.won ? battleReport.targetCityId : battleReport.fromCityId))?.name}</dd></div>
+              <div><dt>进攻部队去向</dt><dd>{(battleReport.infantry + battleReport.cavalry + battleReport.navy - battleAttackerLosses).toLocaleString()} 人{(() => {
+                const targetName = state.cities.find((city) => city.id === battleReport.targetCityId)?.name;
+                if (battleReport.won) return `驻守${targetName}`;
+                const ongoing = battleReport.kind === 'siege' && state.sieges.some((siege) =>
+                  siege.factionId === battleReport.attackerFactionId && siege.fromCityId === battleReport.fromCityId
+                  && siege.targetCityId === battleReport.targetCityId && siege.commanderId === battleReport.commanderId
+                  && (battleReport.siegeDay === undefined || siege.day >= battleReport.siegeDay));
+                if (ongoing) return `仍在围攻${targetName}`;
+                if (battleReport.kind === 'siege'
+                  && battleReport.infantry + battleReport.cavalry + battleReport.navy === battleAttackerLosses) return '全军覆没';
+                return `返回${state.cities.find((city) => city.id === battleReport.fromCityId)?.name}`;
+              })()}</dd></div>
             </dl>
             {!battleReport.casualties && <p className="battle-report-note">此旧战报未记录战损。</p>}
+            </details>
           </section>}
           {visibleNotification.kind === 'diplomacy' && (visibleNotification.id.startsWith('diplomacy-response-')
             ? <p className="notification-note">外交提议已处理，结果已记录在外交文书中。</p>
@@ -2173,7 +2381,35 @@ export default function Liubiao196() {
                 </div>
                 : <p className="notification-note">提议已发出，等待对方回应；31 日后仍未回应将过期。</p>)}
           {visibleNotification.eventDescription && <p className="notification-note">{visibleNotification.eventDescription}</p>}
-          {visibleNotification.eventChoices
+          {visibleNotification.siegeDecision
+            ? <div className="event-choice-list" aria-label="围城处置选择">
+              <p className="notification-note">
+                {state.cities.find((city) => city.id === battleReport?.targetCityId)?.name ?? '围城'} · 围城第{visibleNotification.siegeDecision.siegeDay}日 ·
+                {' '}{visibleNotification.siegeDecision.reasons.map((reason) => ({
+                  'attacker-setback': '攻方受挫',
+                  'siege-day': '围城持续',
+                  'low-morale': '攻方士气低落',
+                  'troop-loss': '攻方损失过重'
+                })[reason]).join('、')}
+              </p>
+              <button className="event-choice-button" type="button" aria-label="继续围城" onClick={() => {
+                dispatch({ type: 'continue-siege', factionId: state.playerFactionId, siegeId: visibleNotification.siegeDecision!.siegeId });
+              }}><strong>继续围城</strong><span>按常规日结算推进下一轮。</span></button>
+              <button className="event-choice-button" type="button" aria-label="撤军" onClick={() => {
+                dispatch({ type: 'withdraw-siege', factionId: state.playerFactionId, siegeId: visibleNotification.siegeDecision!.siegeId });
+              }}><strong>撤军</strong><span>结束这场围城，按既有撤军损失返回出发城。</span></button>
+              <details>
+                <summary>围城处置存档</summary>
+                <div aria-label="围城处置存档槽位">
+                  {[1, 2, 3].map((slot) => <div className="liubiao-slot" key={slot}>
+                    <span>槽位 {slot}</span>
+                    <button type="button" aria-label={`保存待决槽位 ${slot}`} onClick={() => save(slot)}>保存</button>
+                    <button type="button" aria-label={`读取待决槽位 ${slot}`} onClick={() => load(slot)}>读取</button>
+                  </div>)}
+                </div>
+              </details>
+            </div>
+            : visibleNotification.eventChoices
             ? <div className="event-choice-list">{visibleNotification.eventChoices.map((choice) =>
               <button className="event-choice-button" key={choice.id} type="button" onClick={() => {
                 dispatch({ type: 'resolve-random-event', notificationId: visibleNotification.id, choiceId: choice.id });
@@ -2195,7 +2431,7 @@ export default function Liubiao196() {
               dispatch({ type: 'acknowledge-notification', notificationId: visibleNotification.id });
             }}>确认</button>}
           <p className="command-modal-status" role="status">{message}</p>
-        </div></section></div>}
+        </NotificationDialog>}
       </div>
     </main>
   );

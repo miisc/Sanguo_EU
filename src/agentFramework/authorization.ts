@@ -1,11 +1,11 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
-export type CanonicalRole = 'Orchestrator' | 'Discovery' | 'Designer' | 'Developer' | 'Verifier';
+export type CanonicalRole = 'Orchestrator' | 'Discovery' | 'DiscoveryReviewer' | 'Designer' | 'Developer' | 'Verifier';
 export type InputRole = CanonicalRole | 'Reviewer';
 export type AccessMode = 'read' | 'write';
 export type AuthorizationRule = Readonly<{ role: CanonicalRole; pathPrefix: string; read: boolean; write: boolean }>;
-export const CANONICAL_ROLES: readonly CanonicalRole[] = ['Orchestrator', 'Discovery', 'Designer', 'Developer', 'Verifier'];
+export const CANONICAL_ROLES: readonly CanonicalRole[] = ['Orchestrator', 'Discovery', 'DiscoveryReviewer', 'Designer', 'Developer', 'Verifier'];
 
 const AUTHORIZATION_FILE = '.github/authorization-scope.md';
 
@@ -45,7 +45,7 @@ export function normalizeRole(role: string): CanonicalRole | undefined {
 }
 
 export function normalizeRepositoryPath(path: string): string | undefined {
-  if (!path || path.includes('\0')) return undefined;
+  if (!path || /[\x00-\x1f:*?"<>|]/.test(path)) return undefined;
   const value = path.replaceAll('\\', '/');
   if (value.startsWith('/') || /^[A-Za-z]:\//.test(value)) return undefined;
   const parts = value.split('/');
@@ -73,6 +73,7 @@ export function authorizePath(roleInput: string, pathInput: string, mode: Access
 }
 
 function operationMode(role: CanonicalRole | undefined, operation: string): AccessMode | undefined {
+  if (operation === 'delegate_agent') return 'read';
   if (operation === 'read_file' || operation === 'search_text' || operation === 'list_files') return 'read';
   if (operation === 'patch_file' || operation === 'create_file') return 'write';
   if (operation === 'run_command') return role === 'Verifier' ? 'read' : 'write';
@@ -107,16 +108,22 @@ export function authorizeOperation(
   requestedMode?: AccessMode,
   markdown?: string,
   repositoryRoot = process.cwd(),
+  targetRole?: string,
 ): { ok: true; role: CanonicalRole; path: string } | { ok: false; error: AuthorizationDenied } {
   const role = normalizeRole(roleInput);
   const requiredMode = operationMode(role, operation);
-  // Unknown operations retain the existing mapping-failure path after ordinary path authorization.
-  if (!requiredMode) return authorizePath(roleInput, pathInput, requestedMode ?? 'read', operation, markdown);
   const path = normalizeRepositoryPath(pathInput);
   const deny = (): { ok: false; error: AuthorizationDenied } => ({
     ok: false,
     error: { code: 'AUTHORIZATION_DENIED', message: 'authorization denied', role: roleInput, operation, path: path ?? pathInput },
   });
+  if (role === 'DiscoveryReviewer'
+    && !['read_file', 'search_text', 'list_files'].includes(operation)) return deny();
+  if (operation === 'delegate_agent'
+    ? role !== 'Discovery' || targetRole !== 'DiscoveryReviewer'
+    : targetRole !== undefined) return deny();
+  // Preserve the prior mapping-failure path for other roles' unknown operations.
+  if (!requiredMode) return authorizePath(roleInput, pathInput, requestedMode ?? 'read', operation, markdown);
   if (!role || !path || (requestedMode !== undefined && requestedMode !== requiredMode)) return deny();
   if (role === 'Verifier' && operation === 'create_file') return deny();
   const authorized = authorizePath(roleInput, path, requiredMode, operation, markdown);

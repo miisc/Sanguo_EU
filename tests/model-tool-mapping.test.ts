@@ -4,7 +4,7 @@ import { mock } from 'node:test';
 import { syncBuiltinESMExports } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { authorizeOperation, authorizePath, CANONICAL_ROLES, loadAuthorizationRules, normalizeRepositoryPath } from '../src/agentFramework/authorization';
+import { authorizeOperation, authorizePath, CANONICAL_ROLES, loadAuthorizationRules, normalizeRepositoryPath, normalizeRole } from '../src/agentFramework/authorization';
 import { executeAgentRequest, loadModelToolMappings, LOGICAL_OPERATIONS, mappingResolverCallCount, resetMappingResolverInstrumentation, resolveMapping, resolveModel } from '../src/agentFramework/modelToolMapping';
 import { performCapabilityHandshake } from '../src/agentFramework/capabilityHandshake';
 
@@ -143,7 +143,7 @@ test('MTM-05 normalized path rejection and unchanged state', () => {
 });
 
 test('MTM-06 logical-to-actual mapping', () => {
-  assert.deepEqual(LOGICAL_OPERATIONS.map(operation => resolveMapping('gpt-5.6-luna', operation)?.tool), ['view', 'rg', 'glob', 'apply_patch', 'apply_patch', 'execute']);
+  assert.deepEqual(LOGICAL_OPERATIONS.map(operation => resolveMapping('gpt-5.6-luna', operation)?.tool), ['view', 'rg', 'glob', 'apply_patch', 'apply_patch', 'execute', 'agent']);
 });
 
 test('MTM-07 model alias resolution and ambiguity', () => {
@@ -201,9 +201,10 @@ test('MTM-10 successful capability handshake', () => {
   const expectedVerifierRead = [...expectedRead, 'run_command'];
   const expectedVerifierChecklist = [...expectedRead, 'patch_file', 'run_command'];
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Orchestrator').operations, expectedRead);
-  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Designer', 'spec/task.md').operations, [...LOGICAL_OPERATIONS]);
+  const nonDelegating = LOGICAL_OPERATIONS.filter(operation => operation !== 'delegate_agent');
+  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Designer', 'spec/task.md').operations, nonDelegating);
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Designer', 'src/task.ts').operations, expectedRead);
-  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Developer', 'src/task.ts').operations, [...LOGICAL_OPERATIONS]);
+  assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Developer', 'src/task.ts').operations, nonDelegating);
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Developer', 'spec/task.md').operations, expectedRead);
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Verifier', 'spec/task.md').operations, expectedVerifierRead);
   assert.deepEqual(performCapabilityHandshake('gpt-5.6-luna', tools, 'Reviewer', 'spec/task.md').operations, expectedVerifierRead);
@@ -490,4 +491,151 @@ test('MTM-22 Verifier run_command uses readable path without write grant', () =>
 
 test('MTM-13 implementation documentation sync', () => {
   assert.equal(true, true);
+});
+
+test('DR-AUTH C-04 distinct canonical reviewer preserves Reviewer alias', () => {
+  assert.equal(normalizeRole('DiscoveryReviewer'), 'DiscoveryReviewer');
+  assert.equal(normalizeRole('Reviewer'), 'Verifier');
+  assert.equal(CANONICAL_ROLES.filter(role => role === 'DiscoveryReviewer').length, 1);
+});
+
+test('DR-AUTH C-05 read search list agree at handshake and dispatch', () => {
+  const calls: unknown[] = [];
+  const registered = Object.fromEntries(['view', 'rg', 'glob'].map(name =>
+    [name, (input: unknown) => { calls.push(input); return name; }]));
+  const handshake = performCapabilityHandshake('gpt-5.6-luna', registered, 'DiscoveryReviewer', 'docs\\README.md');
+  assert.equal(handshake.ready, true);
+  assert.deepEqual(handshake.operations, ['read_file', 'search_text', 'list_files']);
+  for (const operation of handshake.operations) {
+    const result = executeAgentRequest({ role: 'DiscoveryReviewer', operation, model: 'gpt-5.6-luna',
+      path: 'docs/README.md', mode: 'read', input: operation }, registered, handshake.readyContext);
+    assert.equal(result.ok, true);
+  }
+  assert.deepEqual(calls, handshake.operations);
+});
+
+test('DR-AUTH C-06 reviewer writes denied before resolver with unchanged targets', () => {
+  const paths = ['spec/discovery-review.product.md', 'docs/rules/01_time.md',
+    'spec/discovery-review.checklist.json', '.github/authorization-scope.md', 'spec/discovery-review.state.json',
+    'src/agentFramework/authorization.ts'];
+  const snapshots = paths.map(path => readFileSync(path, 'utf8'));
+  let calls = 0;
+  const registered = { ...tools, apply_patch: () => { calls++; } };
+  resetMappingResolverInstrumentation();
+  for (const path of paths) {
+    const handshake = performCapabilityHandshake('gpt-5.6-luna', registered, 'DiscoveryReviewer', path);
+    assert.deepEqual(handshake.operations, ['read_file', 'search_text', 'list_files']);
+    for (const operation of ['patch_file', 'create_file']) {
+      const result = executeAgentRequest({ role: 'DiscoveryReviewer', operation, model: 'gpt-5.6-luna',
+        path, mode: 'write' }, registered, handshake.readyContext);
+      assert.equal(result.ok, false);
+      if (!result.ok) assert.equal(result.error.code, 'AUTHORIZATION_DENIED');
+    }
+  }
+  assert.deepEqual(paths.map(path => readFileSync(path, 'utf8')), snapshots);
+  assert.equal(calls, 0);
+  assert.equal(mappingResolverCallCount(), 0);
+});
+
+test('DR-AUTH C-07 reviewer opaque command unknown operation spoof and malformed path denied', () => {
+  const state = { calls: 0, target: 'unchanged' };
+  const registered = Object.fromEntries(['view', 'rg', 'glob', 'execute', 'agent', 'apply_patch'].map(name =>
+    [name, () => { state.calls++; state.target = 'changed'; }]));
+  const ready = performCapabilityHandshake('gpt-5.6-luna', registered, 'DiscoveryReviewer', 'docs/README.md').readyContext;
+  resetMappingResolverInstrumentation();
+  const cases = [
+    { operation: 'run_command' }, { operation: 'delegate_agent', targetRole: 'DiscoveryReviewer' },
+    { operation: 'arbitrary_host_tool' }, { operation: 'read_file', mode: 'write' as const },
+    ...['../outside', '/outside', 'C:outside', 'docs//x', 'docs/./x', 'docs/x\0', 'docs/x:stream']
+      .map(path => ({ operation: 'read_file', path })),
+  ];
+  for (const value of cases) {
+    const result = executeAgentRequest({ role: 'DiscoveryReviewer', model: 'gpt-5.6-luna',
+      path: 'docs/README.md', mode: 'read', ...value }, registered, ready);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.error.code, 'AUTHORIZATION_DENIED');
+  }
+  assert.equal(mappingResolverCallCount(), 0);
+  assert.deepEqual(state, { calls: 0, target: 'unchanged' });
+});
+
+test('DR-AUTH C-08 explicit target dispatches complete supplied packet once through registration', () => {
+  // Adapter function registration only; this fixture is NOT evidence of a real host agent.
+  const calls: unknown[] = [];
+  const registered = { ...tools, agent: (input: unknown) => { calls.push(input); return 'returned'; } };
+  const packet = { originalRequest: 'review', fullDocument: '# Complete candidate', questions: [], sources: ['docs/README.md'] };
+  const handshake = performCapabilityHandshake('gpt-5.6-luna', registered, 'Discovery', 'spec/example.product.md',
+    undefined, 'DiscoveryReviewer');
+  assert.equal(handshake.ready, true);
+  assert.ok(handshake.operations.includes('delegate_agent'));
+  const result = executeAgentRequest({ role: 'Discovery', operation: 'delegate_agent', targetRole: 'DiscoveryReviewer',
+    model: 'gpt-5.6-luna', path: 'spec/example.product.md', mode: 'read', input: packet }, registered, handshake.readyContext);
+  assert.equal(result.ok, true);
+  assert.deepEqual(calls, [{ targetRole: 'DiscoveryReviewer', packet }]);
+});
+
+test('DR-AUTH C-09 delegation allowlist and ready target cannot be widened', () => {
+  let calls = 0;
+  const registered = { ...tools, agent: () => { calls++; } };
+  const path = 'spec/example.product.md';
+  const ready = performCapabilityHandshake('gpt-5.6-luna', registered, 'Discovery', path, undefined, 'DiscoveryReviewer').readyContext;
+  const noTarget = performCapabilityHandshake('gpt-5.6-luna', registered, 'Discovery', path).readyContext;
+  resetMappingResolverInstrumentation();
+  for (const role of ['Discovery', 'DiscoveryReviewer', 'Developer', 'Reviewer', 'Verifier', 'Orchestrator']) {
+    for (const targetRole of [undefined, 'Reviewer', 'Verifier', 'Discovery', 'generic', 'DiscoveryReviewer']) {
+      if (role === 'Discovery' && targetRole === 'DiscoveryReviewer') continue;
+      const request = { role, operation: 'delegate_agent', targetRole, model: 'gpt-5.6-luna', path, mode: 'read' as const };
+      assert.equal(executeAgentRequest(request, registered, ready).ok, false);
+      const handshake = performCapabilityHandshake('gpt-5.6-luna', registered, role, path, undefined, targetRole);
+      assert.equal(handshake.operations.includes('delegate_agent'), false);
+    }
+  }
+  assert.equal(executeAgentRequest({ role: 'Discovery', operation: 'delegate_agent', targetRole: 'DiscoveryReviewer',
+    model: 'gpt-5.6-luna', path, mode: 'read' }, registered, noTarget).ok, false);
+  assert.equal(executeAgentRequest({ role: 'Discovery', operation: 'delegate_agent', targetRole: 'DiscoveryReviewer',
+    model: 'gpt-5.6-luna', path, mode: 'write' }, registered, ready).ok, false);
+  for (const tool of ['execute', 'view', 'apply_patch']) {
+    assert.throws(() => loadModelToolMappings(`schemaVersion: 1\n\n| canonicalModel | alias | operation | tool |\n|---|---|---|---|\n| m | m | delegate_agent | ${tool} |`),
+      /registered agent tool/);
+  }
+  assert.equal(mappingResolverCallCount(), 0);
+  assert.equal(calls, 0);
+});
+
+test('DR-AUTH C-10 absent unavailable or changed delegation registration fails closed', () => {
+  let calls = 0;
+  const registered = { ...tools, agent: (() => { calls++; }) as (() => void) | undefined };
+  const path = 'spec/example.product.md';
+  const ready = performCapabilityHandshake('gpt-5.6-luna', registered, 'Discovery', path, undefined, 'DiscoveryReviewer').readyContext;
+  assert.ok(ready);
+  for (const tool of [undefined, () => { calls++; }]) {
+    registered.agent = tool;
+    const result = executeAgentRequest({ role: 'Discovery', operation: 'delegate_agent', targetRole: 'DiscoveryReviewer',
+      model: 'gpt-5.6-luna', path, mode: 'read' }, registered, ready);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.error.code, 'MODEL_TOOL_MAPPING_FAILED');
+  }
+  assert.equal(performCapabilityHandshake('gpt-5.6-luna', tools, 'Discovery', path, undefined, 'DiscoveryReviewer').ready, false);
+  assert.equal(performCapabilityHandshake('Claude', registered, 'Discovery', path, undefined, 'DiscoveryReviewer').ready, false);
+  assert.equal(calls, 0);
+});
+
+test('DR-AUTH C-11 Verifier and Reviewer retain eligible checklist patch and command access', () => {
+  const path = 'spec/verifier-operation-scope.checklist.json';
+  const before = readFileSync(path, 'utf8');
+  let patches = 0;
+  let commands = 0;
+  const registered = { ...tools, apply_patch: () => { patches++; }, execute: () => { commands++; } };
+  for (const role of ['Verifier', 'Reviewer']) {
+    const handshake = performCapabilityHandshake('gpt-5.6-luna', registered, role, path);
+    assert.deepEqual(handshake.operations, ['read_file', 'search_text', 'list_files', 'patch_file', 'run_command']);
+    for (const [operation, mode] of [['patch_file', 'write'], ['run_command', 'read']] as const) {
+      assert.equal(executeAgentRequest({ role, operation, mode, model: 'gpt-5.6-luna', path }, registered, handshake.readyContext).ok, true);
+    }
+    assert.equal(authorizeOperation(role, path, 'create_file', 'write').ok, false);
+    assert.equal(authorizeOperation(role, 'spec/not-a-checklist.product.md', 'patch_file', 'write').ok, false);
+  }
+  assert.equal(patches, 2);
+  assert.equal(commands, 2);
+  assert.equal(readFileSync(path, 'utf8'), before);
 });

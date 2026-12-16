@@ -36,12 +36,16 @@
 |---|---|---|
 | Orchestrator | 理解目标、调用角色、审批规格与清单、按清单状态决定继续或完成 | 不改仓库 |
 | Discovery | 可选地定义 WHAT/WHY 并取得绑定当前修订版的用户明确批准；不实现功能 | 仅 `spec/<product>.product.md` |
+| DiscoveryReviewer | Discovery 专用、独立执行的 WHAT/WHY 来源审阅与问题分流；不是 Reviewer/Verifier | 不写仓库，仅返回意见 |
 | Designer | 把描述拆成任务规格与完成清单；产品任务另规划并在工作边界保存 `spec/<product>.state.json` | 仅 `spec/`；产品状态仅由 Designer 持久化 |
 | Developer | 按清单实现，并填写每项的实现位置与测试 | 清单涉及的实现、测试与 `docs/README.md` §6 联动文档；清单的实现字段 |
 | Verifier | 独立找漏并逐项核实；按 `layer` 可分逻辑与 UI 两个实例并行 | 只写清单的核查字段 |
 
 1. **拆解**：用户只说明期望结果。Orchestrator 读需求与相关文档，确定任务；只有无法从需求或文档推断、且会改变关键结果的决定才提问。
    - **可选产品发现**：用户可先显式调用 Discovery，或在请求/对话中引用 Discovery 产品规格。仅当请求明确引用或对话已建立该请求有待完成的 Discovery 输出时，Orchestrator 才读取并校验该修订版的明确用户批准证据与阻断项；不通过则停止，不能绕回直接路径。没有引用或待处理输出时保持原有直接流程，不扫描无关产品规格。有效交接时将原始请求和产品路径/修订版一并交给 Designer，既有任务规格与清单审批仍独立执行。
+   - **Discovery 前置独立审阅**：Discovery 在对外实质提问、呈现完整草案、请求当前修订批准这三个入口前，必须取得绑定实际完整内容/问题/决定/相关来源的 DiscoveryReviewer 独立结论。先查原始需求漏项与错误前提，再查矛盾、来源、推断、必要边界、流程与可观察验收；游戏机制与精确参数分别核对，算术可复算不等于输入有事实依据。可查/可有据推断的事项内部解决并保留来源，内部纠错与争议保留处置后独立复审。仅 §1.2 当前阻断、证据不可裁定关键取舍、用户保留事项及必要授权/批准进入用户渠道，分组稳定 ID 并说明影响、证据、选项、推荐或不能推荐原因。非阻断未知明确延期/排除，不隐去必要阻断。
+   - 审阅输出为 `ready-for-user-review` / `internal-revision` / `user-decision` / `incomplete`，不是产品 Approved、任务 verified 或使命 SUCCESS。修订/实质内容/问题/决定/相关来源变化使旧结论失效；用户局部回答产生新完整 Draft 与复审，不批准未见稿。Discovery 忠实记录在同一产品文件，审阅者不写文件。仅最小真实故障通知免除无法运行的前置审阅；失败、拒绝、无进展或有限预算耗尽保留未完成范围与下次证据，禁止原样重试/绕路或把修订责任伪装成用户选择。
+   - Discovery 仅声明 `agent` 加 `agents: ['DiscoveryReviewer']`，不得以通用角色代替。配置存在、adapter/mock/契约测试通过或执行 ID 自报不等于宿主已加载或独立审阅。必须有实际受支持的 Discovery→DiscoveryReviewer 独立执行、原始请求/完整稿/来源及返回、子实例实际工具清单证据；缺注册时明确“未完成独立审阅”，等待受支持的新宿主会话注册和真实有界来源冒烟，不探测无效角色、不改设置/强制 reload。不走 Discovery 的 direct-task route 和四角色核心链不增加审阅/产品扫描门禁。
 2. **清单**：Designer 写规格（`Draft`）和完成清单，格式见 `spec/README.md`。每项必须有规则或设计出处、可判定的 `then`。Orchestrator 核对清单是否覆盖需求与相关规则的每个要点，批准后由 Designer 标为 `Approved`。已批准且未变化的清单可直接复用；清单范围变化须重新批准。
 3. **实现**：Developer 按依赖顺序实现，每项填写 `implementedIn`、`test`，状态改为 `done`。不得自行增删清单项；发现规格缺漏或与规则冲突时交回 Orchestrator。产品任务必须绑定用户明确引用且当前 `Approved` 的产品规格修订版；Orchestrator 决定使命与范围，Designer 在开发前记录使命对齐的里程碑、可执行工作、依赖，以及具体架构、接口、集成与测试设计。Designer 是唯一可持久化 `spec/<product>.state.json` 的角色；Orchestrator 不写仓库，Developer 与 Verifier 向 Designer 交还进展、真实命令结果及独立核查结论，由 Designer 在工作边界保存。
 4. **核查**：Verifier 从原始需求和规则出发，先找清单没覆盖的要求，再逐项核实 `done` 项。结果为 `verified`（附 `evidence`）或 `gap`（附 `note`）。发现的漏项以 `gap` 状态追加为新项，`source` 写明出处，由 Orchestrator 确认属于需求范围。
@@ -49,7 +53,7 @@
 
 产品使命按 **Plan → Design → Develop → Test → Verify → Improve → Repeat** 闭环；这是现有四角色之间的明确交接，不是自动调度器或后台循环。
 
-产品任务使用 `scripts/product-workflow.ts` 在工作边界 checkpoint/resume；命令、状态格式、审批绑定与限制见 `spec/README.md` 及 `docs/implementation/01_architecture.md` §7。保存采用原子写入和冲突检测；宿主在下一个边界前超时或崩溃时，不能保证最终 checkpoint。
+产品任务使用 `scripts/product-workflow.ts` 在工作边界 checkpoint/resume；命令、状态格式、审批绑定与限制见 `spec/README.md` 及 `docs/implementation/01_architecture.md` §1.4。保存采用原子写入和冲突检测；宿主在下一个边界前超时或崩溃时，不能保证最终 checkpoint。
 
 每次产品任务调用开始前，Orchestrator MUST 设定并向 Designer 说明有限的角色循环预算（最多多少轮 Designer→Developer→Verifier→Orchestrator 交接）；达到预算或临近宿主会话、时间、资源限制时，Designer MUST 先持久化相应 `PAUSED` 原因并结束本次调用。该角色循环预算是宿主流程指引，不由 CLI 进程检查计数代替或声称测量。
 
@@ -69,13 +73,21 @@
 <!-- workflow-contract:v1
 {
   "kind": "root",
-  "roles": ["Orchestrator", "Discovery", "Designer", "Developer", "Verifier"],
+  "roles": ["Orchestrator", "Discovery", "DiscoveryReviewer", "Designer", "Developer", "Verifier"],
   "coreChain": ["Orchestrator", "Designer", "Developer", "Verifier", "Orchestrator"],
   "rulesAuthority": "docs/rules/",
   "checklist": "spec/<task>.checklist.json",
   "completion": "all-checklist-items-verified",
   "productGate": "fresh-approved-product-evidence-and-verifier-attestation",
   "productStateOwner": "Designer",
+  "discoveryReview": {
+    "caller": "Discovery",
+    "target": "DiscoveryReviewer",
+    "entries": ["questions", "full-draft", "approval-request"],
+    "reviewerOperations": ["read_file", "search_text", "list_files"],
+    "hostEvidenceRequired": true,
+    "directTaskGate": false
+  },
   "writeCapabilityFallback": {
     "preflight": "actual-host-editor-before-substantive-work",
     "requiredCapability": "edit-existing-intended-files",

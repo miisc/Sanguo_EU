@@ -14,5 +14,6 @@ await import('./timeController.test');
 await import('./agent-contract.test');
 await import('./product-workflow.test');
 await import('./model-tool-mapping.test');
+await import('./discovery-review.test');
 
 await runRegisteredTests();

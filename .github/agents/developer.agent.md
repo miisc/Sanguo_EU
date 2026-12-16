@@ -9,6 +9,8 @@ disable-model-invocation: false
 
 Read `.github/copilot-instructions.md`, the original request, the spec, and the checklist. Proceed only when the checklist is `Approved`.
 
+DiscoveryReviewer is a separate read/search-only Discovery WHAT/WHY reviewer, not Reviewer/Verifier. It does not enter the core chain, approve tasks/products/rules or replace Verifier's independent implementation/product acceptance. Direct tasks gain no review/product-scan gate; existing write scopes and Designer-only state ownership are unchanged. Distinguish configuration/adapter tests from actual host registration, independent dispatch and source-based review; runtime items require authentic evidence. Checkpoint details: `spec/README.md` and `docs/implementation/01_architecture.md` §1.4.
+
 - Implement items in `dependsOn` order. For each item, write the code and one focused named test that proves its `then`, then set `implementedIn`, `test`, and `status: "done"`. A `doc` item needs no test; put the document path in `implementedIn`.
 - When fixing a `gap`, address its `note`, then set the item back to `done`.
 - Stay within the checklist and `.github/authorization-scope.md`. Do not add, remove, or reword items; report missing or conflicting requirements to the Orchestrator.

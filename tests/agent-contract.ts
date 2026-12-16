@@ -6,6 +6,7 @@ export const ROOT_CONTRACT_PATH = '.github/copilot-instructions.md';
 export const ROLE_PATHS = {
   Orchestrator: '.github/agents/orchestrator.agent.md',
   Discovery: '.github/agents/discovery.agent.md',
+  DiscoveryReviewer: '.github/agents/discovery-reviewer.agent.md',
   Designer: '.github/agents/designer.agent.md',
   Developer: '.github/agents/developer.agent.md',
   Verifier: '.github/agents/verifier.agent.md'
@@ -23,7 +24,8 @@ const ROLE_NAMES = Object.keys(ROLE_PATHS);
 
 const ROLE_RULES: Readonly<Record<string, { canEdit: unknown; required: readonly string[]; forbidden: readonly string[]; exact?: readonly string[] }>> = {
   Orchestrator: { canEdit: false, required: ['agent'], forbidden: ['edit'] },
-  Discovery: { canEdit: 'product-spec-only', required: ['edit', 'read', 'search'], forbidden: ['execute', 'agent'], exact: ['edit', 'read', 'search'] },
+  Discovery: { canEdit: 'product-spec-only', required: ['edit', 'read', 'search', 'agent'], forbidden: ['execute'], exact: ['edit', 'read', 'search', 'agent'] },
+  DiscoveryReviewer: { canEdit: false, required: ['read', 'search'], forbidden: ['edit', 'execute', 'agent'], exact: ['read', 'search'] },
   Designer: { canEdit: 'spec-and-product-state', required: ['edit', 'execute'], forbidden: ['agent'] },
   Developer: { canEdit: 'checklist-scope', required: ['edit', 'execute'], forbidden: ['agent'] },
   Verifier: { canEdit: 'checklist-verification-only', required: ['edit', 'execute'], forbidden: ['agent'] }
@@ -37,6 +39,14 @@ const ROOT_FIELDS: Readonly<Record<string, unknown>> = {
   completion: 'all-checklist-items-verified',
   productGate: 'fresh-approved-product-evidence-and-verifier-attestation',
   productStateOwner: 'Designer',
+  discoveryReview: {
+    caller: 'Discovery',
+    target: 'DiscoveryReviewer',
+    entries: ['questions', 'full-draft', 'approval-request'],
+    reviewerOperations: ['read_file', 'search_text', 'list_files'],
+    hostEvidenceRequired: true,
+    directTaskGate: false
+  },
   writeCapabilityFallback: {
     preflight: 'actual-host-editor-before-substantive-work',
     requiredCapability: 'edit-existing-intended-files',
@@ -90,6 +100,8 @@ const GUIDANCE_RULES: Readonly<Record<string, readonly RegExp[]>> = {
     /requested.*firstDispatched/i, /Missing edit capability MUST NOT auto-invoke Discovery/i
   ],
   Discovery: [/only deliverable is one product specification/i, /explicitly confirms/i, /not authorization to edit game rules/i],
+  DiscoveryReviewer: [/separate execution instance/i, /original request/i, /actual relevant sources/i,
+    /incomplete/i, /same target product document/i, /not a host sandbox/i],
   Designer: [
     /(?:sole|only).*operational product-state file/i, /approved revision/i, /architecture/i, /test-design/i, /PAUSED/,
     /two(?:-correction| unsuccessful corrections)/i, /scripts\/product-workflow\.ts/i,
@@ -130,14 +142,17 @@ function contractOf(text: string): Record<string, unknown> | undefined {
   }
 }
 
-function frontmatterOf(text: string): { name?: string; tools: string[]; model?: string } | undefined {
+function frontmatterOf(text: string): { name?: string; tools: string[]; model?: string; agents?: string[]; agentsCount: number } | undefined {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!match) return undefined;
   const name = match[1].match(/^name:\s*(.*?)\s*$/m)?.[1];
   const model = match[1].match(/^model:\s*(.*?)\s*$/m)?.[1];
   const tools = (match[1].match(/^tools:\s*\[([^\]]*)\]/m)?.[1] ?? '')
     .split(',').map(tool => tool.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
-  return { name, tools, model };
+  const agentsLine = match[1].match(/^agents:\s*\[([^\]]*)\]\s*$/m);
+  const agents = agentsLine?.[1].split(',').map(agent => agent.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+  const agentsCount = [...match[1].matchAll(/^agents:/gm)].length;
+  return { name, tools, model, agents, agentsCount };
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -173,6 +188,10 @@ export function validateWorkflowContract(files: ContractFiles): string[] {
       problems.push(`TOOL_SET_MISMATCH:${role}`);
     }
     const contract = contractOf(text);
+    if (role === 'Discovery' && (frontmatter?.agentsCount !== 1 || !same(frontmatter?.agents, ['DiscoveryReviewer'])
+      || !same(contract?.delegationTargets, ['DiscoveryReviewer']))) {
+      problems.push('DISCOVERY_DELEGATION_ALLOWLIST_MISMATCH');
+    }
     if (contract?.role !== role) problems.push(`ROLE_CONTRACT_MISMATCH:${role}`);
     if (!same(contract?.canEdit, rules.canEdit)) problems.push(`CAN_EDIT_MISMATCH:${role}`);
     if (['Designer', 'Developer', 'Verifier'].includes(role)

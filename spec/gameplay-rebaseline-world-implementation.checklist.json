@@ -234,6 +234,20 @@
       "test": "tests/liubiao196.test.ts、tests/liubiao196-ui.test.tsx、tests/player-faction-only-ui.test.tsx 的 R5-M03 具名用例；完整套件退出码 0、749 pass",
       "status": "verified",
       "evidence": "architecture 更新 v32 状态表与 31→32 迁移；rule-map 增补 M-03 规则/代码/测试映射并修正 43 城/54 路目录口径；data-contract 增补 §2.14 世界状态实体与 §6.13 迁移记录；design 三篇的终局目标、和约/附庸动作、民变与终局链路在规则切片已同步，本次实现按该形态消费。"
+    },
+    {
+      "id": "C-22",
+      "layer": "ui",
+      "source": "User bug report (2026-12-14) §Small bugfix task; docs/design/02_ui.md §§4.1–4.2",
+      "given": "The complete Liu Biao application is shown at 1355×768; also inspect the existing narrow layout at widths ≤960px.",
+      "when": "Render the shell with its topbar, objective panel, optional game outcome, commandbar, map body, and controlbar.",
+      "then": "CSS lays out the shell as a column with a compact styled objective strip and a flexing map body (flex: 1 1 0; min-height: 0); at 1355×768 the map body measures more than 50% of viewport height while commandbar and controlbar remain visible at natural height, and the ≤960px stacked, scrollable layout remains usable.",
+      "dependsOn": [],
+      "implementedIn": ["src/styles.css", "e2e/mvp.spec.ts"],
+      "test": "e2e/mvp.spec.ts — C-22 full-app objective strip preserves desktop map height and verifies narrow browse/command body, footer, and outliner geometry",
+      "status": "verified",
+      "evidence": "2026-12-14 independent recheck of current CSS and E2E implementation: npx playwright test e2e/mvp.spec.ts --grep \"C-22\" exited 0; key output 'C-22 desktop map body: 516.671875px / 768px', '2 passed (10.6s)' (grep also selects existing A-TC-22). Read the full-app test: page.goto('/') reaches the visible objective region and command navigation; military is opened through its visible button; narrow assertions now prove noncollapsed body, map/outliner ordering, usable scrollable outliner, body containment and footer separation in browse and command modes. One independent inline Node/Playwright smoke ('@...@ | node', exit 0) against npx vite --host 127.0.0.1 --port 4175 --strictPort measured actual map-stage, not just body: at 1355×768 browse body/map=516.671875px, objective=59.328125px, commandbar=52px, footer y=710–768; command map=473.671875px, commandbar=95px, footer unchanged. At 960×600 browse body y=238.9375–812.9375 (574px), map=360px, outliner y=608.9375–812.9375 (204px; client=204, scroll=329), footer y=812.9375–870.9375. Narrow command body y=281.9375–1117.9375 (836px), workspace=252px with internally scrollable content (client=195, scroll=235), map y=543.9375–903.9375 (360px), outliner y=913.9375–1117.9375 (204px), footer y=1117.9375–1175.9375. Independent assertions confirmed no horizontal document overflow, >50% desktop map height in both modes, narrow ordering/containment, actual outliner scrolling and footer reachability by page scrolling. Key output: 'C-22 independent layout assertions passed (desktop/narrow browse and command; outliner scrolling and reachable footer).' Temporary server stopped; only C-22 verification fields edited.",
+      "note": "Prior narrow-viewport blocking defect is resolved: the high-specificity flex: 1 1 0/min-height: 0 rule now applies only at min-width: 961px, preserving the existing max-width: 960px natural-height stacked grid. CSS review against docs/design/02_ui.md §§4.1–4.2 found no regression in this scope; non-body shell children retain natural flex sizing and the compact objective strip no longer squeezes the map. No omitted C-22 requirement or unresolved C-22 gap found. Counts for this recheck: verified=1, gap=0. Other checklist items and product acceptance gates were not rechecked; this is not a product-level completion attestation."
     }
   ]
 }

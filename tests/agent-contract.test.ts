@@ -52,12 +52,12 @@ test('Discovery workflow contract rejects missing or altered identity, edit scop
   };
   assert.ok(validateWorkflowContract(wrongEditScope).includes('CAN_EDIT_MISMATCH:Discovery'));
 
-  const missingSearch = { ...baseline, [path]: discovery.replace("tools: ['edit', 'read', 'search']", "tools: ['edit', 'read']") };
+  const missingSearch = { ...baseline, [path]: discovery.replace("tools: ['edit', 'read', 'search', 'agent']", "tools: ['edit', 'read', 'agent']") };
   assert.ok(validateWorkflowContract(missingSearch).includes('TOOL_REQUIRED:Discovery:search'));
   assert.ok(validateWorkflowContract(missingSearch).includes('TOOL_SET_MISMATCH:Discovery'));
 
-  for (const forbidden of ['execute', 'agent']) {
-    const altered = { ...baseline, [path]: discovery.replace("tools: ['edit', 'read', 'search']", `tools: ['edit', 'read', 'search', '${forbidden}']`) };
+  for (const forbidden of ['execute']) {
+    const altered = { ...baseline, [path]: discovery.replace("tools: ['edit', 'read', 'search', 'agent']", `tools: ['edit', 'read', 'search', 'agent', '${forbidden}']`) };
     assert.ok(validateWorkflowContract(altered).includes(`TOOL_FORBIDDEN:Discovery:${forbidden}`));
     assert.ok(validateWorkflowContract(altered).includes('TOOL_SET_MISMATCH:Discovery'));
   }
@@ -66,7 +66,7 @@ test('Discovery workflow contract rejects missing or altered identity, edit scop
 test('workflow root advertises Discovery while preserving the original core chain and completion gate', () => {
   const root = loadRepositoryContract()[ROOT_CONTRACT_PATH]!;
   const metadata = JSON.parse(root.match(/<!-- workflow-contract:v1\s*([\s\S]*?)\s*-->/)![1]);
-  assert.deepEqual(metadata.roles, ['Orchestrator', 'Discovery', 'Designer', 'Developer', 'Verifier']);
+  assert.deepEqual(metadata.roles, ['Orchestrator', 'Discovery', 'DiscoveryReviewer', 'Designer', 'Developer', 'Verifier']);
   assert.deepEqual(metadata.coreChain, ['Orchestrator', 'Designer', 'Developer', 'Verifier', 'Orchestrator']);
   assert.equal(metadata.completion, 'all-checklist-items-verified');
   assert.equal(metadata.productGate, 'fresh-approved-product-evidence-and-verifier-attestation');
@@ -292,6 +292,52 @@ test('checklist validation rejects unsourced, untested, unevidenced, and unexpla
   };
   assert.equal(isChecklistComplete(done), true);
   assert.equal(isChecklistComplete({ ...done, status: 'Draft' }), false);
+});
+
+test('DR-CONTRACT reviewer read-only identity and Discovery single-target declarations reject mutations', () => {
+  const files = loadRepositoryContract();
+  assert.deepEqual(validateWorkflowContract(files), []);
+  const path = ROLE_PATHS.DiscoveryReviewer;
+  for (const tool of ['edit', 'execute', 'agent', 'unrecognized_writer']) {
+    const changed = { ...files, [path]: files[path]!.replace("tools: ['read', 'search']", `tools: ['read', 'search', '${tool}']`) };
+    assert.ok(validateWorkflowContract(changed).includes('TOOL_SET_MISMATCH:DiscoveryReviewer'));
+  }
+  const missing = { ...files };
+  delete missing[path];
+  assert.ok(validateWorkflowContract(missing).includes('ROLE_FILE_MISSING:DiscoveryReviewer'));
+  assert.ok(validateWorkflowContract({ ...files, [path]: files[path]!.replace('name: DiscoveryReviewer', 'name: Reviewer') })
+    .includes('ROLE_NAME_MISMATCH:DiscoveryReviewer'));
+  for (const replacement of ['', "agents: ['Verifier']", "agents: ['DiscoveryReviewer', 'Reviewer']", "agents: '*'",
+    "agents: ['DiscoveryReviewer']\nagents: ['Verifier']"]) {
+    assert.ok(validateWorkflowContract({ ...files,
+      [ROLE_PATHS.Discovery]: files[ROLE_PATHS.Discovery]!.replace("agents: ['DiscoveryReviewer']", replacement),
+    }).includes('DISCOVERY_DELEGATION_ALLOWLIST_MISMATCH'));
+  }
+  assert.ok(validateWorkflowContract({ ...files,
+    [ROLE_PATHS.Discovery]: files[ROLE_PATHS.Discovery]!.replace('"delegationTargets": ["DiscoveryReviewer"]', '"delegationTargets": ["Verifier"]'),
+  }).includes('DISCOVERY_DELEGATION_ALLOWLIST_MISMATCH'));
+});
+
+test('DR-CONTRACT C-12 direct-task route adds no Discovery scan or review gate', () => {
+  const files = loadRepositoryContract();
+  const root = JSON.parse(files[ROOT_CONTRACT_PATH]!.match(/<!-- workflow-contract:v1\s*([\s\S]*?)\s*-->/)![1]);
+  assert.equal(root.discoveryReview.directTaskGate, false);
+  assert.match(files[ROLE_PATHS.Orchestrator]!, /Use the direct path when this request neither references Discovery output nor establishes pending Discovery output/);
+  assert.match(files[ROLE_PATHS.Orchestrator]!, /Do not scan unrelated product files as gates/);
+  assert.deepEqual(validateWorkflowContract(files), []);
+});
+
+test('DR-CONTRACT C-13 distinct review role leaves core chain and authorities unchanged', () => {
+  const files = loadRepositoryContract();
+  const root = JSON.parse(files[ROOT_CONTRACT_PATH]!.match(/<!-- workflow-contract:v1\s*([\s\S]*?)\s*-->/)![1]);
+  assert.ok(root.roles.includes('DiscoveryReviewer'));
+  assert.deepEqual(root.coreChain, ['Orchestrator', 'Designer', 'Developer', 'Verifier', 'Orchestrator']);
+  assert.equal(root.productStateOwner, 'Designer');
+  assert.equal(root.discoveryReview.hostEvidenceRequired, true);
+  const mutation = { ...root, coreChain: ['Discovery', 'DiscoveryReviewer', ...root.coreChain] };
+  assert.ok(validateWorkflowContract({ ...files, [ROOT_CONTRACT_PATH]: files[ROOT_CONTRACT_PATH]!.replace(
+    /<!-- workflow-contract:v1[\s\S]*?-->/, `<!-- workflow-contract:v1\n${JSON.stringify(mutation)}\n-->`,
+  ) }).includes('ROOT_FIELD_MISMATCH:coreChain'));
 });
 
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';

@@ -28,7 +28,7 @@ partial mapping set.
 
 | 字段 | 类型 | 必填 | 约束 | 规则来源 |
 |---|---|---|---|---|
-| `version` | `34` | 是 | 当前格式版本；读档接受 4–34，按既有链逐级升级；29→30 按 §6.11 映射玩家势力并写入 `gameOutcome`，30→31 按 §6.12 注入战斗状态缺省值，31→32 按 §6.13 补齐权威世界目录并注入空世界关系状态，32→33 按 §6.14 注入势力成长、设施与人物成长缺省值，33→34 按 §6.15 补入缺失的推断个性/特技与特产归属 | `rules/01_time.md` §8、`rules/10_identity.md` §1、`implementation/01_architecture.md` §3.1 |
+| `version` | `36` | 是 | 当前格式版本；读档接受 4–36，按既有链逐级升级；29→30 按 §6.11 映射玩家势力并写入 `gameOutcome`，30→31 按 §6.12 注入战斗状态缺省值，31→32 按 §6.13 补齐权威世界目录并注入空世界关系状态，32→33 按 §6.14 注入势力成长、设施与人物成长缺省值，33→34 按 §6.15 补入缺失的推断个性/特技与特产归属，34→35 按 §6.16 注入疲劳、季节快照与关键节点状态，35→36 按 §6.17 迁移独立待决围城处置集合 | `rules/01_time.md` §8、`rules/10_identity.md` §1、`implementation/01_architecture.md` §3.1 |
 | `seed` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `rngState` | `number` | 是 | 整数，`0..0xffffffff` | `rules/01_time.md` §8 |
 | `date` | `{ year, month, day }` | 是 | 公历合法日期 | `rules/01_time.md` §2 |
@@ -56,7 +56,8 @@ partial mapping set.
 | `personMemories` | `PersonMemory[]` | 是 | 每名观察者最多 100 条；观察者、可选人物/城市引用、事件类型、日期、来源、重要度和序号均经加载校验 | `rules/06_npc.md` §9 |
 | `armies` | `Army[]` | 是 | 可空 | `rules/04_military.md` |
 | `campaigns` | `Campaign[]` | 是 | 在途出征，可空；v31 原生档逐条显式携带 `food`、`morale`、`supplyStatus`、`launchDate`，详细约束见 §2.4 | `rules/04_military.md`、`rules/03_economy.md` §6.1 |
-| `sieges` | `Siege[]` | 是（v31 起） | 持续围城，可空；v31 原生档 MUST 显式存在，每条含攻守双方、目标城、出发城、三兵种、训练快照、士气、补给状态、开始日与 `day`，详细约束见 §2.12 | `rules/04_military.md` §1.4 |
+| `sieges` | `Siege[]` | 是（v31 起） | 持续围城，可空；v35 每条新增冬季/撤退/关键节点快照，详细约束见 §2.12、§2.17 | `rules/04_military.md` §1.4–§1.5 |
+| `pendingSiegeDecisions` | `PendingSiegeDecision[]` | 是（v36 起） | 每个 siege/round 组合至多一项，必须引用玩家势力仍存在的围城，围城日及原因与对应围城记录相同；v35 单值迁移为零或一项，详见 §2.17 | `rules/04_military.md` §1.5、`rules/01_time.md` §7–§8 |
 | `transfers` | `Transfer[]` | 是 | 在途调兵，可空 | `rules/02_map.md` §4 |
 | `personTransfers` | `PersonTransfer[]` | 是 | 在途人物调动，可空 | `rules/02_map.md` §4 |
 | `proposals` | `Proposal[]` | 是 | 外交提议，可空 | `rules/05_diplomacy.md` |
@@ -73,7 +74,7 @@ partial mapping set.
 | `factionMeasures`（v33 新增） | `FactionMeasure[]` | 是（v33 起） | 每势力恰一条；`reputation` / `stability` 为 `0..100` 整数；`research` 为 null 或合法单项目；`completedResearch.military` / `domestic` 为 `0..3`，详细约束见 §2.15 | `rules/11_technology.md` §2–§4；`rules/12_faction.md` §2–§3 |
 | `log` | `string[]` | 是 | 最多 500 条，按时间顺序 | `implementation/01_architecture.md` §3.1 |
 
-**21.08/21.10 切片 A 历史记录（不覆盖上表当前口径）：**该切片实施时 `version` 为 `27`，读档接受 `4–27`，v4–v26 经既有链逐级迁移到 27（含 25→26 的 `truces: []`），并对 `saveVersion < 27` 注入顶层 `diplomacyCooldowns: []`；v27 原生存档缺该字段或含非法记录整档拒绝。当前格式为 v34、读档接受 4–34；29→30 迁移见 §6.11，30→31 战斗状态迁移见 §6.12，31→32 世界状态迁移见 §6.13，32→33 成长状态迁移见 §6.14，33→34 推断归属迁移见 §6.15。
+**21.08/21.10 切片 A 历史记录（不覆盖上表当前口径）：**该切片实施时 `version` 为 `27`，读档接受 `4–27`，v4–v26 经既有链逐级迁移到 27（含 25→26 的 `truces: []`），并对 `saveVersion < 27` 注入顶层 `diplomacyCooldowns: []`；v27 原生存档缺该字段或含非法记录整档拒绝。当前格式为 v36、读档接受 4–36；29→30 迁移见 §6.11，30→31 战斗状态迁移见 §6.12，31→32 世界状态迁移见 §6.13，32→33 成长状态迁移见 §6.14，33→34 推断归属迁移见 §6.15，34→35 campaign / siege 状态迁移见 §6.16，35→36 待决选择集合迁移见 §6.17。
 
 **21.02 民生切片增补（不覆盖上表及 v27 历史口径）：**`version` 当时为 `28`；读档接受 `4–28`，v4–v27 经既有链逐级迁移后，对每座城市注入 `welfare: 0`；v28 原生存档缺少 `welfare` 或含非法值整档拒绝。v27 的 `diplomacyCooldowns` 与全部既有冷却保持原值。本轮安民合并后续升为 v29（读档 4–29），见下文 28→29 记录。
 
@@ -98,6 +99,8 @@ partial mapping set.
 | `movableGarrison` | `{ infantry: number; cavalry: number; navy: number }` | 步/骑/水军三个整数，均 `>= 0`；总兵力由三者求和派生，MUST NOT 持久化第二份可写合计字段；按兵种独立校验与原子扣减 |
 | `mobilizedPopulationPercent` | `number` | `0..20`，允许小数 |
 | `training` | `number` | 训练度，整数 `0..100`，开局 / 旧档注入 `50`；易主随城保留（`rules/04_military.md` §2.1，`[状态: 推断]`） |
+| `campaignFatigue` | `number` | v35 必填，整数 `0..campaignParameters.fatigueMaximum`；新局及 34→35 迁移初始化为 0；随城市易主保留，旧档不得推断历史疲劳 |
+| `campaignFatigueRecoveryProgress` | `number` | v35 必填，整数 `0..campaignParameters.fatigueRecoveryIntervalDays - 1`；新局及 34→35 迁移初始化为 0；疲劳为 0 时必须为 0，活动出征期间保留已有进度但不增加 |
 | `civicWorks` | `{ lastTrainDate?: 日期; … }` | 训练冷却记录，`lastTrainDate` 为合法日期或空，易主随城保留；旧档注入 `{}`（冷却视为届满，`[状态: 推断]`） |
 | `facilities`（v33 新增） | `Facility[]` | 每城至多 `liubiao196FacilitySlots = 3` 个；同类唯一，`kind` 限市集/农庄/兵营/城墙，`completedDate` 合法且不晚于当前日；旧档注入 `[]` |
 | `facilityProjects`（v33 新增） | `FacilityProject[]` | 每城至多一条在建设施；与已建设施同类互斥、合计占用槽位；执行者、起始日、完工日引用合法；旧档注入 `[]` |
@@ -154,12 +157,16 @@ partial mapping set.
 | `infantry` / `cavalry` / `navy` | `number` | 整数，`>= 0`，总和 `>= 1` |
 | `food` | `number` | 非负整数，表示携粮余量；发起时按锁定路线行军天数 + 10 日扣除，按 `rules/03_economy.md` §6 的日耗逐日扣减；耗尽后归零并由 `supplyStatus` 表达补给结果；v31 原生档显式必填 |
 | `remainingDays` | `number` | 整数，`>= 0` |
+| `winterLaunch` | `boolean` | v35 必填；发起日季节快照；34→35 迁移对既有在途出征设为 `false`，不得从当前日期或旧日期回推 |
+| `withdrawalBaselineTroops` | `number` | v35 必填，正整数且不小于当前剩余兵力；新出征设为出发时总兵力，供 NPC 围城撤退阈值使用；34→35 对既有在途实体以迁移时当前兵力设为新评估基准，不代表历史出发兵力 |
 | `trainingAtLaunch` | `number` | 发起出征时锁定出发城训练度，整数 `0..100`；旧档在途出征注入 `50`；战斗结算按此快照（`rules/04_military.md` §2，`[状态: 推断]`） |
 | `morale` | `number` | v31 原生档显式必填，整数 `0..100`，发起时 `70`；战斗胜负 ±10、围城每日 −1、断粮每日 −5、单挑 ±20/±10；0 按负方结算；30→31 对旧档注入 `70`，v31 缺字段整档拒绝 |
 | `supplyStatus` | `'carried' \| 'resupplied' \| 'interrupted' \| 'starving'` | v31 原生档显式必填；旧档注入 `'carried'`，缺字段或越界整档拒绝。每日补给结算实际产生四类状态：携粮未耗尽为 `carried`，耗尽后由己方库存补给为 `resupplied`，补给线在锁定路线与敌军交会为 `interrupted`，无连通库存或补给被切断且携粮耗尽为 `starving`；`interrupted` / `starving` 每日士气 −5，恢复补给后停止 |
 | `launchDate` | 日期 | v31 原生档显式必填，发起日快照，用于遭遇战平局的先出发判定；旧档注入当前存档日期，缺字段或非法日期整档拒绝 |
 
 `Liubiao196Campaign` 的 TypeScript 类型仅为直接构造既有测试夹具保留 `morale` / `supplyStatus` / `launchDate` 可选；运行时缺省值统一经 `campaignMoraleOf` / `campaignSupplyOf` / `campaignLaunchDateOf` 取得，规范状态由 `launch-campaign`、战斗结算或 30→31 迁移显式补齐，MUST NOT 把可选类型当作 v31 存档允许缺省。
+
+v35 原生存档的 `remainingDays` 范围 MUST 不小于 1；非冬季出征 MUST 不大于权威道路天数，冬季出征 MUST 不大于 `向上取整(道路天数 × campaignParameters.marchMultiplierNumerator / campaignParameters.marchMultiplierDenominator)`。该上限只适用于出征；调兵与人物调动仍按道路表天数校验。
 
 ### 2.5 Proposal / Treaty
 
@@ -285,6 +292,10 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 | `S-ECO-SUPPLY` | `campaigns[].food`、`campaigns[].supplyStatus`、`sieges[].supplyStatus` | `food` 为携粮余量，覆盖行军天数 + 10 日；日耗用 `max(1, ceil(总兵力))`；携粮耗尽后从己方共同库存补给并写 `resupplied`，补给线在锁定路线与敌军交会写 `interrupted`，无法补给写 `starving`；`interrupted` / `starving` 每日士气 −5，恢复补给后停止；围城前 10 轮按携粮口径 | v31 原生档显式必填，30→31 对旧档注入 `'carried'`；`supplyCut` 保持派生判据而非独立持久化字段；`rules/03_economy.md` §6.1 |
 | `S-MIL-BATTLE-FACTORS` | `getLiubiao196BattlePreview`、`battleReport.factorDetails` | 兵种克制 → 地形 → 士气 → 计谋 → 单挑；单挑先行改变士气，守方粮尽修正位于地形之后；最终战力向下取整，不使用战斗 RNG；地形目录与道路地形来自 `src/simulation/terrainCatalog.ts` | preview 与 report 只由模拟层导出，UI 不重复公式；`factorDetails` 只在战斗结算存在时写入；`rules/04_military.md` §2.2–§2.7、`content/05_terrain.md` |
 
+`notifications[].battleReport.defenderCommanderId?: string` 是报告时点已知守方主将的人物引用；`resolveSieges` 与普通 `settleLiubiao196Assault` 在占领/撤离/被俘改写官职前记录。存在时必须为字符串并引用现存 `persons[].id`，不要求该人物当前仍任太守、驻原城或属原势力；非法类型（含 null）或悬挂引用整档拒绝。字段可缺省，不改 v36 或读档 4–36 范围；旧报告不补主将，也不按当前官职恢复历史。可选 `siegeDay` 存在时校验为 `1..liubiao196SiegeParams.maxDays` 整数，缺省仍合法；UI 对缺省日数/主将分别显示“围城天数未记录”/“守将未记”。
+
+破城最终报告复用该次真实日结算报告，只更新 `won:true`；战前兵力、本轮损失、实际日数、战力/因子/城防/补给不被扣损后的占领输入替换。报告只作历史数据，不能再次扣除已应用的每日伤亡；破城日的战争记录只消费一次最终报告。既有占领、俘虏、撤离及终局收尾保持同一原子点。模拟 `C-36/C-37/C-39 capture report snapshot` 覆盖实际到达后第 1/2 日破城、状态差值与本轮/累计损失区分、残部不二次扣损、身份往返和非法引用拒绝；完整应用 `C-36`、`C-37`、`C-39 capture report snapshot` 经可见载入入口检查摘要、展开详情及旧报告显式未知。
+
 **具名测试入口：**模拟层 `tests/liubiao196.test.ts` 的 `R5-M02 C-01`（遭遇战一次结算与确定性）、`C-02`（到达建围城、次日推进、破城/撤军/30 日超期）、`C-03`（援军先于围城）、`C-04`（preview 因子顺序与无 RNG）、`C-05`（carried / resupplied / interrupted / starving 与恢复）、`C-09`（v31 往返与非法拒绝）；完整应用 `tests/liubiao196-ui.test.tsx` 的 `M-02 C-06`（战前预判）、`C-07`（战报逐项修正）、`C-08`（围城撤军与无手动战斗入口）；终局关联 `tests/player-faction-only.test.ts` 与 `tests/player-faction-only-ui.test.tsx`。文档同步入口为 `implementation/01_architecture.md` §3.1 与 `implementation/02_rule_map.md` 的 v31 补充段。
 
 **M-02 规则-实现差异登记（MUST NOT 据此宣称 CAP-11–CAP-13 全部验收闭合）：**
@@ -326,7 +337,7 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 | 人物成长字段 | `personality`、`specialty`、`traitSource`、`experience` | 开局按推断目录注入，未登记人物为 null/null/null；经验达 `10` 时按统率→武力→智力固定顺序在三项最高且未满 `100` 中取第一项 `+1` 并归零；年龄达到 `50` 不再成长；`traitSource: 'verified'` 的推断归属参与战斗因子 |
 | 城市特产 | `specialty`：`{ kind: 'gold' \| 'food'; bonusPercent: number } \| null` | `growthCatalog.ts` 的 `liubiao196CitySpecialtyCandidates` 为 `[状态: 推断]` 目录；开局按目录注入，运行时对对应月金或月粮 +5%，`null` 不加成；UI 显示推断归属且不冒充史实核验 |
 
-### 2.16 Discovery 推断消费与联动契约（v34）
+### 2.16 Discovery 推断消费与联动契约（v34 历史记录）
 
 | 契约 | 规范位置 | 结算口径 |
 |---|---|---|
@@ -334,7 +345,26 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 | 水将效果 | `battleMechanics.ts` 的兵种加权因子 | 主将特技为水将且来源可消费时，水军部分战力 ×1.1，其余兵种不变；总体乘数为 `(总兵力 + 水军兵力 × 0.1) / 总兵力` |
 | 逐城特产 | `cities[].specialty` | `kind` 为 `gold` 或 `food` 时，对应月收入乘 `1 + bonusPercent / 100`；目录值为 `5`，`null` 不加成；与设施 / 科技乘数按乘法合成后才向下取整 |
 | 赠礼忠诚联动 | `gift-diplomacy` 命令的成功分支 | 赠礼成功后，接受方势力全体 `status: 'alive'` 且 `captive === null` 的人物忠诚 `+5`，上限 100；发送方与既有君主好感 +10 语义不变 |
-| 版本与迁移 | `version: 34`，读档 4–34 | 33→34 只对缺字段或 null 按目录补入；不改写已有非 null 值，不猜目录外实体；v34 原生存档缺字段或结构非法整档拒绝 |
+| 版本与迁移 | 本节为 v34 历史口径；当前 `version: 35`，读档 4–35 | 33→34 只对缺字段或 null 按目录补入；不改写已有非 null 值，不猜目录外实体；当前版本及后续迁移见 §6.16 |
+
+### 2.17 Campaign pacing / siege report 状态（v36）
+
+本节描述当前运行 schema 和加载校验；规则仍以 `rules/` 为准。v36 原生存档必须显式包含新增状态字段；34→35 只赋予安全的新基线，不推断迁移前未保存的历史，35→36 保留原有待决选择而不合并 siege。
+
+| 状态位置 | 字段与约束 | 新局/迁移默认 |
+|---|---|---|
+| `cities[]` | `campaignFatigue` 为整数 `0..campaignParameters.fatigueMaximum`；`campaignFatigueRecoveryProgress` 为整数 `0..fatigueRecoveryIntervalDays-1`，疲劳为 0 时进度必须为 0 | 新局与 34→35 均为 `0`；城市易主随城市保留 |
+| `campaigns[]` | `winterLaunch` 为布尔值；`withdrawalBaselineTroops` 为正整数且不小于当前剩余兵力；`remainingDays` 必须 `>=1`，不超过由 `winterLaunch` 快照修正的锁定道路天数上限 | 34→35 的既有在途出征设 `winterLaunch:false`；撤退基线取迁移时现存兵力，不声称是历史出发兵力；迁移不重算 `food` / `remainingDays` |
+| `sieges[]` | 必须有 `winterLaunch`、`winterSiegeEntry`、`withdrawalBaselineTroops`、`consecutiveSetbacks`、`consumedKeyNodes`。季节快照独立校验为布尔值，不要求与历史 `startDate` 相符；撤退基线为正整数且不小于当前兵力；挫折计数为非负整数；消费键由 `{ siegeDay, reason }` 组成，日数 `1..day`，reason 属于 `attacker-setback / siege-day / low-morale / troop-loss`，同一围城日与原因不得重复 | 34→35 迁移把既有围城两个季节快照均设为 `false`，即使历史 `startDate` 落在冬季也合法；撤退基线取迁移时当前兵力；挫折计数 `0`；消费键 `[]` |
+| 顶层 `pendingSiegeDecisions` | `PendingSiegeDecision[]`；每项仅允许 `{ siegeId, siegeDay, reasons }`，`siegeId:siegeDay` 唯一，原因非空且去重；引用当前玩家势力仍存在的围城，`siegeDay` 必须等于该 siege 的 `day`，并与该轮 `consumedKeyNodes` 原因集合一致 | 34→35 为空；35→36 将旧 `null` 变为空数组，将单个决策保留为一项并补齐对应报告通知的决策引用 |
+
+每项待决选择只绑定一场 siege 与一个 siege-day；多场围城的报告与选择独立保存，所有待决项处理前不推进下一日。`Liubiao196Campaign` 还保存 `winterLaunch` 与 `withdrawalBaselineTroops`；`Liubiao196Siege` 保存其启动/入围城快照及逐围城消费键。攻击方在途日补给只用 launch snapshot，围城日攻击方补给只用 siege-entry snapshot；守方饥饿维持既有 siege-day 规则，无城市粮食库存或季节乘数。
+
+待决原因集合、该轮消费键原因集合及唯一匹配报告通知的 `siegeDecision.reasons` 完整相等，不接受缺项、额外原因或重复原因。通知 ID 为 `siege-${siegeId}-${siegeDay}`，类型为阻断的 `battle-complete`，其 `battleReport` 为同轮未攻占的 siege 报告，攻守势力、出发/目标城及主副将均与对应围城一致；不一致整档拒绝，不修补原生档。`acknowledge-notification` 对关键节点通知明确拒绝；只有有效的继续/撤军命令消费该报告与选择，拒绝不改日期、RNG 或其他规范字段。模拟 C-69/C-99 与完整应用 C-69 定向测试覆盖拒绝、有效往返和失败载入不替换当前局。
+
+34→35 迁移对城市注入零疲劳/零恢复进度；既有 campaign 使用非冬季快照并以迁移时现存兵力重设撤退评估基线；既有 siege 使用非冬季启动/入围城快照、迁移时现存兵力撤退基线、零挫折和空消费键；待决选择为 `null`。不得按迁移日期推断历史季节状态、出发兵力、疲劳或关键节点处置；迁移不重算 campaign 粮草或剩余行军天数。`tests/liubiao196.test.ts` 的 C-89 覆盖保留在途实体、非冬季安全快照、无追溯成本/延误及跨存读档；季节快照不必与历史启动/入围城日期一致。v36 原生存档缺任一字段或含非法值时整档拒绝。
+
+待决 `reasons`、消费键 `reason` 和通知 `siegeDecision.reasons` 的每个原因值先校验为实际字符串且属于上述枚举，再进行去重和完整集合比较；不得通过 `String(...)` 或数组连接把嵌套数组、对象或其他非字符串转换为合法原因。
 
 ## 3. 全局不变量
 
@@ -531,3 +561,19 @@ M-02 已在 v31 落地遭遇战、逐日围城、援军解围、战斗因子、�
 - 迁移方案：33→34 对旧档按 ID 查推断目录；城市 `specialty` 缺字段或 null 时按目录补入，人物 `personality` 缺字段或 null 时同时补入 `personality` / `specialty` / `traitSource: 'verified'`，未登记实体保持 `null`；已有非 null 值不改写，不推断目录外历史实体。v4–v32 经既有链升至 33 后再执行本步；迁移后重跑完整加载校验，失败保持当前状态不变，不消耗 RNG。
 - 结算联动：城市特产对 `kind` 对应的月金或月粮乘 `1 + bonusPercent / 100`，与设施、科技乘数相乘后再取整；水将对主将水军部分战力 ×1.1；`gift-diplomacy` 成功后接受方势力全体存活、非被俘人物忠诚 `+5`（上限 100），原君主好感 `+10` 语义不变。
 - 测试覆盖：`tests/liubiao196.test.ts` 的 `R5-DISC-C1` 至 `R5-DISC-C5` 与 `R5-DISC-AC-10` 覆盖开局注入、战斗因子、水将限定、赠礼忠诚、特产收入、v34 往返与迁移、外交胜利可达性；`tests/liubiao196-ui.test.tsx` 的 `R5-DISC-UI` 覆盖完整应用人物、城市与赠礼入口的推断标注。规则权威与推断依据见 `spec/discovery-pending-authority-closure.md`。
+
+### 6.16 变更记录（34→35 Campaign pacing / siege report）
+
+- 变更字段：`version` 由 34 升 35，读档接受 4–35；城市新增疲劳与恢复进度；campaign 新增冬季出征快照、撤退评估基线；siege 新增冬季出征/入围城快照、撤退评估基线、连续挫折计数、关键节点消费键；顶层新增单一 `pendingSiegeDecision`。campaign 数值由权威生成模块 `src/simulation/generated/campaignParameters.ts` 提供，详见 §2.17。
+- 不变量影响：城市疲劳范围及恢复进度联动、在途出征 `remainingDays` 至少为 1 且不超过按 launch 快照修正的道路天数、围城快照/消费键/引用和待决选择校验见 §2.17；v35 原生存档缺字段或非法拒绝。
+- 迁移方案：34→35 将疲劳与恢复进度初始化为 0；在途 campaign 与 siege 的季节快照设为非冬季，历史实体的撤退基线以迁移时现存兵力建立，不伪称为历史出发兵力；围城连续挫折设 0、消费键设空，待决选择设 `null`。不得倒推旧档历史季节、疲劳、战前兵力、围城关键节点或选择。
+- 实现边界（v35 时点记录）：当时顶层 `pendingSiegeDecision` 为单数，后续已由 §6.17 迁移为独立集合；此历史记录不覆盖 v36 当前格式。
+- 测试覆盖：v35 时点具名覆盖冬季行军与口粮、攻击方在途/围城补给分离、非冬季行为及守方既有断粮的 `tests/liubiao196.test.ts` C-28–C-35；当前迁移与围城选择测试见 §6.17。不得据单一版本记录宣称 R2 验收完成。
+
+### 6.17 变更记录（35→36 Campaign pacing / siege report）
+
+- 变更字段：`version` 由 35 升 36，读档接受 4–36；顶层 `pendingSiegeDecision: PendingSiegeDecision | null` 替换为 `pendingSiegeDecisions: PendingSiegeDecision[]`，按 `siegeId:siegeDay` 独立唯一；siege 报告通知保存其对应决策引用。
+- 不变量影响：每场围城每个已结算轮次至多一项待决选择；各 siege 的原因与消费键分别校验；任何待决选择存在时不推进下一日。围城季节快照只校验布尔类型，不要求与历史 `startDate` 相符，以允许安全迁移旧冬季围城。
+- 迁移方案：35→36 要求 v35 输入显式含有 `pendingSiegeDecision`，缺失拒绝；将旧 `null` 迁为空数组、旧单项迁为单元素数组，仅为匹配的旧 siege 报告补齐缺失的决策引用，已有引用仍完整校验；不合并或丢弃选择。更早合法存档先由 34→35 显式注入 `null`，安全非冬季快照默认保留在途实体，不重新计算粮草或剩余行军天数。
+- 实现边界：本次实现覆盖多场玩家围城的独立选择、逐项处理与下一日阻塞；NPC 撤围、其余规则覆盖与完整产品验收仍以 Approved R2 checklist 的状态为准。
+- 测试覆盖：`tests/liubiao196.test.ts` 的 C-91 覆盖并行选择及存档往返，C-89 覆盖 v34 在途 campaign/siege 迁移与无追溯成本/延误；`tests/liubiao196-ui.test.tsx` 的 C-92 覆盖完整应用逐项显示与处理。

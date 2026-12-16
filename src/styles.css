@@ -558,12 +558,48 @@ button {
 
 /* Active 196 campaign: map-first layout inspired by grand-strategy atlas UIs. */
 .liubiao196-shell {
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
+  grid-template-rows: none;
   --panel-ink: #211e19;
   --panel-edge: #746747;
   --map-paper: #b8b18e;
   background: #171612;
 }
+
+.liubiao196-shell > :not(.liubiao196-body) { flex: 0 0 auto; }
+@media (min-width: 961px) {
+  .liubiao196-shell > .liubiao196-body { flex: 1 1 0; min-height: 0; }
+}
+.liubiao196-shell > .objective-panel {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  padding: 4px 12px;
+  border-bottom: 1px solid #5d5338;
+  background: #1d2a31;
+  color: #ddd4c0;
+  font-size: .7rem;
+  line-height: 1.35;
+}
+.objective-panel h2 { display: inline; margin: 0; color: #e3c989; font-size: .7rem; line-height: inherit; }
+.objective-conditions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin: 0; }
+.objective-conditions > div { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.objective-conditions dt { color: #c6b995; }
+.objective-conditions dd { margin: 0; }
+.objective-vassal-note { flex: 1 1 100%; margin: 0; color: #c6b995; }
+.stage-goal-list {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 2px 12px;
+  max-height: 3.2em;
+  margin: 0;
+  overflow-y: auto;
+}
+.stage-goal-list p { flex: 0 0 auto; margin: 0; }
 
 .liubiao196-shell .topbar {
   position: relative;

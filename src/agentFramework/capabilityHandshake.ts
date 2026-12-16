@@ -29,6 +29,8 @@ export type CapabilityReadyContext = Readonly<{
   operations: readonly string[];
   toolFingerprint: string;
   registry: RegisteredTools;
+  targetRole?: string;
+  mappingFingerprint: string;
   [READY_CONTEXT_TOKEN]: symbol;
 }>;
 export type CapabilityHandshake = Readonly<{ ready: boolean; model: string; operations: readonly string[]; tools: readonly string[]; roles: readonly string[]; readyContext?: CapabilityReadyContext; error?: MappingFailure }>;
@@ -39,6 +41,7 @@ export function performCapabilityHandshake(
   roleInput: string = 'Orchestrator',
   targetPath = '.github/model-tool-mapping.md',
   authorizationMarkdown?: string,
+  targetRole?: string,
 ): CapabilityHandshake {
   const role = normalizeRole(roleInput);
   const path = normalizeRepositoryPath(targetPath) ?? targetPath;
@@ -46,14 +49,20 @@ export function performCapabilityHandshake(
   try { rows = loadModelToolMappings(); } catch {
     return failed(model, roleInput, [], [], [], path);
   }
+  if (targetRole !== undefined
+    && !authorizeOperation(roleInput, targetPath, 'delegate_agent', 'read', authorizationMarkdown, process.cwd(), targetRole).ok) {
+    return failed(model, roleInput, [], [], [], path);
+  }
   const operations = rows
     .filter(row => row.alias === model)
-    .filter(row => authorizeOperation(roleInput, targetPath, row.operation, undefined, authorizationMarkdown).ok)
+    .filter(row => authorizeOperation(roleInput, targetPath, row.operation, undefined, authorizationMarkdown,
+      process.cwd(), row.operation === 'delegate_agent' ? targetRole : undefined).ok)
     .map(row => row.operation)
     .filter((operation, index, all) => all.indexOf(operation) === index);
   const mappings = operations.map(operation => rows.find(row => row.alias === model && row.operation === operation && row.tool !== 'unavailable'));
   const toolNames = mappings.filter(Boolean).map(row => row!.tool);
-  const roleReady = !!role && operations.length > 0;
+  const roleReady = !!role && operations.length > 0
+    && (targetRole === undefined || operations.includes('delegate_agent'));
   const ready = roleReady && mappings.length === operations.length && mappings.every(Boolean)
     && toolNames.every(tool => typeof tools[tool!] === 'function');
   if (ready && role) {
@@ -64,6 +73,8 @@ export function performCapabilityHandshake(
       operations: Object.freeze([...operations]),
       toolFingerprint: capabilityFingerprint(tools),
       registry: tools,
+      targetRole,
+      mappingFingerprint: JSON.stringify(rows),
       [READY_CONTEXT_TOKEN]: READY_CONTEXT_TOKEN,
     }) as CapabilityReadyContext;
     readyContexts.add(context);

@@ -10,6 +10,8 @@ You own mission and outcome decisions: direct task work is complete only when ev
 
 The existing four-role core is Orchestrator → Designer → Developer → Verifier → Orchestrator. Discovery remains a separate optional entry; it is not added to the core chain.
 
+DiscoveryReviewer is Discovery's separate read/search-only WHAT/WHY reviewer, not the Reviewer/Verifier alias. It does not enter this core chain, approve tasks/products/rule edits or replace Verifier's independent implementation/product acceptance. Direct tasks gain no product scan or Discovery review gate. Preserve each role's existing write scope and Designer-only state ownership. Role definitions/allowlist and adapter tests are not actual host activation: require authentic independent Discovery→DiscoveryReviewer dispatch/tool/source traces; if unavailable, keep runtime items incomplete and have Designer checkpoint the precise session gap, not SUCCESS. Checkpoint details are in `spec/README.md` and `docs/implementation/01_architecture.md` §1.4.
+
 For an approved product mission, coordinate Plan → Design → Develop → Test → Verify → Improve → Repeat through these existing roles; this is a decision loop, not an automatic scheduler or background continuation.
 
 Discovery is an optional, user-invocable product-definition entry; it does not replace the direct task workflow. Use the direct path when this request neither references Discovery output nor establishes pending Discovery output. Do not scan unrelated product files as gates.

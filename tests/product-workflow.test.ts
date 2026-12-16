@@ -123,6 +123,63 @@ test('C-02 product binding rejects Draft, stale content, and legacy approval wit
   }
 });
 
+test('C-01 numbered product headings preserve approved mission markdown and table-only acceptance IDs with unnumbered compatibility', () => {
+  const approvedProductPath = resolve('spec/campaign-pacing-siege-report.product.md');
+  const originalApprovedText = readFileSync(approvedProductPath, 'utf8');
+  const approvedChecklist = JSON.parse(readFileSync(resolve('spec/campaign-pacing-siege-report.checklist.json'), 'utf8')) as {
+    mission: string;
+  };
+  const approved = readApprovedProduct(approvedProductPath);
+  assert.equal(approved.revision, 'R2');
+  assert.equal(approved.approvalHash, '33c8339e52ad980fba5719c6cd59812e60d145ffe462ecd7c5f0c0fd7a25df98');
+  assert.equal(approved.mission, approvedChecklist.mission);
+  assert.deepEqual(approved.acceptanceIds, [
+    'AC-01', 'AC-02', 'AC-03', 'AC-04', 'AC-05', 'AC-06', 'AC-07', 'AC-08',
+    'AC-09', 'AC-10', 'AC-11', 'AC-12', 'AC-13', 'AC-14', 'AC-15', 'AC-16'
+  ]);
+  assert.equal(readFileSync(approvedProductPath, 'utf8'), originalApprovedText);
+
+  const root = mkdtempSync(join(tmpdir(), 'product-workflow-headings-'));
+  try {
+    mkdirSync(join(root, 'spec'));
+    const mission = '**WHAT**: preserve this exact Markdown mission.';
+    const body = [
+      '# Compatibility fixture',
+      'Revision: R1',
+      'Status: Approved',
+      '',
+      '## Vision',
+      mission,
+      'This prose mentions AC-99, which is not an acceptance row.',
+      '',
+      '## Acceptance criteria',
+      'Incidental AC-98 prose must not be treated as an acceptance ID.',
+      '| ID | Criterion |',
+      '|---|---|',
+      '| AC-1 | First criterion. |',
+      '| AC-2 | Second criterion. |',
+      '',
+      '## Approval record',
+      'User explicitly approved product revision R1.',
+      ''
+    ].join('\n');
+    const productPath = join(root, 'spec/product.product.md');
+    const hash = createHash('sha256').update(body).digest('hex');
+    writeFileSync(productPath, `${body}<!-- product-approval:v1\n${JSON.stringify({
+      revision: 'R1',
+      status: 'Approved',
+      contentSha256: hash,
+      evidence: 'User explicitly approved product revision R1'
+    })}\n-->`);
+    const compatible = readApprovedProduct(productPath);
+    assert.equal(compatible.mission, mission);
+    assert.deepEqual(compatible.acceptanceIds, ['AC-1', 'AC-2']);
+    assert.equal(compatible.approvalHash, hash);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('C-03 approved plan requires mission alignment and concrete design and test decisions', () => {
   const f = fixture();
   try {

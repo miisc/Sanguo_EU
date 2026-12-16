@@ -130,7 +130,8 @@ function repositoryFile(root: string, path: string, label: string): string {
 
 function headingSection(source: string, title: string): string | undefined {
   const lines = source.split(/\r?\n/);
-  const start = lines.findIndex(line => new RegExp(`^#{1,4}\\s*(?:${title})\\s*$`, 'i').test(line));
+  const headingPattern = new RegExp(`^#{1,4}\\s+(?:\\d+(?:\\.\\d+)*\\.?\\s+)?(?:${title})\\s*$`, 'i');
+  const start = lines.findIndex(line => headingPattern.test(line));
   if (start < 0) return undefined;
   const end = lines.findIndex((line, index) => index > start && /^#{1,4}\s/.test(line));
   return lines.slice(start + 1, end < 0 ? lines.length : end).join('\n');
@@ -186,7 +187,7 @@ function acceptanceIds(source: string): string[] {
 
 function missionFrom(source: string): string {
   const section = headingSection(source, 'Mission|Vision|Product vision');
-  const mission = section?.split(/\r?\n/).map(line => line.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean)[0];
+  const mission = section?.split(/\r?\n/).map(line => line.trim()).find(Boolean);
   if (!mission) fail('PRODUCT_MISSION_MISSING', 'Approved product must provide a Mission or Vision statement');
   return mission;
 }

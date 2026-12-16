@@ -78,6 +78,8 @@ ID 的权威定义位置分别为：规则 ID 在 `docs/implementation/02_rule_m
 
 ### 5.1 已批准产品使命（仅显式引用时适用）
 
+若涉及 Discovery 前置审阅门禁变更，MUST 记录 Discovery→DiscoveryReviewer 单目标委派声明、独立只读角色的实际工具清单、共用 operation/target gate 的测试入口及真实宿主注册/委派证据。新角色不是 Reviewer/Verifier，不继承其清单 patch 权限，不进入核心实施链。声明/adapter/mock 测试与真实来源审阅分别记录；配置存在不等于已加载，缺能力的必需项保持 `NOT-RUN` / 未完成，说明受支持新会话注册、实际单目标委派和有界来源冒烟的恢复条件，不假造命令或通过。纯流程任务的游戏 R/UI/A/F、玩法数值、UI、游戏存档与构建/E2E 可填 N/A 并给出理由；同产品文档审阅记录的真实往返若适用，不能用产品状态初始化或游戏存档冒充。审阅记录不替代用户当前完整修订的显式批准或下述独立产品门禁。
+
 仅当原始请求明确引用某个当前 `Approved` 产品修订版时，任务另绑定该使命；普通直接任务与 Discovery 的产品批准流程保持独立。Orchestrator 决定使命、范围和优先级，Designer 在开发前记录使命一致的计划（依赖排序的里程碑、可执行工作、架构/接口/集成/测试设计），并独自持久化 `spec/<product>.state.json`。Orchestrator 不写仓库；Developer 和 Verifier 向 Designer 交还实际进展、命令结果及独立核查。
 
 产品门禁需同时具备完整的已批准任务清单、所有产品规格明示的 acceptance ID 证据、新鲜的适用 workflow/integration/persistence/edge-case 实际进程证据、无未解决阻断缺陷及 Verifier 独立产品证明。接受 ID 只从规格中的机器可读 ID 清单或兼容的具名验收表提取，不声称从所有正文自动抽取。完成清单或测试通过本身不构成 `SUCCESS`。

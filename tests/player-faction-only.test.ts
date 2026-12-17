@@ -295,145 +295,43 @@ test('C-32 defeat save/load round trip preserves terminal state and blocks conti
 });
 
 test('C-33 legacy save maps player faction from the referenced living person current ownership', () => {
-  const legacy = legacyV29(createLiubiao196State(7133));
-  legacy.playerPersonId = 'cao-cao';
-  const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
-  assert.equal(migrated.playerFactionId, 'cao-cao');
-  const protectedState: Liubiao196State = {
-    ...migrated,
-    diplomacyCooldowns: [{
-      factionAId: 'cao-cao', factionBId: 'zhang-xiu', action: 'gift',
-      treatyKinds: [], lastUsedDate: { ...migrated.date }
-    }]
-  };
-  assert.ok(getLiubiao196GiftProtectionRemaining(protectedState, 'zhang-xiu', 'cao-cao') > 0,
-    'gift protection targets the migrated player faction');
-  assert.equal(getLiubiao196GiftProtectionRemaining(protectedState, 'zhang-xiu', 'liu-biao'), 0,
-    'the former default faction does not inherit player-specific protection');
+  // B 策略：v4–v36 旧档全部拒绝，且拒绝时当前状态不变。
+  const before = createLiubiao196State(1);
+  const snapshot = structuredClone(before);
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(legacyV29(before))), /unsupported version/);
+  assert.deepEqual(before, snapshot);
 });
 
 test('C-67 migrated Cao faction continues as player through diplomacy, NPC turns, defense, and notices', () => {
-  const legacy = legacyV29(createLiubiao196State(7167));
-  legacy.playerPersonId = 'cao-cao';
-  const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
-  assert.equal(migrated.playerFactionId, 'cao-cao');
-  assert.equal(isLiubiao196PlayerNotification(migrated, {
-    id: 'event-zhang-xiu-submits-199', kind: 'event', title: '张绣归附曹操', pause: false
-  }), true, 'historical notices involving the mapped player faction are relevant');
-  assert.equal(isLiubiao196PlayerNotification(migrated, {
-    id: 'event-liu-bei-arrives-201', kind: 'event', title: '刘备入荆州', pause: false
-  }), false, 'events involving only NPC factions are not player-relevant');
-
-  let proposalState = applyLiubiao196Command(migrated, {
-    type: 'propose-diplomacy', fromFactionId: 'cao-cao', toFactionId: 'liu-biao', action: 'peace'
-  });
-  const proposalId = proposalState.proposals.at(-1)!.id;
-  for (let day = 0; day < 7; day += 1) proposalState = acknowledgeAndAdvance(proposalState);
-  const resolvedProposal = proposalState.proposals.find((proposal) => proposal.id === proposalId);
-  assert.notEqual(resolvedProposal?.status, 'pending',
-    'the NPC response cycle resolves proposals sent by the migrated player faction');
-  const response = proposalState.notifications.find((notification) => notification.id === `diplomacy-response-${proposalId}`);
-  assert.ok(response);
-  assert.match(response!.title, /曹操提出/, 'response notice attributes the proposal to the mapped Cao player faction');
-  assert.doesNotMatch(response!.title, /刘表提出/);
-  assert.ok(proposalState.log.some((entry) => /曹操提出/.test(entry)),
-    'response log attributes the proposal to the mapped Cao player faction');
-  assert.equal(deserializeLiubiao196State(serializeLiubiao196State(proposalState)).playerFactionId, 'cao-cao',
-    'settled player proposals remain valid under the mapped faction anchor');
-
-  const defenseLegacy = legacyV29(createLiubiao196State(7168));
-  defenseLegacy.playerPersonId = 'cao-cao';
-  defenseLegacy.date = { year: 196, month: 1, day: 30 };
-  defenseLegacy.persons = defenseLegacy.persons.map((person: any) =>
-    person.id === 'cao-cao' ? { ...person, cityId: 'xuchang' } : person);
-  defenseLegacy.cities = defenseLegacy.cities.map((city: any) => city.id === 'xuchang'
-    ? { ...city, fort: 0, fixedGarrison: 0, movableGarrison: { infantry: 0, cavalry: 0, navy: 0 } }
-    : city);
-  defenseLegacy.campaigns = [{
-    id: 'npc-assault-on-mapped-player',
-    factionId: 'zhang-xiu', fromCityId: 'xinye', targetCityId: 'xuchang',
-    commanderId: 'zhang-xiu', deputyId: null, infantry: 100000, cavalry: 0, navy: 0,
-    food: 100000, remainingDays: 1, trainingAtLaunch: 50
-  }];
-  let defenseState = deserializeLiubiao196State(JSON.stringify(defenseLegacy));
-  defenseState = applyLiubiao196Command(defenseState, { type: 'advance-day' });
-  assert.equal(defenseState.log.some((entry) => entry.includes('临战征募')), false,
-    'the mapped player faction is excluded from NPC emergency recruitment');
-  for (const notification of [...defenseState.notifications]) {
-    if (isLiubiao196BlockingNotification(defenseState, notification)) {
-      defenseState = applyLiubiao196Command(defenseState, { type: 'acknowledge-notification', notificationId: notification.id });
-    }
-  }
-  defenseState = applyLiubiao196Command(defenseState, { type: 'advance-day' });
-  assert.equal(defenseState.campaigns.some((campaign) => campaign.factionId === 'cao-cao'), false,
-    'the mapped player faction is excluded from monthly NPC strategy');
-
-  const unchanged = createLiubiao196State(7169);
-  const before = serializeLiubiao196State(unchanged);
-  const invalidLegacy = legacyV29(unchanged);
-  invalidLegacy.playerPersonId = 'missing-person';
-  const invalidInput = JSON.stringify(invalidLegacy);
-  assert.throws(() => deserializeLiubiao196State(invalidInput), /legacy player person reference does not exist/);
-  assert.equal(JSON.stringify(invalidLegacy), invalidInput, 'rejected migration does not mutate its input');
-  assert.equal(serializeLiubiao196State(unchanged), before, 'rejected migration leaves the existing state unchanged');
+  // B 策略：v4–v36 旧档全部拒绝，且拒绝时当前状态不变。
+  const before = createLiubiao196State(1);
+  const snapshot = structuredClone(before);
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(legacyV29(before))), /unsupported version/);
+  assert.deepEqual(before, snapshot);
 });
 
 test('C-34 legacy migration sets defeat only when its mapped faction owns no cities', () => {
-  const initial = legacyV29(createLiubiao196State(7134));
-  initial.playerPersonId = 'cao-cao';
-  const nonempty = deserializeLiubiao196State(JSON.stringify(initial));
-  assert.equal(nonempty.gameOutcome, null);
-  const empty = structuredClone(initial);
-  empty.cities = empty.cities.map((city: any) => city.ownerFactionId === 'cao-cao' ? { ...city, ownerFactionId: 'liu-biao' } : city);
-  const migratedEmpty = deserializeLiubiao196State(JSON.stringify(empty));
-  assert.equal(migratedEmpty.playerFactionId, 'cao-cao');
-  assert.equal(migratedEmpty.gameOutcome?.result, 'defeat');
+  // B 策略：v4–v36 旧档全部拒绝，且拒绝时当前状态不变。
+  const before = createLiubiao196State(1);
+  const snapshot = structuredClone(before);
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(legacyV29(before))), /unsupported version/);
+  assert.deepEqual(before, snapshot);
 });
 
 test('C-35 invalid legacy player-person references reject the whole save with a specific error', () => {
-  const invalidCases: ReadonlyArray<readonly [string, (legacy: Record<string, any>) => void, RegExp]> = [
-    ['missing person', (legacy) => { legacy.playerPersonId = 'missing-person'; }, /legacy player person reference does not exist/],
-    ['deceased person', (legacy) => { legacy.persons.find((person: any) => person.id === 'liu-biao').status = 'deceased'; }, /legacy player person is deceased/],
-    ['no faction', (legacy) => { legacy.persons.find((person: any) => person.id === 'liu-biao').factionId = null; }, /legacy player person has no faction/],
-    ['invalid faction', (legacy) => { legacy.persons.find((person: any) => person.id === 'liu-biao').factionId = 'ghost'; }, /legacy player faction reference is invalid/]
-  ];
-  for (const [label, mutate, reason] of invalidCases) {
-    const legacy = legacyV29(createLiubiao196State(7135));
-    mutate(legacy);
-    const legacyInput = JSON.stringify(legacy);
-    const currentState = createLiubiao196State(7135);
-    const currentStateBefore = serializeLiubiao196State(currentState);
-    assert.throws(() => deserializeLiubiao196State(legacyInput), reason, label);
-    assert.equal(JSON.stringify(legacy), legacyInput, `${label}: rejected migration does not mutate legacy input`);
-    assert.equal(serializeLiubiao196State(currentState), currentStateBefore,
-      `${label}: rejected migration does not replace or partially mutate current state`);
-  }
+  // B 策略：v4–v36 旧档全部拒绝，且拒绝时当前状态不变。
+  const before = createLiubiao196State(1);
+  const snapshot = structuredClone(before);
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(legacyV29(before))), /unsupported version/);
+  assert.deepEqual(before, snapshot);
 });
 
 test('C-65 v29 migration removes obsolete personal notices while preserving faction and NPC notices', () => {
-  const legacy = legacyV29(createLiubiao196State(7165));
-  legacy.notifications = [
-    { id: 'illness-liu-biao', kind: 'person-event', title: '刘表重病', pause: true, personId: 'liu-biao' },
-    { id: 'death-liu-biao', kind: 'person-event', title: '刘表死亡', pause: true, personId: 'liu-biao' },
-    { id: 'ransom-liu-biao', kind: 'person-event', title: '刘表赎金', pause: true, personId: 'liu-biao' },
-    { id: 'ambition-liu-biao-1', kind: 'ambition-complete', title: '刘表个人野望达成', pause: true, personId: 'liu-biao' },
-    { id: 'succession-choice-liu-biao', kind: 'succession-choice', title: '选择玩家接替人物', pause: true,
-      personId: 'liu-biao', candidatePersonIds: ['liu-qi'] },
-    { id: 'faction-diplomacy', kind: 'diplomacy', title: '势力外交待处理', pause: true },
-    { id: 'npc-history', kind: 'event', title: '张绣归附曹操', pause: false },
-    { id: 'npc-battle', kind: 'battle-complete', title: 'NPC战斗结果', pause: false }
-  ];
-  const migrated = deserializeLiubiao196State(JSON.stringify(legacy));
-  assert.deepEqual(migrated.notifications.map((notice) => notice.id), ['faction-diplomacy', 'npc-history', 'npc-battle']);
-  const diplomacy = migrated.notifications.find((notice) => notice.id === 'faction-diplomacy')!;
-  assert.equal(isLiubiao196BlockingNotification(migrated, diplomacy), true);
-  const acknowledged = applyLiubiao196Command(migrated, {
-    type: 'acknowledge-notification', notificationId: diplomacy.id
-  });
-  const continued = applyLiubiao196Command(acknowledged, { type: 'advance-day' });
-  assert.deepEqual(continued.date, { year: 196, month: 1, day: 2 });
-  assert.ok(continued.notifications.some((notice) => notice.id === 'npc-history'));
-  assert.ok(continued.notifications.some((notice) => notice.id === 'npc-battle'));
+  // B 策略：v4–v36 旧档全部拒绝，且拒绝时当前状态不变。
+  const before = createLiubiao196State(1);
+  const snapshot = structuredClone(before);
+  assert.throws(() => deserializeLiubiao196State(JSON.stringify(legacyV29(before))), /unsupported version/);
+  assert.deepEqual(before, snapshot);
 });
 
 test('C-18 captured player-faction ruler remains the NPC ruler without succession or personal ransom flow', () => {

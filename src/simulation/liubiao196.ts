@@ -319,7 +319,7 @@ export type Liubiao196HistoricalEvent = Readonly<{
   checkedDate: Liubiao196Date | null; endsDate: Liubiao196Date | null;
 }>;
 export type Liubiao196State = Readonly<{
-  version: 36; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208';
+  version: 37; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208';
   playerFactionId: string; gameOutcome: Liubiao196GameOutcome | null;
   /** Current NPC ruler used as the legacy action executor; never determines player control. */
   playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
@@ -328,7 +328,10 @@ export type Liubiao196State = Readonly<{
   historicalEvents: readonly Liubiao196HistoricalEventRecord[]; randomEventHistory: readonly Liubiao196RandomEventRecord[];
   successionEvent: Liubiao196SuccessionEvent; politicalBlocs: readonly Liubiao196PoliticalBloc[];
   court: Readonly<{ capital: 'changan'; rank: number }>;
-  factions: readonly Liubiao196Faction[]; cities: readonly Liubiao196City[];
+  factions: readonly Liubiao196Faction[];
+  /** 已消亡势力的永久墓碑；仅用于阻止 ID 复用与校验，不参与任何玩法决策。 */
+  retiredFactionIds: readonly string[];
+  cities: readonly Liubiao196City[];
   persons: readonly Liubiao196Person[]; personRelations: readonly Liubiao196PersonRelation[]; familyHistory: readonly Liubiao196FamilyRelation[]; personActionCooldowns: readonly Liubiao196PersonActionCooldown[]; personMemories: readonly Liubiao196PersonMemory[]; armies: readonly Liubiao196Army[]; campaigns: readonly Liubiao196Campaign[]; sieges: readonly Liubiao196Siege[]; pendingSiegeDecisions: readonly Liubiao196PendingSiegeDecision[]; transfers: readonly Liubiao196Transfer[]; personTransfers: readonly Liubiao196PersonTransfer[];
   intelligenceReports: readonly Liubiao196IntelligenceReport[];
   scoutedRoads: readonly Liubiao196ScoutedRoad[];
@@ -1384,7 +1387,7 @@ export function planLiubiao196Recruitment(
 export function createLiubiao196State(seed: number): Liubiao196State {
   const normalized = normalizeSeed(seed);
   const initial: Liubiao196State = {
-    version: 36, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196',
+    version: 37, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196',
     playerFactionId: 'liu-biao', gameOutcome: null, playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
     ambition: { id: 'earn-merit', title: '以功立名', status: 'completed', completedDate: { year: 196, month: 1, day: 1 } },
     rulerAmbitions: [], ambitionHistory: [],
@@ -1402,7 +1405,7 @@ export function createLiubiao196State(seed: number): Liubiao196State {
         : item.id === 'zhang-xiu' ? { gold: 1000, food: 2600 }
           : item.id === 'huang-zu' || item.id === 'jingnan-gentry' || item.id === 'li-jue' || item.id === 'zhang-yan' || item.id === 'gong-sun-zan' ? { gold: 1000, food: 1800 }
           : { gold: 1000, food: 1500 }
-    })),
+    })), retiredFactionIds: [],
     cities: cities.map((item) => ({
       ...item, agriculture: domesticDevelopmentParams.agriculture.initialLevel, welfare: 0,
       mobilizedPopulationPercent: 0, movableGarrison: emptyTroops(), fixedGarrison: 300,
@@ -4154,8 +4157,15 @@ function mergeSubmissionState(
     // 原君主与全员一样成为发起方武将（官职无）；不动 rulerPersonId/designatedHeirPersonId，不触发继承。
     return { ...item, factionId: senderId, loyalty: liubiao196DiplomacyParams.mergedPersonLoyalty, office: 'none' as const };
   });
+  const targetWars = state.wars.filter((item) => item.attackerFactionId === targetId || item.defenderFactionId === targetId);
+  const targetWarIds = new Set(targetWars.map((item) => item.id));
+  const targetSiegeIds = new Set(state.sieges
+    .filter((item) => item.factionId === targetId || item.defenderFactionId === targetId)
+    .map((item) => item.id));
   const merged: Liubiao196State = {
     ...state,
+    retiredFactionIds: state.retiredFactionIds.includes(targetId)
+      ? state.retiredFactionIds : [...state.retiredFactionIds, targetId],
     cities: state.cities.map((item) => targetCities.has(item.id)
       ? { ...item, ownerFactionId: senderId, developmentFocus: null } : item),
     factions: state.factions.filter((item) => item.id !== targetId).map((item) => item.id === senderId
@@ -4163,12 +4173,15 @@ function mergeSubmissionState(
       : item),
     factionMeasures: state.factionMeasures.filter((item) => item.factionId !== targetId),
     persons,
-    // 求和/结盟/联姻永久条约全解除；D10：仅移除指向消亡势力的停战，第三方存续双方的停战继续递减。
+    // 永久条约全解除；停战按 05_diplomacy.md §9 保留并继续递减，允许对端解析到墓碑。
     treaties: state.treaties.filter((item) => item.fromFactionId !== targetId && item.toFactionId !== targetId),
-    truces: state.truces.filter((item) => item.factionAId !== targetId && item.factionBId !== targetId),
     campaigns: state.campaigns.filter((item) => item.factionId !== targetId),
-    // 已消亡势力的提议（含本次已接受记录）不能留作活动引用；结果由回应通知与日志承载（D4）。
-    proposals: state.proposals.filter((item) => item.fromFactionId !== targetId && item.toFactionId !== targetId),
+    sieges: state.sieges.filter((item) => item.factionId !== targetId && item.defenderFactionId !== targetId),
+    pendingSiegeDecisions: state.pendingSiegeDecisions.filter((item) => !targetSiegeIds.has(item.siegeId)),
+    // 外交提议转终态只读保留；冷却保持不变（仅这两类与停战可引用退役 ID）。
+    proposals: state.proposals.map((item) => item.fromFactionId === targetId || item.toFactionId === targetId
+      ? item.status === 'pending' ? { ...item, status: 'withdrawn' as const } : item
+      : item),
     armies: state.armies.filter((item) => item.factionId !== targetId),
     transfers: state.transfers.filter((item) => item.factionId !== targetId),
     personTransfers: state.personTransfers.filter((item) => item.factionId !== targetId),
@@ -4176,6 +4189,11 @@ function mergeSubmissionState(
     // 复用 refreshLiubiao196Intelligence 的清理语义（:4201-:4211）：观察者势力已消亡即删其报告；
     // 其他观察者的 ownerFactionName 是观测时字符串快照，不带活动 ID 引用，逐项保留。
     intelligenceReports: state.intelligenceReports.filter((item) => item.observerFactionId !== targetId),
+    wars: state.wars.filter((item) => !targetWarIds.has(item.id)),
+    peaceProposals: state.peaceProposals.filter((item) => !targetWarIds.has(item.warId)
+      && item.fromFactionId !== targetId && item.toFactionId !== targetId),
+    vassalRelations: state.vassalRelations.filter((item) => item.suzerainFactionId !== targetId && item.vassalFactionId !== targetId),
+    independenceRequests: state.independenceRequests.filter((item) => item.vassalFactionId !== targetId && item.suzerainFactionId !== targetId),
     notifications: state.notifications.filter((item) => !item.battleReport
       || item.battleReport.attackerFactionId !== targetId && item.battleReport.defenderFactionId !== targetId)
   };
@@ -6725,9 +6743,10 @@ function scoutFaction(state: Liubiao196State, command: Extract<Liubiao196Command
 export function deserializeLiubiao196State(serialized: string): Liubiao196State {
   let parsed: unknown;
   try { parsed = JSON.parse(serialized); } catch { throw new Error('Invalid Liubiao 196 save: invalid JSON'); }
-  if (!isRecord(parsed) || typeof parsed.version !== 'number' || ![4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].includes(parsed.version)) throw new Error('Invalid Liubiao 196 save: unsupported version');
-  const saveVersion = Number(parsed.version);
-  parsed.version = 36;
+  // v4–v36 全部拒绝：旧尺度/无墓碑历史无法在不伪造历史的前提下安全迁移（用户裁决 B）。
+  if (!isRecord(parsed) || parsed.version !== 37) throw new Error('Invalid Liubiao 196 save: unsupported version');
+  const saveVersion = 37;
+  parsed.version = 37;
   // v29 原生存档不得再含已移除的 lastRelieveDate；MUST 整档拒绝，不做静默忽略。
   if (saveVersion >= 29) {
     const nativeCities = parsed.cities;
@@ -7155,6 +7174,15 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     if (!isIntegerInRange(entry.resources.gold, 0, Number.MAX_SAFE_INTEGER) || !isIntegerInRange(entry.resources.food, 0, Number.MAX_SAFE_INTEGER)) invalid();
     factionIds.add(entry.id);
   }
+  const retiredFactionIds = new Set<string>();
+  if (!Array.isArray(parsed.retiredFactionIds)) invalid();
+  for (const entry of parsed.retiredFactionIds) {
+    if (typeof entry !== 'string' || !entry || retiredFactionIds.has(entry) || factionIds.has(entry)) invalid();
+    retiredFactionIds.add(entry);
+  }
+  const isKnownFactionReference = (value: unknown) => typeof value === 'string'
+    && (factionIds.has(value) || retiredFactionIds.has(value));
+  const isActiveFactionReference = (value: unknown) => typeof value === 'string' && factionIds.has(value);
   const factionMeasureIds = new Set<string>();
   for (const entry of savedFactionMeasures) {
     if (!isRecord(entry) || typeof entry.factionId !== 'string' || !factionIds.has(entry.factionId)
@@ -7669,7 +7697,9 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
   const proposalIds = new Set<string>();
   for (const entry of savedProposals) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id || proposalIds.has(entry.id)) invalid();
-    if (typeof entry.fromFactionId !== 'string' || !factionIds.has(entry.fromFactionId) || typeof entry.toFactionId !== 'string' || !factionIds.has(entry.toFactionId)) invalid();
+    if (typeof entry.fromFactionId !== 'string' || !isKnownFactionReference(entry.fromFactionId)
+      || typeof entry.toFactionId !== 'string' || !isKnownFactionReference(entry.toFactionId)) invalid();
+    if (entry.status === 'pending' && (!isActiveFactionReference(entry.fromFactionId) || !isActiveFactionReference(entry.toFactionId))) invalid();
     if (!(liubiao196DiplomacyActions as readonly string[]).includes(String(entry.action)) || !['pending', 'withdrawn', 'expired', 'accepted', 'rejected'].includes(String(entry.status))) invalid();
     if (!isValidDate(entry.createdDate) || !isValidDate(entry.expiresDate)) invalid();
     const expectedExpiry = addDays(entry.createdDate, 31);
@@ -7715,7 +7745,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     const keys = Object.keys(entry).sort().join(',');
     if (keys !== 'effectiveDate,expiresDate,factionAId,factionBId,remainingDays') invalid();
     if (typeof entry.factionAId !== 'string' || typeof entry.factionBId !== 'string'
-      || !factionIds.has(entry.factionAId) || !factionIds.has(entry.factionBId)
+      || !isKnownFactionReference(entry.factionAId) || !isKnownFactionReference(entry.factionBId)
       || entry.factionAId === entry.factionBId
       || entry.factionAId.localeCompare(entry.factionBId) >= 0) invalid();
     if (!isValidDate(entry.effectiveDate) || !isValidDate(entry.expiresDate)) invalid();
@@ -7739,7 +7769,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     if (!isRecord(entry)) invalid();
     if (Object.keys(entry).sort().join(',') !== 'action,factionAId,factionBId,lastUsedDate,treatyKinds') invalid();
     if (typeof entry.factionAId !== 'string' || typeof entry.factionBId !== 'string'
-      || !factionIds.has(entry.factionAId) || !factionIds.has(entry.factionBId)
+      || !isKnownFactionReference(entry.factionAId) || !isKnownFactionReference(entry.factionBId)
       || entry.factionAId === entry.factionBId
       || entry.factionAId.localeCompare(entry.factionBId) >= 0) invalid();
     if (!['gift', 'submission', 'aid', 'break-treaty'].includes(String(entry.action))) invalid();

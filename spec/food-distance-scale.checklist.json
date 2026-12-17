@@ -1,0 +1,139 @@
+{
+  "task": "粮食、军需与旅行尺度统一（R5）实施",
+  "request": "用户 2026-12-15 原始请求（统一城市产粮、士兵日耗、国库存量、行军速度、人物移动速度与城市距离）+ 2026-12-16「完成所有数值推断」+ 2026-12-17 批准 R5 为批准版本。",
+  "spec": "spec/food-distance-scale.product.md",
+  "product": "spec/food-distance-scale.product.md",
+  "status": "Approved",
+  "approvedProductRevision": "R5",
+  "mission": "让玩家能够用同一套尺度判断“这些城市养得起多少军队、国库能支撑多久、一次行动需要多少粮和时间”。现实依据用于约束量级与相互关系，而不是只把库存数字放大，或把地图上的短线误当成短途。",
+  "items": [
+    {
+      "id": "C-01",
+      "layer": "doc",
+      "source": "spec/food-distance-scale.product.md §Acceptance criteria AC-01；§Assumptions/decisions D-01–D-23、P 表",
+      "then": "七类尺度（城市产粮、军队粮耗、国库存量、道路距离、军队行军速度、人物移动速度、缺粮强度）逐项给出含义、单位、时间基准、出处与可信程度；无来源的精确参数保持推断标记，不被写成已核验或用户已确认。AC-01 可由本清单 C-02–C-13 与 P 表逐项追溯。",
+      "dependsOn": [],
+      "status": "todo"
+    },
+    {
+      "id": "C-02",
+      "layer": "logic",
+      "source": "spec/food-distance-scale.product.md AC-02；FR-02–FR-03；D-09、D-19",
+      "then": "城市收入预览与结算按同一口径：月入为日常分期入库、秋收为另留份额集中入库，居民自用、种粮与损耗不重复扣国库；零人口且零农业不凭空产粮，月粮增益不扩展到秋收。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-03",
+      "layer": "logic",
+      "source": "spec/food-distance-scale.product.md AC-03；FR-04；D-10、D-13",
+      "then": "普通固定与可调守军按同一基础日耗供粮；离城、到达、临战征募、战损、入围城与易主逐日核对，每人每日只归一个口粮阶段；被围守方按封锁例外处理而非漏扣。",
+      "dependsOn": [
+        "C-02"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-04",
+      "layer": "logic",
+      "source": "spec/food-distance-scale.product.md AC-04；FR-05；D-11–D-12",
+      "then": "国库拨出、携粮消耗、补给与终止未退携粮分别可核对；携粮不足整日只申请差额，最后库存按 D-11 分配；并发结果不依赖存储顺序，无负库存、无重复支出、无虚构欠账。",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-05",
+      "layer": "doc",
+      "source": "spec/food-distance-scale.product.md AC-05；FR-07、FR-11；D-15",
+      "then": "30 个开局势力逐项核对：23 个有城势力的期初粮、入库、驻军日耗、最低库存与短缺日可复算，冻结基线在首个秋收前不断粮，具备合法行动者另核对一次行动；7 个无城势力不凭空获城、获军或发储备。",
+      "dependsOn": [
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-06",
+      "layer": "logic",
+      "source": "spec/food-distance-scale.product.md AC-06；FR-08–FR-10；D-20",
+      "then": "全部既有道路的端点区域、走廊假设、距离代理与军队/人物两类日数可按 D-20 独立复算；预览到达日与实际到达日一致，最短路、逐段取日与冬季锁定无遗漏，界面注明估算精度。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-07",
+      "layer": "logic",
+      "source": "spec/food-distance-scale.product.md AC-07；FR-09–FR-10；Interactions",
+      "then": "冬季、跨季、人物随军、无合法路线、目标中途易主与既有即时撤返例外均按明确口径处理，且不新增隐藏通行权。",
+      "dependsOn": [
+        "C-06"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-08",
+      "layer": "ui",
+      "source": "spec/food-distance-scale.product.md AC-08；Intended UX；FR-01、FR-06",
+      "then": "玩家可从现有入口读懂单位、入账周期、驻扎日耗、出征拨粮与续航假设；短缺与不可行动原因有可读文字且不泄露隐藏资源。",
+      "dependsOn": [
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-09",
+      "layer": "logic",
+      "source": "spec/food-distance-scale.product.md AC-09；FR-11；Interactions",
+      "then": "玩家与 NPC 的同类粮食行为在各自既有资格下使用同一尺度；征募、设施、训练、民生、援助/和约、事件、野望与科技相关粮食量或门槛无遗漏、无免费补粮补丁。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-10",
+      "layer": "save",
+      "source": "spec/food-distance-scale.product.md AC-10；FR-12；D-07",
+      "then": "暂停、变速与新尺度档恢复后，同种子同操作推进至相同日期结果一致（含携粮、短缺恢复进度与损失尾数）；旧尺度档明确拒绝继续且原档与当前状态不变，不重放或重置历史。",
+      "dependsOn": [
+        "C-09"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-11",
+      "layer": "logic",
+      "source": "spec/food-distance-scale.product.md AC-11；FR-06、FR-13；D-13–D-14、D-21",
+      "then": "缺粮按 D-21 观察效能下降与真实减员：足粮不新增减员，部分供粮不比同历史完全断粮更严重，固定与可调守军按 D-14 分担；移动、合流、易主、存读档不清除残余影响，封锁守方不与同源饥饿效果相乘。",
+      "dependsOn": [
+        "C-03"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-12",
+      "layer": "logic",
+      "source": "spec/food-distance-scale.product.md AC-12；FR-04–FR-05、FR-12；I-06",
+      "then": "零兵力无日耗、非零兵力不能持续免费；恰好够用、少一单位粮、单兵、累计不足一人损失、拆分合流、征募与伤亡按 D-11–D-14 处理，所有被拒绝的非法命令保持规范状态不变。",
+      "dependsOn": [
+        "C-04"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-13",
+      "layer": "doc",
+      "source": "spec/food-distance-scale.product.md Approval record R5；§Explicit exclusions；docs/README.md §1",
+      "then": "实现前先完成本产品所需的规则修订并复核无未解决冲突，规则数值只落在 docs/rules（生成物禁止手改）；产品批准不替代任务审批、独立验收或规则修改授权，未获授权的数值不得进入代码。",
+      "dependsOn": [
+        "C-01"
+      ],
+      "status": "todo"
+    }
+  ]
+}

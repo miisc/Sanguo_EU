@@ -178,5 +178,5 @@ R2 变更：①新增疲劳度（连续出征降低士气）；②冬季范围�
 - R2 自查：①疲劳度只经出发士气生效，避免与 §2.5 士气公式重复；②A-07 出征士气下限 50 与疲劳上限 30（最低出发士气 40）配合，疲劳 ≥ 21 的城 NPC 不再出征，与“士气相关”的软约束一致；③A-06 士气 40 的撤军线低于最低出发士气之外的情形，不会因出发即触发而与 A-07 矛盾；④AC 编号 AC-14 至 AC-16 为追加，未重排旧编号。
 - 未发现与 `docs/rules/04_military.md` §1.4 的其他冲突：决策点是增补，不改既有伤亡口径。
 <!-- product-approval:v1
-{"revision":"R2","status":"Approved","contentSha256":"33c8339e52ad980fba5719c6cd59812e60d145ffe462ecd7c5f0c0fd7a25df98","evidence":"User explicitly approved: 我批准 `campaign-pacing-siege-report.product.md` 修订 R2"}
+{"revision":"R2","status":"Approved","contentSha256":"33c8339e52ad980fba5719c6cd59812e60d145ffe462ecd7c5f0c0fd7a25df98","evidence":"User explicitly approved revision R2 on 2026-12-17 as an unchanged-body re-approval; the content binding is recomputed over the approved CRLF form"}
 -->

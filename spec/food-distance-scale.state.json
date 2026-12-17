@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "productPath": "spec/food-distance-scale.product.md",
+  "checklistPath": "spec/food-distance-scale.checklist.json",
+  "revision": "R5",
+  "approvedProductHash": "a60dc6696a2d1d3825afb7a1fb2e08063f4159675a97bf6d6b23939f7b61fa57",
+  "mission": "让玩家能够用同一套尺度判断“这些城市养得起多少军队、国库能支撑多久、一次行动需要多少粮和时间”。现实依据用于约束量级与相互关系，而不是只把库存数字放大，或把地图上的短线误当成短途。",
+  "plan": {
+    "mission": "让玩家能够用同一套尺度判断“这些城市养得起多少军队、国库能支撑多久、一次行动需要多少粮和时间”。现实依据用于约束量级与相互关系，而不是只把库存数字放大，或把地图上的短线误当成短途。",
+    "milestones": [
+      {
+        "id": "M-01",
+        "outcome": "规则与数值来源先行：七类尺度写入权威规则并复核无冲突",
+        "work": [
+          "按已批准产品 R5 修订 docs/rules 中产粮、日耗、携粮、道路距离与两类速度条款，保留推断状态与依据",
+          "同步 docs/content 道路距离与区域走廊数据，禁止只改代码值"
+        ],
+        "dependsOn": []
+      },
+      {
+        "id": "M-02",
+        "outcome": "模拟核心按统一尺度结算，玩家与 NPC 共用同一口径",
+        "work": [
+          "实现守军日耗、携粮与国库拨出、并发按需求分配与整数边界",
+          "实现道路距离与军队/人物两类日数、冬季锁定与到达日口径"
+        ],
+        "dependsOn": [
+          "M-01"
+        ]
+      },
+      {
+        "id": "M-03",
+        "outcome": "缺粮后果、界面与存读档按批准口径可验收",
+        "work": [
+          "实现缺粮效能下降与真实减员曲线及恢复口径",
+          "接入单位、周期、续航与短缺原因展示，并完成新尺度档保存载入与旧档拒绝"
+        ],
+        "dependsOn": [
+          "M-02"
+        ]
+      }
+    ],
+    "decisions": {
+      "architecture": "在既有 src/simulation 确定性核心内扩展粮食与旅行口径，不新增并行系统",
+      "interfaces": "沿用 Liubiao196State 字段与命令契约，必要时递增存档版本并逐级迁移",
+      "integration": "规则与内容先行，生成参数由 scripts 产出，UI 复用现有城市与出征入口",
+      "testDesign": "按 AC-01–AC-12 建立模拟、UI 与存档往返用例，覆盖边界与旧档拒绝"
+    },
+    "requiredChecks": [
+      {
+        "id": "food-typecheck",
+        "category": "integration"
+      },
+      {
+        "id": "food-sim-tests",
+        "category": "workflow"
+      },
+      {
+        "id": "food-save-roundtrip",
+        "category": "persistence"
+      },
+      {
+        "id": "food-boundaries",
+        "category": "edge-case"
+      }
+    ],
+    "implementationPaths": [
+      "src/simulation/liubiao196.ts",
+      "src/simulation/worldCatalog.ts",
+      "src/Liubiao196.tsx",
+      "tests/liubiao196.test.ts"
+    ]
+  },
+  "progress": [
+    {
+      "milestoneId": "M-01",
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-02",
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "status": "pending",
+      "note": "Not started"
+    }
+  ],
+  "actionProgress": [
+    {
+      "milestoneId": "M-01",
+      "workIndex": 0,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-01",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 0,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-02",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 0,
+      "status": "pending",
+      "note": "Not started"
+    },
+    {
+      "milestoneId": "M-03",
+      "workIndex": 1,
+      "status": "pending",
+      "note": "Not started"
+    }
+  ],
+  "checkProgress": [
+    {
+      "checkId": "food-typecheck",
+      "category": "integration",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "food-sim-tests",
+      "category": "workflow",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "food-save-roundtrip",
+      "category": "persistence",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    },
+    {
+      "checkId": "food-boundaries",
+      "category": "edge-case",
+      "status": "pending",
+      "note": "Planned; no process result recorded"
+    }
+  ],
+  "designDecisions": {
+    "architecture": "在既有 src/simulation 确定性核心内扩展粮食与旅行口径，不新增并行系统",
+    "interfaces": "沿用 Liubiao196State 字段与命令契约，必要时递增存档版本并逐级迁移",
+    "integration": "规则与内容先行，生成参数由 scripts 产出，UI 复用现有城市与出征入口",
+    "testDesign": "按 AC-01–AC-12 建立模拟、UI 与存档往返用例，覆盖边界与旧档拒绝"
+  },
+  "testOutcomes": [],
+  "applicability": {
+    "workflow": {
+      "applies": true,
+      "reason": "Applicable to this approved product workflow"
+    },
+    "integration": {
+      "applies": true,
+      "reason": "Applicable to this approved product workflow"
+    },
+    "persistence": {
+      "applies": true,
+      "reason": "Applicable to this approved product workflow"
+    },
+    "edge-case": {
+      "applies": true,
+      "reason": "Applicable to this approved product workflow"
+    }
+  },
+  "acceptanceEvidence": {},
+  "defects": [],
+  "failedApproaches": [],
+  "nextStep": "Designer records the approved plan and begins the first milestone",
+  "outcome": "RUNNING",
+  "invocation": {
+    "number": 1,
+    "budget": 12,
+    "consumed": 0
+  },
+  "lifetime": {
+    "invocations": 1,
+    "attempts": 0,
+    "failedAttempts": 0,
+    "correctionsByChecklistItem": {}
+  }
+}

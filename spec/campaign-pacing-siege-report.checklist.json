@@ -161,7 +161,7 @@
       ],
       "test": "C-01 numbered product headings preserve approved mission markdown and table-only acceptance IDs with unnumbered compatibility",
       "status": "verified",
-      "evidence": "TEST_FILTER=C-01 npx tsx tests/run-tests.ts → exit 0; ✓ C-01 numbered product headings preserve approved mission markdown and table-only acceptance IDs with unnumbered compatibility; verifies R2 mission equality, all 16 AC IDs, approval hash, unnumbered compatibility and unchanged product bytes."
+      "evidence": "2026-12-17 重新批准后执行：TEST_FILTER=\"C-01 numbered\" npx tsx tests/product-workflow.test.ts → exit 0，✓ C-01 numbered product headings preserve approved mission markdown and table-only acceptance IDs with unnumbered compatibility；复核 R2 mission 与 checklist.mission 相等、16 个 AC ID 齐全、approval hash 33c8339e…df98 与正文绑定一致；批准绑定按批准时 CRLF 规范化形式重算，正文文字未改。"
     },
     {
       "id": "C-02",

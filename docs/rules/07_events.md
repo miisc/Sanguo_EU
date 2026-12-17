@@ -78,3 +78,36 @@
 14. 城市治安 69、民生修正 29 时 MUST 满足民变触发条件；治安 70 或民生修正 30 时 MUST NOT 满足。
 15. 民变事件选择后效果 MUST 只落在五个现有字段，城市归属 MUST 保持不变，MUST NOT 触发失败终局；读档后事件与冷却状态 MUST 一致。
 16. `content/02_events.md` §2 中任一民变条目的各字段绝对值 MUST NOT 超过该节现有事件同字段最大绝对值；条目未列出的效果字段 MUST NOT 被施加。
+
+## 7. 随机事件候选条件（七类）
+
+> [状态: 推断][来源: 当前实现 `src/simulation/liubiao196.ts` 的 `randomEventCityMatches`；`content/02_events.md` §2 目录条目的 `condition` 字段；`rules/07_events.md` §3 候选口径][依据: 阈值 900 / 2200 / 90 / 30 / 0 与四类比较方向均取自当前实现，非来源核验通过；用户 2026-12-17 已认可这组数字。]
+> [变更控制] 本节是这七类条件阈值的权威来源；调整阈值 MUST 先改本节与 `content/02_events.md` §2 对应条目，MUST NOT 只改代码。
+
+- 随机事件目录条目 MAY 声明一个候选条件；MUST 只使用本节七类（`low-food`、`high-food`、`low-order`、`low-fort`、`at-war`、`no-war`、`garrison`）或 §6 的 `revolt`；条目未声明条件时 MUST 对任意候选城市成立。
+- 条件 MUST 按城市逐条求值，MUST 在 §3 的月份限制与城市归属过滤之后、`365` 日冷却判定之前执行同一次过滤；任一条件不满足只使该条目当月无该城市候选，MUST NOT 使其他条目失效，MUST NOT 消耗随机数。
+- 判定 MUST 使用严格比较，按受检对象不同取下列口径：
+
+| 条件 | 受检对象 | 成立判定 | 阈值依据 |
+|---|---|---|---|
+| `low-food` | 玩家势力共同国库粮草 | `< 900` | [推断：饥荒类条目在低粮时更合理，900 取当前实现] |
+| `high-food` | 玩家势力共同国库粮草 | `>= 2200` | [推断：丰足类条目在高粮时更合理，2200 取当前实现] |
+| `low-order` | 候选城市治安 | `< 90` | [推断：治安按 `rules/03_economy.md` §3 派生（含荆州局势修正），90 取当前实现] |
+| `low-fort` | 候选城市城防 | `< 30` | [推断：城防区间 `0–100`，30 取当前实现] |
+| `at-war` | 全局在途出征集合 | 存在 `fromCityId` 或 `targetCityId` 等于该候选城市的出征 | [推断：战事条目只对战场城市成立，取当前实现] |
+| `no-war` | 全局在途出征集合 | 出征数为 `0` | [推断：太平条目只在全图无战事时成立，取当前实现] |
+| `garrison` | 候选城市可调守军 | 步军、马军、水军合计 `> 0` | [推断：有兵可动才谈得上操练/募兵类条目，取当前实现] |
+
+- `low-food` / `high-food` MUST 读取玩家势力共同库存，MUST NOT 读取候选城市或 NPC 势力库存；`at-war` / `no-war` MUST 读取全局出征集合，MUST NOT 只统计玩家势力的出征。
+- `garrison` MUST 使用可调守军合计，MUST NOT 计入固定守军、在途部队或被围守军。
+- 边界口径：粮草恰为 `900` MUST NOT 满足 `low-food`，恰为 `2200` MUST 满足 `high-food`；治安恰为 `90` MUST NOT 满足 `low-order`；城防恰为 `30` MUST NOT 满足 `low-fort`；可调守军合计恰为 `0` MUST NOT 满足 `garrison`。
+
+### 7.1 七类条件验收行为
+
+> [状态: 推断][来源: 本节 §7 与 `content/02_events.md` §2][依据: 用例只复述本节阈值与比较方向，不引入新数值]
+
+17. 玩家国库粮草 `899` 时 MUST 满足 `low-food`，`900` 时 MUST NOT 满足；`2199` 时 MUST NOT 满足 `high-food`，`2200` 时 MUST 满足。
+18. 候选城市治安 `89` 时 MUST 满足 `low-order`，`90` 时 MUST NOT 满足；城防 `29` 时 MUST 满足 `low-fort`，`30` 时 MUST NOT 满足。
+19. 存在任一势力的在途出征且其出发城或目标城为该城市时 MUST 满足 `at-war`；全局出征数为 `0` 时 MUST 满足 `no-war`，任一势力有在途出征时 MUST NOT 满足。
+20. 候选城市可调守军合计为 `1` 时 MUST 满足 `garrison`，为 `0`（仅有固定守军）时 MUST NOT 满足。
+21. 条件不满足时 MUST NOT 消耗额外随机数，且 MUST NOT 排除同一城市的其他无该条件或条件成立的条目。

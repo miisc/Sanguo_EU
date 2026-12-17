@@ -1000,10 +1000,11 @@ export function getLiubiao196CampaignFoodRequirement(
     : tensionAdjustedFood;
 }
 
-// Read-only UI eligibility, independent of troop count and food. Keep the
-// current command's D2 refusal isolated; this does not resolve that rule fork.
+// Read-only UI eligibility, independent of troop count and food. Permanent
+// treaties constrain NPC targeting only; the player campaign is limited by truces.
 export function getLiubiao196CampaignDiplomacyBlockReason(state: Liubiao196State, factionId: string, targetFactionId: string): string | null {
-  if (hasNonAggressionAgreement(state, factionId, targetFactionId)) return '现有求和或结盟条约阻止出征';
+  // 05_diplomacy.md §5：求和与结盟不阻止玩家主动出征；永久条约限制只约束非玩家势力。
+  if (factionId !== state.playerFactionId && hasNonAggressionAgreement(state, factionId, targetFactionId)) return '现有求和或结盟条约阻止出征';
   if (hasActiveTruce(state, factionId, targetFactionId)) return '停战期间不能出征';
   if (isFactionVassalOf(state, factionId, targetFactionId)) return '附庸不能向宗主出征';
   return null;
@@ -5756,7 +5757,10 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     const composition: Liubiao196Troops = { infantry: command.infantry, cavalry: command.cavalry, navy: command.navy };
     const troops = liubiao196TroopsTotal(composition);
     if (!road || source.ownerFactionId !== owner.id || target.ownerFactionId === owner.id) fail('campaign requires an adjacent enemy city');
-    if (hasNonAggressionAgreement(state, owner.id, target.ownerFactionId)) fail('campaign blocked by an active non-aggression agreement');
+    // 05_diplomacy.md §5：求和/结盟条约只阻止 NPC 把对方城市选为目标，玩家主动出征只受停战限制。
+    if (owner.id !== state.playerFactionId && hasNonAggressionAgreement(state, owner.id, target.ownerFactionId)) {
+      fail('campaign blocked by an active non-aggression agreement');
+    }
     // 21.09 FR-6：停战独立判据，不修改上方永久条约语义；拒绝发生在扣兵/扣粮/写入在途出征之前。
     if (hasActiveTruce(state, owner.id, target.ownerFactionId)) fail('campaign blocked by an active truce');
     if (isFactionVassalOf(state, owner.id, target.ownerFactionId)) fail('a vassal cannot campaign against its suzerain');

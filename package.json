@@ -13,11 +13,12 @@
     "generate:campaign-parameters": "tsx scripts/generate-campaign-parameters.ts",
     "generate:domestic-development-params": "tsx scripts/generate-domestic-development-params.ts",
     "generate:diplomacy-params": "tsx scripts/generate-diplomacy-params.ts",
+    "generate:random-events": "tsx scripts/generate-random-events.ts",
     "generate:world-notice-duration": "tsx scripts/generate-world-notice-duration.ts",
-    "pretypecheck": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters",
-    "pretest": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters",
-    "prebuild": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters",
-    "pretest:e2e": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters"
+    "pretypecheck": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
+    "pretest": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
+    "prebuild": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
+    "pretest:e2e": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events"
   },
   "dependencies": {
     "react": "^18.3.1",

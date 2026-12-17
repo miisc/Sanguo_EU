@@ -1110,8 +1110,8 @@ test('random event results report actual resource and fort changes after clampin
       eventChoices: definition.choices.map(({ id, label, description }) => ({ id, label, description }))
     }]
   };
-  const resolved = applyLiubiao196Command(pending, { type: 'resolve-random-event', notificationId: 'random-flood', choiceId: 'shore-up-fort' });
-  assert.equal(resolved.notifications[0]!.eventDescription, '黄金 -5；粮草 -3；城防 +1');
+  const resolved = applyLiubiao196Command(pending, { type: 'resolve-random-event', notificationId: 'random-flood', choiceId: 'relieve-flood' });
+  assert.equal(resolved.notifications[0]!.eventDescription, '黄金 -5；人口 +60；城防 +1');
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(resolved)), resolved);
 });
 
@@ -3833,7 +3833,7 @@ test('a hostile NPC rejects an alliance proposal after seven days', () => {
   assert.equal(state.treaties.length, 0);
 });
 
-test('an NPC accepts a peaceful truce and the treaty blocks new campaigns', () => {
+test('an NPC accepts a peace treaty while the player may still launch a campaign under R-DIP-003', () => {
   let state = applyLiubiao196Command(createLiubiao196State(25), {
     type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', action: 'peace'
   });
@@ -3847,10 +3847,20 @@ test('an NPC accepts a peaceful truce and the treaty blocks new campaigns', () =
   assert.deepEqual(state.treaties.find((treaty) => treaty.id === `treaty-${proposalId}`), {
     id: `treaty-${proposalId}`, fromFactionId: 'liu-biao', toFactionId: 'huang-zu', kind: 'peace', formedDate: state.date
   });
-  assert.throws(() => applyLiubiao196Command(state, {
+  assert.equal(getLiubiao196CampaignDiplomacyBlockReason(state, 'liu-biao', 'huang-zu'), null);
+  const prepared: Liubiao196State = {
+    ...state,
+    factions: state.factions.map((faction) => faction.id === 'liu-biao'
+      ? { ...faction, resources: { ...faction.resources, food: 100_000 } } : faction),
+    cities: state.cities.map((city) => city.id === 'xiangyang'
+      ? { ...city, movableGarrison: { infantry: 1_000, cavalry: 0, navy: 0 } } : city)
+  };
+  const launched = applyLiubiao196Command(prepared, {
     type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'jiangxia',
-    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1, cavalry: 0, navy: 0, food: 1
-  }), /active non-aggression agreement/);
+    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 200, cavalry: 0, navy: 0,
+    food: getLiubiao196CampaignFoodRequirement(prepared, 'xiangyang', 'jiangxia', 200)
+  });
+  assert.equal(launched.campaigns.at(-1)?.targetCityId, 'jiangxia');
   assert.equal(state.notifications.find((notification) => notification.id === `diplomacy-response-${proposalId}`)?.pause, true);
 });
 
@@ -5839,17 +5849,17 @@ test('R-SCALE-001 random-event population effects clamp to zero and city fort wr
     });
   };
 
-  const belowZero = resolveEvent(5, 'seasonal-illness', 'organize-relief', 50);
+  const belowZero = resolveEvent(5, 'seasonal-illness', 'provide-medicine', 50);
   assert.equal(belowZero.cities.find((item) => item.id === 'xiangyang')!.population, 0);
   assert.equal(belowZero.cities.find((item) => item.id === 'xiangyang')!.welfare, 17, 'random events do not change welfare');
   assert.ok(belowZero.cities.every((item) => item.population >= 0));
-  assert.equal(belowZero.notifications[0]!.eventDescription, '粮草 -55；人口 -5');
-  const exactZero = resolveEvent(10, 'seasonal-illness', 'organize-relief', 50);
+  assert.equal(belowZero.notifications[0]!.eventDescription, '黄金 -220；人口 -5');
+  const exactZero = resolveEvent(120, 'seasonal-illness', 'provide-medicine', 50);
   assert.equal(exactZero.cities.find((item) => item.id === 'xiangyang')!.population, 0);
 
-  const fortMinimum = resolveEvent(12000, 'city-fire', 'rebuild-market', 0);
+  const fortMinimum = resolveEvent(12000, 'spring-drought', 'repair-irrigation', 0);
   assert.equal(fortMinimum.cities.find((item) => item.id === 'xiangyang')!.fort, 0);
-  const fortMaximum = resolveEvent(12000, 'river-flood', 'shore-up-fort', 99);
+  const fortMaximum = resolveEvent(12000, 'river-flood', 'relieve-flood', 99);
   assert.equal(fortMaximum.cities.find((item) => item.id === 'xiangyang')!.fort, 100);
 });
 
@@ -14935,27 +14945,73 @@ test('C-79 winter campaign travel scaling leaves nonwinter, garrison-transfer, a
   assert.equal(person.personTransfers[0]!.remainingDays, route.days);
 });
 
-test('C-80 active peace treaty restrictions still reject a new campaign atomically', () => {
+test('R-DIP-003 permanent peace and alliance treaties no longer block a player campaign', () => {
   const initial = createLiubiao196State(80080);
-  const state: Liubiao196State = {
+  const withTreaty = (kind: 'peace' | 'alliance'): Liubiao196State => ({
     ...initial,
     factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
       ? { ...faction, resources: { ...faction.resources, food: 100_000 } } : faction),
     cities: initial.cities.map((city) => city.id === 'xiangyang'
       ? { ...city, movableGarrison: garrison(1_000) } : city),
     treaties: [{
-      id: 'c80-active-peace', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu',
-      kind: 'peace', formedDate: { ...initial.date }
+      id: `c80-active-${kind}`, fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu',
+      kind, formedDate: { ...initial.date }
     }]
+  });
+  for (const kind of ['peace', 'alliance'] as const) {
+    const state = withTreaty(kind);
+    assert.equal(getLiubiao196CampaignDiplomacyBlockReason(state, 'liu-biao', 'zhang-xiu'), null);
+    const launched = applyLiubiao196Command(state, {
+      type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+      commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 200, cavalry: 0, navy: 0,
+      food: getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 200)
+    });
+    assert.equal(launched.campaigns.at(-1)?.targetCityId, 'wancheng', `${kind} treaty does not block the player campaign`);
+    assert.equal(launched.cities.find((city) => city.id === 'xiangyang')!.movableGarrison.infantry, 800);
+  }
+});
+
+test('R-DIP-003 an active truce still rejects a player campaign atomically', () => {
+  const initial = createLiubiao196State(80081);
+  const state: Liubiao196State = {
+    ...initial,
+    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+      ? { ...faction, resources: { ...faction.resources, food: 100_000 } } : faction),
+    cities: initial.cities.map((city) => city.id === 'xiangyang'
+      ? { ...city, movableGarrison: garrison(1_000) } : city),
+    truces: [s09TruceRecord(initial, 'liu-biao', 'zhang-xiu')]
   };
   const before = serializeLiubiao196State(state);
-  assert.match(getLiubiao196CampaignDiplomacyBlockReason(state, 'liu-biao', 'zhang-xiu')!, /求和或结盟条约/);
+  assert.match(getLiubiao196CampaignDiplomacyBlockReason(state, 'liu-biao', 'zhang-xiu')!, /停战期间不能出征/);
   assert.throws(() => applyLiubiao196Command(state, {
     type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
     commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 200, cavalry: 0, navy: 0,
     food: getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 200)
-  }), /active non-aggression agreement/i);
+  }), /active truce/i);
   assert.equal(serializeLiubiao196State(state), before);
+});
+
+test('R-DIP-003 NPC monthly target selection still avoids permanent-treaty partners', () => {
+  const prepareNpc = (treatyKind: 'peace' | 'alliance' | null): Liubiao196State => {
+    const base = s09State(80082);
+    return {
+      ...base,
+      cities: base.cities.map((city) => city.id === 'wancheng'
+        ? { ...city, movableGarrison: { infantry: 1500, cavalry: 0, navy: 0 } } : city),
+      factions: base.factions.map((faction) => faction.id === 'zhang-xiu'
+        ? { ...faction, resources: { gold: 10000, food: 10000 } } : faction),
+      treaties: treatyKind ? [{
+        id: `c80-npc-${treatyKind}`, fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu',
+        kind: treatyKind, formedDate: { ...base.date }
+      }] : []
+    };
+  };
+  const attacksPlayer = (state: Liubiao196State) => state.campaigns.some((campaign) =>
+    campaign.factionId === 'zhang-xiu'
+    && state.cities.find((city) => city.id === campaign.targetCityId)?.ownerFactionId === 'liu-biao');
+  assert.equal(attacksPlayer(s09AdvanceDays(prepareNpc(null), 31)), true, 'control NPC attacks without a treaty');
+  assert.equal(attacksPlayer(s09AdvanceDays(prepareNpc('peace'), 31)), false, 'peace treaty still constrains NPC targeting');
+  assert.equal(attacksPlayer(s09AdvanceDays(prepareNpc('alliance'), 31)), false, 'alliance treaty still constrains NPC targeting');
 });
 
 test('C-75 equivalent eligible NPC inputs keep the selected target and known battle estimate stable', () => {

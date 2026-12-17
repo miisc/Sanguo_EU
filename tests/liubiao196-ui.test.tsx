@@ -1910,8 +1910,8 @@ test('QS C-04 campaign and transfer troop endpoints are actual stock independent
   }
 });
 
-test('QS C-05 food endpoints aggregate current non-food candidates using seasonal helper and keep D2 isolated', () => {
-  for (const [month, blockShortRoute, tension] of [[1, false, false], [12, false, true], [12, true, false]] as const) {
+test('QS C-05 food endpoints aggregate current non-food candidates and only a truce restricts targets', () => {
+  for (const [month, restriction, tension] of [[1, 'none', false], [12, 'none', true], [12, 'truce', false], [12, 'alliance', false]] as const) {
     const base = quantityState();
     const state: Liubiao196State = { ...base, date: { year: 196, month, day: 1 },
       historicalEvent: month === 1 ? base.historicalEvent : {
@@ -1919,25 +1919,32 @@ test('QS C-05 food endpoints aggregate current non-food candidates using seasona
         checkedDate: { year: 196, month: 2, day: 1 },
         endsDate: tension ? { year: 197, month: 2, day: 1 } : null
       },
-      treaties: blockShortRoute ? [{ id: 'qs-d2', formedDate: base.date, kind: 'alliance', fromFactionId: 'liu-biao', toFactionId: 'huang-zu' }] : [] };
+      treaties: restriction === 'alliance' ? [{
+        id: 'qs-d2', formedDate: base.date, kind: 'alliance', fromFactionId: 'liu-biao', toFactionId: 'huang-zu'
+      }] : [],
+      truces: restriction === 'truce' ? [{
+        factionAId: 'huang-zu', factionBId: 'liu-biao', effectiveDate: { year: 196, month, day: 1 },
+        expiresDate: month === 12 ? { year: 197, month: 1, day: 30 } : { year: 196, month: 3, day: 1 },
+        remainingDays: 60
+      }] : [] };
     // Fail at the fixture boundary, rather than misdiagnosing a rejected load as a UI defect.
     assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
     const restore = renderWithLoadedState(state, true);
     try {
       const form = openQuantityAction('出征');
       const food = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
-      const candidates = blockShortRoute ? ['wancheng'] : ['wancheng', 'jiangxia'];
+      const candidates = restriction === 'truce' ? ['wancheng'] : ['wancheng', 'jiangxia'];
       const requirements = candidates.map((id) => getLiubiao196CampaignFoodRequirement(state, 'xiangyang', id, 600));
       assert.equal(food.min, String(Math.min(...requirements)));
       assert.equal(food.max, '100000');
       assert.equal(food.value, String(Math.max(...requirements)));
       fireEvent.change(within(form).getByRole('slider', { name: '出征步军' }), { target: { value: '301' } });
       assert.equal(food.min, String(Math.min(...candidates.map((id) => getLiubiao196CampaignFoodRequirement(state, 'xiangyang', id, 301)))));
-      if (blockShortRoute) {
+      if (restriction !== 'none') {
         fireEvent.click(within(form).getByRole('button', { name: '编组并选择地图目标' }));
-        const blocked = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '江夏' }) as HTMLButtonElement;
-        assert.equal(blocked.disabled, true);
-        assert.match(blocked.getAttribute('aria-description') ?? '', /求和或结盟条约/);
+        const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '江夏' }) as HTMLButtonElement;
+        assert.equal(target.disabled, restriction === 'truce');
+        if (restriction === 'truce') assert.match(target.getAttribute('aria-description') ?? '', /停战期间不能出征/);
       }
     } finally { restore(); }
   }
@@ -1983,7 +1990,10 @@ test('QS C-07 zero fixed and empty food ranges visibly distinguish real values a
     const stock = scenario === 'fixed' ? minimum : scenario === 'shortage' ? minimum - 1 : scenario === 'zero-food' ? 0 : 100_000;
     const state: Liubiao196State = { ...base,
       factions: base.factions.map((faction) => faction.id === base.playerFactionId ? { ...faction, resources: { ...faction.resources, food: stock } } : faction),
-      treaties: scenario === 'no-target' ? ['huang-zu', 'zhang-xiu'].map((id) => ({ id: `qs-${id}`, formedDate: base.date, kind: 'alliance' as const, fromFactionId: 'liu-biao', toFactionId: id })) : [] };
+      truces: scenario === 'no-target' ? [
+        { factionAId: 'huang-zu', factionBId: 'liu-biao', effectiveDate: base.date, expiresDate: { year: 196, month: 3, day: 1 }, remainingDays: 60 },
+        { factionAId: 'liu-biao', factionBId: 'zhang-xiu', effectiveDate: base.date, expiresDate: { year: 196, month: 3, day: 1 }, remainingDays: 60 }
+      ] : [] };
     const restore = renderWithLoadedState(state, true);
     try {
       const form = openQuantityAction('出征');

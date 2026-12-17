@@ -1,0 +1,230 @@
+From 0180e4f27311b4b85a52a14b71b2ded5847233c3 Mon Sep 17 00:00:00 2001
+From: Trae Agent <trae-agent@local>
+Date: Thu, 17 Dec 2026 12:21:13 +0800
+Subject: [PATCH] feat: wire NPC reputation sources from identity rules
+
+- award battle win/loss and occupation reputation to commanders
+- apply monthly ruler city-count and governor increments
+- grant submission reputation to the sender ruler
+- clamp all reputation changes to 0..1000 and cover each source with tests
+---
+ src/simulation/liubiao196.ts | 46 +++++++++++++++++-
+ tests/liubiao196.test.ts     | 94 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 138 insertions(+), 2 deletions(-)
+
+diff --git a/src/simulation/liubiao196.ts b/src/simulation/liubiao196.ts
+index 95aff9b..8343a33 100644
+--- a/src/simulation/liubiao196.ts
++++ b/src/simulation/liubiao196.ts
+@@ -781,6 +781,25 @@ function hasNonAggressionAgreement(state: Liubiao196State, firstFactionId: strin
+       || (treaty.fromFactionId === secondFactionId && treaty.toFactionId === firstFactionId)));
+ }
+ function clamp(value: number, min = 0, max = Number.MAX_SAFE_INTEGER) { return Math.max(min, Math.min(max, Number.isFinite(value) ? value : min)); }
++// rules/10_identity.md §4：NPC 人物名望变化 MUST 钳制在 0..1000，同一结算内按人物合并增量。
++function adjustPersonReputations(
++  state: Liubiao196State,
++  changes: readonly Readonly<{ personId: string; delta: number }>[]
++): Liubiao196State {
++  const deltaById = new Map<string, number>();
++  for (const change of changes) {
++    if (change.delta === 0) continue;
++    deltaById.set(change.personId, (deltaById.get(change.personId) ?? 0) + change.delta);
++  }
++  if (deltaById.size === 0) return state;
++  return {
++    ...state,
++    persons: state.persons.map((person) => {
++      const delta = deltaById.get(person.id);
++      return delta === undefined ? person : { ...person, reputation: clamp(person.reputation + delta, 0, 1000) };
++    })
++  };
++}
+ function daysInMonth(year: number, month: number) { return month === 2 ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31; }
+ function addDays(date: Liubiao196Date, amount: number): Liubiao196Date {
+   let year = date.year;
+@@ -2577,6 +2596,11 @@ function resolveEncounters(state: Liubiao196State): Liubiao196State {
+         winner.commanderId, ...(winner.deputyId ? [winner.deputyId] : []),
+         loser.commanderId, ...(loser.deputyId ? [loser.deputyId] : [])
+       ]);
++      // rules/10_identity.md §4：遭遇战同样按主将胜负调整名望，不涉及攻城 +10。
++      next = adjustPersonReputations(next, [
++        { personId: winner.commanderId, delta: 10 },
++        { personId: loser.commanderId, delta: -5 }
++      ]);
+       void loserMorale;
+     }
+   }
+@@ -2841,6 +2865,12 @@ export function settleLiubiao196Assault(
+     campaign.commanderId, ...(campaign.deputyId ? [campaign.deputyId] : []),
+     ...(defenderCommanderId ? [defenderCommanderId] : [])
+   ]);
++  // rules/10_identity.md §4：主将胜 +10、攻占城市另 +10、主将战败 −5；守方主将对称结算。
++  next = adjustPersonReputations(next, [
++    { personId: campaign.commanderId, delta: won ? 10 : -5 },
++    ...(defenderCommanderId ? [{ personId: defenderCommanderId, delta: won ? -5 : 10 }] : []),
++    ...(won ? [{ personId: campaign.commanderId, delta: 10 }] : [])
++  ]);
+   if (won) next = applyCityTransferMeasures(next, target.id, target.ownerFactionId, campaign.factionId, true);
+   // §5.1 战死判定：仅以本次结算后攻方存活兵力合计为 0（全军覆没）触发，与战斗结算同一步原子完成。
+   // 该出征已在 :964 从 campaigns 移除，故下方 resolvePersonDeaths 的「副将升任主将」分支不会命中本次战死。
+@@ -4124,7 +4154,7 @@ function mergeSubmissionState(
+     // 原君主与全员一样成为发起方武将（官职无）；不动 rulerPersonId/designatedHeirPersonId，不触发继承。
+     return { ...item, factionId: senderId, loyalty: liubiao196DiplomacyParams.mergedPersonLoyalty, office: 'none' as const };
+   });
+-  return {
++  const merged: Liubiao196State = {
+     ...state,
+     cities: state.cities.map((item) => targetCities.has(item.id)
+       ? { ...item, ownerFactionId: senderId, developmentFocus: null } : item),
+@@ -4149,6 +4179,9 @@ function mergeSubmissionState(
+     notifications: state.notifications.filter((item) => !item.battleReport
+       || item.battleReport.attackerFactionId !== targetId && item.battleReport.defenderFactionId !== targetId)
+   };
++  // rules/10_identity.md §4：劝降成功时发起方势力君主名望 +30。
++  const senderRulerId = faction(state, senderId).rulerPersonId;
++  return adjustPersonReputations(merged, senderRulerId === null ? [] : [{ personId: senderRulerId, delta: 30 }]);
+ }
+ 
+ // 21.08/21.10 §10：借兵接受时的双向原子转账；比例/上限来自权威规则，不生成条约。
+@@ -4929,12 +4962,21 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
+   let next = runNpcBorderStaging(state);
+   for (const currentFaction of next.factions) {
+     if (currentFaction.id === state.playerFactionId || currentFaction.rulerPersonId === null) continue;
++    const ownedCities = next.cities.filter((item) => item.ownerFactionId === currentFaction.id);
++    // rules/10_identity.md §4：月初 NPC 战略步骤中，君主名望 +己方城市数，太守名望 +1。
++    next = adjustPersonReputations(next, [
++      { personId: currentFaction.rulerPersonId, delta: ownedCities.length },
++      ...ownedCities.flatMap((city) => {
++        const governor = next.persons.find((person) => person.factionId === currentFaction.id
++          && person.cityId === city.id && person.status === 'alive' && person.office === 'administrator');
++        return governor ? [{ personId: governor.id, delta: 1 }] : [];
++      })
++    ]);
+     const officers = next.persons
+       .filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16
+         && item.health !== 'severe' && !isPersonInTransit(next, item.id))
+       .sort((first, second) => second.leadership - first.leadership || first.id.localeCompare(second.id));
+     if (officers.length === 0) continue;
+-    const ownedCities = next.cities.filter((item) => item.ownerFactionId === currentFaction.id);
+     const recruitmentPriority = (target: Liubiao196City) => {
+       const incomingEnemyCampaigns = next.campaigns.filter((campaign) =>
+         campaign.targetCityId === target.id && campaign.factionId !== currentFaction.id && campaign.remainingDays > 0).length;
+diff --git a/tests/liubiao196.test.ts b/tests/liubiao196.test.ts
+index 2d5f92a..6d2b40e 100644
+--- a/tests/liubiao196.test.ts
++++ b/tests/liubiao196.test.ts
+@@ -13454,6 +13454,9 @@ test('R5-M02 C-01 opposing campaigns meet once on the locked road with a determi
+     ...initial,
+     cities: initial.cities.map((city) => city.id === 'xiangyang' || city.id === 'wancheng'
+       ? { ...city, movableGarrison: garrison(1000) } : city),
++    persons: initial.persons.map((person) => person.id === 'liu-biao'
++      ? { ...person, reputation: 300 }
++      : person.id === 'zhang-xiu' ? { ...person, reputation: 400 } : person),
+     campaigns: [
+       {
+         id: 'm02-encounter-player', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+@@ -13481,6 +13484,8 @@ test('R5-M02 C-01 opposing campaigns meet once on the locked road with a determi
+   assert.equal(report.defenderFactionId, 'zhang-xiu');
+   assert.equal(report.won, true);
+   assert.ok(report.factorDetails && report.factorDetails.some((factor) => factor.label === '士气'));
++  assert.equal(personOf(resolved, 'liu-biao').reputation, 310, 'R-IDN-001 encounter winner +10');
++  assert.equal(personOf(resolved, 'zhang-xiu').reputation, 395, 'R-IDN-001 encounter loser -5');
+   assert.equal(resolved.campaigns.some((campaign) => campaign.id === 'm02-encounter-npc'), false);
+   assert.equal(resolved.campaigns.find((campaign) => campaign.id === 'm02-encounter-player')?.remainingDays, 1);
+   assert.ok(garrisonTotal(resolved.cities.find((city) => city.id === 'wancheng')!) > 0,
+@@ -15606,3 +15611,92 @@ test('C-15 campaign numeric generation uses complete rule sources and rejects ma
+   );
+   assert.equal(readFileSync(generatedPath, 'utf8'), generatedFile);
+ });
++
++// ===== R-IDN-001：NPC 人物名望来源（rules/10_identity.md §4）=====
++
++function reputationBattleState(reputation: Readonly<{ attacker: number; defender: number }>): Liubiao196State {
++  const initial = createLiubiao196State(91001);
++  return {
++    ...initial,
++    date: { year: 196, month: 9, day: 1 },
++    cities: initial.cities.map((city) => city.id === 'wancheng'
++      ? { ...city, ownerFactionId: 'zhang-xiu', fixedGarrison: 100, movableGarrison: garrison(0), fort: 10 } : city),
++    persons: initial.persons.map((person) => person.id === 'liu-biao'
++      ? { ...person, reputation: reputation.attacker }
++      : person.id === 'jia-xu'
++        ? { ...person, cityId: 'wancheng', office: 'administrator' as const, reputation: reputation.defender }
++        : person),
++    campaigns: [], sieges: [], notifications: []
++  };
++}
++
++function reputationCampaign(state: Liubiao196State): Liubiao196State['campaigns'][number] {
++  return {
++    id: 'r-idn-001-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
++    commanderId: 'liu-biao', deputyId: null, infantry: 10_000, cavalry: 0, navy: 0,
++    food: 0, remainingDays: 1, trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
++    launchDate: { ...state.date }, winterLaunch: false, withdrawalBaselineTroops: 10_000
++  };
++}
++
++test('R-IDN-001 winning commander gains 10 and occupying the city adds another 10', () => {
++  const state = reputationBattleState({ attacker: 100, defender: 200 });
++  const settled = settleLiubiao196Assault(state, reputationCampaign(state),
++    state.cities.find((city) => city.id === 'wancheng')!, 100_000, 100, true,
++    undefined, 'assault', 'plain', undefined, []);
++  assert.equal(personOf(settled, 'liu-biao').reputation, 120, 'win +10 and occupation +10');
++  assert.equal(personOf(settled, 'jia-xu').reputation, 195, 'losing defending commander -5');
++  assert.equal(settled.cities.find((city) => city.id === 'wancheng')!.ownerFactionId, 'liu-biao');
++});
++
++test('R-IDN-001 defeated commander loses 5 and the winning defending commander gains 10', () => {
++  const state = reputationBattleState({ attacker: 100, defender: 200 });
++  const settled = settleLiubiao196Assault(state, reputationCampaign(state),
++    state.cities.find((city) => city.id === 'wancheng')!, 100, 100_000, false,
++    undefined, 'assault', 'plain', undefined, []);
++  assert.equal(personOf(settled, 'liu-biao').reputation, 95, 'defeat -5');
++  assert.equal(personOf(settled, 'jia-xu').reputation, 210, 'defending commander win +10');
++});
++
++test('R-IDN-001 reputation changes clamp to 0 and 1000', () => {
++  const highState = reputationBattleState({ attacker: 995, defender: 0 });
++  const high = settleLiubiao196Assault(highState, reputationCampaign(highState),
++    highState.cities.find((city) => city.id === 'wancheng')!, 100_000, 100, true,
++    undefined, 'assault', 'plain', undefined, []);
++  assert.equal(personOf(high, 'liu-biao').reputation, 1000, 'win + occupation clamps at 1000');
++  assert.equal(personOf(high, 'jia-xu').reputation, 0, 'defeat clamps at 0');
++
++  const lowState = reputationBattleState({ attacker: 3, defender: 1000 });
++  const low = settleLiubiao196Assault(lowState, reputationCampaign(lowState),
++    lowState.cities.find((city) => city.id === 'wancheng')!, 100, 100_000, false,
++    undefined, 'assault', 'plain', undefined, []);
++  assert.equal(personOf(low, 'liu-biao').reputation, 0, 'defeat clamps at 0');
++  assert.equal(personOf(low, 'jia-xu').reputation, 1000, 'defender win clamps at 1000');
++});
++
++test('R-IDN-001 monthly NPC strategy adds city count to rulers and one to governors', () => {
++  const initial = createLiubiao196State(91002);
++  const state: Liubiao196State = {
++    ...initial,
++    date: { year: 196, month: 1, day: 31 },
++    persons: initial.persons.map((person) => person.id === 'cao-cao'
++      ? { ...person, reputation: 260 }
++      : person.id === 'zhang-xiu' ? { ...person, reputation: 136 }
++        : person.id === 'jia-xu' ? { ...person, cityId: 'wancheng', office: 'administrator' as const, reputation: 144 }
++          : person)
++  };
++  const advanced = applyLiubiao196Command(state, { type: 'advance-day' });
++  assert.deepEqual(advanced.date, { year: 196, month: 2, day: 1 });
++  assert.equal(personOf(advanced, 'cao-cao').reputation, 264, '曹操 4 cities -> +4');
++  assert.equal(personOf(advanced, 'zhang-xiu').reputation, 137, '张绣 1 city -> +1');
++  assert.equal(personOf(advanced, 'jia-xu').reputation, 145, '宛城太守 -> +1');
++});
++
++test('R-IDN-001 accepted submission adds 30 to the sender ruler', () => {
++  const base = aSetFavor(aState(91003), 'zhang-xiu', 'liu-biao', 60);
++  const before = personOf(base, 'liu-biao').reputation;
++  const { resolved } = aResolve(base, 'zhang-xiu', 'submission');
++  assert.equal(aLastDecision(resolved), 'accepted');
++  assert.equal(personOf(resolved, 'liu-biao').reputation, Math.min(1000, before + 30));
++});
++
+-- 
+2.47.3
+

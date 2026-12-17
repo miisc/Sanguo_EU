@@ -1,0 +1,1572 @@
+From 97d0d5668e5275c6d6af2f74155b46f5901fb63c Mon Sep 17 00:00:00 2001
+From: Trae Agent <trae-agent@local>
+Date: Thu, 17 Dec 2026 12:11:12 +0800
+Subject: [PATCH] fix: align campaign treaties and random events with rules
+
+- allow the player to launch campaigns against peace/alliance partners;
+  keep NPC targeting and truce atomic rejection unchanged
+- generate 28 random event months/weights/effects from docs/content/02_events.md
+- add per-event content and treaty behavior tests
+---
+ package.json                             |   9 +-
+ scripts/generate-random-events.ts        | 113 ++++
+ src/simulation/eventCatalog.ts           | 219 ++++----
+ src/simulation/generated/randomEvents.ts | 665 +++++++++++++++++++++++
+ src/simulation/liubiao196.ts             |  12 +-
+ tests/liubiao196-ui.test.tsx             |  28 +-
+ tests/liubiao196.test.ts                 |  90 ++-
+ tests/random-events.test.ts              |  94 ++++
+ tests/run-tests.ts                       |   1 +
+ 9 files changed, 1103 insertions(+), 128 deletions(-)
+ create mode 100644 scripts/generate-random-events.ts
+ create mode 100644 src/simulation/generated/randomEvents.ts
+ create mode 100644 tests/random-events.test.ts
+
+diff --git a/package.json b/package.json
+index 6701e94..8ea997e 100644
+--- a/package.json
++++ b/package.json
+@@ -13,11 +13,12 @@
+     "generate:campaign-parameters": "tsx scripts/generate-campaign-parameters.ts",
+     "generate:domestic-development-params": "tsx scripts/generate-domestic-development-params.ts",
+     "generate:diplomacy-params": "tsx scripts/generate-diplomacy-params.ts",
++    "generate:random-events": "tsx scripts/generate-random-events.ts",
+     "generate:world-notice-duration": "tsx scripts/generate-world-notice-duration.ts",
+-    "pretypecheck": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters",
+-    "pretest": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters",
+-    "prebuild": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters",
+-    "pretest:e2e": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters"
++    "pretypecheck": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
++    "pretest": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
++    "prebuild": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
++    "pretest:e2e": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events"
+   },
+   "dependencies": {
+     "react": "^18.3.1",
+diff --git a/scripts/generate-random-events.ts b/scripts/generate-random-events.ts
+new file mode 100644
+index 0000000..023dbe5
+--- /dev/null
++++ b/scripts/generate-random-events.ts
+@@ -0,0 +1,113 @@
++import { readFileSync, writeFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++
++const root = new URL('../', import.meta.url);
++const sourcePath = new URL('docs/content/02_events.md', root);
++const outputPath = new URL('src/simulation/generated/randomEvents.ts', root);
++const newline = '\n';
++
++export type RandomEventContentEffect = Readonly<{
++  gold?: number;
++  food?: number;
++  population?: number;
++  fort?: number;
++  soldiers?: number;
++}>;
++
++export type RandomEventContentChoice = Readonly<{
++  label: string;
++  effect: RandomEventContentEffect;
++}>;
++
++export type RandomEventContent = Readonly<{
++  title: string;
++  months: readonly number[] | null;
++  weight: number;
++  choices: readonly [RandomEventContentChoice, RandomEventContentChoice];
++}>;
++
++const header = '| 事件 | 月份限制 | 权重 | 选项 A | A 效果 | 选项 B | B 效果 |';
++const effectFieldLabels = {
++  金钱: 'gold', 粮草: 'food', 人口: 'population', 城防: 'fort', 可调守军: 'soldiers'
++} as const;
++type EffectField = typeof effectFieldLabels[keyof typeof effectFieldLabels];
++
++function parseMonths(raw: string): readonly number[] | null {
++  if (raw === '全年') return null;
++  const match = raw.match(/^(\d{1,2})-(\d{1,2})$/);
++  if (!match) throw new Error(`invalid random event months: ${raw}`);
++  const first = Number(match[1]);
++  const last = Number(match[2]);
++  if (first < 1 || last > 12 || first > last) throw new Error(`invalid random event month range: ${raw}`);
++  return Array.from({ length: last - first + 1 }, (_, index) => first + index);
++}
++
++function parseEffect(raw: string): RandomEventContentEffect {
++  if (raw === '—' || raw === '-') return {};
++  const effect: Partial<Record<EffectField, number>> = {};
++  for (const part of raw.split(/[，,]/).map((item) => item.trim()).filter(Boolean)) {
++    const match = part.match(/^(金钱|粮草|人口|城防|可调守军)\s*([+-]?\d+)$/);
++    if (!match) throw new Error(`invalid random event effect: ${part}`);
++    const field = effectFieldLabels[match[1] as keyof typeof effectFieldLabels];
++    const value = Number(match[2]);
++    if (!Number.isSafeInteger(value)) throw new Error(`unsafe random event effect: ${part}`);
++    if (effect[field] !== undefined) throw new Error(`duplicate random event effect field: ${field}`);
++    effect[field] = value;
++  }
++  return effect;
++}
++
++export function parseRandomEventContent(markdown: string): readonly RandomEventContent[] {
++  const lines = markdown.split(/\r?\n/);
++  const headerIndex = lines.indexOf(header);
++  if (headerIndex < 0) throw new Error('random event content table header is missing');
++  const rows: RandomEventContent[] = [];
++  for (const line of lines.slice(headerIndex + 1)) {
++    if (!line.startsWith('|')) break;
++    if (/^\|\s*-+/.test(line)) continue;
++    const columns = line.split('|').slice(1, -1).map((cell) => cell.trim());
++    if (columns.length !== 7) throw new Error(`invalid random event row: ${line}`);
++    const [title, rawMonths, rawWeight, labelA, effectA, labelB, effectB] = columns;
++    if (!title || !labelA || !labelB) throw new Error(`random event title or choice label is empty: ${line}`);
++    if (!/^\d+$/.test(rawWeight!)) throw new Error(`invalid random event weight: ${title}`);
++    const weight = Number(rawWeight);
++    if (!Number.isSafeInteger(weight) || weight <= 0) throw new Error(`invalid random event weight: ${title}`);
++    rows.push({
++      title,
++      months: parseMonths(rawMonths!),
++      weight,
++      choices: [
++        { label: labelA, effect: parseEffect(effectA!) },
++        { label: labelB, effect: parseEffect(effectB!) }
++      ]
++    });
++  }
++  if (rows.length !== 28) throw new Error(`expected 28 random events, found ${rows.length}`);
++  if (new Set(rows.map((row) => row.title)).size !== rows.length) throw new Error('duplicate random event title');
++  return rows;
++}
++
++export function renderRandomEventModule(rows: readonly RandomEventContent[]): string {
++  return [
++    '// Generated from docs/content/02_events.md §2; do not edit by hand.',
++    'export type RandomEventContentEffect = Readonly<{',
++    '  gold?: number; food?: number; population?: number; fort?: number; soldiers?: number;',
++    '}>;',
++    '',
++    'export type RandomEventContentChoice = Readonly<{ label: string; effect: RandomEventContentEffect }>;',
++    '',
++    'export type RandomEventContent = Readonly<{',
++    '  title: string;',
++    '  months: readonly number[] | null;',
++    '  weight: number;',
++    '  choices: readonly [RandomEventContentChoice, RandomEventContentChoice];',
++    '}>;',
++    '',
++    `export const randomEventContent = ${JSON.stringify(rows, null, 2)} as const satisfies readonly RandomEventContent[];`
++  ].join(newline) + newline;
++}
++
++if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
++  const source = readFileSync(sourcePath, 'utf8');
++  writeFileSync(outputPath, Buffer.from(renderRandomEventModule(parseRandomEventContent(source)), 'utf8'));
++}
+diff --git a/src/simulation/eventCatalog.ts b/src/simulation/eventCatalog.ts
+index 223a21e..1f17278 100644
+--- a/src/simulation/eventCatalog.ts
++++ b/src/simulation/eventCatalog.ts
+@@ -1,3 +1,5 @@
++import { randomEventContent } from './generated/randomEvents';
++
+ export type EventEffect = Readonly<{
+   gold?: number;
+   food?: number;
+@@ -23,238 +25,267 @@ export type RandomEventDefinition = Readonly<{
+   choices: readonly [RandomEventChoice, RandomEventChoice];
+ }>;
+ 
+-const choice = (id: string, label: string, description: string, effect: EventEffect): RandomEventChoice => ({
+-  id, label, description, effect
+-});
++// 事件名、id、选项 id 与文案属于稳定存档/界面约定（旧档待回应通知按 label/description 整档校验），
++// 数值、月份与权重一律消费 docs/content/02_events.md §2 的生成数据。
++type RandomEventMetadata = Readonly<{
++  id: string;
++  title: string;
++  description: string;
++  condition?: RandomEventDefinition['condition'];
++  choices: readonly [
++    Readonly<{ id: string; label: string; description: string }>,
++    Readonly<{ id: string; label: string; description: string }>
++  ];
++}>;
+ 
+-export const randomEventCatalog: readonly RandomEventDefinition[] = [
++const randomEventMetadata: readonly RandomEventMetadata[] = [
+   {
+     id: 'spring-drought', title: '春旱', description: '春雨迟至，田地墒情转差。如何调度仓粮与钱款？',
+-    months: [2, 3, 4], condition: 'low-food', weight: 5,
++    condition: 'low-food',
+     choices: [
+-      choice('open-granary', '开仓赈济', '支出粮草安抚受灾百姓。', { food: -80, population: 20 }),
+-      choice('repair-irrigation', '修整水渠', '投入黄金修渠，减轻粮食损失。', { gold: -45, food: -25 })
++      { id: 'open-granary', label: '开仓赈济', description: '支出粮草安抚受灾百姓。' },
++      { id: 'repair-irrigation', label: '修整水渠', description: '投入黄金修渠，减轻粮食损失。' }
+     ]
+   },
+   {
+     id: 'locust-swarm', title: '蝗虫过境', description: '蝗群掠过城郊，收成面临损失。',
+-    months: [4, 5, 6, 7], weight: 4,
+     choices: [
+-      choice('organize-clearance', '组织捕蝗', '投入粮草组织乡民捕蝗。', { food: -55, population: 10 }),
+-      choice('buy-grain', '外购粮食', '花费黄金从商旅处补入粮食。', { gold: -60, food: 35 })
++      { id: 'organize-clearance', label: '组织捕蝗', description: '投入粮草组织乡民捕蝗。' },
++      { id: 'buy-grain', label: '外购粮食', description: '花费黄金从商旅处补入粮食。' }
+     ]
+   },
+   {
+     id: 'autumn-bumper-crop', title: '秋收顺遂', description: '秋季收成较好，地方仓储有所增加。',
+-    months: [8, 9, 10], condition: 'no-war', weight: 5,
++    condition: 'no-war',
+     choices: [
+-      choice('store-grain', '入仓储备', '将余粮储入官仓。', { food: 100 }),
+-      choice('sell-surplus', '出售余粮', '出售一部分粮食充实府库。', { food: 45, gold: 35 })
++      { id: 'store-grain', label: '入仓储备', description: '将余粮储入官仓。' },
++      { id: 'sell-surplus', label: '出售余粮', description: '出售一部分粮食充实府库。' }
+     ]
+   },
+   {
+     id: 'merchants-return', title: '商旅复至', description: '道路暂时安宁，商旅重新往来。',
+-    condition: 'no-war', weight: 4,
++    condition: 'no-war',
+     choices: [
+-      choice('protect-market', '派员护市', '支出少量粮草维持集市秩序。', { gold: 40, food: -10 }),
+-      choice('levy-market', '征收市税', '趁商旅聚集时收取市税。', { gold: 65 })
++      { id: 'protect-market', label: '派员护市', description: '支出少量粮草维持集市秩序。' },
++      { id: 'levy-market', label: '征收市税', description: '趁商旅聚集时收取市税。' }
+     ]
+   },
+   {
+     id: 'spoiled-grain', title: '仓粮受潮', description: '一处粮仓通风不善，部分粮食霉坏。',
+-    condition: 'high-food', weight: 3,
++    condition: 'high-food',
+     choices: [
+-      choice('discard-spoiled', '清理霉粮', '丢弃霉坏粮食，避免继续损耗。', { food: -45 }),
+-      choice('repair-granary', '修缮仓廪', '花费黄金修补屋顶并整理存粮。', { gold: -35, food: -15 })
++      { id: 'discard-spoiled', label: '清理霉粮', description: '丢弃霉坏粮食，避免继续损耗。' },
++      { id: 'repair-granary', label: '修缮仓廪', description: '花费黄金修补屋顶并整理存粮。' }
+     ]
+   },
+   {
+     id: 'river-flood', title: '江水泛涨', description: '连日降雨使沿河田地和道路受到影响。',
+-    months: [4, 5, 6, 7, 8], weight: 3,
+     choices: [
+-      choice('relieve-flood', '赈济受灾户', '调拨粮食帮助受灾居民。', { food: -70, population: 15 }),
+-      choice('shore-up-fort', '加固城防', '投入钱粮修复受损城垣。', { gold: -30, food: -20, fort: 2 })
++      { id: 'relieve-flood', label: '赈济受灾户', description: '调拨粮食帮助受灾居民。' },
++      { id: 'shore-up-fort', label: '加固城防', description: '投入钱粮修复受损城垣。' }
+     ]
+   },
+   {
+     id: 'grain-price-rise', title: '粮价上涨', description: '周边粮食交易趋紧，购粮成本上升。',
+-    condition: 'low-food', weight: 4,
++    condition: 'low-food',
+     choices: [
+-      choice('buy-grain-high', '高价购粮', '花费黄金补充府庫储粮。', { gold: -55, food: 80 }),
+-      choice('ration-grain', '节用官粮', '压低支出，暂不补仓。', { food: -20, gold: 20 })
++      { id: 'buy-grain-high', label: '高价购粮', description: '花费黄金补充府庫储粮。' },
++      { id: 'ration-grain', label: '节用官粮', description: '压低支出，暂不补仓。' }
+     ]
+   },
+   {
+     id: 'refugees-arrive', title: '流民来归', description: '战乱中的百姓来到城外寻求安置。',
+-    condition: 'at-war', weight: 4,
++    condition: 'at-war',
+     choices: [
+-      choice('settle-refugees', '拨粮安置', '接纳流民，支出粮食并增加人口。', { food: -70, population: 80 }),
+-      choice('turn-away-refugees', '暂缓安置', '保留仓粮，但部分流民离去。', { gold: 15 })
++      { id: 'settle-refugees', label: '拨粮安置', description: '接纳流民，支出粮食并增加人口。' },
++      { id: 'turn-away-refugees', label: '暂缓安置', description: '保留仓粮，但部分流民离去。' }
+     ]
+   },
+   {
+     id: 'field-cultivation', title: '屯田建言', description: '地方官建议拨出资源整治荒地、储备军粮。',
+-    months: [2, 3, 4, 9, 10], condition: 'no-war', weight: 3,
++    condition: 'no-war',
+     choices: [
+-      choice('fund-fields', '资助屯田', '投入黄金换取后续粮食储备。', { gold: -45, food: 90 }),
+-      choice('keep-treasury', '暂缓支出', '保留府库钱财。', { gold: 20 })
++      { id: 'fund-fields', label: '资助屯田', description: '投入黄金换取后续粮食储备。' },
++      { id: 'keep-treasury', label: '暂缓支出', description: '保留府库钱财。' }
+     ]
+   },
+   {
+     id: 'charity-granary', title: '义仓开仓', description: '地方义仓提出在青黄不接时平价出粮。',
+-    months: [1, 2, 3], condition: 'low-food', weight: 3,
++    condition: 'low-food',
+     choices: [
+-      choice('support-charity', '出资支持', '花费黄金保障义仓周转。', { gold: -30, food: 45, population: 10 }),
+-      choice('buy-charity-grain', '收购余粮', '以粮换取义仓存粮。', { food: -35, gold: 40 })
++      { id: 'support-charity', label: '出资支持', description: '花费黄金保障义仓周转。' },
++      { id: 'buy-charity-grain', label: '收购余粮', description: '以粮换取义仓存粮。' }
+     ]
+   },
+   {
+     id: 'gentry-donation', title: '士族输粮', description: '当地士族愿意向官府提供一批粮食。',
+-    condition: 'no-war', weight: 3,
++    condition: 'no-war',
+     choices: [
+-      choice('accept-donation', '收下捐粮', '接收粮食并承诺用于赈济。', { food: 60 }),
+-      choice('pay-for-grain', '按价收购', '支付黄金，避免形成额外人情。', { gold: -25, food: 100 })
++      { id: 'accept-donation', label: '收下捐粮', description: '接收粮食并承诺用于赈济。' },
++      { id: 'pay-for-grain', label: '按价收购', description: '支付黄金，避免形成额外人情。' }
+     ]
+   },
+   {
+     id: 'scholar-visit', title: '名士过境', description: '一位有声望的读书人途经城中，愿为地方事务出谋划策。',
+-    condition: 'no-war', weight: 2,
++    condition: 'no-war',
+     choices: [
+-      choice('host-scholar', '设宴延请', '花费钱粮款待来客，改善地方治理。', { gold: -25, food: -20, fort: 1 }),
+-      choice('offer-travel-aid', '赠以路费', '支付路费，名士继续北上。', { gold: -10 })
++      { id: 'host-scholar', label: '设宴延请', description: '花费钱粮款待来客，改善地方治理。' },
++      { id: 'offer-travel-aid', label: '赠以路费', description: '支付路费，名士继续北上。' }
+     ]
+   },
+   {
+     id: 'road-repairs', title: '道路修治', description: '官吏提议修补通往集市的道路。',
+-    condition: 'no-war', weight: 3,
++    condition: 'no-war',
+     choices: [
+-      choice('fund-repairs', '拨款修路', '投入黄金改善交通与城防准备。', { gold: -40, fort: 2 }),
+-      choice('defer-repairs', '暂缓工程', '保留钱款，待农闲时再议。', { gold: 15 })
++      { id: 'fund-repairs', label: '拨款修路', description: '投入黄金改善交通与城防准备。' },
++      { id: 'defer-repairs', label: '暂缓工程', description: '保留钱款，待农闲时再议。' }
+     ]
+   },
+   {
+     id: 'warehouse-audit', title: '清点官仓', description: '官吏复核仓储，发现账面与实存略有出入。',
+-    weight: 3,
+     choices: [
+-      choice('strict-audit', '严查账目', '支出钱款复核仓储，追回部分粮食。', { gold: -20, food: 35 }),
+-      choice('settle-accounts', '就地核销', '以现存账目结案。', { food: -15, gold: 20 })
++      { id: 'strict-audit', label: '严查账目', description: '支出钱款复核仓储，追回部分粮食。' },
++      { id: 'settle-accounts', label: '就地核销', description: '以现存账目结案。' }
+     ]
+   },
+   {
+     id: 'grain-relief', title: '平价粜粮', description: '商贾请求官府平价出售粮食以稳定市面。',
+-    condition: 'high-food', weight: 3,
++    condition: 'high-food',
+     choices: [
+-      choice('sell-grain', '平价出粮', '出售粮食并补充府库黄金。', { food: -55, gold: 40 }),
+-      choice('hold-grain', '暂缓粜粮', '保留粮食，等待市价回稳。', { food: 10 })
++      { id: 'sell-grain', label: '平价出粮', description: '出售粮食并补充府库黄金。' },
++      { id: 'hold-grain', label: '暂缓粜粮', description: '保留粮食，等待市价回稳。' }
+     ]
+   },
+   {
+     id: 'night-grain-raid', title: '夜袭粮车', description: '运粮队在夜间遭到袭扰，护卫请求增援。',
+-    condition: 'at-war', weight: 3,
++    condition: 'at-war',
+     choices: [
+-      choice('reinforce-convoy', '派兵护送', '抽调城中守军护送粮车。', { soldiers: -12, food: 35 }),
+-      choice('abandon-cargo', '放弃部分粮车', '避免扩大伤亡，损失部分粮草。', { food: -35 })
++      { id: 'reinforce-convoy', label: '派兵护送', description: '抽调城中守军护送粮车。' },
++      { id: 'abandon-cargo', label: '放弃部分粮车', description: '避免扩大伤亡，损失部分粮草。' }
+     ]
+   },
+   {
+     id: 'desertion', title: '军士逃亡', description: '军中数名士卒因家中困顿擅自离营。',
+-    condition: 'low-order', weight: 3,
++    condition: 'low-order',
+     choices: [
+-      choice('pay-arrears', '补发军饷', '支付黄金稳住军心。', { gold: -40 }),
+-      choice('tighten-patrols', '加强巡查', '抽调士兵维持军纪。', { soldiers: -10 })
++      { id: 'pay-arrears', label: '补发军饷', description: '支付黄金稳住军心。' },
++      { id: 'tighten-patrols', label: '加强巡查', description: '抽调士兵维持军纪。' }
+     ]
+   },
+   {
+     id: 'road-bandits', title: '盗匪截路', description: '盗匪在城外道路劫掠商旅与运粮队。',
+-    condition: 'low-order', weight: 4,
++    condition: 'low-order',
+     choices: [
+-      choice('send-patrol', '派兵清剿', '派出守军恢复道路安全。', { soldiers: -15, gold: 20 }),
+-      choice('pay-protection', '雇佣向导', '花费黄金绕开盗匪活动区域。', { gold: -30, food: -10 })
++      { id: 'send-patrol', label: '派兵清剿', description: '派出守军恢复道路安全。' },
++      { id: 'pay-protection', label: '雇佣向导', description: '花费黄金绕开盗匪活动区域。' }
+     ]
+   },
+   {
+     id: 'border-beacon', title: '边境烽火', description: '边境传来警报，守军请求修补防线。',
+-    condition: 'at-war', weight: 3,
++    condition: 'at-war',
+     choices: [
+-      choice('repair-defenses', '加固防线', '拨粮修整城垣。', { food: -35, fort: 3 }),
+-      choice('keep-reserves', '保留储备', '暂不抽调资源，接受城防损耗。', { fort: -1 })
++      { id: 'repair-defenses', label: '加固防线', description: '拨粮修整城垣。' },
++      { id: 'keep-reserves', label: '保留储备', description: '暂不抽调资源，接受城防损耗。' }
+     ]
+   },
+   {
+     id: 'soldiers-request-pay', title: '守军请赏', description: '守城士卒请求补发赏钱以维持士气。',
+-    condition: 'garrison', weight: 3,
++    condition: 'garrison',
+     choices: [
+-      choice('grant-reward', '发放赏钱', '支出黄金安抚守军。', { gold: -35 }),
+-      choice('deny-reward', '暂缓赏赐', '保留府库钱财，军中少量人员离营。', { soldiers: -8 })
++      { id: 'grant-reward', label: '发放赏钱', description: '支出黄金安抚守军。' },
++      { id: 'deny-reward', label: '暂缓赏赐', description: '保留府库钱财，军中少量人员离营。' }
+     ]
+   },
+   {
+     id: 'refugee-dispute', title: '流民安置争议', description: '新到流民与当地居民因住处和口粮发生争执。',
+-    condition: 'low-order', weight: 3,
++    condition: 'low-order',
+     choices: [
+-      choice('mediate-dispute', '拨粮调停', '支出粮食，妥善安置两方。', { food: -45, population: 20 }),
+-      choice('separate-groups', '分区安置', '花费黄金安排临时住处。', { gold: -30, population: 10 })
++      { id: 'mediate-dispute', label: '拨粮调停', description: '支出粮食，妥善安置两方。' },
++      { id: 'separate-groups', label: '分区安置', description: '花费黄金安排临时住处。' }
+     ]
+   },
+   {
+     id: 'market-unrest', title: '市集争执', description: '市集因货价争执而暂时停市。',
+-    condition: 'low-order', weight: 3,
++    condition: 'low-order',
+     choices: [
+-      choice('open-grain-market', '平价售粮', '以粮平抑物价，恢复交易。', { food: -30, gold: 25 }),
+-      choice('pay-merchants', '补偿商户', '支付黄金促使商户恢复营业。', { gold: -25 })
++      { id: 'open-grain-market', label: '平价售粮', description: '以粮平抑物价，恢复交易。' },
++      { id: 'pay-merchants', label: '补偿商户', description: '支付黄金促使商户恢复营业。' }
+     ]
+   },
+   {
+     id: 'seasonal-illness', title: '时疫流行', description: '城中出现时疫，医者请求药材和粮食。',
+-    condition: 'low-food', weight: 2,
++    condition: 'low-food',
+     choices: [
+-      choice('provide-medicine', '购置药材', '花费黄金采购药材，减少人口损失。', { gold: -45, population: 5 }),
+-      choice('organize-relief', '施粥救济', '开仓施粥，仍有少数居民离散。', { food: -55, population: -10 })
++      { id: 'provide-medicine', label: '购置药材', description: '花费黄金采购药材，减少人口损失。' },
++      { id: 'organize-relief', label: '施粥救济', description: '开仓施粥，仍有少数居民离散。' }
+     ]
+   },
+   {
+     id: 'city-fire', title: '坊市失火', description: '坊市发生火情，城中请求调派人手扑救。',
+-    weight: 2,
+     choices: [
+-      choice('fight-fire', '全力救火', '投入粮草和人力，减少城防损失。', { food: -20, soldiers: -5, fort: 1 }),
+-      choice('rebuild-market', '事后修缮', '支付黄金重建受损坊市。', { gold: -45, fort: -1 })
++      { id: 'fight-fire', label: '全力救火', description: '投入粮草和人力，减少城防损失。' },
++      { id: 'rebuild-market', label: '事后修缮', description: '支付黄金重建受损坊市。' }
+     ]
+   },
+-  // M-03 / docs/content/02_events.md §2 民变三条；数值逐字段按内容表转写，历史归因保持 [待确认]。
+   {
+-    id: 'village-uprising', title: '乡里民变', description: '乡里因长期失修而聚众闹事，官府需要决定抚辑或弹压。',
+-    condition: 'revolt', weight: 5,
++    id: 'road-collapse', title: '山道塌方', description: '暴雨冲毁一段山道，商旅与军需运输受阻。',
+     choices: [
+-      choice('open-relief', '开仓抚辑', '支出钱粮安抚乡里。', { gold: -200, food: -280, population: 120 }),
+-      choice('suppress', '发兵弹压', '抽调守军平乱并修补城垣。', { soldiers: -160, fort: 4, population: -80 })
++      { id: 'clear-road', label: '组织清障', description: '投入粮食组织民夫清理道路。' },
++      { id: 'pay-carriers', label: '改走水路', description: '支出黄金雇用沿江船只转运。' }
+     ]
+   },
++  // M-03 / docs/content/02_events.md §2 民变三条；数值逐字段按内容表生成，历史归因保持 [待确认]。
+   {
+-    id: 'refugee-bandits', title: '流民啸聚', description: '失去生计的流民在城外聚拢，须决定赈济或闭境。',
+-    condition: 'revolt', weight: 6,
++    id: 'village-uprising', title: '乡里民变', description: '乡里因长期失修而聚众闹事，官府需要决定抚辑或弹压。',
++    condition: 'revolt',
+     choices: [
+-      choice('register-refugees', '赈济编户', '支出粮食安置流民。', { food: -320, population: 220 }),
+-      choice('close-gates', '闭境自守', '收取市税并加固守备。', { gold: 240, population: -140, soldiers: -80 })
++      { id: 'open-relief', label: '开仓抚辑', description: '支出钱粮安抚乡里。' },
++      { id: 'suppress', label: '发兵弹压', description: '抽调守军平乱并修补城垣。' }
+     ]
+   },
+   {
+-    id: 'local-bandits', title: '土寇作乱', description: '本地盗匪作乱，官府须决定招安或固守。',
+-    condition: 'revolt', weight: 4,
++    id: 'refugee-bandits', title: '流民啸聚', description: '失去生计的流民在城外聚拢，须决定赈济或闭境。',
++    condition: 'revolt',
+     choices: [
+-      choice('recruit-bandits', '招安收编', '以粮招募流寇为兵。', { food: -180, soldiers: 120, population: 100 }),
+-      choice('hold-city', '据城固守', '加强城防但抽调守军。', { fort: 6, soldiers: -120, population: -60 })
++      { id: 'register-refugees', label: '赈济编户', description: '支出粮食安置流民。' },
++      { id: 'close-gates', label: '闭境自守', description: '收取市税并加固守备。' }
+     ]
+   },
+   {
+-    id: 'road-collapse', title: '山道塌方', description: '暴雨冲毁一段山道，商旅与军需运输受阻。',
+-    months: [3, 4, 5, 6, 7, 8], weight: 2,
++    id: 'local-bandits', title: '土寇作乱', description: '本地盗匪作乱，官府须决定招安或固守。',
++    condition: 'revolt',
+     choices: [
+-      choice('clear-road', '组织清障', '投入粮食组织民夫清理道路。', { food: -35 }),
+-      choice('pay-carriers', '改走水路', '支出黄金雇用沿江船只转运。', { gold: -30, food: 20 })
++      { id: 'recruit-bandits', label: '招安收编', description: '以粮招募流寇为兵。' },
++      { id: 'hold-city', label: '据城固守', description: '加强城防但抽调守军。' }
+     ]
+-  },
++  }
+ ];
+ 
++const contentByTitle = new Map<string, (typeof randomEventContent)[number]>(
++  randomEventContent.map((item) => [item.title, item])
++);
++if (contentByTitle.size !== randomEventContent.length) throw new Error('duplicate random event content title');
++
++export const randomEventCatalog: readonly RandomEventDefinition[] = randomEventMetadata.map((metadata) => {
++  const content = contentByTitle.get(metadata.title);
++  if (!content) throw new Error(`random event content is missing: ${metadata.title}`);
++  const choices = metadata.choices.map((choice, index) => ({
++    ...choice, effect: content.choices[index]!.effect
++  })) as unknown as readonly [RandomEventChoice, RandomEventChoice];
++  return {
++    id: metadata.id,
++    title: metadata.title,
++    description: metadata.description,
++    ...(content.months ? { months: content.months } : {}),
++    ...(metadata.condition ? { condition: metadata.condition } : {}),
++    weight: content.weight,
++    choices
++  };
++});
++if (randomEventCatalog.length !== randomEventContent.length) {
++  throw new Error('random event catalog does not cover the generated content table');
++}
++
+ export type HistoricalEventDefinition = Readonly<{
+   id: string;
+   title: string;
+diff --git a/src/simulation/generated/randomEvents.ts b/src/simulation/generated/randomEvents.ts
+new file mode 100644
+index 0000000..b164a80
+--- /dev/null
++++ b/src/simulation/generated/randomEvents.ts
+@@ -0,0 +1,665 @@
++// Generated from docs/content/02_events.md §2; do not edit by hand.
++export type RandomEventContentEffect = Readonly<{
++  gold?: number; food?: number; population?: number; fort?: number; soldiers?: number;
++}>;
++
++export type RandomEventContentChoice = Readonly<{ label: string; effect: RandomEventContentEffect }>;
++
++export type RandomEventContent = Readonly<{
++  title: string;
++  months: readonly number[] | null;
++  weight: number;
++  choices: readonly [RandomEventContentChoice, RandomEventContentChoice];
++}>;
++
++export const randomEventContent = [
++  {
++    "title": "春旱",
++    "months": [
++      2,
++      3,
++      4,
++      5
++    ],
++    "weight": 8,
++    "choices": [
++      {
++        "label": "开仓赈济",
++        "effect": {
++          "gold": -120,
++          "food": -280,
++          "population": 120
++        }
++      },
++      {
++        "label": "保粮待秋",
++        "effect": {
++          "food": 120,
++          "population": -260,
++          "fort": -4
++        }
++      }
++    ]
++  },
++  {
++    "title": "蝗虫过境",
++    "months": [
++      5,
++      6,
++      7,
++      8
++    ],
++    "weight": 7,
++    "choices": [
++      {
++        "label": "组织灭蝗",
++        "effect": {
++          "gold": -100,
++          "food": -180,
++          "population": 80
++        }
++      },
++      {
++        "label": "放弃抢救",
++        "effect": {
++          "food": -320,
++          "population": -200
++        }
++      }
++    ]
++  },
++  {
++    "title": "秋收顺遂",
++    "months": [
++      9,
++      10
++    ],
++    "weight": 6,
++    "choices": [
++      {
++        "label": "入官仓",
++        "effect": {
++          "food": 420
++        }
++      },
++      {
++        "label": "犒赏军民",
++        "effect": {
++          "food": 240,
++          "soldiers": 120,
++          "gold": -80
++        }
++      }
++    ]
++  },
++  {
++    "title": "商旅复至",
++    "months": null,
++    "weight": 6,
++    "choices": [
++      {
++        "label": "减税通商",
++        "effect": {
++          "gold": 260,
++          "food": 80
++        }
++      },
++      {
++        "label": "加税敛财",
++        "effect": {
++          "gold": 360,
++          "population": -120
++        }
++      }
++    ]
++  },
++  {
++    "title": "仓粮受潮",
++    "months": [
++      6,
++      7,
++      8,
++      9
++    ],
++    "weight": 6,
++    "choices": [
++      {
++        "label": "紧急翻晒",
++        "effect": {
++          "gold": -70,
++          "food": -120
++        }
++      },
++      {
++        "label": "就地折卖",
++        "effect": {
++          "gold": 90,
++          "food": -220
++        }
++      }
++    ]
++  },
++  {
++    "title": "江水泛涨",
++    "months": [
++      6,
++      7,
++      8
++    ],
++    "weight": 5,
++    "choices": [
++      {
++        "label": "修堤抢险",
++        "effect": {
++          "gold": -160,
++          "fort": 6,
++          "population": 60
++        }
++      },
++      {
++        "label": "抽兵自保",
++        "effect": {
++          "soldiers": -180,
++          "population": -180,
++          "food": 80
++        }
++      }
++    ]
++  },
++  {
++    "title": "粮价上涨",
++    "months": null,
++    "weight": 7,
++    "choices": [
++      {
++        "label": "平价放粮",
++        "effect": {
++          "food": -260,
++          "population": 140
++        }
++      },
++      {
++        "label": "顺价出售",
++        "effect": {
++          "gold": 240,
++          "population": -140
++        }
++      }
++    ]
++  },
++  {
++    "title": "流民来归",
++    "months": null,
++    "weight": 7,
++    "choices": [
++      {
++        "label": "安置编户",
++        "effect": {
++          "food": -140,
++          "population": 360
++        }
++      },
++      {
++        "label": "限额收容",
++        "effect": {
++          "food": -60,
++          "population": 140
++        }
++      }
++    ]
++  },
++  {
++    "title": "屯田建言",
++    "months": [
++      2,
++      3,
++      4
++    ],
++    "weight": 5,
++    "choices": [
++      {
++        "label": "批准垦殖",
++        "effect": {
++          "gold": -120,
++          "population": 180,
++          "food": 140
++        }
++      },
++      {
++        "label": "拒绝动员",
++        "effect": {
++          "gold": 20,
++          "food": -80
++        }
++      }
++    ]
++  },
++  {
++    "title": "义仓开仓",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "官府补贴",
++        "effect": {
++          "gold": -140,
++          "food": 220,
++          "population": 100
++        }
++      },
++      {
++        "label": "民间自理",
++        "effect": {
++          "gold": 40,
++          "population": -160
++        }
++      }
++    ]
++  },
++  {
++    "title": "士族输粮",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "允其特权",
++        "effect": {
++          "food": 320,
++          "gold": -90
++        }
++      },
++      {
++        "label": "现金收购",
++        "effect": {
++          "food": 200,
++          "gold": -160
++        }
++      }
++    ]
++  },
++  {
++    "title": "名士过境",
++    "months": null,
++    "weight": 4,
++    "choices": [
++      {
++        "label": "厚礼延揽",
++        "effect": {
++          "gold": -180,
++          "population": 160
++        }
++      },
++      {
++        "label": "礼节接待",
++        "effect": {
++          "gold": -60,
++          "population": 60
++        }
++      }
++    ]
++  },
++  {
++    "title": "道路修治",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "官修主道",
++        "effect": {
++          "gold": -220,
++          "fort": 5
++        }
++      },
++      {
++        "label": "暂缓修缮",
++        "effect": {
++          "gold": 40,
++          "fort": -5
++        }
++      }
++    ]
++  },
++  {
++    "title": "清点官仓",
++    "months": null,
++    "weight": 4,
++    "choices": [
++      {
++        "label": "严查追缴",
++        "effect": {
++          "gold": 180,
++          "food": 140,
++          "population": -80
++        }
++      },
++      {
++        "label": "宽免旧欠",
++        "effect": {
++          "population": 80,
++          "gold": -70
++        }
++      }
++    ]
++  },
++  {
++    "title": "平价粜粮",
++    "months": [
++      7,
++      8,
++      9,
++      10,
++      11
++    ],
++    "weight": 6,
++    "choices": [
++      {
++        "label": "大规模平粜",
++        "effect": {
++          "food": -340,
++          "population": 220
++        }
++      },
++      {
++        "label": "小规模平粜",
++        "effect": {
++          "food": -180,
++          "population": 100
++        }
++      }
++    ]
++  },
++  {
++    "title": "夜袭粮车",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "追剿贼众",
++        "effect": {
++          "soldiers": -160,
++          "food": 160
++        }
++      },
++      {
++        "label": "封锁关卡",
++        "effect": {
++          "gold": -120,
++          "food": 60
++        }
++      }
++    ]
++  },
++  {
++    "title": "军士逃亡",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "加饷稳军",
++        "effect": {
++          "gold": -170,
++          "soldiers": 120
++        }
++      },
++      {
++        "label": "严刑整肃",
++        "effect": {
++          "soldiers": -220,
++          "fort": 4
++        }
++      }
++    ]
++  },
++  {
++    "title": "盗匪截路",
++    "months": null,
++    "weight": 6,
++    "choices": [
++      {
++        "label": "出兵清剿",
++        "effect": {
++          "soldiers": -120,
++          "gold": 80,
++          "population": 60
++        }
++      },
++      {
++        "label": "招安分流",
++        "effect": {
++          "gold": -110,
++          "population": 140
++        }
++      }
++    ]
++  },
++  {
++    "title": "边境烽火",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "增筑壁垒",
++        "effect": {
++          "gold": -180,
++          "fort": 8,
++          "soldiers": -80
++        }
++      },
++      {
++        "label": "集中机动",
++        "effect": {
++          "soldiers": 160,
++          "fort": -4
++        }
++      }
++    ]
++  },
++  {
++    "title": "守军请赏",
++    "months": null,
++    "weight": 6,
++    "choices": [
++      {
++        "label": "发放军赏",
++        "effect": {
++          "gold": -150,
++          "soldiers": 140
++        }
++      },
++      {
++        "label": "以战代赏",
++        "effect": {
++          "gold": 30,
++          "soldiers": -180
++        }
++      }
++    ]
++  },
++  {
++    "title": "流民安置争议",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "官府统筹",
++        "effect": {
++          "gold": -130,
++          "population": 220
++        }
++      },
++      {
++        "label": "交由乡里",
++        "effect": {
++          "gold": -40,
++          "population": 80,
++          "fort": -3
++        }
++      }
++    ]
++  },
++  {
++    "title": "市集争执",
++    "months": null,
++    "weight": 6,
++    "choices": [
++      {
++        "label": "官断平议",
++        "effect": {
++          "gold": -60,
++          "population": 100
++        }
++      },
++      {
++        "label": "偏袒税户",
++        "effect": {
++          "gold": 110,
++          "population": -140
++        }
++      }
++    ]
++  },
++  {
++    "title": "时疫流行",
++    "months": [
++      3,
++      4,
++      5,
++      6
++    ],
++    "weight": 5,
++    "choices": [
++      {
++        "label": "设医施药",
++        "effect": {
++          "gold": -220,
++          "population": -120
++        }
++      },
++      {
++        "label": "封闭隔离",
++        "effect": {
++          "soldiers": -120,
++          "population": -220,
++          "fort": 3
++        }
++      }
++    ]
++  },
++  {
++    "title": "坊市失火",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "官修赈恤",
++        "effect": {
++          "gold": -200,
++          "population": 80,
++          "fort": 2
++        }
++      },
++      {
++        "label": "民修自救",
++        "effect": {
++          "gold": -60,
++          "population": -120
++        }
++      }
++    ]
++  },
++  {
++    "title": "山道塌方",
++    "months": [
++      5,
++      6,
++      7,
++      8,
++      9
++    ],
++    "weight": 4,
++    "choices": [
++      {
++        "label": "抢修栈道",
++        "effect": {
++          "gold": -170,
++          "fort": 4
++        }
++      },
++      {
++        "label": "绕行待修",
++        "effect": {
++          "soldiers": -140,
++          "gold": -40
++        }
++      }
++    ]
++  },
++  {
++    "title": "乡里民变",
++    "months": null,
++    "weight": 5,
++    "choices": [
++      {
++        "label": "开仓抚辑",
++        "effect": {
++          "gold": -200,
++          "food": -280,
++          "population": 120
++        }
++      },
++      {
++        "label": "发兵弹压",
++        "effect": {
++          "soldiers": -160,
++          "fort": 4,
++          "population": -80
++        }
++      }
++    ]
++  },
++  {
++    "title": "流民啸聚",
++    "months": null,
++    "weight": 6,
++    "choices": [
++      {
++        "label": "赈济编户",
++        "effect": {
++          "food": -320,
++          "population": 220
++        }
++      },
++      {
++        "label": "闭境自守",
++        "effect": {
++          "gold": 240,
++          "population": -140,
++          "soldiers": -80
++        }
++      }
++    ]
++  },
++  {
++    "title": "土寇作乱",
++    "months": null,
++    "weight": 4,
++    "choices": [
++      {
++        "label": "招安收编",
++        "effect": {
++          "food": -180,
++          "soldiers": 120,
++          "population": 100
++        }
++      },
++      {
++        "label": "据城固守",
++        "effect": {
++          "fort": 6,
++          "soldiers": -120,
++          "population": -60
++        }
++      }
++    ]
++  }
++] as const satisfies readonly RandomEventContent[];
+diff --git a/src/simulation/liubiao196.ts b/src/simulation/liubiao196.ts
+index c4bc540..95aff9b 100644
+--- a/src/simulation/liubiao196.ts
++++ b/src/simulation/liubiao196.ts
+@@ -1000,10 +1000,11 @@ export function getLiubiao196CampaignFoodRequirement(
+     : tensionAdjustedFood;
+ }
+ 
+-// Read-only UI eligibility, independent of troop count and food. Keep the
+-// current command's D2 refusal isolated; this does not resolve that rule fork.
++// Read-only UI eligibility, independent of troop count and food. Permanent
++// treaties constrain NPC targeting only; the player campaign is limited by truces.
+ export function getLiubiao196CampaignDiplomacyBlockReason(state: Liubiao196State, factionId: string, targetFactionId: string): string | null {
+-  if (hasNonAggressionAgreement(state, factionId, targetFactionId)) return '现有求和或结盟条约阻止出征';
++  // 05_diplomacy.md §5：求和与结盟不阻止玩家主动出征；永久条约限制只约束非玩家势力。
++  if (factionId !== state.playerFactionId && hasNonAggressionAgreement(state, factionId, targetFactionId)) return '现有求和或结盟条约阻止出征';
+   if (hasActiveTruce(state, factionId, targetFactionId)) return '停战期间不能出征';
+   if (isFactionVassalOf(state, factionId, targetFactionId)) return '附庸不能向宗主出征';
+   return null;
+@@ -5756,7 +5757,10 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
+     const composition: Liubiao196Troops = { infantry: command.infantry, cavalry: command.cavalry, navy: command.navy };
+     const troops = liubiao196TroopsTotal(composition);
+     if (!road || source.ownerFactionId !== owner.id || target.ownerFactionId === owner.id) fail('campaign requires an adjacent enemy city');
+-    if (hasNonAggressionAgreement(state, owner.id, target.ownerFactionId)) fail('campaign blocked by an active non-aggression agreement');
++    // 05_diplomacy.md §5：求和/结盟条约只阻止 NPC 把对方城市选为目标，玩家主动出征只受停战限制。
++    if (owner.id !== state.playerFactionId && hasNonAggressionAgreement(state, owner.id, target.ownerFactionId)) {
++      fail('campaign blocked by an active non-aggression agreement');
++    }
+     // 21.09 FR-6：停战独立判据，不修改上方永久条约语义；拒绝发生在扣兵/扣粮/写入在途出征之前。
+     if (hasActiveTruce(state, owner.id, target.ownerFactionId)) fail('campaign blocked by an active truce');
+     if (isFactionVassalOf(state, owner.id, target.ownerFactionId)) fail('a vassal cannot campaign against its suzerain');
+diff --git a/tests/liubiao196-ui.test.tsx b/tests/liubiao196-ui.test.tsx
+index 55fd2cd..b511272 100644
+--- a/tests/liubiao196-ui.test.tsx
++++ b/tests/liubiao196-ui.test.tsx
+@@ -1910,8 +1910,8 @@ test('QS C-04 campaign and transfer troop endpoints are actual stock independent
+   }
+ });
+ 
+-test('QS C-05 food endpoints aggregate current non-food candidates using seasonal helper and keep D2 isolated', () => {
+-  for (const [month, blockShortRoute, tension] of [[1, false, false], [12, false, true], [12, true, false]] as const) {
++test('QS C-05 food endpoints aggregate current non-food candidates and only a truce restricts targets', () => {
++  for (const [month, restriction, tension] of [[1, 'none', false], [12, 'none', true], [12, 'truce', false], [12, 'alliance', false]] as const) {
+     const base = quantityState();
+     const state: Liubiao196State = { ...base, date: { year: 196, month, day: 1 },
+       historicalEvent: month === 1 ? base.historicalEvent : {
+@@ -1919,25 +1919,32 @@ test('QS C-05 food endpoints aggregate current non-food candidates using seasona
+         checkedDate: { year: 196, month: 2, day: 1 },
+         endsDate: tension ? { year: 197, month: 2, day: 1 } : null
+       },
+-      treaties: blockShortRoute ? [{ id: 'qs-d2', formedDate: base.date, kind: 'alliance', fromFactionId: 'liu-biao', toFactionId: 'huang-zu' }] : [] };
++      treaties: restriction === 'alliance' ? [{
++        id: 'qs-d2', formedDate: base.date, kind: 'alliance', fromFactionId: 'liu-biao', toFactionId: 'huang-zu'
++      }] : [],
++      truces: restriction === 'truce' ? [{
++        factionAId: 'huang-zu', factionBId: 'liu-biao', effectiveDate: { year: 196, month, day: 1 },
++        expiresDate: month === 12 ? { year: 197, month: 1, day: 30 } : { year: 196, month: 3, day: 1 },
++        remainingDays: 60
++      }] : [] };
+     // Fail at the fixture boundary, rather than misdiagnosing a rejected load as a UI defect.
+     assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(state)), state);
+     const restore = renderWithLoadedState(state, true);
+     try {
+       const form = openQuantityAction('出征');
+       const food = within(form).getByRole('slider', { name: '粮草' }) as HTMLInputElement;
+-      const candidates = blockShortRoute ? ['wancheng'] : ['wancheng', 'jiangxia'];
++      const candidates = restriction === 'truce' ? ['wancheng'] : ['wancheng', 'jiangxia'];
+       const requirements = candidates.map((id) => getLiubiao196CampaignFoodRequirement(state, 'xiangyang', id, 600));
+       assert.equal(food.min, String(Math.min(...requirements)));
+       assert.equal(food.max, '100000');
+       assert.equal(food.value, String(Math.max(...requirements)));
+       fireEvent.change(within(form).getByRole('slider', { name: '出征步军' }), { target: { value: '301' } });
+       assert.equal(food.min, String(Math.min(...candidates.map((id) => getLiubiao196CampaignFoodRequirement(state, 'xiangyang', id, 301)))));
+-      if (blockShortRoute) {
++      if (restriction !== 'none') {
+         fireEvent.click(within(form).getByRole('button', { name: '编组并选择地图目标' }));
+-        const blocked = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '江夏' }) as HTMLButtonElement;
+-        assert.equal(blocked.disabled, true);
+-        assert.match(blocked.getAttribute('aria-description') ?? '', /求和或结盟条约/);
++        const target = within(screen.getByRole('region', { name: '天下九州战略地图' })).getByRole('button', { name: '江夏' }) as HTMLButtonElement;
++        assert.equal(target.disabled, restriction === 'truce');
++        if (restriction === 'truce') assert.match(target.getAttribute('aria-description') ?? '', /停战期间不能出征/);
+       }
+     } finally { restore(); }
+   }
+@@ -1983,7 +1990,10 @@ test('QS C-07 zero fixed and empty food ranges visibly distinguish real values a
+     const stock = scenario === 'fixed' ? minimum : scenario === 'shortage' ? minimum - 1 : scenario === 'zero-food' ? 0 : 100_000;
+     const state: Liubiao196State = { ...base,
+       factions: base.factions.map((faction) => faction.id === base.playerFactionId ? { ...faction, resources: { ...faction.resources, food: stock } } : faction),
+-      treaties: scenario === 'no-target' ? ['huang-zu', 'zhang-xiu'].map((id) => ({ id: `qs-${id}`, formedDate: base.date, kind: 'alliance' as const, fromFactionId: 'liu-biao', toFactionId: id })) : [] };
++      truces: scenario === 'no-target' ? [
++        { factionAId: 'huang-zu', factionBId: 'liu-biao', effectiveDate: base.date, expiresDate: { year: 196, month: 3, day: 1 }, remainingDays: 60 },
++        { factionAId: 'liu-biao', factionBId: 'zhang-xiu', effectiveDate: base.date, expiresDate: { year: 196, month: 3, day: 1 }, remainingDays: 60 }
++      ] : [] };
+     const restore = renderWithLoadedState(state, true);
+     try {
+       const form = openQuantityAction('出征');
+diff --git a/tests/liubiao196.test.ts b/tests/liubiao196.test.ts
+index 5891531..2d5f92a 100644
+--- a/tests/liubiao196.test.ts
++++ b/tests/liubiao196.test.ts
+@@ -1110,8 +1110,8 @@ test('random event results report actual resource and fort changes after clampin
+       eventChoices: definition.choices.map(({ id, label, description }) => ({ id, label, description }))
+     }]
+   };
+-  const resolved = applyLiubiao196Command(pending, { type: 'resolve-random-event', notificationId: 'random-flood', choiceId: 'shore-up-fort' });
+-  assert.equal(resolved.notifications[0]!.eventDescription, '黄金 -5；粮草 -3；城防 +1');
++  const resolved = applyLiubiao196Command(pending, { type: 'resolve-random-event', notificationId: 'random-flood', choiceId: 'relieve-flood' });
++  assert.equal(resolved.notifications[0]!.eventDescription, '黄金 -5；人口 +60；城防 +1');
+   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(resolved)), resolved);
+ });
+ 
+@@ -3833,7 +3833,7 @@ test('a hostile NPC rejects an alliance proposal after seven days', () => {
+   assert.equal(state.treaties.length, 0);
+ });
+ 
+-test('an NPC accepts a peaceful truce and the treaty blocks new campaigns', () => {
++test('an NPC accepts a peace treaty while the player may still launch a campaign under R-DIP-003', () => {
+   let state = applyLiubiao196Command(createLiubiao196State(25), {
+     type: 'propose-diplomacy', fromFactionId: 'liu-biao', toFactionId: 'huang-zu', action: 'peace'
+   });
+@@ -3847,10 +3847,20 @@ test('an NPC accepts a peaceful truce and the treaty blocks new campaigns', () =
+   assert.deepEqual(state.treaties.find((treaty) => treaty.id === `treaty-${proposalId}`), {
+     id: `treaty-${proposalId}`, fromFactionId: 'liu-biao', toFactionId: 'huang-zu', kind: 'peace', formedDate: state.date
+   });
+-  assert.throws(() => applyLiubiao196Command(state, {
++  assert.equal(getLiubiao196CampaignDiplomacyBlockReason(state, 'liu-biao', 'huang-zu'), null);
++  const prepared: Liubiao196State = {
++    ...state,
++    factions: state.factions.map((faction) => faction.id === 'liu-biao'
++      ? { ...faction, resources: { ...faction.resources, food: 100_000 } } : faction),
++    cities: state.cities.map((city) => city.id === 'xiangyang'
++      ? { ...city, movableGarrison: { infantry: 1_000, cavalry: 0, navy: 0 } } : city)
++  };
++  const launched = applyLiubiao196Command(prepared, {
+     type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'jiangxia',
+-    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1, cavalry: 0, navy: 0, food: 1
+-  }), /active non-aggression agreement/);
++    commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 200, cavalry: 0, navy: 0,
++    food: getLiubiao196CampaignFoodRequirement(prepared, 'xiangyang', 'jiangxia', 200)
++  });
++  assert.equal(launched.campaigns.at(-1)?.targetCityId, 'jiangxia');
+   assert.equal(state.notifications.find((notification) => notification.id === `diplomacy-response-${proposalId}`)?.pause, true);
+ });
+ 
+@@ -5839,17 +5849,17 @@ test('R-SCALE-001 random-event population effects clamp to zero and city fort wr
+     });
+   };
+ 
+-  const belowZero = resolveEvent(5, 'seasonal-illness', 'organize-relief', 50);
++  const belowZero = resolveEvent(5, 'seasonal-illness', 'provide-medicine', 50);
+   assert.equal(belowZero.cities.find((item) => item.id === 'xiangyang')!.population, 0);
+   assert.equal(belowZero.cities.find((item) => item.id === 'xiangyang')!.welfare, 17, 'random events do not change welfare');
+   assert.ok(belowZero.cities.every((item) => item.population >= 0));
+-  assert.equal(belowZero.notifications[0]!.eventDescription, '粮草 -55；人口 -5');
+-  const exactZero = resolveEvent(10, 'seasonal-illness', 'organize-relief', 50);
++  assert.equal(belowZero.notifications[0]!.eventDescription, '黄金 -220；人口 -5');
++  const exactZero = resolveEvent(120, 'seasonal-illness', 'provide-medicine', 50);
+   assert.equal(exactZero.cities.find((item) => item.id === 'xiangyang')!.population, 0);
+ 
+-  const fortMinimum = resolveEvent(12000, 'city-fire', 'rebuild-market', 0);
++  const fortMinimum = resolveEvent(12000, 'spring-drought', 'repair-irrigation', 0);
+   assert.equal(fortMinimum.cities.find((item) => item.id === 'xiangyang')!.fort, 0);
+-  const fortMaximum = resolveEvent(12000, 'river-flood', 'shore-up-fort', 99);
++  const fortMaximum = resolveEvent(12000, 'river-flood', 'relieve-flood', 99);
+   assert.equal(fortMaximum.cities.find((item) => item.id === 'xiangyang')!.fort, 100);
+ });
+ 
+@@ -14935,29 +14945,75 @@ test('C-79 winter campaign travel scaling leaves nonwinter, garrison-transfer, a
+   assert.equal(person.personTransfers[0]!.remainingDays, route.days);
+ });
+ 
+-test('C-80 active peace treaty restrictions still reject a new campaign atomically', () => {
++test('R-DIP-003 permanent peace and alliance treaties no longer block a player campaign', () => {
+   const initial = createLiubiao196State(80080);
+-  const state: Liubiao196State = {
++  const withTreaty = (kind: 'peace' | 'alliance'): Liubiao196State => ({
+     ...initial,
+     factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
+       ? { ...faction, resources: { ...faction.resources, food: 100_000 } } : faction),
+     cities: initial.cities.map((city) => city.id === 'xiangyang'
+       ? { ...city, movableGarrison: garrison(1_000) } : city),
+     treaties: [{
+-      id: 'c80-active-peace', fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu',
+-      kind: 'peace', formedDate: { ...initial.date }
++      id: `c80-active-${kind}`, fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu',
++      kind, formedDate: { ...initial.date }
+     }]
++  });
++  for (const kind of ['peace', 'alliance'] as const) {
++    const state = withTreaty(kind);
++    assert.equal(getLiubiao196CampaignDiplomacyBlockReason(state, 'liu-biao', 'zhang-xiu'), null);
++    const launched = applyLiubiao196Command(state, {
++      type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
++      commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 200, cavalry: 0, navy: 0,
++      food: getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 200)
++    });
++    assert.equal(launched.campaigns.at(-1)?.targetCityId, 'wancheng', `${kind} treaty does not block the player campaign`);
++    assert.equal(launched.cities.find((city) => city.id === 'xiangyang')!.movableGarrison.infantry, 800);
++  }
++});
++
++test('R-DIP-003 an active truce still rejects a player campaign atomically', () => {
++  const initial = createLiubiao196State(80081);
++  const state: Liubiao196State = {
++    ...initial,
++    factions: initial.factions.map((faction) => faction.id === initial.playerFactionId
++      ? { ...faction, resources: { ...faction.resources, food: 100_000 } } : faction),
++    cities: initial.cities.map((city) => city.id === 'xiangyang'
++      ? { ...city, movableGarrison: garrison(1_000) } : city),
++    truces: [s09TruceRecord(initial, 'liu-biao', 'zhang-xiu')]
+   };
+   const before = serializeLiubiao196State(state);
+-  assert.match(getLiubiao196CampaignDiplomacyBlockReason(state, 'liu-biao', 'zhang-xiu')!, /求和或结盟条约/);
++  assert.match(getLiubiao196CampaignDiplomacyBlockReason(state, 'liu-biao', 'zhang-xiu')!, /停战期间不能出征/);
+   assert.throws(() => applyLiubiao196Command(state, {
+     type: 'launch-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+     commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 200, cavalry: 0, navy: 0,
+     food: getLiubiao196CampaignFoodRequirement(state, 'xiangyang', 'wancheng', 200)
+-  }), /active non-aggression agreement/i);
++  }), /active truce/i);
+   assert.equal(serializeLiubiao196State(state), before);
+ });
+ 
++test('R-DIP-003 NPC monthly target selection still avoids permanent-treaty partners', () => {
++  const prepareNpc = (treatyKind: 'peace' | 'alliance' | null): Liubiao196State => {
++    const base = s09State(80082);
++    return {
++      ...base,
++      cities: base.cities.map((city) => city.id === 'wancheng'
++        ? { ...city, movableGarrison: { infantry: 1500, cavalry: 0, navy: 0 } } : city),
++      factions: base.factions.map((faction) => faction.id === 'zhang-xiu'
++        ? { ...faction, resources: { gold: 10000, food: 10000 } } : faction),
++      treaties: treatyKind ? [{
++        id: `c80-npc-${treatyKind}`, fromFactionId: 'liu-biao', toFactionId: 'zhang-xiu',
++        kind: treatyKind, formedDate: { ...base.date }
++      }] : []
++    };
++  };
++  const attacksPlayer = (state: Liubiao196State) => state.campaigns.some((campaign) =>
++    campaign.factionId === 'zhang-xiu'
++    && state.cities.find((city) => city.id === campaign.targetCityId)?.ownerFactionId === 'liu-biao');
++  assert.equal(attacksPlayer(s09AdvanceDays(prepareNpc(null), 31)), true, 'control NPC attacks without a treaty');
++  assert.equal(attacksPlayer(s09AdvanceDays(prepareNpc('peace'), 31)), false, 'peace treaty still constrains NPC targeting');
++  assert.equal(attacksPlayer(s09AdvanceDays(prepareNpc('alliance'), 31)), false, 'alliance treaty still constrains NPC targeting');
++});
++
+ test('C-75 equivalent eligible NPC inputs keep the selected target and known battle estimate stable', () => {
+   const initial = createLiubiao196State(75075);
+   const source = initial.cities.find((city) => city.id === 'chenliu')!;
+diff --git a/tests/random-events.test.ts b/tests/random-events.test.ts
+new file mode 100644
+index 0000000..88d612e
+--- /dev/null
++++ b/tests/random-events.test.ts
+@@ -0,0 +1,94 @@
++import { readFileSync } from 'node:fs';
++import { assert, test } from './test-harness';
++import {
++  parseRandomEventContent, renderRandomEventModule
++} from '../scripts/generate-random-events';
++import { randomEventContent } from '../src/simulation/generated/randomEvents';
++import { randomEventCatalog } from '../src/simulation/eventCatalog';
++
++const source = readFileSync(new URL('../docs/content/02_events.md', import.meta.url), 'utf8');
++const generatedUrl = new URL('../src/simulation/generated/randomEvents.ts', import.meta.url);
++const effectFields = ['gold', 'food', 'population', 'fort', 'soldiers'] as const;
++
++test('R-EVT-CONTENT-001 random event generator matches the authoritative content table byte for byte', () => {
++  const parsed = parseRandomEventContent(source);
++  assert.equal(parsed.length, 28);
++  assert.deepEqual(parsed, randomEventContent);
++  assert.equal(renderRandomEventModule(parsed), readFileSync(generatedUrl, 'utf8'));
++});
++
++test('R-EVT-CONTENT-002 every random event matches content id, months, weight and both choice effects', () => {
++  const parsed = parseRandomEventContent(source);
++  const expectedIds = [
++    ['spring-drought', '春旱'],
++    ['locust-swarm', '蝗虫过境'],
++    ['autumn-bumper-crop', '秋收顺遂'],
++    ['merchants-return', '商旅复至'],
++    ['spoiled-grain', '仓粮受潮'],
++    ['river-flood', '江水泛涨'],
++    ['grain-price-rise', '粮价上涨'],
++    ['refugees-arrive', '流民来归'],
++    ['field-cultivation', '屯田建言'],
++    ['charity-granary', '义仓开仓'],
++    ['gentry-donation', '士族输粮'],
++    ['scholar-visit', '名士过境'],
++    ['road-repairs', '道路修治'],
++    ['warehouse-audit', '清点官仓'],
++    ['grain-relief', '平价粜粮'],
++    ['night-grain-raid', '夜袭粮车'],
++    ['desertion', '军士逃亡'],
++    ['road-bandits', '盗匪截路'],
++    ['border-beacon', '边境烽火'],
++    ['soldiers-request-pay', '守军请赏'],
++    ['refugee-dispute', '流民安置争议'],
++    ['market-unrest', '市集争执'],
++    ['seasonal-illness', '时疫流行'],
++    ['city-fire', '坊市失火'],
++    ['road-collapse', '山道塌方'],
++    ['village-uprising', '乡里民变'],
++    ['refugee-bandits', '流民啸聚'],
++    ['local-bandits', '土寇作乱']
++  ] as const;
++  assert.equal(randomEventCatalog.length, parsed.length);
++  assert.deepEqual(randomEventCatalog.map((event) => [event.id, event.title]), expectedIds);
++  assert.equal(new Set(randomEventCatalog.map((event) => event.id)).size, 28);
++
++  parsed.forEach((expected, index) => {
++    const actual = randomEventCatalog[index]!;
++    assert.equal(actual.title, expected.title, `event ${index} title`);
++    assert.equal(actual.weight, expected.weight, `${expected.title} weight`);
++    assert.deepEqual(actual.months ?? null, expected.months, `${expected.title} months`);
++    assert.equal(actual.choices.length, 2, `${expected.title} has exactly two choices`);
++    expected.choices.forEach((expectedChoice, choiceIndex) => {
++      const actualChoice = actual.choices[choiceIndex]!;
++      const expectedKeys = Object.keys(expectedChoice.effect).sort();
++      assert.deepEqual(Object.keys(actualChoice.effect).sort(), expectedKeys,
++        `${expected.title} choice ${choiceIndex} effect fields`);
++      for (const field of effectFields) {
++        assert.equal(actualChoice.effect[field] ?? null, expectedChoice.effect[field] ?? null,
++          `${expected.title} choice ${choiceIndex} ${field}`);
++      }
++    });
++  });
++});
++
++test('R-EVT-CONTENT-003 representative events pin content values and revolt rows', () => {
++  const drought = randomEventCatalog.find((event) => event.id === 'spring-drought')!;
++  assert.deepEqual(drought.months, [2, 3, 4, 5]);
++  assert.equal(drought.weight, 8);
++  assert.deepEqual(drought.choices[0]!.effect, { gold: -120, food: -280, population: 120 });
++  assert.deepEqual(drought.choices[1]!.effect, { food: 120, population: -260, fort: -4 });
++
++  const revolt = randomEventCatalog.find((event) => event.id === 'village-uprising')!;
++  assert.equal(revolt.condition, 'revolt');
++  assert.equal(revolt.weight, 5);
++  assert.deepEqual(revolt.choices[0]!.effect, { gold: -200, food: -280, population: 120 });
++  assert.deepEqual(revolt.choices[1]!.effect, { soldiers: -160, fort: 4, population: -80 });
++});
++
++test('R-EVT-CONTENT-004 generator rejects unsupported effect fields and missing rows', () => {
++  assert.throws(() => parseRandomEventContent(source.replace('金钱 -120，粮草 -280，人口 +120', '兵力 -120，粮草 -280，人口 +120')),
++    /invalid random event effect/);
++  const missingRow = source.split(/\r?\n/).filter((line) => !line.startsWith('| 春旱 |')).join('\n');
++  assert.throws(() => parseRandomEventContent(missingRow), /expected 28 random events/);
++});
+diff --git a/tests/run-tests.ts b/tests/run-tests.ts
+index ec62cd8..170b8af 100644
+--- a/tests/run-tests.ts
++++ b/tests/run-tests.ts
+@@ -8,6 +8,7 @@ await import('./liubiao196.test');
+ await import('./player-faction-only.test');
+ await import('./player-faction-only-ui.test');
+ await import('./diplomacy-params.test');
++await import('./random-events.test');
+ await import('./world-notice-duration.test');
+ await import('./liubiao196-ui.test');
+ await import('./timeController.test');
+-- 
+2.47.3
+

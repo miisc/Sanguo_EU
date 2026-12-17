@@ -3,13 +3,16 @@ import { additionalHistoricalEvents, randomEventCatalog, type EventEffect } from
 import { domesticDevelopmentParams } from './generated/domesticDevelopmentParams';
 import { diplomacyParams } from './generated/diplomacyParams';
 import { campaignParameters } from './generated/campaignParameters';
+import { foodScaleParams } from './generated/foodScaleParams';
+import { factionStartingFood } from './generated/factionStartingFood';
+import { liubiao196RoadTravel, roadTravelSpeedParams, type RoadTravelEntry } from './generated/roadTravel';
 import {
   liubiao196ComputeBattleFactors, liubiao196EncounterTerrain, liubiao196SiegeTerrain,
   liubiao196DateOrdinal, liubiao196SpecialtyTroopMultiplier, type Liubiao196BattleFactor
 } from './battleMechanics';
 import {
   liubiao196AdditionalCities, liubiao196AdditionalFactions, liubiao196AdditionalPersons,
-  liubiao196WorldCityIds, liubiao196WorldRegionCityIds, liubiao196WorldRoads
+  liubiao196WorldCityIds, liubiao196WorldRegionCityIds
 } from './worldCatalog';
 import {
   liubiao196FacilityCatalog, liubiao196FacilitySlots, liubiao196FactionMeasureParams,
@@ -36,6 +39,39 @@ function inferredPersonTraits(personId: string): Pick<Liubiao196Person, 'persona
 
 export type Liubiao196Troops = Readonly<{ infantry: number; cavalry: number; navy: number }>;
 
+// R5 D-14/D-21：缺粮影响按受影响士兵批次持久保存。q 为等价缺粮日，efficiency 为其派生的
+// 效能乘数（max(下限, 1 - q/系数)），fractionalLoss 为尚未凑成整人的累计流失份额。
+export type Liubiao196ShortageCohort = Readonly<{ q: number; efficiency: number; fractionalLoss: number }>;
+export type Liubiao196TroopShortage = Readonly<{
+  infantry: Liubiao196ShortageCohort; cavalry: Liubiao196ShortageCohort; navy: Liubiao196ShortageCohort;
+}>;
+export type Liubiao196GarrisonShortage = Readonly<{
+  fixed: Liubiao196ShortageCohort;
+  infantry: Liubiao196ShortageCohort; cavalry: Liubiao196ShortageCohort; navy: Liubiao196ShortageCohort;
+}>;
+
+export function liubiao196HealthyShortageCohort(): Liubiao196ShortageCohort {
+  return { q: 0, efficiency: 1, fractionalLoss: 0 };
+}
+
+export function liubiao196HealthyTroopShortage(): Liubiao196TroopShortage {
+  return {
+    infantry: liubiao196HealthyShortageCohort(),
+    cavalry: liubiao196HealthyShortageCohort(),
+    navy: liubiao196HealthyShortageCohort()
+  };
+}
+
+export function liubiao196HealthyGarrisonShortage(): Liubiao196GarrisonShortage {
+  return { fixed: liubiao196HealthyShortageCohort(), ...liubiao196HealthyTroopShortage() };
+}
+
+export function liubiao196ShortageEfficiency(q: number): number {
+  const { efficiencyDivisor, efficiencyFloorPercent } = foodScaleParams.shortage;
+  return Math.max(efficiencyFloorPercent / 100, 1 - q / efficiencyDivisor);
+}
+
+
 export function liubiao196TroopsTotal(troops: Liubiao196Troops): number {
   return troops.infantry + troops.cavalry + troops.navy;
 }
@@ -54,6 +90,8 @@ export type Liubiao196City = Readonly<{
   id: string; name: string; region: Liubiao196Region; ownerFactionId: string;
   x: number; y: number; population: number; land: number; agriculture: number; welfare: number; fort: number;
   mobilizedPopulationPercent: number; movableGarrison: Liubiao196Troops; fixedGarrison: number;
+  // R5 D-14：固定守军与三个可调兵种各自保留缺粮历史；新征士兵按健康批次合流。
+  garrisonShortage: Liubiao196GarrisonShortage;
   training: number; campaignFatigue: number; campaignFatigueRecoveryProgress: number;
   civicWorks: Liubiao196CivicWorks; cityWorks: Liubiao196CityWorks;
   developmentFocus: 'commerce' | 'agriculture' | null;
@@ -131,6 +169,8 @@ export type Liubiao196Campaign = Readonly<{
   // 可选仅为兼容直接构造 campaign 的既有测试夹具；规范状态与存档由 launch-campaign / v31 迁移显式补齐，
   // 运行时缺省值统一经 campaignMoraleOf / campaignSupplyOf / campaignLaunchDateOf 取得，MUST NOT 静默改写存档。
   morale?: number; supplyStatus?: Liubiao196SupplyStatus;
+  // R5 D-14：出征时按受影响士兵带走缺粮历史，返城/入城时按人数合流。
+  shortage?: Liubiao196TroopShortage;
   // rules/02_map.md §4.1：交会先出发判定（发起日期 + 出发城 ID 字典序）。
   launchDate?: Liubiao196Date;
 }>;
@@ -141,12 +181,14 @@ export type Liubiao196Siege = Readonly<{
   infantry: number; cavalry: number; navy: number; trainingAtLaunch: number;
   morale: number; supplyStatus: Liubiao196SupplyStatus;
   startDate: Liubiao196Date; day: number; winterLaunch: boolean; winterSiegeEntry: boolean;
+  shortage?: Liubiao196TroopShortage;
   withdrawalBaselineTroops: number; consecutiveSetbacks: number;
   consumedKeyNodes: readonly Liubiao196ConsumedSiegeKeyNode[];
 }>;
 export type Liubiao196Transfer = Readonly<{
   id: string; factionId: string; fromCityId: string; targetCityId: string; route: readonly string[];
   infantry: number; cavalry: number; navy: number; food: number; remainingDays: number;
+  shortage: Liubiao196TroopShortage;
 }>;
 export type Liubiao196PersonTransfer = Readonly<{
   id: string; factionId: string; personId: string; fromCityId: string; targetCityId: string;
@@ -319,7 +361,7 @@ export type Liubiao196HistoricalEvent = Readonly<{
   checkedDate: Liubiao196Date | null; endsDate: Liubiao196Date | null;
 }>;
 export type Liubiao196State = Readonly<{
-  version: 37; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208';
+  version: 38; seed: number; rngState: number; date: Liubiao196Date; scenarioId: 's196' | 's200' | 's208';
   playerFactionId: string; gameOutcome: Liubiao196GameOutcome | null;
   /** Current NPC ruler used as the legacy action executor; never determines player control. */
   playerPersonId: string; rulerPersonId: string | null; designatedHeirPersonId: string | null; ambition: Liubiao196Ambition | Liubiao196LegacyAmbition;
@@ -484,7 +526,7 @@ export type Liubiao196Command =
   // R-MAP-005 主动谍报：探听接壤势力的非可见城市与道路（factionId = 目标势力）。
   | Readonly<{ type: 'scout-faction'; factionId: string }>;
 
-const cities: readonly Omit<Liubiao196City, 'agriculture' | 'welfare' | 'cityWorks' | 'mobilizedPopulationPercent' | 'movableGarrison' | 'fixedGarrison' | 'training' | 'campaignFatigue' | 'campaignFatigueRecoveryProgress' | 'civicWorks' | 'developmentFocus' | 'facilities' | 'facilityProjects' | 'specialty'>[] = [
+const cities: readonly Omit<Liubiao196City, 'agriculture' | 'welfare' | 'cityWorks' | 'mobilizedPopulationPercent' | 'movableGarrison' | 'fixedGarrison' | 'garrisonShortage' | 'training' | 'campaignFatigue' | 'campaignFatigueRecoveryProgress' | 'civicWorks' | 'developmentFocus' | 'facilities' | 'facilityProjects' | 'specialty'>[] = [
   ['xiangyang', '襄阳', 'Jingzhou', 'liu-biao', 48, 65, 12000, 8, 70], ['xinye', '新野', 'Jingzhou', 'liu-biao', 43, 58, 7000, 5, 50],
   ['wancheng', '宛城', 'Jingzhou', 'zhang-xiu', 39, 48, 11000, 7, 70], ['jiangling', '江陵', 'Jingzhou', 'liu-biao', 48, 77, 9000, 7, 50],
   ['jiangxia', '江夏', 'Jingzhou', 'huang-zu', 58, 70, 8000, 6, 50], ['changsha', '长沙', 'Jingzhou', 'jingnan-gentry', 56, 88, 8500, 7, 50], ['wuling', '武陵', 'Jingzhou', 'jingnan-gentry', 41, 85, 6000, 5, 50],
@@ -521,9 +563,24 @@ const initialFamilyHistory: readonly Liubiao196FamilyRelation[] = [
   { id: 'family-spouse-cai-lady-liu-biao', personAId: 'cai-lady', personBId: 'liu-biao', kind: 'spouse', formedDate: null, endedDate: null }
 ];
 
-export const liubiao196Roads = liubiao196WorldRoads;
+// R5 D-20：兼容既有 [from,to,军队日] 形状；人物调动通过 getLiubiao196RoadDays(..., 'person') 取得人物日。
+export const liubiao196Roads: readonly (readonly [string, string, number])[] = liubiao196RoadTravel
+  .map((entry) => [entry.from, entry.to, entry.armyDays] as const);
 
-export function getLiubiao196FriendlyRoute(state: Liubiao196State, factionId: string, fromCityId: string, targetCityId: string) {
+export function getLiubiao196RoadTravel(fromCityId: string, targetCityId: string): RoadTravelEntry | null {
+  return liubiao196RoadTravel.find((entry) => entry.from === fromCityId && entry.to === targetCityId
+    || entry.from === targetCityId && entry.to === fromCityId) ?? null;
+}
+
+export function getLiubiao196RoadDays(fromCityId: string, targetCityId: string, mode: 'army' | 'person' = 'army'): number | null {
+  const road = getLiubiao196RoadTravel(fromCityId, targetCityId);
+  if (!road) return null;
+  return mode === 'person' ? road.personDays : road.armyDays;
+}
+
+export function getLiubiao196FriendlyRoute(
+  state: Liubiao196State, factionId: string, fromCityId: string, targetCityId: string, mode: 'army' | 'person' = 'army'
+) {
   const cityById = new Map(state.cities.map((city) => [city.id, city]));
   if (fromCityId === targetCityId || cityById.get(fromCityId)?.ownerFactionId !== factionId || cityById.get(targetCityId)?.ownerFactionId !== factionId) return null;
 
@@ -548,10 +605,10 @@ export function getLiubiao196FriendlyRoute(state: Liubiao196State, factionId: st
     if (!Number.isFinite(currentDistance)) break;
     remaining.delete(current);
     if (current === targetCityId) break;
-    for (const [first, second, days] of liubiao196Roads) {
-      const neighbor = first === current ? second : second === current ? first : null;
+    for (const road of liubiao196RoadTravel) {
+      const neighbor = road.from === current ? road.to : road.to === current ? road.from : null;
       if (!neighbor || !remaining.has(neighbor)) continue;
-      const nextDistance = currentDistance + days;
+      const nextDistance = currentDistance + (mode === 'person' ? road.personDays : road.armyDays);
       const nextRoute = [...routes.get(current)!, neighbor];
       const knownRoute = routes.get(neighbor);
       if (nextDistance > distances.get(neighbor)!
@@ -942,7 +999,8 @@ export function getLiubiao196CityYields(
 ) {
   void governorPolitics;
   const baseGold = Math.floor(city.population / 1000) + city.land * domesticDevelopmentParams.commerce.monthlyYieldPerLevel;
-  const baseFood = Math.floor(city.population / 1000) + (city.agriculture ?? 0) * domesticDevelopmentParams.agriculture.monthlyYieldPerLevel;
+  // R5 D-09/D-19：粮食基础产出使用 docs/rules/03_economy.md §2.1 的同一标定系数，商业/政治不改粮。
+  const baseFood = (Math.floor(city.population / 1000) + (city.agriculture ?? 0)) * foodScaleParams.production.monthlyFoodPerBasePoint;
   const marketMultiplier = city.facilities?.some((item) => item.kind === 'market') ? 1.1 : 1;
   const farmMultiplier = city.facilities?.some((item) => item.kind === 'farm') ? 1.1 : 1;
   const domesticMultiplier = options.domesticMultiplier ?? 1;
@@ -988,7 +1046,9 @@ export function getLiubiao196BattlePreview(
     defenderCommander,
     attackerMorale: getLiubiao196CampaignDepartureMorale(source, commander),
     defenderMorale: null, terrain,
-    defenderStarvation: false, firstRound: true
+    defenderStarvation: false,
+    defenderGarrisonEfficiency: getLiubiao196CityDefenseEfficiency(target),
+    firstRound: true
   });
   const guardMultiplier = defenderCommander?.traitSource === 'verified' && defenderCommander.specialty === '守将' ? 1.1 : 1;
   const powers = effectivePowers(
@@ -1042,7 +1102,9 @@ export function getLiubiao196CampaignTravelDays(state: Liubiao196State, fromCity
 }
 
 export function getLiubiao196CityAutumnHarvest(city: Pick<Liubiao196City, 'population'>) {
-  return Math.floor(city.population / 1000) * 2;
+  // R5 D-09：秋收不受农业等级/月粮乘数影响，使用每千人口基础权重 × 统一粮食标定系数。
+  return Math.floor(city.population / 1000) * foodScaleParams.production.autumnHarvestPointsPerThousand
+    * foodScaleParams.production.monthlyFoodPerBasePoint;
 }
 
 type RulerAmbitionCandidate = Readonly<{
@@ -1384,10 +1446,18 @@ export function planLiubiao196Recruitment(
   });
 }
 
+// R5 D-22：有城势力的期初粮 MUST 来自 docs/rules/03_economy.md 的权威表；缺行即失败，不回退到手写值。
+export function liubiao196StartingFoodForFaction(factionName: string): number {
+  const food = factionStartingFood[factionName];
+  if (food === undefined) throw new Error(`Missing authorized starting food for faction: ${factionName}`);
+  return food;
+}
+
 export function createLiubiao196State(seed: number): Liubiao196State {
   const normalized = normalizeSeed(seed);
+  const cityOwningFactionIds = new Set(cities.map((city) => city.ownerFactionId));
   const initial: Liubiao196State = {
-    version: 37, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196',
+    version: 38, seed: normalized, rngState: normalized, date: { year: 196, month: 1, day: 1 }, scenarioId: 's196',
     playerFactionId: 'liu-biao', gameOutcome: null, playerPersonId: 'liu-biao', rulerPersonId: 'liu-biao', designatedHeirPersonId: 'liu-qi',
     ambition: { id: 'earn-merit', title: '以功立名', status: 'completed', completedDate: { year: 196, month: 1, day: 1 } },
     rulerAmbitions: [], ambitionHistory: [],
@@ -1401,14 +1471,17 @@ export function createLiubiao196State(seed: number): Liubiao196State {
       ...item,
       rulerPersonId: initialRulers[item.id] ?? null,
       designatedHeirPersonId: initialHeirs[item.id] ?? null,
-      resources: item.id === 'liu-biao' ? { gold: 1200, food: 2400 }
-        : item.id === 'zhang-xiu' ? { gold: 1000, food: 2600 }
-          : item.id === 'huang-zu' || item.id === 'jingnan-gentry' || item.id === 'li-jue' || item.id === 'zhang-yan' || item.id === 'gong-sun-zan' ? { gold: 1000, food: 1800 }
-          : { gold: 1000, food: 1500 }
+      resources: {
+        gold: item.id === 'liu-biao' ? 1200 : 1000,
+        food: cityOwningFactionIds.has(item.id)
+          ? liubiao196StartingFoodForFaction(item.name)
+          : 1500
+      }
     })), retiredFactionIds: [],
     cities: cities.map((item) => ({
       ...item, agriculture: domesticDevelopmentParams.agriculture.initialLevel, welfare: 0,
       mobilizedPopulationPercent: 0, movableGarrison: emptyTroops(), fixedGarrison: 300,
+      garrisonShortage: liubiao196HealthyGarrisonShortage(),
       training: liubiao196TrainingParams.initial, campaignFatigue: 0, campaignFatigueRecoveryProgress: 0,
       civicWorks: {}, cityWorks: {}, developmentFocus: null,
       facilities: [], facilityProjects: [], specialty: inferredCitySpecialty(item.id)
@@ -1641,13 +1714,29 @@ function hasSufficientGarrison(city: Liubiao196City, troops: Liubiao196Troops): 
 }
 
 function subtractGarrison(city: Liubiao196City, troops: Liubiao196Troops): Liubiao196City {
+  const nextTroops = {
+    infantry: city.movableGarrison.infantry - troops.infantry,
+    cavalry: city.movableGarrison.cavalry - troops.cavalry,
+    navy: city.movableGarrison.navy - troops.navy
+  };
   return {
     ...city,
-    movableGarrison: {
-      infantry: city.movableGarrison.infantry - troops.infantry,
-      cavalry: city.movableGarrison.cavalry - troops.cavalry,
-      navy: city.movableGarrison.navy - troops.navy
-    }
+    movableGarrison: nextTroops,
+    garrisonShortage: scaleLiubiao196GarrisonShortage(city, nextTroops)
+  };
+}
+
+export function scaleLiubiao196GarrisonShortage(
+  city: Pick<Liubiao196City, 'garrisonShortage' | 'fixedGarrison' | 'movableGarrison'>,
+  nextMovableGarrison: Liubiao196Troops,
+  nextFixedGarrison = city.fixedGarrison
+): Liubiao196GarrisonShortage {
+  const shortage = getLiubiao196CityGarrisonShortage(city);
+  return {
+    fixed: scaleShortageCohort(shortage.fixed, city.fixedGarrison, nextFixedGarrison),
+    infantry: scaleShortageCohort(shortage.infantry, city.movableGarrison.infantry, nextMovableGarrison.infantry),
+    cavalry: scaleShortageCohort(shortage.cavalry, city.movableGarrison.cavalry, nextMovableGarrison.cavalry),
+    navy: scaleShortageCohort(shortage.navy, city.movableGarrison.navy, nextMovableGarrison.navy)
   };
 }
 
@@ -1659,8 +1748,12 @@ function addTroops(garrison: Liubiao196Troops, troops: Liubiao196Troops): Liubia
   };
 }
 
-function addGarrison(city: Liubiao196City, troops: Liubiao196Troops): Liubiao196City {
-  return { ...city, movableGarrison: addTroops(city.movableGarrison, troops) };
+function addGarrison(city: Liubiao196City, troops: Liubiao196Troops, shortage: Liubiao196TroopShortage = liubiao196HealthyTroopShortage()): Liubiao196City {
+  return {
+    ...city,
+    movableGarrison: addTroops(city.movableGarrison, troops),
+    garrisonShortage: mergeCityTroopShortage(city, troops, shortage)
+  };
 }
 
 // 按步→骑→水军固定顺序，生成每一兵种都不超过该城库存的合法编组。
@@ -2252,6 +2345,7 @@ type BattleFactorContext = Readonly<{
   defenderMorale: number | null;
   terrain: 'plain' | 'mountain' | 'water' | 'pass';
   defenderStarvation: boolean;
+  defenderGarrisonEfficiency?: number;
   firstRound: boolean;
 }>;
 
@@ -2265,6 +2359,7 @@ function computeBattleContext(context: BattleFactorContext) {
     defenderMorale: context.defenderMorale,
     terrain: context.terrain,
     defenderStarvation: context.defenderStarvation,
+    defenderGarrisonEfficiency: context.defenderGarrisonEfficiency,
     firstRound: context.firstRound
   });
 }
@@ -2285,7 +2380,7 @@ function effectivePowers(
       * factors.attackerMoraleMultiplier * factors.attackerTacticMultiplier),
     defense: Math.floor(baseDefense * factors.defenderTerrainMultiplier
       * factors.defenderMoraleMultiplier * factors.defenderTacticMultiplier
-      * factors.defenderStarvationMultiplier)
+      * factors.defenderReadinessMultiplier)
   };
 }
 
@@ -2394,6 +2489,228 @@ function nearestSupplyCity(state: Liubiao196State, factionId: string, anchorCity
 
 // rules/03_economy.md §6.1：携粮覆盖行军天数 + 10 日；耗尽后按最近连通己方城市由共同库存补给；
 // 补给线被敌军交会切断或无法补给时每日士气 −5，恢复后停止。
+// ===== R5 D-10–D-14/D-21：驻军日耗、缺粮曲线与可迁移的缺粮批次 =====
+
+export function getLiubiao196CityGarrisonShortage(city: Pick<Liubiao196City, 'garrisonShortage'> | { garrisonShortage?: Liubiao196GarrisonShortage }): Liubiao196GarrisonShortage {
+  return city.garrisonShortage ?? liubiao196HealthyGarrisonShortage();
+}
+
+export function liubiao196TroopShortageOf(record: { shortage?: Liubiao196TroopShortage }): Liubiao196TroopShortage {
+  return record.shortage ?? liubiao196HealthyTroopShortage();
+}
+
+export function getLiubiao196CityGarrisonDemand(city: Pick<Liubiao196City, 'fixedGarrison' | 'movableGarrison'>): number {
+  return (city.fixedGarrison + liubiao196TroopsTotal(city.movableGarrison)) * foodScaleParams.garrison.dailyFoodPerSoldier;
+}
+
+// 效能乘数：固定守军与三个可调兵种各自按批次 q 派生；用于城防与战前预判（而非二次叠加围城粮尽）。
+export function getLiubiao196CityGarrisonEfficiency(city: Pick<Liubiao196City, 'garrisonShortage'> | { garrisonShortage?: Liubiao196GarrisonShortage }) {
+  const shortage = getLiubiao196CityGarrisonShortage(city);
+  return { fixed: shortage.fixed.efficiency, infantry: shortage.infantry.efficiency, cavalry: shortage.cavalry.efficiency, navy: shortage.navy.efficiency };
+}
+
+// 城防整体效能：按实际兵力加权固定守军与可调兵种，避免平均 q 洗掉历史。
+export function getLiubiao196CityDefenseEfficiency(
+  city: Pick<Liubiao196City, 'garrisonShortage' | 'fixedGarrison' | 'movableGarrison'>
+    | { garrisonShortage?: Liubiao196GarrisonShortage; fixedGarrison: number; movableGarrison: Liubiao196Troops }
+): number {
+  const shortage = getLiubiao196CityGarrisonShortage(city);
+  const troops = city.fixedGarrison + liubiao196TroopsTotal(city.movableGarrison);
+  if (troops <= 0) return 1;
+  const effective = city.fixedGarrison * shortage.fixed.efficiency
+    + city.movableGarrison.infantry * shortage.infantry.efficiency
+    + city.movableGarrison.cavalry * shortage.cavalry.efficiency
+    + city.movableGarrison.navy * shortage.navy.efficiency;
+  return effective / troops;
+}
+
+function shortageCohort(q: number, fractionalLoss: number): Liubiao196ShortageCohort {
+  const boundedQ = Math.max(0, Math.min(foodScaleParams.shortage.qMaximum, q));
+  return { q: boundedQ, efficiency: liubiao196ShortageEfficiency(boundedQ), fractionalLoss: Math.max(0, fractionalLoss) };
+}
+
+function evolveShortageCohort(cohort: Liubiao196ShortageCohort, troops: number, shortageRatio: number) {
+  if (troops <= 0) return { cohort: liubiao196HealthyShortageCohort(), troops: 0 };
+  if (shortageRatio <= 0) {
+    // 足额日只恢复 q，不补回已流失士兵，也不清除未凑整份额。
+    return { cohort: shortageCohort(cohort.q - foodScaleParams.shortage.dailyRecoveryStep, cohort.fractionalLoss), troops };
+  }
+  const q = Math.min(foodScaleParams.shortage.qMaximum,
+    cohort.q + foodScaleParams.shortage.dailyShortageStep * shortageRatio);
+  const efficiency = liubiao196ShortageEfficiency(q);
+  const fractionalLoss = cohort.fractionalLoss + troops * shortageRatio * q / foodScaleParams.shortage.lossDivisor;
+  const wholeLoss = Math.min(troops, Math.floor(fractionalLoss + 1e-9));
+  return { cohort: shortageCohort(q, fractionalLoss - wholeLoss), troops: troops - wholeLoss };
+}
+
+function scaleShortageCohort(cohort: Liubiao196ShortageCohort, previousTroops: number, nextTroops: number): Liubiao196ShortageCohort {
+  if (nextTroops <= 0 || previousTroops <= 0) return liubiao196HealthyShortageCohort();
+  return shortageCohort(cohort.q, cohort.fractionalLoss * Math.min(1, nextTroops / previousTroops));
+}
+
+function mergeShortageCohort(
+  current: Liubiao196ShortageCohort, currentTroops: number,
+  incoming: Liubiao196ShortageCohort, incomingTroops: number
+): Liubiao196ShortageCohort {
+  if (currentTroops <= 0) return shortageCohort(incoming.q, incoming.fractionalLoss);
+  if (incomingTroops <= 0) return shortageCohort(current.q, current.fractionalLoss);
+  // D-21：合流按人数保留影响程度，健康援军按人数稀释 q，但历史累计份额原样保留。
+  const total = currentTroops + incomingTroops;
+  return shortageCohort(
+    (current.q * currentTroops + incoming.q * incomingTroops) / total,
+    current.fractionalLoss + incoming.fractionalLoss
+  );
+}
+
+export function scaleLiubiao196TroopShortage(
+  shortage: Liubiao196TroopShortage, previousTroops: Liubiao196Troops, nextTroops: Liubiao196Troops
+): Liubiao196TroopShortage {
+  return {
+    infantry: scaleShortageCohort(shortage.infantry, previousTroops.infantry, nextTroops.infantry),
+    cavalry: scaleShortageCohort(shortage.cavalry, previousTroops.cavalry, nextTroops.cavalry),
+    navy: scaleShortageCohort(shortage.navy, previousTroops.navy, nextTroops.navy)
+  };
+}
+
+function mergeTroopShortage(
+  current: Liubiao196TroopShortage, currentTroops: Liubiao196Troops,
+  incoming: Liubiao196TroopShortage, incomingTroops: Liubiao196Troops
+): Liubiao196TroopShortage {
+  return {
+    infantry: mergeShortageCohort(current.infantry, currentTroops.infantry, incoming.infantry, incomingTroops.infantry),
+    cavalry: mergeShortageCohort(current.cavalry, currentTroops.cavalry, incoming.cavalry, incomingTroops.cavalry),
+    navy: mergeShortageCohort(current.navy, currentTroops.navy, incoming.navy, incomingTroops.navy)
+  };
+}
+
+// 拆分：离开部分携带同一 q 与按人数比例切分的未整人份额，留守部分保留其余份额。
+function splitShortageCohort(cohort: Liubiao196ShortageCohort, totalTroops: number, departingTroops: number) {
+  if (departingTroops <= 0 || totalTroops <= 0) {
+    return { departing: liubiao196HealthyShortageCohort(), remaining: shortageCohort(cohort.q, cohort.fractionalLoss) };
+  }
+  const departingLoss = cohort.fractionalLoss * Math.min(1, departingTroops / totalTroops);
+  return {
+    departing: shortageCohort(cohort.q, departingLoss),
+    remaining: shortageCohort(cohort.q, cohort.fractionalLoss - departingLoss)
+  };
+}
+
+export function splitLiubiao196TroopShortage(
+  shortage: Liubiao196TroopShortage, totalTroops: Liubiao196Troops, departingTroops: Liubiao196Troops
+) {
+  const infantry = splitShortageCohort(shortage.infantry, totalTroops.infantry, departingTroops.infantry);
+  const cavalry = splitShortageCohort(shortage.cavalry, totalTroops.cavalry, departingTroops.cavalry);
+  const navy = splitShortageCohort(shortage.navy, totalTroops.navy, departingTroops.navy);
+  return {
+    departing: { infantry: infantry.departing, cavalry: cavalry.departing, navy: navy.departing },
+    remaining: { infantry: infantry.remaining, cavalry: cavalry.remaining, navy: navy.remaining }
+  };
+}
+
+function mergeCityTroopShortage(
+  city: Liubiao196City, incoming: Liubiao196Troops, incomingShortage: Liubiao196TroopShortage
+): Liubiao196GarrisonShortage {
+  const shortage = getLiubiao196CityGarrisonShortage(city);
+  return {
+    fixed: shortage.fixed,
+    infantry: mergeShortageCohort(shortage.infantry, city.movableGarrison.infantry, incomingShortage.infantry, incoming.infantry),
+    cavalry: mergeShortageCohort(shortage.cavalry, city.movableGarrison.cavalry, incomingShortage.cavalry, incoming.cavalry),
+    navy: mergeShortageCohort(shortage.navy, city.movableGarrison.navy, incomingShortage.navy, incoming.navy)
+  };
+}
+
+// 整数分粮：先按需求比例取整，再按小数余量从大到小发放，并列按城市 ID 字典序。
+function allocateShortageFood(available: number, entries: readonly Readonly<{ cityId: string; demand: number }>[]) {
+  const totalDemand = entries.reduce((total, entry) => total + entry.demand, 0);
+  const allocation = new Map<string, number>();
+  if (totalDemand <= 0) return allocation;
+  if (available >= totalDemand) {
+    for (const entry of entries) allocation.set(entry.cityId, entry.demand);
+    return allocation;
+  }
+  const quotas = entries.map((entry) => {
+    const exact = available * entry.demand / totalDemand;
+    return { ...entry, exact, base: Math.floor(exact) };
+  });
+  let remainder = available - quotas.reduce((total, entry) => total + entry.base, 0);
+  const ordered = [...quotas].sort((first, second) =>
+    (second.exact - second.base) - (first.exact - first.base)
+    || first.cityId.localeCompare(second.cityId));
+  for (const entry of ordered) {
+    if (remainder <= 0) break;
+    if (entry.base < entry.demand) {
+      entry.base += 1;
+      remainder -= 1;
+    }
+  }
+  for (const entry of quotas) allocation.set(entry.cityId, entry.base);
+  return allocation;
+}
+
+function dailyGarrisonSupply(state: Liubiao196State): Liubiao196State {
+  if (state.cities.length === 0) return state;
+  // D-13：被围守方城市冻结普通驻军供粮；既有围城粮尽判定保持唯一权威。
+  const besiegedCityIds = new Set(state.sieges.map((siege) => siege.targetCityId));
+  const entriesByFaction = new Map<string, { city: Liubiao196City; demand: number }[]>();
+  for (const currentCity of state.cities) {
+    if (besiegedCityIds.has(currentCity.id)) continue;
+    const demand = getLiubiao196CityGarrisonDemand(currentCity);
+    const entries = entriesByFaction.get(currentCity.ownerFactionId) ?? [];
+    entries.push({ city: currentCity, demand });
+    entriesByFaction.set(currentCity.ownerFactionId, entries);
+  }
+  if (entriesByFaction.size === 0) return state;
+  const updatedCityById = new Map<string, Liubiao196City>();
+  const foodSpentByFaction = new Map<string, number>();
+  for (const [factionId, entries] of entriesByFaction) {
+    const currentFaction = state.factions.find((item) => item.id === factionId);
+    if (!currentFaction) continue;
+    const allocation = allocateShortageFood(currentFaction.resources.food,
+      entries.map((entry) => ({ cityId: entry.city.id, demand: entry.demand })));
+    let spent = 0;
+    for (const { city: currentCity, demand } of entries) {
+      const allocated = allocation.get(currentCity.id) ?? 0;
+      spent += allocated;
+      if (demand <= 0) {
+        const shortage = getLiubiao196CityGarrisonShortage(currentCity);
+        updatedCityById.set(currentCity.id, {
+          ...currentCity,
+          garrisonShortage: {
+            fixed: evolveShortageCohort(shortage.fixed, 0, 0).cohort,
+            infantry: evolveShortageCohort(shortage.infantry, 0, 0).cohort,
+            cavalry: evolveShortageCohort(shortage.cavalry, 0, 0).cohort,
+            navy: evolveShortageCohort(shortage.navy, 0, 0).cohort
+          }
+        });
+        continue;
+      }
+      const shortageRatio = Math.max(0, Math.min(1, 1 - allocated / demand));
+      const shortage = getLiubiao196CityGarrisonShortage(currentCity);
+      const fixed = evolveShortageCohort(shortage.fixed, currentCity.fixedGarrison, shortageRatio);
+      const infantry = evolveShortageCohort(shortage.infantry, currentCity.movableGarrison.infantry, shortageRatio);
+      const cavalry = evolveShortageCohort(shortage.cavalry, currentCity.movableGarrison.cavalry, shortageRatio);
+      const navy = evolveShortageCohort(shortage.navy, currentCity.movableGarrison.navy, shortageRatio);
+      updatedCityById.set(currentCity.id, {
+        ...currentCity,
+        fixedGarrison: fixed.troops,
+        movableGarrison: { infantry: infantry.troops, cavalry: cavalry.troops, navy: navy.troops },
+        garrisonShortage: {
+          fixed: fixed.cohort, infantry: infantry.cohort, cavalry: cavalry.cohort, navy: navy.cohort
+        }
+      });
+    }
+    foodSpentByFaction.set(factionId, spent);
+  }
+  if (updatedCityById.size === 0) return state;
+  const citiesNext = state.cities.map((currentCity) => updatedCityById.get(currentCity.id) ?? currentCity);
+  const factionsNext = state.factions.map((currentFaction) => {
+    const spent = foodSpentByFaction.get(currentFaction.id) ?? 0;
+    return spent === 0 ? currentFaction
+      : { ...currentFaction, resources: { ...currentFaction.resources, food: Math.max(0, currentFaction.resources.food - spent) } };
+  });
+  return { ...state, cities: citiesNext, factions: factionsNext };
+}
+
 function dailySupply(state: Liubiao196State): Liubiao196State {
   let next: Liubiao196State = state;
   for (const campaign of state.campaigns) {
@@ -2581,7 +2898,9 @@ function resolveEncounters(state: Liubiao196State): Liubiao196State {
       next = {
         ...next,
         cities: loserOrigin && loserOrigin.ownerFactionId === loser.factionId
-          ? next.cities.map((city) => city.id === loserOrigin.id ? addGarrison(city, loserSurvivors) : city)
+          ? next.cities.map((city) => city.id === loserOrigin.id ? addGarrison(city, loserSurvivors,
+            scaleLiubiao196TroopShortage(liubiao196TroopShortageOf(loser),
+              { infantry: loser.infantry, cavalry: loser.cavalry, navy: loser.navy }, loserSurvivors)) : city)
           : next.cities,
         campaigns: next.campaigns
           .filter((campaign) => campaign.id !== loser.id)
@@ -2618,7 +2937,8 @@ function siegeAsEncounterCampaign(siege: Liubiao196Siege): Liubiao196Campaign {
     infantry: siege.infantry, cavalry: siege.cavalry, navy: siege.navy,
     food: 0, remainingDays: 0, trainingAtLaunch: siege.trainingAtLaunch,
     winterLaunch: siege.winterLaunch, withdrawalBaselineTroops: siege.withdrawalBaselineTroops,
-    morale: siege.morale, supplyStatus: siege.supplyStatus, launchDate: siege.startDate
+    morale: siege.morale, supplyStatus: siege.supplyStatus, launchDate: siege.startDate,
+    shortage: liubiao196TroopShortageOf(siege)
   };
 }
 
@@ -2687,6 +3007,12 @@ function resolveReliefEncounters(state: Liubiao196State): Liubiao196State {
       cavalry: loserTroops.cavalry - loserCavalry,
       navy: loserTroops.navy - loserNavy
     };
+    const winnerShortage = scaleLiubiao196TroopShortage(
+      liubiao196TroopShortageOf(winner), winnerTroops, winnerSurvivors
+    );
+    const loserShortage = scaleLiubiao196TroopShortage(
+      liubiao196TroopShortageOf(loser), loserTroops, loserSurvivors
+    );
     const report: Liubiao196BattleReport = {
       date: { ...next.date }, fromCityId: winner.fromCityId, targetCityId: target.id,
       attackerFactionId: winner.factionId, defenderFactionId: loser.factionId,
@@ -2715,10 +3041,10 @@ function resolveReliefEncounters(state: Liubiao196State): Liubiao196State {
     let sieges = next.sieges;
     let persons = next.persons;
     if (reliefWon) {
-      cities = cities.map((item) => item.id === target.id ? addGarrison(item, winnerSurvivors) : item);
+      cities = cities.map((item) => item.id === target.id ? addGarrison(item, winnerSurvivors, winnerShortage) : item);
       if (liubiao196TroopsTotal(loserSurvivors) > 0) {
         cities = cities.map((item) => item.id === besieged.fromCityId && item.ownerFactionId === besieged.factionId
-          ? addGarrison(item, loserSurvivors) : item);
+          ? addGarrison(item, loserSurvivors, loserShortage) : item);
       }
       persons = persons.map((person) => {
         if (person.status !== 'alive') return person;
@@ -2730,7 +3056,7 @@ function resolveReliefEncounters(state: Liubiao196State): Liubiao196State {
     } else {
       if (liubiao196TroopsTotal(loserSurvivors) > 0) {
         cities = cities.map((item) => item.id === arriving.fromCityId && item.ownerFactionId === arriving.factionId
-          ? addGarrison(item, loserSurvivors) : item);
+          ? addGarrison(item, loserSurvivors, loserShortage) : item);
       }
       persons = persons.map((person) => person.status === 'alive'
         && (person.id === arriving.commanderId || person.id === arriving.deputyId)
@@ -2821,16 +3147,32 @@ export function settleLiubiao196Assault(
     [target.movableGarrison.infantry, target.movableGarrison.cavalry, target.movableGarrison.navy],
     defenderMovableGarrison
   );
+  const attackerShortage = scaleLiubiao196TroopShortage(
+    liubiao196TroopShortageOf(campaign),
+    { infantry: campaign.infantry, cavalry: campaign.cavalry, navy: campaign.navy }, attackerSurvivors
+  );
   const cities = next.cities.map((item) => {
     if (item.id === target.id) return won
-      ? { ...item, ownerFactionId: campaign.factionId, fixedGarrison: 0, movableGarrison: attackerSurvivors, developmentFocus: null }
-      : { ...item, fixedGarrison: item.fixedGarrison - defenderFixedGarrison,
+      ? {
+          ...item, ownerFactionId: campaign.factionId, fixedGarrison: 0, movableGarrison: attackerSurvivors,
+          developmentFocus: null,
+          // 易主只跟随存活攻方士兵的缺粮历史；原守军残余影响不感染新占领军。
+          garrisonShortage: { ...liubiao196HealthyGarrisonShortage(), ...attackerShortage }
+        }
+      : {
+          ...item, fixedGarrison: item.fixedGarrison - defenderFixedGarrison,
           movableGarrison: {
             infantry: item.movableGarrison.infantry - defenderMovableLosses[0]!,
             cavalry: item.movableGarrison.cavalry - defenderMovableLosses[1]!,
             navy: item.movableGarrison.navy - defenderMovableLosses[2]!
-          }};
-    if (!won && item.id === campaign.fromCityId) return addGarrison(item, attackerSurvivors);
+          },
+          garrisonShortage: scaleLiubiao196GarrisonShortage(item, {
+            infantry: item.movableGarrison.infantry - defenderMovableLosses[0]!,
+            cavalry: item.movableGarrison.cavalry - defenderMovableLosses[1]!,
+            navy: item.movableGarrison.navy - defenderMovableLosses[2]!
+          }, item.fixedGarrison - defenderFixedGarrison)
+        };
+    if (!won && item.id === campaign.fromCityId) return addGarrison(item, attackerSurvivors, attackerShortage);
     return item;
   });
   const result = won ? `${target.name}已被${faction(next, campaign.factionId).name}攻占。` : `${target.name}守军击退了进攻。`;
@@ -2974,7 +3316,7 @@ function resolveCampaigns(state: Liubiao196State): Liubiao196State {
         ...next,
         cities: next.cities.map((item) => item.id === target.id ? addGarrison(item, {
           infantry: campaign.infantry, cavalry: campaign.cavalry, navy: campaign.navy
-        }) : item),
+        }, liubiao196TroopShortageOf(campaign)) : item),
         persons: next.persons.map((item) => item.status === 'alive' && (item.id === campaign.commanderId || item.id === campaign.deputyId)
           ? { ...item, cityId: target.id } : item),
         log: [...next.log, `${commander.name}率军抵达${target.name}，直接入城。`]
@@ -2991,6 +3333,7 @@ function resolveCampaigns(state: Liubiao196State): Liubiao196State {
       winterLaunch: campaign.winterLaunch,
       winterSiegeEntry: campaignParameters.winterMonths.includes(next.date.month),
       withdrawalBaselineTroops: campaign.withdrawalBaselineTroops,
+      shortage: liubiao196TroopShortageOf(campaign),
       consecutiveSetbacks: 0, consumedKeyNodes: []
     };
     next = {
@@ -3039,7 +3382,8 @@ function resolveSieges(state: Liubiao196State): Liubiao196State {
       attackerCommander: commander.status === 'alive' ? commander : null,
       defenderCommander,
       attackerMorale: current.morale, defenderMorale: null,
-      terrain, defenderStarvation, firstRound: day === 1
+      terrain, defenderStarvation, firstRound: day === 1,
+      defenderGarrisonEfficiency: getLiubiao196CityDefenseEfficiency(target)
     });
     const baseAttack = attackPowerFor(attackerTroops, commander.status === 'alive' ? commander : null, current.trainingAtLaunch,
       getLiubiao196ResearchMultiplier(next, current.factionId, 'military'));
@@ -3095,11 +3439,14 @@ function resolveSieges(state: Liubiao196State): Liubiao196State {
     const dailyText = attackerWon
       ? `${faction(next, current.factionId).name}围攻${target.name}：守军损失${defenderLosses}人，城防降至${Math.max(0, target.fort - fortDrop)}。`
       : `${faction(next, current.factionId).name}围攻${target.name}受挫：攻方损失${attackerLosses}人。`;
+    const survivorsShortage = scaleLiubiao196TroopShortage(
+      liubiao196TroopShortageOf(current), attackerTroops, survivors
+    );
     next = {
       ...next,
       sieges: next.sieges.filter((item) => item.id !== current.id).concat(
         nextMorale > 0 && liubiao196TroopsTotal(survivors) > 0 && day < liubiao196SiegeParams.maxDays
-          ? [{ ...current, ...survivors, morale: nextMorale, day }] : []
+          ? [{ ...current, ...survivors, morale: nextMorale, day, shortage: survivorsShortage }] : []
       ),
       notifications: [...next.notifications, {
         id: `siege-${current.id}-${day}`, kind: 'battle-complete', title: dailyText, pause, battleReport: report
@@ -3114,7 +3461,10 @@ function resolveSieges(state: Liubiao196State): Liubiao196State {
     next = {
       ...next,
       cities: next.cities.map((item) => item.id === target.id
-        ? { ...item, fort: fortAfter, fixedGarrison: fixedAfter, movableGarrison: movableAfter } : item)
+        ? {
+            ...item, fort: fortAfter, fixedGarrison: fixedAfter, movableGarrison: movableAfter,
+            garrisonShortage: scaleLiubiao196GarrisonShortage(item, movableAfter, fixedAfter)
+          } : item)
     };
     const breached = liubiao196CityDefense(city(next, target.id)) === 0;
     // Capture settlement records the final winning report once, not this
@@ -3130,7 +3480,8 @@ function resolveSieges(state: Liubiao196State): Liubiao196State {
         infantry: survivors.infantry, cavalry: survivors.cavalry, navy: survivors.navy,
         food: 0, remainingDays: 0, trainingAtLaunch: current.trainingAtLaunch,
         winterLaunch: current.winterLaunch, withdrawalBaselineTroops: current.withdrawalBaselineTroops,
-        morale: nextMorale, supplyStatus: current.supplyStatus, launchDate: current.startDate
+        morale: nextMorale, supplyStatus: current.supplyStatus, launchDate: current.startDate,
+        shortage: survivorsShortage
       };
       next = {
         ...next,
@@ -3145,7 +3496,7 @@ function resolveSieges(state: Liubiao196State): Liubiao196State {
         sieges: next.sieges.filter((item) => item.id !== current.id),
         cities: liubiao196TroopsTotal(survivors) > 0
           ? next.cities.map((item) => item.id === current.fromCityId && item.ownerFactionId === current.factionId
-            ? addGarrison(item, survivors) : item)
+            ? addGarrison(item, survivors, survivorsShortage) : item)
           : next.cities,
         log: [...next.log, expired
           ? `${target.name}围城满${liubiao196SiegeParams.maxDays}日自动解围，攻方撤回出发城。`
@@ -3485,7 +3836,8 @@ function resolveTransfers(state: Liubiao196State): Liubiao196State {
     }
     next = {
       ...next,
-      cities: next.cities.map((item) => item.id === destination.id ? addGarrison(item, transferTroops) : item),
+      cities: next.cities.map((item) => item.id === destination.id
+        ? addGarrison(item, transferTroops, liubiao196TroopShortageOf(transfer)) : item),
       log: [...next.log, `${troops}名调动士兵已抵达${destination.name}。`]
     };
   }
@@ -4655,14 +5007,19 @@ function applyEventEffect(state: Liubiao196State, cityId: string, effect: EventE
         food: clamp(item.resources.food + (effect.food ?? 0))
       }
     } : item),
-    cities: state.cities.map((item) => item.id === target.id ? {
-      ...item,
-      population: clamp(item.population + (effect.population ?? 0)),
-      fort: clamp(item.fort + (effect.fort ?? 0), 0, 100),
-      movableGarrison: soldiers > 0
-        ? { ...item.movableGarrison, infantry: item.movableGarrison.infantry + soldiers }
-        : soldiers < 0 ? subtractProportionalLosses(item.movableGarrison, -soldiers) : item.movableGarrison
-    } : item)
+    cities: state.cities.map((item) => item.id === target.id ? (() => {
+      const nextMovable = soldiers > 0
+        ? addTroops(item.movableGarrison, { infantry: soldiers, cavalry: 0, navy: 0 })
+        : soldiers < 0 ? subtractProportionalLosses(item.movableGarrison, -soldiers) : item.movableGarrison;
+      const withTroops = soldiers > 0
+        ? addGarrison(item, { infantry: soldiers, cavalry: 0, navy: 0 })
+        : { ...item, movableGarrison: nextMovable, garrisonShortage: scaleLiubiao196GarrisonShortage(item, nextMovable) };
+      return {
+        ...withTroops,
+        population: clamp(item.population + (effect.population ?? 0)),
+        fort: clamp(item.fort + (effect.fort ?? 0), 0, 100)
+      };
+    })() : item)
   };
 }
 
@@ -5381,6 +5738,8 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
   next = recoverCampaignFatigue(next, activeFatigueOriginsAtDayStart);
   next = completeGrowthProjects(next);
   next = advanceAnnualEducation(next);
+  // R5 D-10/D-13：驻军日耗先于当日战斗、月入与秋收；被围城市由既有围城粮尽权威接管。
+  next = dailyGarrisonSupply(next);
   next = dailySupply(next);
   next = reinforceNpcCampaignTargets(next);
   next = resolveEncounters(next);
@@ -5394,7 +5753,7 @@ function advanceDay(state: Liubiao196State): Liubiao196State {
   next = resolvePersonTransfers(next);
   if (date.month === 9 && date.day === 1) {
     const harvestByFaction = next.cities.reduce<Record<string, number>>((totals, city) => {
-      totals[city.ownerFactionId] = (totals[city.ownerFactionId] ?? 0) + Math.floor(city.population / 1000) * 2;
+      totals[city.ownerFactionId] = (totals[city.ownerFactionId] ?? 0) + getLiubiao196CityAutumnHarvest(city);
       return totals;
     }, {});
     next = {
@@ -5794,7 +6153,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     const traveler = person(state, command.personId);
     const source = city(state, traveler.cityId);
     const target = city(state, command.targetCityId);
-    const route = getLiubiao196FriendlyRoute(state, owner.id, source.id, target.id);
+    const route = getLiubiao196FriendlyRoute(state, owner.id, source.id, target.id, 'person');
     if (traveler.status !== 'alive' || getLiubiao196PersonAge(traveler, state.date) < 16 || traveler.health === 'severe'
       || traveler.factionId !== owner.id || source.ownerFactionId !== owner.id || !route) fail('person movement requires an eligible living person and a friendly road route');
     if (isPersonInTransit(state, traveler.id)) fail('a person is already in transit');
@@ -5832,6 +6191,9 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     if (commander.factionId !== owner.id || deputy.factionId !== owner.id || !Number.isInteger(command.food) || command.food < 0
       || !hasSufficientGarrison(source, composition) || troops <= 0
       || command.food < minimumFood || owner.resources.food < command.food) fail('campaign composition is invalid');
+    const shortageSplit = splitLiubiao196TroopShortage(
+      getLiubiao196CityGarrisonShortage(source), source.movableGarrison, composition
+    );
     const campaign: Liubiao196Campaign = {
       id: `campaign-${state.log.length}`, factionId: owner.id, fromCityId: source.id, targetCityId: target.id,
       commanderId: commander.id, deputyId: deputy.id, infantry: command.infantry, cavalry: command.cavalry,
@@ -5840,7 +6202,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       winterLaunch: campaignParameters.winterMonths.includes(state.date.month),
       withdrawalBaselineTroops: troops,
       morale: getLiubiao196CampaignDepartureMorale(source, commander),
-      supplyStatus: 'carried', launchDate: { ...state.date }
+      supplyStatus: 'carried', launchDate: { ...state.date }, shortage: shortageSplit.departing
     };
     const launched: Liubiao196State = {
       ...state,
@@ -5879,12 +6241,16 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       navy: campaign.navy - navyLoss!
     };
     const returned = liubiao196TroopsTotal(survivors);
+    const returnShortage = scaleLiubiao196TroopShortage(
+      liubiao196TroopShortageOf(campaign),
+      { infantry: campaign.infantry, cavalry: campaign.cavalry, navy: campaign.navy }, survivors
+    );
     // U1：召回成功仅追加一条 log；不新增 notifications、不扩 battleReport、不暂停，沿用训练 §13 第 12 条口径。
     // FR-3/FR-6/FR-8：返兵进出发城 movableGarrison、出征实体移除；不写 resources.food（粮草不退）、
     // 不写 persons（在途状态由 campaigns 派生）、不改目标城/归属/动员/条约/提议/RNG。
     return {
       ...state,
-      cities: state.cities.map((item) => item.id === origin.id ? addGarrison(item, survivors) : item),
+      cities: state.cities.map((item) => item.id === origin.id ? addGarrison(item, survivors, returnShortage) : item),
       campaigns: state.campaigns.filter((item) => item.id !== campaign.id),
       log: [...state.log, `君主召回出征${campaign.id}：主将${commander.name}自${origin.name}撤军（原目标${target.name}），损失${losses}人，${returned}人返回${origin.name}。`]
     };
@@ -5909,9 +6275,13 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
       cavalry: siege.cavalry - cavalryLoss!,
       navy: siege.navy - navyLoss!
     };
+    const returnShortage = scaleLiubiao196TroopShortage(
+      liubiao196TroopShortageOf(siege),
+      { infantry: siege.infantry, cavalry: siege.cavalry, navy: siege.navy }, survivors
+    );
     return {
       ...state,
-      cities: state.cities.map((item) => item.id === origin.id ? addGarrison(item, survivors) : item),
+      cities: state.cities.map((item) => item.id === origin.id ? addGarrison(item, survivors, returnShortage) : item),
       sieges: state.sieges.filter((item) => item.id !== siege.id),
       pendingSiegeDecisions: state.pendingSiegeDecisions.filter((item) => item.siegeId !== siege.id),
       notifications: state.notifications.filter((item) => item.id !== `siege-${siege.id}-${pending.siegeDay}`),
@@ -6213,7 +6583,8 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
     const transfer: Liubiao196Transfer = {
       id: `transfer-${state.seed}-${state.rngState.toString(36)}-${state.transfers.length}`,
       factionId: owner.id, fromCityId: source.id, targetCityId: target.id, route: route.cityIds,
-      infantry: command.infantry, cavalry: command.cavalry, navy: command.navy, food: command.food, remainingDays: route.days
+      infantry: command.infantry, cavalry: command.cavalry, navy: command.navy, food: command.food, remainingDays: route.days,
+      shortage: splitLiubiao196TroopShortage(getLiubiao196CityGarrisonShortage(source), source.movableGarrison, composition).departing
     };
     return {
       ...state,
@@ -6248,7 +6619,7 @@ function applyLiubiao196CommandCore(state: Liubiao196State, command: Liubiao196C
         const allocation = allocationByCity.get(item.id);
         if (!allocation) return item;
         const recruits = allocation.infantry + allocation.cavalry;
-        return { ...item, movableGarrison: addTroops(item.movableGarrison, { infantry: allocation.infantry, cavalry: allocation.cavalry, navy: 0 }), mobilizedPopulationPercent: item.mobilizedPopulationPercent + recruits / item.population * 100 };
+        return { ...addGarrison(item, { infantry: allocation.infantry, cavalry: allocation.cavalry, navy: 0 }), mobilizedPopulationPercent: item.mobilizedPopulationPercent + recruits / item.population * 100 };
       }),
       factions: state.factions.map((item) => item.id === owner.id ? { ...item, resources: { gold: item.resources.gold - goldCost, food: item.resources.food - goldCost } } : item),
       log: [...state.log, `${owner.name}颁布征兵令：共征募步军${command.allocations.reduce((total, item) => total + item.infantry, 0)}、马军${command.allocations.reduce((total, item) => total + item.cavalry, 0)}。`]
@@ -6457,6 +6828,26 @@ function isValidDate(value: unknown): value is Liubiao196Date {
     && isIntegerInRange(value.year, 1, 9999)
     && isIntegerInRange(value.month, 1, 12)
     && isIntegerInRange(value.day, 1, daysInMonth(Number(value.year), Number(value.month)));
+}
+
+function isValidShortageCohort(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { q, efficiency, fractionalLoss } = value;
+  if (typeof q !== 'number' || !Number.isFinite(q) || q < 0 || q > foodScaleParams.shortage.qMaximum) return false;
+  if (typeof efficiency !== 'number' || !Number.isFinite(efficiency)
+    || Math.abs(efficiency - liubiao196ShortageEfficiency(q)) > 1e-9) return false;
+  return typeof fractionalLoss === 'number' && Number.isFinite(fractionalLoss)
+    && fractionalLoss >= 0 && fractionalLoss < 1;
+}
+
+function isValidTroopShortage(value: unknown): boolean {
+  if (!isRecord(value) || Object.keys(value).sort().join(',') !== 'cavalry,infantry,navy') return false;
+  return ['infantry', 'cavalry', 'navy'].every((arm) => isValidShortageCohort(value[arm]));
+}
+
+function isValidGarrisonShortage(value: unknown): boolean {
+  if (!isRecord(value) || Object.keys(value).sort().join(',') !== 'cavalry,fixed,infantry,navy') return false;
+  return ['fixed', 'infantry', 'cavalry', 'navy'].every((cohort) => isValidShortageCohort(value[cohort]));
 }
 
 function dateOrdinal(date: Liubiao196Date) {
@@ -6743,10 +7134,10 @@ function scoutFaction(state: Liubiao196State, command: Extract<Liubiao196Command
 export function deserializeLiubiao196State(serialized: string): Liubiao196State {
   let parsed: unknown;
   try { parsed = JSON.parse(serialized); } catch { throw new Error('Invalid Liubiao 196 save: invalid JSON'); }
-  // v4–v36 全部拒绝：旧尺度/无墓碑历史无法在不伪造历史的前提下安全迁移（用户裁决 B）。
-  if (!isRecord(parsed) || parsed.version !== 37) throw new Error('Invalid Liubiao 196 save: unsupported version');
-  const saveVersion = 37;
-  parsed.version = 37;
+  // v4–v37 全部拒绝：旧尺度/无墓碑历史无法在不伪造历史的前提下安全迁移（用户裁决 B）。
+  if (!isRecord(parsed) || parsed.version !== 38) throw new Error('Invalid Liubiao 196 save: unsupported version');
+  const saveVersion = 38;
+  parsed.version = 38;
   // v29 原生存档不得再含已移除的 lastRelieveDate；MUST 整档拒绝，不做静默忽略。
   if (saveVersion >= 29) {
     const nativeCities = parsed.cities;
@@ -7247,7 +7638,8 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       || !isIntegerInRange(entry.movableGarrison.infantry, 0, Number.MAX_SAFE_INTEGER)
       || !isIntegerInRange(entry.movableGarrison.cavalry, 0, Number.MAX_SAFE_INTEGER)
       || !isIntegerInRange(entry.movableGarrison.navy, 0, Number.MAX_SAFE_INTEGER)
-      || !isIntegerInRange(entry.fixedGarrison, 0, Number.MAX_SAFE_INTEGER)) invalid();
+      || !isIntegerInRange(entry.fixedGarrison, 0, Number.MAX_SAFE_INTEGER)
+      || !isValidGarrisonShortage(entry.garrisonShortage)) invalid();
     const civicWorks = entry.civicWorks;
     if (!isIntegerInRange(entry.training, liubiao196TrainingParams.min, liubiao196TrainingParams.max)
       || !isIntegerInRange(entry.campaignFatigue, 0, campaignParameters.fatigueMaximum)
@@ -7573,6 +7965,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       if (typeof entry.winterLaunch !== 'boolean'
         || !isIntegerInRange(entry.withdrawalBaselineTroops, currentTroops, Number.MAX_SAFE_INTEGER)) invalid();
     }
+    if (!isValidTroopShortage(entry.shortage)) invalid();
     campaignIds.add(entry.id);
   }
 
@@ -7607,6 +8000,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       if (consumedKeys.has(key)) invalid();
       consumedKeys.add(key);
     }
+    if (!isValidTroopShortage(entry.shortage)) invalid();
     siegeIds.add(entry.id);
   }
 
@@ -7666,7 +8060,8 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
     }
     if (![entry.infantry, entry.cavalry, entry.navy, entry.food].every((value) => isIntegerInRange(value, 0, Number.MAX_SAFE_INTEGER))
       || (entry.infantry as number) + (entry.cavalry as number) + (entry.navy as number) < 1
-      || !isIntegerInRange(entry.remainingDays, 1, routeDays)) invalid();
+      || !isIntegerInRange(entry.remainingDays, 1, routeDays)
+      || !isValidTroopShortage(entry.shortage)) invalid();
     transferIds.add(entry.id);
   }
 
@@ -7687,7 +8082,7 @@ export function deserializeLiubiao196State(serialized: string): Liubiao196State 
       const nextCityId = entry.route[index];
       const road = liubiao196Roads.find(([from, to]) => from === previousCityId && to === nextCityId || from === nextCityId && to === previousCityId);
       if (!road) invalid();
-      routeDays += road[2];
+      routeDays += getLiubiao196RoadDays(previousCityId!, nextCityId!, 'person')!;
     }
     if (!isIntegerInRange(entry.remainingDays, 1, routeDays)) invalid();
     personTransferIds.add(entry.id);

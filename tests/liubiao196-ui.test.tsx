@@ -5506,7 +5506,12 @@ test('R5-M03 C-09 完整应用显示边境调动与世界外交结果且不扩�
   const base = createLiubiao196State(93009);
   const transfer: Liubiao196State['transfers'][number] = {
     id: 'ui-m03-staging', factionId: 'zhang-xiu', fromCityId: 'wancheng', targetCityId: 'xiangyang',
-    route: ['wancheng', 'xiangyang'], infantry: 200, cavalry: 0, navy: 0, food: 600, remainingDays: 2
+    route: ['wancheng', 'xiangyang'], infantry: 200, cavalry: 0, navy: 0, food: 600, remainingDays: 2,
+    shortage: {
+      infantry: { q: 0, efficiency: 1, fractionalLoss: 0 },
+      cavalry: { q: 0, efficiency: 1, fractionalLoss: 0 },
+      navy: { q: 0, efficiency: 1, fractionalLoss: 0 }
+    }
   };
   const worldNotice: Liubiao196Notification = {
     id: 'diplomacy-response-proposal-npc-kong-rong-qingzhou-turbans',

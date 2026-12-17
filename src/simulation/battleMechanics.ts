@@ -7,7 +7,7 @@ import {
   liubiao196CityTerrain, liubiao196GetRoadTerrain, type Liubiao196Terrain
 } from './terrainCatalog';
 
-export type Liubiao196BattleFactorId = 'counter' | 'terrain' | 'morale' | 'tactic' | 'duel' | 'starvation' | 'personality' | 'specialty';
+export type Liubiao196BattleFactorId = 'counter' | 'terrain' | 'morale' | 'tactic' | 'duel' | 'starvation' | 'shortage' | 'personality' | 'specialty';
 export type Liubiao196BattleSide = 'attacker' | 'defender';
 
 export type Liubiao196BattleFactor = Readonly<{
@@ -47,6 +47,7 @@ export type Liubiao196BattleFactors = Readonly<{
   attackerTacticMultiplier: number;
   defenderTacticMultiplier: number;
   defenderStarvationMultiplier: number;
+  defenderReadinessMultiplier: number;
 }>;
 
 export type Liubiao196BattleForecastInput = Readonly<{
@@ -58,6 +59,8 @@ export type Liubiao196BattleForecastInput = Readonly<{
   defenderMorale: number | null;
   terrain: Liubiao196Terrain;
   defenderStarvation: boolean;
+  // R5 D-13/D-14：驻军缺粮效能。与围城粮尽同时存在时取较不利者，不相乘。
+  defenderGarrisonEfficiency?: number;
   firstRound: boolean;
 }>;
 
@@ -230,6 +233,9 @@ export function liubiao196ComputeBattleFactors(input: Liubiao196BattleForecastIn
   const attackerTacticMultiplier = tactic.defender.triggered ? TACTIC_MULTIPLIER : 1;
   const defenderTacticMultiplier = tactic.attacker.triggered ? TACTIC_MULTIPLIER : 1;
   const defenderStarvationMultiplier = input.defenderStarvation ? STARVATION_DEFENSE_MULTIPLIER : 1;
+  const defenderShortageMultiplier = Math.max(0, Math.min(1, input.defenderGarrisonEfficiency ?? 1));
+  // D-13：普通驻军缺粮与围城粮尽同时存在的，按较不利者生效，避免双重惩罚。
+  const defenderReadinessMultiplier = Math.min(defenderStarvationMultiplier, defenderShortageMultiplier);
 
   const factors: Liubiao196BattleFactor[] = [];
   if (counter.multiplier !== 1) {
@@ -297,6 +303,12 @@ export function liubiao196ComputeBattleFactors(input: Liubiao196BattleForecastIn
       detail: '围城守方不得接收外来粮运，防御 ×0.5'
     });
   }
+  if (defenderShortageMultiplier < 1) {
+    factors.push({
+      id: 'shortage', side: 'defender', label: '驻军缺粮', value: defenderShortageMultiplier,
+      detail: `受缺粮影响的守军效能 ×${defenderShortageMultiplier.toFixed(3)}`
+    });
+  }
 
   return {
     terrain: input.terrain,
@@ -312,7 +324,8 @@ export function liubiao196ComputeBattleFactors(input: Liubiao196BattleForecastIn
     defenderMoraleMultiplier: defenderMorale === null ? 1 : defenderMoraleMultiplier,
     attackerTacticMultiplier,
     defenderTacticMultiplier,
-    defenderStarvationMultiplier
+    defenderStarvationMultiplier,
+    defenderReadinessMultiplier
   };
 }
 

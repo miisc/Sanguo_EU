@@ -21,6 +21,9 @@ import {
   liubiao196DiplomacyActionLabel,
   getLiubiao196ScoutedRoadsForObserver,
   getLiubiao196FriendlyRoute,
+  getLiubiao196RoadDays,
+  getLiubiao196CityDefenseEfficiency,
+  getLiubiao196CityGarrisonShortage,
   getLiubiao196CityYields,
   getLiubiao196NextMonthCityProjection,
   getLiubiao196CityMonthlyPopulationGrowthRate,
@@ -104,22 +107,24 @@ const factionColor: Record<string, string> = {
 };
 
 function storageKey(slot: number) { return `sanguo-eu-liubiao196-slot-${slot}`; }
-function getRouteMarkerPosition(route: readonly { id: string; x: number; y: number }[], remainingDays: number) {
+function getRouteMarkerPosition(
+  route: readonly { id: string; x: number; y: number }[], remainingDays: number, mode: 'army' | 'person' = 'army'
+) {
+  const routeDays = (sourceId: string, targetId: string) => getLiubiao196RoadDays(sourceId, targetId, mode)!;
   const totalDays = route.slice(1).reduce((total, target, index) => {
     const source = route[index]!;
-    const road = liubiao196Roads.find(([from, to]) => from === source.id && to === target.id || from === target.id && to === source.id)!;
-    return total + road[2];
+    return total + routeDays(source.id, target.id);
   }, 0);
   let daysTravelled = totalDays - remainingDays;
   for (let index = 1; index < route.length; index += 1) {
     const source = route[index - 1]!;
     const target = route[index]!;
-    const road = liubiao196Roads.find(([from, to]) => from === source.id && to === target.id || from === target.id && to === source.id)!;
-    if (daysTravelled <= road[2]) {
-      const progress = daysTravelled / road[2];
+    const roadDays = routeDays(source.id, target.id);
+    if (daysTravelled <= roadDays) {
+      const progress = daysTravelled / roadDays;
       return { x: source.x + (target.x - source.x) * progress, y: source.y + (target.y - source.y) * progress };
     }
-    daysTravelled -= road[2];
+    daysTravelled -= roadDays;
   }
   return { x: route.at(-1)!.x, y: route.at(-1)!.y };
 }
@@ -709,7 +714,7 @@ export default function Liubiao196() {
   const movableCityOfficers = actionPersons;
   const appointableCityOfficers = movableCityOfficers.filter((person) => person.office === 'none');
   const personMoveDestinations = selectedCity.ownerFactionId === player.id ? state.cities.flatMap((city) => {
-    const route = getLiubiao196FriendlyRoute(state, player.id, selectedCity.id, city.id);
+    const route = getLiubiao196FriendlyRoute(state, player.id, selectedCity.id, city.id, 'person');
     return route ? [{ city, route: route.cityIds, days: route.days }] : [];
   }) : [];
   const recruitmentCapacity = Math.max(0, Math.floor(selectedCity.population * (liubiao196MaxMobilizedPopulationPercent - selectedCity.mobilizedPopulationPercent) / 100 + 1e-8));
@@ -789,7 +794,7 @@ export default function Liubiao196() {
   });
   const personTransferMarkers = state.personTransfers.filter((transfer) => transfer.factionId === player.id).map((transfer) => {
     const route = transfer.route.map((cityId) => state.cities.find((city) => city.id === cityId)!);
-    return { ...transfer, person: state.persons.find((person) => person.id === transfer.personId)!, route, ...getRouteMarkerPosition(route, transfer.remainingDays) };
+    return { ...transfer, person: state.persons.find((person) => person.id === transfer.personId)!, route, ...getRouteMarkerPosition(route, transfer.remainingDays, 'person') };
   });
   const campaignNonFoodTargetReason = (sourceCityId: string, city: typeof mapCityViews[number]): string | null => {
     // Resolve knowledge first: never classify an unseen target using ground truth.
@@ -1632,6 +1637,11 @@ export default function Liubiao196() {
               <dl className="province-ledger">
                 <div><dt>守军</dt><dd>{(selectedCity.fixedGarrison + selectedCity.movableGarrison).toLocaleString()}</dd></div>
                 <div><dt>城防</dt><dd>{selectedCity.fort}</dd></div>
+                {selectedCityCanonical && (() => {
+                  const shortage = getLiubiao196CityGarrisonShortage(selectedCityCanonical);
+                  const maxQ = Math.max(shortage.fixed.q, shortage.infantry.q, shortage.cavalry.q, shortage.navy.q);
+                  return maxQ > 0 ? <div><dt>守军缺粮</dt><dd>q {maxQ.toFixed(2)} · 效能 {(getLiubiao196CityDefenseEfficiency(selectedCityCanonical) * 100).toFixed(1)}%</dd></div> : null;
+                })()}
                 <div><dt>人口</dt><dd>{selectedCity.population.toLocaleString()}</dd></div>
                 <div><dt>土地（商业）</dt><dd>{selectedCity.land}</dd></div>
                 {selectedCity.ownerFactionId === player.id && <div><dt>农业</dt><dd>{selectedCity.agriculture}</dd></div>}

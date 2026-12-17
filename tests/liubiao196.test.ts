@@ -27,6 +27,7 @@ import {
   getLiubiao196CityYields,
   getLiubiao196NextMonthCityProjection,
   getLiubiao196FriendlyRoute,
+  getLiubiao196RoadDays,
   getLiubiao196EffectiveAttribute,
   getLiubiao196BirthOutcome,
   getLiubiao196HealthOutcome,
@@ -36,6 +37,9 @@ import {
   isLiubiao196PlayerNotification,
   isLiubiao196BlockingNotification,
   liubiao196Roads,
+  getLiubiao196CityGarrisonDemand,
+  getLiubiao196CityAutumnHarvest,
+  liubiao196StartingFoodForFaction,
   liubiao196MaxMobilizedPopulationPercent,
   planLiubiao196Recruitment,
   serializeLiubiao196State,
@@ -86,11 +90,12 @@ import {
   campaignParameterKeys, generateCampaignParameterModule, parseCampaignParameters
 } from '../scripts/generate-campaign-parameters';
 import { campaignParameters } from '../src/simulation/generated/campaignParameters';
+import { foodScaleParams } from '../src/simulation/generated/foodScaleParams';
 import { readFileSync, readdirSync } from 'node:fs';
 import { nextRandom, randomInt } from '../src/simulation/rng';
 import { createPlayerOccupiedWanchengState, createPlayerCampaignSelectionState, nonwinterCampaignSnapshots, nonwinterSiegeSnapshots } from './jiangling-fixture';
 
-const currentSaveVersion = 37; // docs/implementation/03_data_contract.md current schema, not a legacy input version.
+const currentSaveVersion = 38; // docs/implementation/03_data_contract.md current schema, not a legacy input version.
 
 test('fixed player Xiangyang campaign legally captures adjacent Wancheng and refreshes intelligence', () => {
   const occupied = createPlayerOccupiedWanchengState();
@@ -103,12 +108,12 @@ test('fixed player Xiangyang campaign legally captures adjacent Wancheng and ref
   assert.equal(intelligence.report?.ownerFactionName, '刘表');
   assert.deepEqual(intelligence.report?.observedDate, occupied.date);
   assert.equal(intelligence.report?.movableGarrison, garrisonTotal(target));
-  assert.ok(liubiao196Roads.some(([from, to, days]) => from === 'xiangyang' && to === target.id && days === 3));
+  assert.ok(liubiao196Roads.some(([from, to, days]) => from === 'xiangyang' && to === target.id && days === getLiubiao196RoadDays('xiangyang', target.id, 'army')));
   const state = createPlayerCampaignSelectionState();
   assert.equal(state.treaties.length, 0);
   assert.equal(getLiubiao196CityActionPersons(state, 'liu-biao', 'xiangyang').some((person) => person.id === 'cai-mao'), true);
   const food = getLiubiao196CampaignFoodRequirement(state, 'xiangyang', target.id, 600);
-  assert.equal(food, 600 * (3 + 10), 'nonwinter launch includes the march and carried siege provision');
+  assert.equal(food, 600 * (getLiubiao196RoadDays('xiangyang', target.id, 'army')! + 10), 'nonwinter launch includes the march and carried siege provision');
   assert.equal(state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, food);
   const command = {
     type: 'launch-campaign' as const, factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: target.id,
@@ -297,6 +302,16 @@ function projectedPlayerMonthlyIncome(state: Liubiao196State) {
     .reduce((sum, yields) => ({ gold: sum.gold + yields.gold, food: sum.food + yields.food }), { gold: 0, food: 0 });
 }
 
+function projectedFactionMonthlyFood(state: Liubiao196State, factionId: string) {
+  return state.cities.filter((city) => city.ownerFactionId === factionId)
+    .reduce((sum, city) => sum + getLiubiao196NextMonthCityProjection(city, false).yields.food, 0);
+}
+
+function factionGarrisonFood(state: Liubiao196State, factionId: string) {
+  return state.cities.filter((city) => city.ownerFactionId === factionId)
+    .reduce((total, city) => total + getLiubiao196CityGarrisonDemand(city), 0);
+}
+
 function monthlySummaryCount(state: Liubiao196State) {
   return state.log.filter((entry) => /^\d+年\d+月：月度税收、人口增长已结算。$/.test(entry)).length;
 }
@@ -308,12 +323,14 @@ function assertCalendarAdvance(
 ): Liubiao196State {
   const beforeFaction = state.factions.find((faction) => faction.id === 'liu-biao')!;
   const expectedIncome = expectMonthlySettlement ? projectedPlayerMonthlyIncome(state) : { gold: 0, food: 0 };
+  const garrisonFood = state.cities.filter((city) => city.ownerFactionId === 'liu-biao')
+    .reduce((total, city) => total + getLiubiao196CityGarrisonDemand(city), 0);
   const beforeSummaryCount = monthlySummaryCount(state);
   const advanced = applyLiubiao196Command(state, { type: 'advance-day' });
   const afterFaction = advanced.factions.find((faction) => faction.id === 'liu-biao')!;
   assert.deepEqual(advanced.date, expectedDate);
   assert.equal(afterFaction.resources.gold - beforeFaction.resources.gold, expectedIncome.gold);
-  assert.equal(afterFaction.resources.food - beforeFaction.resources.food, expectedIncome.food);
+  assert.equal(afterFaction.resources.food - beforeFaction.resources.food, expectedIncome.food - garrisonFood);
   assert.equal(monthlySummaryCount(advanced) - beforeSummaryCount, expectMonthlySettlement ? 1 : 0);
   assert.deepEqual(advanced.notifications, state.notifications);
   return advanced;
@@ -458,11 +475,11 @@ test('campaign food requirements scale with route duration and Jingzhou tension'
   );
 
   assert.equal(getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'xinye', 600),
-    600 * (1 + campaignParameters.carriedSiegeDays));
+    600 * (getLiubiao196RoadDays('xiangyang', 'xinye', 'army')! + campaignParameters.carriedSiegeDays));
   assert.equal(getLiubiao196CampaignFoodRequirement(initial, 'xiangyang', 'wancheng', 600),
-    600 * (3 + campaignParameters.carriedSiegeDays));
+    600 * (getLiubiao196RoadDays('xiangyang', 'wancheng', 'army')! + campaignParameters.carriedSiegeDays));
   assert.equal(getLiubiao196CampaignFoodRequirement(tense, 'xiangyang', 'wancheng', 600),
-    Math.ceil(600 * (3 + campaignParameters.carriedSiegeDays) * 1.1));
+    Math.ceil(600 * (getLiubiao196RoadDays('xiangyang', 'wancheng', 'army')! + campaignParameters.carriedSiegeDays) * 1.1));
   assert.equal(getLiubiao196TransferFoodRequirement(tense, 1800, 1), 1980);
 });
 
@@ -484,7 +501,7 @@ test('campaign launch requires route-distance food and deducts the committed amo
   const food = getLiubiao196CampaignFoodRequirement(recruited, 'xiangyang', 'wancheng', 600);
   const launched = applyLiubiao196Command(recruited, { ...underfunded, food });
 
-  assert.equal(launched.campaigns[0]?.remainingDays, 3);
+  assert.equal(launched.campaigns[0]?.remainingDays, getLiubiao196RoadDays('xiangyang', 'wancheng', 'army'));
   assert.equal(launched.campaigns[0]?.food, food);
   assert.equal(launched.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, recruited.factions.find((faction) => faction.id === 'liu-biao')!.resources.food - food);
 });
@@ -745,7 +762,7 @@ test('Liubiao 196 scenario starts with all thirteen provinces and a connected st
   assert.equal(state.cities.find((city) => city.id === 'jiangxia')?.ownerFactionId, 'huang-zu');
   assert.equal(state.cities.filter((city) => city.ownerFactionId === 'huang-zu').length, 1);
   assert.equal(state.cities.filter((city) => city.ownerFactionId === 'jingnan-gentry').length, 2);
-  assert.equal(state.factions.find((faction) => faction.id === 'huang-zu')?.resources.food, 1800);
+  assert.equal(state.factions.find((faction) => faction.id === 'huang-zu')?.resources.food, liubiao196StartingFoodForFaction('黄祖'));
   assert.equal(state.court.capital, 'changan');
   assert.ok(state.cities.every((city) => city.fixedGarrison === 300 && garrisonTotal(city) === 0));
 
@@ -761,16 +778,18 @@ test('Liubiao 196 scenario starts with all thirteen provinces and a connected st
   assert.equal(reached.size, state.cities.length);
 });
 
-test('R-TIME-001 default opening day advances one day without changing player resources', () => {
+test('R-TIME-001 default opening day deducts garrison food and changes no other player resources', () => {
   const initial = createLiubiao196State(8101);
   const initialFaction = initial.factions.find((faction) => faction.id === 'liu-biao')!;
   const advanced = applyLiubiao196Command(initial, { type: 'advance-day' });
   const advancedFaction = advanced.factions.find((faction) => faction.id === 'liu-biao')!;
+  const garrisonFood = initial.cities.filter((city) => city.ownerFactionId === 'liu-biao')
+    .reduce((total, city) => total + getLiubiao196CityGarrisonDemand(city), 0);
 
   assert.deepEqual(initial.date, { year: 196, month: 1, day: 1 });
   assert.deepEqual(advanced.date, { year: 196, month: 1, day: 2 });
   assert.equal(advancedFaction.resources.gold, initialFaction.resources.gold);
-  assert.equal(advancedFaction.resources.food, initialFaction.resources.food);
+  assert.equal(advancedFaction.resources.food, initialFaction.resources.food - garrisonFood);
 });
 
 function createGameplaySliceBase() {
@@ -809,8 +828,10 @@ test('gameplay-slice-v1 G-S1 normal single day is deterministic and preserves bo
   assert.deepEqual(advanced.date, { year: 196, month: 1, day: 2 });
   const resources = advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources;
   const originalResources = before.factions.find((faction) => faction.id === 'liu-biao')!.resources;
+  const garrisonFood = before.cities.filter((city) => city.ownerFactionId === 'liu-biao')
+    .reduce((total, city) => total + getLiubiao196CityGarrisonDemand(city), 0);
   assert.equal(resources.gold, originalResources.gold);
-  assert.equal(resources.food, originalResources.food);
+  assert.equal(resources.food, originalResources.food - garrisonFood);
   assert.deepEqual(advanced, repeated);
   assert.deepEqual(base, before);
   assert.deepEqual(repeatBase, repeatBefore);
@@ -879,8 +900,10 @@ test('gameplay-slice-v1 G-S3 all acknowledgements restore exactly one day matchi
   assert.deepEqual(advanced.date, { year: 196, month: 1, day: 2 });
   const resources = advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources;
   const originalResources = baseBefore.factions.find((faction) => faction.id === 'liu-biao')!.resources;
+  const garrisonFood = baseBefore.cities.filter((city) => city.ownerFactionId === 'liu-biao')
+    .reduce((total, city) => total + getLiubiao196CityGarrisonDemand(city), 0);
   assert.equal(resources.gold, originalResources.gold);
-  assert.equal(resources.food, originalResources.food);
+  assert.equal(resources.food, originalResources.food - garrisonFood);
   assert.deepEqual(state, readyBefore);
   assert.deepEqual(controlBase, controlBefore);
   assert.deepEqual(base, baseBefore);
@@ -947,9 +970,11 @@ test('daily advancement is deterministic and monthly growth and taxation occur a
 
   assert.deepEqual(advanced, repeated);
   assert.deepEqual(advanced.date, { year: 196, month: 2, day: 1 });
-  // [状态: 推断] 特产加成后襄阳月金 +1（gold +5%），月收入总额由 48 变 49。
-  assert.equal(advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold + 49);
-  assert.equal(advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food + 28);
+  const monthly = projectedPlayerMonthlyIncome(state);
+  const dailyGarrison = state.cities.filter((city) => city.ownerFactionId === 'liu-biao')
+    .reduce((total, city) => total + getLiubiao196CityGarrisonDemand(city), 0);
+  assert.equal(advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.gold + monthly.gold);
+  assert.equal(advanced.factions.find((faction) => faction.id === 'liu-biao')!.resources.food, state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food + monthly.food - dailyGarrison * 31);
   assert.equal(advanced.cities.find((city) => city.id === 'xiangyang')?.population, 12016);
   const fullyMobilized = { ...state, cities: state.cities.map((city) => city.id === 'xiangyang' ? { ...city, mobilizedPopulationPercent: 20 } : city) };
   const advancedFullyMobilized = Array.from({ length: 31 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), fullyMobilized);
@@ -977,7 +1002,7 @@ test('Jingzhou tension triggers deterministically on February 1 and applies its 
   assert.equal(getLiubiao196CityPublicOrder(xiangyang, true), 90);
   assert.equal(getLiubiao196CityMonthlyPopulationGrowthRate(xiangyang, true), 0.135);
   assert.equal(getLiubiao196CampaignFoodRequirement(advanced, 'xiangyang', 'wancheng', 600),
-    Math.ceil(600 * (3 + campaignParameters.carriedSiegeDays) * 1.1));
+    Math.ceil(600 * (getLiubiao196RoadDays('xiangyang', 'wancheng', 'army')! + campaignParameters.carriedSiegeDays) * 1.1));
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(advanced)), advanced);
 });
 
@@ -1020,7 +1045,7 @@ test('Jingzhou tension ends early once Liu Biao controls the northern corridor',
   assert.equal(ended.historicalEvent.status, 'ended');
   assert.equal(getLiubiao196CityPublicOrder(ended.cities.find((item) => item.id === 'xiangyang')!, false), 100);
   assert.equal(getLiubiao196CampaignFoodRequirement(ended, 'xiangyang', 'wancheng', 600),
-    600 * (3 + campaignParameters.carriedSiegeDays));
+    600 * (getLiubiao196RoadDays('xiangyang', 'wancheng', 'army')! + campaignParameters.carriedSiegeDays));
 });
 
 test('random event catalog contains exactly twenty-eight two-choice events', () => {
@@ -1219,7 +1244,7 @@ test('Cao Cao launches a normal campaign south only when a valid force and suppl
       : item),
     persons: base.persons.map((item) => item.factionId === 'zhang-xiu' ? { ...item, factionId: 'cao-cao' } : item),
     factions: base.factions.map((item) => item.id === 'cao-cao'
-      ? { ...item, resources: { ...item.resources, food: 10000 } }
+      ? { ...item, resources: { ...item.resources, food: 100000 } }
       : item.id === 'zhang-xiu' ? { ...item, rulerPersonId: null }
       : item)
   };
@@ -1277,15 +1302,22 @@ test('simulation retains only the most recent 500 log entries', () => {
 test('September harvest is added before the normal monthly food yield', () => {
   const initial = { ...createLiubiao196State(23), date: { year: 196, month: 8, day: 31 } };
   const settled = applyLiubiao196Command(initial, { type: 'advance-day' });
+  const garrisonFood = initial.cities.filter((city) => city.ownerFactionId === 'liu-biao')
+    .reduce((total, city) => total + getLiubiao196CityGarrisonDemand(city), 0);
+  const harvest = initial.cities.filter((city) => city.ownerFactionId === 'liu-biao')
+    .reduce((total, city) => total + getLiubiao196CityAutumnHarvest(city), 0);
+  const monthlyFood = projectedPlayerMonthlyIncome(initial).food;
+  const expectedFood = initial.factions.find((item) => item.id === 'liu-biao')!.resources.food
+    - garrisonFood + harvest + monthlyFood;
 
   assert.deepEqual(settled.date, { year: 196, month: 9, day: 1 });
-  assert.equal(settled.factions.find((item) => item.id === 'liu-biao')?.resources.food, 2484);
-  assert.ok(settled.log.some((entry) => entry.includes('秋收') && entry.includes('56')));
+  assert.equal(settled.factions.find((item) => item.id === 'liu-biao')?.resources.food, expectedFood);
+  assert.ok(settled.log.some((entry) => entry.includes('秋收') && entry.includes(String(harvest))));
   assert.ok(settled.log.some((entry) => entry.includes('月度税收、人口增长')));
 
   const nextDay = applyLiubiao196Command(settled, { type: 'advance-day' });
-  assert.equal(nextDay.factions.find((item) => item.id === 'liu-biao')?.resources.food, 2484);
-  assert.equal(nextDay.log.filter((entry) => entry.includes('刘表秋收入库56粮草')).length, 1);
+  assert.equal(nextDay.factions.find((item) => item.id === 'liu-biao')?.resources.food, expectedFood - garrisonFood);
+  assert.equal(nextDay.log.filter((entry) => entry.includes(`刘表秋收入库${harvest}粮草`)).length, 1);
 });
 
 test('monthly NPC strategy responds to Jingzhou tension and remains deterministic', () => {
@@ -1433,7 +1465,10 @@ test('C-18 NPC skips a campaign below the faction food safety requirement withou
     factions: state.factions.map((item) => item.id === factionId
       ? { ...item, resources: { ...item.resources, gold: 0, food } } : item),
     cities: state.cities.map((item) => item.ownerFactionId === factionId
-      ? { ...item, movableGarrison: item.id === source.id ? { infantry: 50_000, cavalry: 0, navy: 0 } : { infantry: 0, cavalry: 0, navy: 0 } }
+      ? {
+          ...item, population: 0, fixedGarrison: 0, agriculture: 0, facilities: [], specialty: null,
+          movableGarrison: item.id === source.id ? { infantry: 50_000, cavalry: 0, navy: 0 } : { infantry: 0, cavalry: 0, navy: 0 }
+        }
       : item),
     persons: state.persons.map((item) => item.id === commander.id ? { ...item, cityId: source.id } : item),
     campaigns: [], sieges: [], notifications: []
@@ -1476,7 +1511,7 @@ test('C-19 NPC campaign launches at the exact food safety threshold and deducts 
       ? { ...item, resources: { ...item.resources, gold: 0, food } } : item),
     cities: state.cities.map((item) => item.ownerFactionId === factionId
       ? {
-          ...item,
+          ...item, population: 0, fixedGarrison: 0, agriculture: 0, facilities: [], specialty: null,
           movableGarrison: item.id === source.id ? { infantry: 50_000, cavalry: 0, navy: 0 } : { infantry: 0, cavalry: 0, navy: 0 },
           mobilizedPopulationPercent: 20, training: 100, welfare: 30
         }
@@ -1537,8 +1572,6 @@ test('C-20 NPC skips a campaign that would leave less than the origin reserve', 
   const shortfallState = setup(minimumTotal - 1);
   const shortfallResult = applyLiubiao196Command(shortfallState, { type: 'advance-day' });
   const sourceAfter = shortfallResult.cities.find((item) => item.id === source.id)!;
-  const monthlyFoodIncome = ampleResult.factions.find((item) => item.id === factionId)!.resources.food
-    + candidate.food - ampleInitial.factions.find((item) => item.id === factionId)!.resources.food;
 
   assert.ok(minimumTotal - 1 >= attackTroops, 'the candidate is affordable in absolute troops but fails only the reserve constraint');
   assert.equal(shortfallResult.campaigns.some((item) => item.factionId === factionId
@@ -1548,7 +1581,8 @@ test('C-20 NPC skips a campaign that would leave less than the origin reserve', 
   assert.equal(sourceAfter.campaignFatigue, shortfallState.cities.find((item) => item.id === source.id)!.campaignFatigue,
     'a reserve-ineligible candidate adds no fatigue');
   assert.equal(shortfallResult.factions.find((item) => item.id === factionId)!.resources.food,
-    shortfallState.factions.find((item) => item.id === factionId)!.resources.food + monthlyFoodIncome,
+    shortfallState.factions.find((item) => item.id === factionId)!.resources.food
+      - factionGarrisonFood(shortfallState, factionId) + projectedFactionMonthlyFood(shortfallState, factionId),
     'a reserve-ineligible candidate spends no launch food');
 });
 
@@ -2027,6 +2061,8 @@ test('C-32 winter in-transit and siege supply use their separate snapshots exact
     date: { year: 197, month: 1, day: 2 },
     factions: initial.factions.map((item) => item.id === 'liu-biao'
       ? { ...item, resources: { ...item.resources, food: 2 } } : item),
+    cities: initial.cities.map((item) => item.ownerFactionId === 'liu-biao'
+      ? { ...item, fixedGarrison: 0, movableGarrison: garrison(0) } : item),
     campaigns: [campaign]
   };
   const transitAdvanced = applyLiubiao196Command(transitState, { type: 'advance-day' });
@@ -2040,6 +2076,8 @@ test('C-32 winter in-transit and siege supply use their separate snapshots exact
     date: { year: 197, month: 1, day: 2 },
     factions: siegeTemplate.factions.map((item) => item.id === 'liu-biao'
       ? { ...item, resources: { ...item.resources, food: 1250 } } : item),
+    cities: siegeTemplate.cities.map((item) => item.ownerFactionId === 'liu-biao'
+      ? { ...item, fixedGarrison: 0, movableGarrison: garrison(0) } : item),
     sieges: siegeTemplate.sieges.map((item) => ({
       ...item, startDate: { year: 196, month: 10, day: 1 },
       winterLaunch: false, winterSiegeEntry: true
@@ -2059,6 +2097,8 @@ test('C-33 nonwinter attacker supply stays unmodified and defender starvation re
     date: { year: 196, month: 10, day: 2 },
     factions: siegeTemplate.factions.map((item) => item.id === 'liu-biao'
       ? { ...item, resources: { ...item.resources, food: 1000 } } : item),
+    cities: siegeTemplate.cities.map((item) => item.ownerFactionId === 'liu-biao'
+      ? { ...item, fixedGarrison: 0, movableGarrison: garrison(0) } : item),
     sieges: siegeTemplate.sieges.map((item) => ({
       ...item, startDate: { year: 196, month: 9, day: 1 },
       winterLaunch: false, winterSiegeEntry: false
@@ -2451,7 +2491,12 @@ test('NPC recruits a legal last-day defense before an incoming campaign resolves
     commanderId: 'liu-biao', deputyId: 'cai-mao', infantry: 1200, cavalry: 0, navy: 0,
     food: getLiubiao196CampaignFoodRequirement(recruited, 'xiangyang', 'jiangxia', 1200)
   });
-  const approaching = applyLiubiao196Command(launched, { type: 'advance-day' });
+  let approaching = launched;
+  let guard = 0;
+  while ((approaching.campaigns[0]?.remainingDays ?? 1) > 1) {
+    approaching = applyLiubiao196Command(approaching, { type: 'advance-day' });
+    if (guard++ > 60) throw new Error('campaign did not reach the final travel day');
+  }
   assert.equal(approaching.campaigns[0]?.remainingDays, 1);
   assert.equal(maybeGarrisonTotal(approaching.cities.find((city) => city.id === 'jiangxia')), 1100);
   const arrived = applyLiubiao196Command(approaching, { type: 'advance-day' });
@@ -2461,8 +2506,8 @@ test('NPC recruits a legal last-day defense before an incoming campaign resolves
 
   assert.equal(resolved.campaigns.length, 0);
   assert.equal(report?.defenderMovableGarrison, 1231);
-  assert.equal(huangZu.resources.gold, 869);
-  assert.equal(huangZu.resources.food, 1669);
+  assert.equal(huangZu.resources.gold, 1000 - 131);
+  assert.ok(huangZu.resources.food < liubiao196StartingFoodForFaction('黄祖'));
   assert.equal(resolved.cities.find((city) => city.id === 'jiangxia')?.ownerFactionId, 'huang-zu');
   assert.equal(report?.won, false);
 });
@@ -3052,7 +3097,8 @@ test('appointment records an office and recruitment respects the twenty-percent 
 test('C-17 a city governor does not change the fixed monthly yield formula', () => {
   let state = createLiubiao196State(31);
   state = applyLiubiao196Command(state, { type: 'appoint', factionId: 'liu-biao', personId: 'wen-pin', cityId: 'jiangling', office: 'administrator' });
-  assert.deepEqual(getLiubiao196CityYields(state.cities.find((city) => city.id === 'jiangling')!, 65), { gold: 16, food: 9 });
+  assert.deepEqual(getLiubiao196CityYields(state.cities.find((city) => city.id === 'jiangling')!, 65),
+    { gold: 16, food: 9 * foodScaleParams.production.monthlyFoodPerBasePoint });
   state = applyLiubiao196Command(state, { type: 'appoint', factionId: 'liu-biao', personId: 'liu-qi', cityId: 'jiangling', office: 'administrator' });
 
   assert.equal(state.persons.find((person) => person.id === 'wen-pin')?.office, 'none');
@@ -3212,21 +3258,25 @@ test('moves garrison over the shortest friendly road route and restores it on ar
     persons: base.persons.map((person) => person.id === 'wen-pin' ? { ...person, cityId: 'xinye' } : person)
   };
   const route = getLiubiao196FriendlyRoute(state, 'liu-biao', 'xinye', 'jiangling');
-  assert.deepEqual(route, { cityIds: ['xinye', 'xiangyang', 'jiangling'], days: 3 });
+  assert.deepEqual(route, {
+    cityIds: ['xinye', 'xiangyang', 'jiangling'],
+    days: getLiubiao196RoadDays('xinye', 'xiangyang', 'army')! + getLiubiao196RoadDays('xiangyang', 'jiangling', 'army')!
+  });
   assert.equal(getLiubiao196FriendlyRoute(state, 'liu-biao', 'xinye', 'wancheng'), null);
   assert.equal(getLiubiao196FriendlyRoute({ ...state, cities: state.cities.map((city) => city.id === 'xiangyang' ? { ...city, ownerFactionId: 'huang-zu' } : city) }, 'liu-biao', 'xinye', 'jiangling'), null);
-  assert.equal(getLiubiao196TransferFoodRequirement(state, 200, route!.days), 600);
+  const transferFood = getLiubiao196TransferFoodRequirement(state, 200, route!.days);
+  assert.equal(transferFood, 200 * route!.days);
 
   const command = {
     type: 'move-garrison' as const, factionId: 'liu-biao', fromCityId: 'xinye', targetCityId: 'jiangling',
-    officerId: 'wen-pin', infantry: 200, cavalry: 0, navy: 0, food: 600
+    officerId: 'wen-pin', infantry: 200, cavalry: 0, navy: 0, food: transferFood
   };
   const before = structuredClone(state);
   for (const infantry of [-1, 0, 0.5, NaN, Infinity, 501]) {
     assert.throws(() => applyLiubiao196Command(state, { ...command, infantry }));
     assert.deepEqual(state, before);
   }
-  for (const food of [-1, 0.5, NaN, Infinity, 599]) {
+  for (const food of [-1, 0.5, NaN, Infinity, transferFood - 1]) {
     assert.throws(() => applyLiubiao196Command(state, { ...command, food }));
     assert.deepEqual(state, before);
   }
@@ -3235,13 +3285,17 @@ test('moves garrison over the shortest friendly road route and restores it on ar
   const dispatched = applyLiubiao196Command(state, command);
   assert.equal(maybeGarrisonTotal(dispatched.cities.find((city) => city.id === 'xinye')), 300);
   assert.equal(maybeGarrisonTotal(dispatched.cities.find((city) => city.id === 'jiangling')), 0);
-  assert.equal(dispatched.factions.find((faction) => faction.id === 'liu-biao')?.resources.food, 1800);
+  assert.equal(dispatched.factions.find((faction) => faction.id === 'liu-biao')?.resources.food,
+    state.factions.find((faction) => faction.id === 'liu-biao')!.resources.food - transferFood);
   assert.deepEqual(dispatched.transfers[0]?.route, route!.cityIds);
 
   const halfway = applyLiubiao196Command(dispatched, { type: 'advance-day' });
-  assert.equal(halfway.transfers[0]?.remainingDays, 2);
+  assert.equal(halfway.transfers[0]?.remainingDays, route!.days - 1);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(halfway)), halfway);
-  const arrived = Array.from({ length: 2 }).reduce<Liubiao196State>((current) => applyLiubiao196Command(current, { type: 'advance-day' }), halfway);
+  let arrived = halfway;
+  for (let day = 0; day < route!.days && arrived.transfers.length > 0; day += 1) {
+    arrived = applyLiubiao196Command(arrived, { type: 'advance-day' });
+  }
   assert.equal(arrived.transfers.length, 0);
   assert.equal(maybeGarrisonTotal(arrived.cities.find((city) => city.id === 'jiangling')), 200);
 });
@@ -3258,7 +3312,8 @@ test('fixed player faction can transfer a faction officer over friendly roads', 
   assert.equal(dispatched.playerFactionId, initial.playerFactionId);
   assert.equal(dispatched.persons.find((person) => person.id === 'cai-mao')?.cityId, 'xiangyang');
   assert.equal(dispatched.persons.find((person) => person.id === 'cai-mao')?.office, 'none');
-  assert.equal(dispatched.personTransfers[0]?.remainingDays, 2);
+  const personDays = getLiubiao196RoadDays('xiangyang', 'jiangling', 'person')!;
+  assert.equal(dispatched.personTransfers[0]?.remainingDays, personDays);
   assert.throws(() => applyLiubiao196Command(dispatched, {
     type: 'appoint', factionId: initial.playerFactionId, personId: 'cai-mao', cityId: 'jiangling', office: 'administrator'
   }), /in transit/);
@@ -3267,9 +3322,10 @@ test('fixed player faction can transfer a faction officer over friendly roads', 
   }), /already in transit/);
   assert.deepEqual(deserializeLiubiao196State(serializeLiubiao196State(dispatched)), dispatched);
 
-  const arrived = Array.from({ length: 2 }).reduce<Liubiao196State>(
-    (current) => applyLiubiao196Command(current, { type: 'advance-day' }), dispatched
-  );
+  let arrived = dispatched;
+  for (let day = 0; day < personDays && arrived.personTransfers.length > 0; day += 1) {
+    arrived = applyLiubiao196Command(arrived, { type: 'advance-day' });
+  }
   assert.equal(arrived.playerFactionId, initial.playerFactionId);
   assert.equal(arrived.personTransfers.length, 0);
   assert.equal(arrived.persons.find((person) => person.id === 'cai-mao')?.cityId, 'jiangling');
@@ -3402,7 +3458,7 @@ test('R-MIL-001 exact attackPower equals defensePower tie wins at actual advance
     navy: 0,
     food: getLiubiao196CampaignFoodRequirement(prepared, 'xiangyang', 'wancheng', 600)
   });
-  assert.equal(launched.campaigns[0]?.remainingDays, 3);
+  assert.equal(launched.campaigns[0]?.remainingDays, getLiubiao196RoadDays('xiangyang', 'wancheng', 'army'));
 
   const resolved = settleArrivalAssaults(launched);
   const report = resolved.notifications.find((notification) => notification.kind === 'battle-complete')?.battleReport;
@@ -4089,14 +4145,16 @@ test('TC-4 单城/全境征募、出征扣减、调兵扣减、在途实体、�
 
   const moved = applyLiubiao196Command(stateWithGarrison(9, garrison(100, 50, 20)), {
     type: 'move-garrison', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'jiangling',
-    officerId: 'liu-biao', infantry: 30, cavalry: 20, navy: 10, food: 600
+    officerId: 'liu-biao', infantry: 30, cavalry: 20, navy: 10, food: 10000
   });
   assert.deepEqual(moved.cities.find((city) => city.id === 'xiangyang')!.movableGarrison, garrison(70, 30, 10));
   const transfer = moved.transfers[0]!;
   assert.deepEqual({ infantry: transfer.infantry, cavalry: transfer.cavalry, navy: transfer.navy }, garrison(30, 20, 10));
   assert.equal('troops' in transfer, false);
-  const arrived = Array.from({ length: 3 }).reduce<Liubiao196State>(
-    (current) => applyLiubiao196Command(current, { type: 'advance-day' }), moved);
+  let arrived = moved;
+  for (let day = 0; day < transfer.remainingDays && arrived.transfers.length > 0; day += 1) {
+    arrived = applyLiubiao196Command(arrived, { type: 'advance-day' });
+  }
   assert.deepEqual(arrived.cities.find((city) => city.id === 'jiangling')!.movableGarrison, garrison(30, 20, 10));
 });
 

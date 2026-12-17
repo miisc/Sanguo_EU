@@ -15,10 +15,13 @@
     "generate:diplomacy-params": "tsx scripts/generate-diplomacy-params.ts",
     "generate:random-events": "tsx scripts/generate-random-events.ts",
     "generate:world-notice-duration": "tsx scripts/generate-world-notice-duration.ts",
-    "pretypecheck": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
-    "pretest": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
-    "prebuild": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events",
-    "pretest:e2e": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events"
+    "pretypecheck": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events && npm run generate:food-scale-params && npm run generate:faction-starting-food && npm run generate:road-travel",
+    "pretest": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events && npm run generate:food-scale-params && npm run generate:faction-starting-food && npm run generate:road-travel",
+    "prebuild": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events && npm run generate:food-scale-params && npm run generate:faction-starting-food && npm run generate:road-travel",
+    "pretest:e2e": "npm run generate:domestic-development-params && npm run generate:diplomacy-params && npm run generate:world-notice-duration && npm run generate:campaign-parameters && npm run generate:random-events && npm run generate:food-scale-params && npm run generate:faction-starting-food && npm run generate:road-travel",
+    "generate:food-scale-params": "tsx scripts/generate-food-scale-params.ts",
+    "generate:faction-starting-food": "tsx scripts/generate-faction-starting-food.ts",
+    "generate:road-travel": "tsx scripts/generate-road-travel.ts"
   },
   "dependencies": {
     "react": "^18.3.1",

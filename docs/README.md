@@ -151,7 +151,7 @@
 | tasks | `15_city_intelligence_fog.md` | 城市情报记录、视野与过期报告实现任务 |
 | tasks | `16_campaign_composition_snapshot.md` | 待执行（部分切片落地）：分兵种切片、训练度快照切片已落地并通过验收（训练数值 `推断`）；整条 `R-MIL-001` / `R-MAP-002` 仍待 `21.21` 核验 |
 | tasks | `17_designated_heir_candidates.md` | 待执行：立嗣候选与资格校验完整覆盖 |
-| tasks | `18_document_numeric_sources.md` | 待执行（Task 18 整体仍开放；训练参数按用户授权标 `推断`；城防、天下动态时长 #22 与 R2 campaign pacing 参数 #27 已作为独立生成切片落地且保留推断来源状态；当前剩余 25 族：待迁移 20、来源阻断 4、待审计 1）：核验数值来源并按系统迁移权威文档数据 |
+| tasks | `18_document_numeric_sources.md` | 待执行（Task 18 整体仍开放；训练参数按用户授权标 `推断`；城防、天下动态时长 #22 与 R2 campaign pacing 参数 #27 已作为独立生成切片落地且保留推断来源状态，#1 基础世界实体目录按 v31→32 机械转写计为已迁移；当前剩余 24 族：待迁移 19、来源阻断 4、待审计 1）：核验数值来源并按系统迁移权威文档数据 |
 | tasks | `19_automatic_spec_checks.md` | 待执行：动作规格结构、引用、覆盖与验收追踪自动自检 |
 | tasks | `20_player_action_coverage.md` | 待执行：玩家入口与动作规格双向覆盖核对 |
 | tasks | `21_remaining_gaps.md` | 剩余已知缺口子任务、未核验覆盖与历史门禁清单 |

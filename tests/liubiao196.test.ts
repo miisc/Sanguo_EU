@@ -13454,6 +13454,9 @@ test('R5-M02 C-01 opposing campaigns meet once on the locked road with a determi
     ...initial,
     cities: initial.cities.map((city) => city.id === 'xiangyang' || city.id === 'wancheng'
       ? { ...city, movableGarrison: garrison(1000) } : city),
+    persons: initial.persons.map((person) => person.id === 'liu-biao'
+      ? { ...person, reputation: 300 }
+      : person.id === 'zhang-xiu' ? { ...person, reputation: 400 } : person),
     campaigns: [
       {
         id: 'm02-encounter-player', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
@@ -13481,6 +13484,8 @@ test('R5-M02 C-01 opposing campaigns meet once on the locked road with a determi
   assert.equal(report.defenderFactionId, 'zhang-xiu');
   assert.equal(report.won, true);
   assert.ok(report.factorDetails && report.factorDetails.some((factor) => factor.label === '士气'));
+  assert.equal(personOf(resolved, 'liu-biao').reputation, 310, 'R-IDN-001 encounter winner +10');
+  assert.equal(personOf(resolved, 'zhang-xiu').reputation, 395, 'R-IDN-001 encounter loser -5');
   assert.equal(resolved.campaigns.some((campaign) => campaign.id === 'm02-encounter-npc'), false);
   assert.equal(resolved.campaigns.find((campaign) => campaign.id === 'm02-encounter-player')?.remainingDays, 1);
   assert.ok(garrisonTotal(resolved.cities.find((city) => city.id === 'wancheng')!) > 0,
@@ -15606,3 +15611,92 @@ test('C-15 campaign numeric generation uses complete rule sources and rejects ma
   );
   assert.equal(readFileSync(generatedPath, 'utf8'), generatedFile);
 });
+
+// ===== R-IDN-001：NPC 人物名望来源（rules/10_identity.md §4）=====
+
+function reputationBattleState(reputation: Readonly<{ attacker: number; defender: number }>): Liubiao196State {
+  const initial = createLiubiao196State(91001);
+  return {
+    ...initial,
+    date: { year: 196, month: 9, day: 1 },
+    cities: initial.cities.map((city) => city.id === 'wancheng'
+      ? { ...city, ownerFactionId: 'zhang-xiu', fixedGarrison: 100, movableGarrison: garrison(0), fort: 10 } : city),
+    persons: initial.persons.map((person) => person.id === 'liu-biao'
+      ? { ...person, reputation: reputation.attacker }
+      : person.id === 'jia-xu'
+        ? { ...person, cityId: 'wancheng', office: 'administrator' as const, reputation: reputation.defender }
+        : person),
+    campaigns: [], sieges: [], notifications: []
+  };
+}
+
+function reputationCampaign(state: Liubiao196State): Liubiao196State['campaigns'][number] {
+  return {
+    id: 'r-idn-001-campaign', factionId: 'liu-biao', fromCityId: 'xiangyang', targetCityId: 'wancheng',
+    commanderId: 'liu-biao', deputyId: null, infantry: 10_000, cavalry: 0, navy: 0,
+    food: 0, remainingDays: 1, trainingAtLaunch: 50, morale: 70, supplyStatus: 'carried',
+    launchDate: { ...state.date }, winterLaunch: false, withdrawalBaselineTroops: 10_000
+  };
+}
+
+test('R-IDN-001 winning commander gains 10 and occupying the city adds another 10', () => {
+  const state = reputationBattleState({ attacker: 100, defender: 200 });
+  const settled = settleLiubiao196Assault(state, reputationCampaign(state),
+    state.cities.find((city) => city.id === 'wancheng')!, 100_000, 100, true,
+    undefined, 'assault', 'plain', undefined, []);
+  assert.equal(personOf(settled, 'liu-biao').reputation, 120, 'win +10 and occupation +10');
+  assert.equal(personOf(settled, 'jia-xu').reputation, 195, 'losing defending commander -5');
+  assert.equal(settled.cities.find((city) => city.id === 'wancheng')!.ownerFactionId, 'liu-biao');
+});
+
+test('R-IDN-001 defeated commander loses 5 and the winning defending commander gains 10', () => {
+  const state = reputationBattleState({ attacker: 100, defender: 200 });
+  const settled = settleLiubiao196Assault(state, reputationCampaign(state),
+    state.cities.find((city) => city.id === 'wancheng')!, 100, 100_000, false,
+    undefined, 'assault', 'plain', undefined, []);
+  assert.equal(personOf(settled, 'liu-biao').reputation, 95, 'defeat -5');
+  assert.equal(personOf(settled, 'jia-xu').reputation, 210, 'defending commander win +10');
+});
+
+test('R-IDN-001 reputation changes clamp to 0 and 1000', () => {
+  const highState = reputationBattleState({ attacker: 995, defender: 0 });
+  const high = settleLiubiao196Assault(highState, reputationCampaign(highState),
+    highState.cities.find((city) => city.id === 'wancheng')!, 100_000, 100, true,
+    undefined, 'assault', 'plain', undefined, []);
+  assert.equal(personOf(high, 'liu-biao').reputation, 1000, 'win + occupation clamps at 1000');
+  assert.equal(personOf(high, 'jia-xu').reputation, 0, 'defeat clamps at 0');
+
+  const lowState = reputationBattleState({ attacker: 3, defender: 1000 });
+  const low = settleLiubiao196Assault(lowState, reputationCampaign(lowState),
+    lowState.cities.find((city) => city.id === 'wancheng')!, 100, 100_000, false,
+    undefined, 'assault', 'plain', undefined, []);
+  assert.equal(personOf(low, 'liu-biao').reputation, 0, 'defeat clamps at 0');
+  assert.equal(personOf(low, 'jia-xu').reputation, 1000, 'defender win clamps at 1000');
+});
+
+test('R-IDN-001 monthly NPC strategy adds city count to rulers and one to governors', () => {
+  const initial = createLiubiao196State(91002);
+  const state: Liubiao196State = {
+    ...initial,
+    date: { year: 196, month: 1, day: 31 },
+    persons: initial.persons.map((person) => person.id === 'cao-cao'
+      ? { ...person, reputation: 260 }
+      : person.id === 'zhang-xiu' ? { ...person, reputation: 136 }
+        : person.id === 'jia-xu' ? { ...person, cityId: 'wancheng', office: 'administrator' as const, reputation: 144 }
+          : person)
+  };
+  const advanced = applyLiubiao196Command(state, { type: 'advance-day' });
+  assert.deepEqual(advanced.date, { year: 196, month: 2, day: 1 });
+  assert.equal(personOf(advanced, 'cao-cao').reputation, 264, '曹操 4 cities -> +4');
+  assert.equal(personOf(advanced, 'zhang-xiu').reputation, 137, '张绣 1 city -> +1');
+  assert.equal(personOf(advanced, 'jia-xu').reputation, 145, '宛城太守 -> +1');
+});
+
+test('R-IDN-001 accepted submission adds 30 to the sender ruler', () => {
+  const base = aSetFavor(aState(91003), 'zhang-xiu', 'liu-biao', 60);
+  const before = personOf(base, 'liu-biao').reputation;
+  const { resolved } = aResolve(base, 'zhang-xiu', 'submission');
+  assert.equal(aLastDecision(resolved), 'accepted');
+  assert.equal(personOf(resolved, 'liu-biao').reputation, Math.min(1000, before + 30));
+});
+

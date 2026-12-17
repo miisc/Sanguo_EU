@@ -781,6 +781,25 @@ function hasNonAggressionAgreement(state: Liubiao196State, firstFactionId: strin
       || (treaty.fromFactionId === secondFactionId && treaty.toFactionId === firstFactionId)));
 }
 function clamp(value: number, min = 0, max = Number.MAX_SAFE_INTEGER) { return Math.max(min, Math.min(max, Number.isFinite(value) ? value : min)); }
+// rules/10_identity.md §4：NPC 人物名望变化 MUST 钳制在 0..1000，同一结算内按人物合并增量。
+function adjustPersonReputations(
+  state: Liubiao196State,
+  changes: readonly Readonly<{ personId: string; delta: number }>[]
+): Liubiao196State {
+  const deltaById = new Map<string, number>();
+  for (const change of changes) {
+    if (change.delta === 0) continue;
+    deltaById.set(change.personId, (deltaById.get(change.personId) ?? 0) + change.delta);
+  }
+  if (deltaById.size === 0) return state;
+  return {
+    ...state,
+    persons: state.persons.map((person) => {
+      const delta = deltaById.get(person.id);
+      return delta === undefined ? person : { ...person, reputation: clamp(person.reputation + delta, 0, 1000) };
+    })
+  };
+}
 function daysInMonth(year: number, month: number) { return month === 2 ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31; }
 function addDays(date: Liubiao196Date, amount: number): Liubiao196Date {
   let year = date.year;
@@ -2577,6 +2596,11 @@ function resolveEncounters(state: Liubiao196State): Liubiao196State {
         winner.commanderId, ...(winner.deputyId ? [winner.deputyId] : []),
         loser.commanderId, ...(loser.deputyId ? [loser.deputyId] : [])
       ]);
+      // rules/10_identity.md §4：遭遇战同样按主将胜负调整名望，不涉及攻城 +10。
+      next = adjustPersonReputations(next, [
+        { personId: winner.commanderId, delta: 10 },
+        { personId: loser.commanderId, delta: -5 }
+      ]);
       void loserMorale;
     }
   }
@@ -2840,6 +2864,12 @@ export function settleLiubiao196Assault(
   next = applyBattleMeasures(next, battleReport, [
     campaign.commanderId, ...(campaign.deputyId ? [campaign.deputyId] : []),
     ...(defenderCommanderId ? [defenderCommanderId] : [])
+  ]);
+  // rules/10_identity.md §4：主将胜 +10、攻占城市另 +10、主将战败 −5；守方主将对称结算。
+  next = adjustPersonReputations(next, [
+    { personId: campaign.commanderId, delta: won ? 10 : -5 },
+    ...(defenderCommanderId ? [{ personId: defenderCommanderId, delta: won ? -5 : 10 }] : []),
+    ...(won ? [{ personId: campaign.commanderId, delta: 10 }] : [])
   ]);
   if (won) next = applyCityTransferMeasures(next, target.id, target.ownerFactionId, campaign.factionId, true);
   // §5.1 战死判定：仅以本次结算后攻方存活兵力合计为 0（全军覆没）触发，与战斗结算同一步原子完成。
@@ -4124,7 +4154,7 @@ function mergeSubmissionState(
     // 原君主与全员一样成为发起方武将（官职无）；不动 rulerPersonId/designatedHeirPersonId，不触发继承。
     return { ...item, factionId: senderId, loyalty: liubiao196DiplomacyParams.mergedPersonLoyalty, office: 'none' as const };
   });
-  return {
+  const merged: Liubiao196State = {
     ...state,
     cities: state.cities.map((item) => targetCities.has(item.id)
       ? { ...item, ownerFactionId: senderId, developmentFocus: null } : item),
@@ -4149,6 +4179,9 @@ function mergeSubmissionState(
     notifications: state.notifications.filter((item) => !item.battleReport
       || item.battleReport.attackerFactionId !== targetId && item.battleReport.defenderFactionId !== targetId)
   };
+  // rules/10_identity.md §4：劝降成功时发起方势力君主名望 +30。
+  const senderRulerId = faction(state, senderId).rulerPersonId;
+  return adjustPersonReputations(merged, senderRulerId === null ? [] : [{ personId: senderRulerId, delta: 30 }]);
 }
 
 // 21.08/21.10 §10：借兵接受时的双向原子转账；比例/上限来自权威规则，不生成条约。
@@ -4929,12 +4962,21 @@ function runMonthlyNpcStrategy(state: Liubiao196State): Liubiao196State {
   let next = runNpcBorderStaging(state);
   for (const currentFaction of next.factions) {
     if (currentFaction.id === state.playerFactionId || currentFaction.rulerPersonId === null) continue;
+    const ownedCities = next.cities.filter((item) => item.ownerFactionId === currentFaction.id);
+    // rules/10_identity.md §4：月初 NPC 战略步骤中，君主名望 +己方城市数，太守名望 +1。
+    next = adjustPersonReputations(next, [
+      { personId: currentFaction.rulerPersonId, delta: ownedCities.length },
+      ...ownedCities.flatMap((city) => {
+        const governor = next.persons.find((person) => person.factionId === currentFaction.id
+          && person.cityId === city.id && person.status === 'alive' && person.office === 'administrator');
+        return governor ? [{ personId: governor.id, delta: 1 }] : [];
+      })
+    ]);
     const officers = next.persons
       .filter((item) => item.factionId === currentFaction.id && item.status === 'alive' && getLiubiao196PersonAge(item, next.date) >= 16
         && item.health !== 'severe' && !isPersonInTransit(next, item.id))
       .sort((first, second) => second.leadership - first.leadership || first.id.localeCompare(second.id));
     if (officers.length === 0) continue;
-    const ownedCities = next.cities.filter((item) => item.ownerFactionId === currentFaction.id);
     const recruitmentPriority = (target: Liubiao196City) => {
       const incomingEnemyCampaigns = next.campaigns.filter((campaign) =>
         campaign.targetCityId === target.id && campaign.factionId !== currentFaction.id && campaign.remainingDays > 0).length;

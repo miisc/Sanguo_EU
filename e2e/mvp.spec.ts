@@ -1003,7 +1003,7 @@ test('recruits in Xiangyang and captures adjacent Wancheng through the map workf
   await page.getByRole('button', { name: '暂停' }).click();
   await expect(page.locator('.atlas-province')).toHaveCount(0);
   await expect(page.locator('.atlas-province-label')).toHaveCount(0);
-  await expect(page.locator('.liubiao-city')).toHaveCount(32);
+  await expect(page.locator('.liubiao-city')).toHaveCount(43);
   await expect(page.getByRole('img', { name: '天下九州战略地图' })).toBeVisible();
   await expect(page.locator('.map-legend')).toContainText('刘表');
   await expect(page.locator('.map-legend')).toContainText('张绣');
@@ -1285,18 +1285,18 @@ test('commerce and agriculture upgrades preview immediately, settle next month, 
   await page.getByRole('dialog', { name: '内政指令' }).getByRole('button', { name: '襄阳', exact: true }).click();
   let form = page.getByRole('form', { name: '发展商业表单' });
   await expect(form).toContainText('当前等级 8 → 目标等级 9');
-  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 20 / 月 · 粮 12 / 月');
-  await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toContainText('预计金 21 / 月 · 粮 12 / 月');
+  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 21 / 月 · 粮 12 / 月');
+  await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toContainText('预计金 22 / 月 · 粮 12 / 月');
   await form.getByRole('button', { name: '确认发展商业' }).click();
   await expect(form).toContainText('冷却剩余 30 日');
   await page.getByRole('group', { name: '内政动作' }).getByRole('button', { name: '发展农业' }).click();
   form = page.getByRole('form', { name: '发展农业表单' });
   await expect(form).toContainText('当前等级 0 → 目标等级 1');
-  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 21 / 月 · 粮 12 / 月');
-  await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toContainText('预计金 21 / 月 · 粮 13 / 月');
+  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 22 / 月 · 粮 12 / 月');
+  await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toContainText('预计金 22 / 月 · 粮 13 / 月');
   await form.getByRole('button', { name: '确认发展农业' }).click();
   await expect(form).toContainText('冷却剩余 30 日');
-  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 21 / 月 · 粮 13 / 月');
+  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 22 / 月 · 粮 13 / 月');
   await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toHaveCount(0);
 
   await page.getByRole('button', { name: '保存槽位 2' }).click();
@@ -1309,6 +1309,12 @@ test('commerce and agriculture upgrades preview immediately, settle next month, 
   await page.getByRole('button', { name: '1×' }).click();
   await page.keyboard.press('Space');
   await page.clock.runFor(700);
+  // 跨月后 NPC 外交提议会以事件通知暂停时间并遮挡主界面；逐条确认后再恢复时间控制。
+  const monthlyNotice = page.getByRole('dialog', { name: '事件通知' });
+  for (let index = 0; index < 10; index += 1) {
+    if (await monthlyNotice.count() === 0) break;
+    await monthlyNotice.getByRole('button', { name: '确认' }).click();
+  }
   await page.getByRole('button', { name: '暂停' }).click();
   await page.getByRole('button', { name: '保存槽位 3' }).click();
   const settled = JSON.parse(await page.evaluate(() => localStorage.getItem('sanguo-eu-liubiao196-slot-3')!)) as Liubiao196State;
@@ -1326,7 +1332,7 @@ test('commerce and agriculture upgrades preview immediately, settle next month, 
   form = page.getByRole('form', { name: '发展农业表单' });
   await expect(form).toContainText('冷却剩余 30 日');
   await expect(form.getByRole('button', { name: '确认发展农业' })).toBeDisabled();
-  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 21 / 月 · 粮 13 / 月');
+  await expect(form.getByText(/^当前等级的实际下月收入预览/)).toContainText('预计金 22 / 月 · 粮 13 / 月');
   await expect(form.getByText(/^本次若成功升级的假设下月收入/)).toHaveCount(0);
 });
 

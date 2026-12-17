@@ -4,7 +4,7 @@
   "spec": "spec/food-distance-scale.product.md",
   "product": "spec/food-distance-scale.product.md",
   "status": "Approved",
-  "approvedProductRevision": "R5",
+  "approvedProductRevision": "R6",
   "mission": "让玩家能够用同一套尺度判断“这些城市养得起多少军队、国库能支撑多久、一次行动需要多少粮和时间”。现实依据用于约束量级与相互关系，而不是只把库存数字放大，或把地图上的短线误当成短途。",
   "items": [
     {
@@ -48,7 +48,7 @@
     {
       "id": "C-05",
       "layer": "doc",
-      "source": "spec/food-distance-scale.product.md AC-05；FR-07、FR-11；D-15",
+      "source": "spec/food-distance-scale.product.md AC-05；FR-07、FR-11；D-15、D-24",
       "then": "30 个开局势力逐项核对：23 个有城势力的期初粮、入库、驻军日耗、最低库存与短缺日可复算，冻结基线在首个秋收前不断粮，具备合法行动者另核对一次行动；7 个无城势力不凭空获城、获军或发储备。",
       "dependsOn": [
         "C-04"
@@ -98,8 +98,8 @@
     {
       "id": "C-10",
       "layer": "save",
-      "source": "spec/food-distance-scale.product.md AC-10；FR-12；D-07",
-      "then": "暂停、变速与新尺度档恢复后，同种子同操作推进至相同日期结果一致（含携粮、短缺恢复进度与损失尾数）；旧尺度档明确拒绝继续且原档与当前状态不变，不重放或重置历史。",
+      "source": "spec/food-distance-scale.product.md AC-10；FR-12；D-07、D-25",
+      "then": "暂停、变速与新尺度档（v38 起）恢复后，同种子同操作推进至相同日期结果一致（含携粮、短缺恢复进度、损失尾数与受影响士兵批次状态）；v37 及以下旧尺度档（含未发布 v37）整档拒绝且原档与当前状态不变，不重放或重置历史。",
       "dependsOn": [
         "C-09"
       ],
@@ -108,7 +108,7 @@
     {
       "id": "C-11",
       "layer": "logic",
-      "source": "spec/food-distance-scale.product.md AC-11；FR-06、FR-13；D-13–D-14、D-21",
+      "source": "spec/food-distance-scale.product.md AC-11；FR-06、FR-13；D-13–D-14、D-21、D-25",
       "then": "缺粮按 D-21 观察效能下降与真实减员：足粮不新增减员，部分供粮不比同历史完全断粮更严重，固定与可调守军按 D-14 分担；移动、合流、易主、存读档不清除残余影响，封锁守方不与同源饥饿效果相乘。",
       "dependsOn": [
         "C-03"
@@ -132,6 +132,26 @@
       "then": "实现前先完成本产品所需的规则修订并复核无未解决冲突，规则数值只落在 docs/rules（生成物禁止手改）；产品批准不替代任务审批、独立验收或规则修改授权，未获授权的数值不得进入代码。",
       "dependsOn": [
         "C-01"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-14",
+      "layer": "doc",
+      "source": "spec/food-distance-scale.product.md AC-05；D-24；docs/README.md §1",
+      "then": "开局 30 势力粮草权威表落在 docs/rules/03_economy.md，且不在 docs/content 新建第二份权威表；content 只引用 rules 值，生成型参数由 scripts 从 rules 生成；与 D-15/D-22 候选值一致。",
+      "dependsOn": [
+        "C-05"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "C-15",
+      "layer": "save",
+      "source": "spec/food-distance-scale.product.md AC-10、AC-11；D-25；FR-06、FR-12",
+      "then": "缺粮影响以受影响士兵批次持久化（受影响兵力 q、效能系数、不足一人尾数），随存档往返并在拆分、合流、调兵、易主、读档后保留原批次影响；合流先分别演进再合计，健康援军不继承已流失人数。",
+      "dependsOn": [
+        "C-11"
       ],
       "status": "todo"
     }
